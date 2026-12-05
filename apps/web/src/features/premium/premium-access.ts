@@ -4,6 +4,7 @@ export const PREMIUM_FEATURES = {
   "Colour combinations": "Explore curated colour combinations and see how your selected pieces work together.",
   "Weekly planner": "Plan seven days of complete layered outfits from your own wardrobe. Keep favourite looks in place and avoid repeating the same combination.",
   "Wardrobe insights": "Understand what you wear, rediscover underused pieces and see the value of your wardrobe over time.",
+  "Shopping check": "Check potential purchases against the clothes you own, discover combinations and save a private shortlist.",
   "Travel capsule": "Build a considered capsule wardrobe and packing list from clothes you already own.",
   "Outfit history": "Keep track of outfits you have worn, manage garment availability and avoid unnecessary repeats.",
 } as const;
