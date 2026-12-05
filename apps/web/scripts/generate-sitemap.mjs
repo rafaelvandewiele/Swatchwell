@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const directory = resolve(dirname(fileURLToPath(import.meta.url)), '../public');
 const baseUrl = 'https://swatchwell.veyca.dev';
 
-const routes = ['/'];
+const routes = ['/', '/product', '/solutions', '/resources', '/pricing'];
 
 const entries = routes.map((route) => {
   const location = `${baseUrl}${route}`;

@@ -2353,8 +2353,17 @@ function isLanguage(value: unknown): value is Language {
   return value === 'nl' || value === 'en' || value === 'fr' || value === 'de'
 }
 
+// Store only the language explicitly selected on this device. No auth or
+// wardrobe data is put into the public language preference.
+const LANGUAGE_KEY = 'swatchwell-language-preference';
+function guestLanguage(): Language {
+  try {
+    const value = typeof window === 'undefined' ? null : window.localStorage.getItem(LANGUAGE_KEY);
+    return isLanguage(value) ? value : 'en';
+  } catch { return 'en'; }
+}
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const [language, setLanguageState] = useState<Language>('en')
+  const [language, setLanguageState] = useState<Language>(guestLanguage)
 
   useEffect(() => {
     if (!supabase) return
@@ -2366,7 +2375,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       const currentRequest = ++requestId
 
       if (!userId) {
-        if (active) setLanguageState('en')
+        if (active) setLanguageState(guestLanguage())
         return
       }
 
@@ -2405,6 +2414,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
   const setLanguage = useCallback((next: Language) => {
     setLanguageState(next)
+    try { window.localStorage.setItem(LANGUAGE_KEY,next) } catch { /* Storage is optional. */ }
   }, [])
 
   const t = useCallback((key: string) => {

@@ -371,3 +371,20 @@ h1 em { color: #a48a6b; font-weight: 400; }
 
 .nav-label { grid-column: 2; min-width: 0; }
 .nav-lock { grid-column: 3; justify-self: center; font-size: 11px; opacity: .72; }
+
+/* Public website link, broader workspace and usable navigation on small screens. */
+.dashboard-page { max-width:1440px; }
+.dashboard-website { color:var(--navy); font-size:11px; text-decoration:none; white-space:nowrap; }
+.dashboard-website:hover { text-decoration:underline; }
+.dashboard-sign-in { background:var(--navy); color:#fff; border:0; padding:9px 13px; font-size:11px; white-space:nowrap; }
+.sidebar { overflow-y:auto; }
+.navigation { flex-shrink:0; }
+@media(max-width:650px) {
+  .sidebar { overflow-y:visible; overflow-x:hidden; }
+  .navigation { overflow-x:auto; justify-content:flex-start; scrollbar-width:thin; }
+  .navigation .nav-item { flex:0 0 72px; min-width:72px; }
+  .navigation .nav-label { text-align:center; font-size:9px; }
+  .nav-lock { display:none; }
+  .topbar-right { gap:10px; }
+  .dashboard-website { font-size:10px; }
+}
