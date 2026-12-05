@@ -14,6 +14,10 @@ type Dictionary = Record<string, string>
 
 const translations: Record<Language, Dictionary> = {
   en: {
+    "Add at least one shirt, T-shirt or polo, a sweater, trousers and shoes to generate complete outfits.": "Add at least one shirt, T-shirt or polo, a sweater, trousers and shoes to generate complete outfits.",
+    "The planner needs a shirt, T-shirt or polo, a sweater, trousers and shoes. Add the missing pieces to your wardrobe.": "The planner needs a shirt, T-shirt or polo, a sweater, trousers and shoes. Add the missing pieces to your wardrobe.",
+    "Add a shirt, T-shirt or polo, a sweater, trousers and shoes. Swatchwell needs all four pieces to build a complete outfit.": "Add a shirt, T-shirt or polo, a sweater, trousers and shoes. Swatchwell needs all four pieces to build a complete outfit.",
+    "Add a shirt, T-shirt or polo, a sweater, trousers and shoes to build a complete outfit. Unavailable or recently worn combinations may be excluded.": "Add a shirt, T-shirt or polo, a sweater, trousers and shoes to build a complete outfit. Unavailable or recently worn combinations may be excluded.",
     "The daily import limit has been reached. You can still add clothes manually.": "The daily import limit has been reached. You can still add clothes manually.",
     "Sign in with a verified email address to import a product.": "Sign in with a verified email address to import a product.",
     "Enter a valid HTTPS product link.": "Enter a valid HTTPS product link.",
@@ -116,6 +120,10 @@ const translations: Record<Language, Dictionary> = {
     "Trips can be planned for up to 31 days.": "Trips can be planned for up to 31 days.",
   },
   nl: {
+    "Add at least one shirt, T-shirt or polo, a sweater, trousers and shoes to generate complete outfits.": "Voeg minstens één hemd, T-shirt of polo, een trui, broek en paar schoenen toe om volledige outfits te genereren.",
+    "The planner needs a shirt, T-shirt or polo, a sweater, trousers and shoes. Add the missing pieces to your wardrobe.": "De planner heeft een hemd, T-shirt of polo, een trui, broek en paar schoenen nodig. Voeg de ontbrekende kledingstukken toe aan je garderobe.",
+    "Add a shirt, T-shirt or polo, a sweater, trousers and shoes. Swatchwell needs all four pieces to build a complete outfit.": "Voeg een hemd, T-shirt of polo, een trui, broek en paar schoenen toe. Swatchwell heeft alle vier nodig voor een volledige outfit.",
+    "Add a shirt, T-shirt or polo, a sweater, trousers and shoes to build a complete outfit. Unavailable or recently worn combinations may be excluded.": "Voeg een hemd, T-shirt of polo, een trui, broek en paar schoenen toe voor een volledige outfit. Onbeschikbare kleding of recent gedragen combinaties kunnen worden uitgesloten.",
     "The daily import limit has been reached. You can still add clothes manually.": "De dagelijkse importlimiet is bereikt. Je kunt kledingstukken nog handmatig toevoegen.",
     "Sign in with a verified email address to import a product.": "Log in met een geverifieerd e-mailadres om een product te importeren.",
     "Enter a valid HTTPS product link.": "Voer een geldige HTTPS-productlink in.",
@@ -830,6 +838,10 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Wordt alleen gebruikt voor je persoonlijke inzichten over kostprijs per draagbeurt.",
   },
   fr: {
+    "Add at least one shirt, T-shirt or polo, a sweater, trousers and shoes to generate complete outfits.": "Ajoutez au moins une chemise, un T-shirt ou un polo, un pull, un pantalon et des chaussures pour créer des tenues complètes.",
+    "The planner needs a shirt, T-shirt or polo, a sweater, trousers and shoes. Add the missing pieces to your wardrobe.": "Le planificateur nécessite une chemise, un T-shirt ou un polo, un pull, un pantalon et des chaussures. Ajoutez les pièces manquantes à votre garde-robe.",
+    "Add a shirt, T-shirt or polo, a sweater, trousers and shoes. Swatchwell needs all four pieces to build a complete outfit.": "Ajoutez une chemise, un T-shirt ou un polo, un pull, un pantalon et des chaussures. Swatchwell a besoin de ces quatre pièces pour composer une tenue complète.",
+    "Add a shirt, T-shirt or polo, a sweater, trousers and shoes to build a complete outfit. Unavailable or recently worn combinations may be excluded.": "Ajoutez une chemise, un T-shirt ou un polo, un pull, un pantalon et des chaussures pour composer une tenue complète. Les pièces indisponibles ou tenues récemment portées peuvent être exclues.",
     "The daily import limit has been reached. You can still add clothes manually.": "La limite quotidienne d’importation est atteinte. Vous pouvez toujours ajouter des vêtements manuellement.",
     "Sign in with a verified email address to import a product.": "Connectez-vous avec une adresse e-mail vérifiée pour importer un produit.",
     "Enter a valid HTTPS product link.": "Saisissez un lien produit HTTPS valide.",
@@ -1543,6 +1555,10 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Utilisé uniquement pour vos analyses privées du coût par port.",
   },
   de: {
+    "Add at least one shirt, T-shirt or polo, a sweater, trousers and shoes to generate complete outfits.": "Füge mindestens ein Hemd, T-Shirt oder Poloshirt, einen Pullover, eine Hose und Schuhe hinzu, um vollständige Outfits zu erstellen.",
+    "The planner needs a shirt, T-shirt or polo, a sweater, trousers and shoes. Add the missing pieces to your wardrobe.": "Der Planer benötigt ein Hemd, T-Shirt oder Poloshirt, einen Pullover, eine Hose und Schuhe. Ergänze die fehlenden Kleidungsstücke.",
+    "Add a shirt, T-shirt or polo, a sweater, trousers and shoes. Swatchwell needs all four pieces to build a complete outfit.": "Füge ein Hemd, T-Shirt oder Poloshirt, einen Pullover, eine Hose und Schuhe hinzu. Swatchwell benötigt alle vier Teile für ein vollständiges Outfit.",
+    "Add a shirt, T-shirt or polo, a sweater, trousers and shoes to build a complete outfit. Unavailable or recently worn combinations may be excluded.": "Füge ein Hemd, T-Shirt oder Poloshirt, einen Pullover, eine Hose und Schuhe hinzu. Nicht verfügbare oder kürzlich getragene Kombinationen können ausgeschlossen werden.",
     "The daily import limit has been reached. You can still add clothes manually.": "Das tägliche Importlimit ist erreicht. Du kannst Kleidungsstücke weiterhin manuell hinzufügen.",
     "Sign in with a verified email address to import a product.": "Melde dich mit einer bestätigten E-Mail-Adresse an, um ein Produkt zu importieren.",
     "Enter a valid HTTPS product link.": "Gib einen gültigen HTTPS-Produktlink ein.",
