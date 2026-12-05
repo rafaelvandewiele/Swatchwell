@@ -730,7 +730,7 @@ function App() {
             {page === "Shopping check" && authenticatedUserId && <ShoppingCheck accountId={authenticatedUserId} />}
             {page === "Style profiles" && authenticatedUserId && <StyleProfilesPage accountId={authenticatedUserId} />}
             {page === "Wardrobe insights" && <WardrobeInsights isPremium={isPremium} onSignIn={openAccount} accountId={authenticatedUserId} />}
-            {page === "Weekly planner" && <WeeklyPlanner isPremium={isPremium} onSignIn={openAccount} onOpenWardrobe={() => navigate("My wardrobe")} />}
+            {page === "Weekly planner" && <WeeklyPlanner isPremium={isPremium} accountId={authenticatedUserId} onSignIn={openAccount} onOpenWardrobe={() => navigate("My wardrobe")} />}
             {page === "Colour combinations" && <ColorCombinations />}
           </PremiumFeatureGate>
         )}
