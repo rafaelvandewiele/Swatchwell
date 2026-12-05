@@ -20,10 +20,11 @@ describe("Shopify public product API", () => {
     expect(parseShopifyProduct(sample, url)).toMatchObject({ name: "Organic Oxford Shirt", category: "Shirts", colors: ["#A9C9E9"], imageUrls: ["https://cdn.shopify.com/blue.jpg"] });
     expect(parseShopifyProduct(sample, new URL("https://colorfulstandard.com/products/oxford-shirt"))).toMatchObject({ colors: [], imageUrls: [] });
     expect(parseShopifyProduct(sample, new URL("https://colorfulstandard.com/products/another-shirt"))).toBeNull();
+    expect(parseShopifyProduct({ ...sample, handle: "oxford-polar-blue", options: [{name:"Size", values:["S","M"]}] }, new URL("https://colorfulstandard.com/products/oxford-polar-blue"))?.colors).toEqual(["#A9C9E9"]);
   });
   it("fetches JSON then imports only an allowlisted verified product photo", async () => {
     const request = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(new Response(JSON.stringify(sample), {headers: {"content-type": "application/json"}}))
+      .mockResolvedValueOnce(new Response(JSON.stringify(sample), {headers: {"content-type": "text/javascript; charset=utf-8"}}))
       .mockResolvedValueOnce(new Response(Uint8Array.from([255,216,255,1,2]), {headers: {"content-type": "image/jpeg"}}));
     expect(await fetchRetailerProduct(retailerUrl(url.href)!, request)).toMatchObject({ colors: ["#A9C9E9"], image: {contentType:"image/jpeg"} });
     expect(request.mock.calls[0][0]).toBe("https://colorfulstandard.com/en-be/products/oxford-shirt.js");

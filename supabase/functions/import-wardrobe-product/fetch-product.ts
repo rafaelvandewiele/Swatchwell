@@ -76,7 +76,9 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
   if (endpoint) {
     const data = await getRetailerResponse(endpoint, target.retailer, false, signal, fetcher, "application/json");
     const contentType = data.response.headers.get("content-type") ?? "";
-    if (!/^application\/json(?:;|$)/i.test(contentType)) {
+    // Shopify's documented .js endpoint sometimes serves strict JSON with
+    // a JavaScript MIME type. Parse as JSON only; never execute the response.
+    if (!/^(?:application\/(?:json|javascript|x-javascript)|text\/(?:javascript|json))(?:;|$)/i.test(contentType)) {
       await data.response.body?.cancel();
       throw new ProductImportError("not_a_product");
     }

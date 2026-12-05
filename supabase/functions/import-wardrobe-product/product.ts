@@ -306,7 +306,8 @@ export function parseShopifyProduct(value: unknown, page: URL) {
   const index = Number(colorOption?.position ?? (colorOption ? options.indexOf(colorOption) + 1 : 0));
   const colorValues = colorOption ? [...new Set(list(colorOption.values).map(value => clean(value)).filter(Boolean))] : [];
   const selectedColor = variant && index >= 1 && index <= 3 ? clean(list(variant.options)[index - 1] ?? variant["option" + index]) : "";
-  const colors = inferColors(selectedColor || (colorValues.length === 1 ? colorValues[0] : title));
+  const explicit = inferColors(selectedColor || (colorValues.length === 1 ? colorValues[0] : title));
+  const colors = explicit.length ? explicit : colorValues.length > 1 ? [] : inferColors(product.handle.replace(/-/g, " "));
   const featured = record(variant?.featured_image);
   const variantImage = clean(featured?.src ?? featured?.url ?? variant?.featured_image, 2048);
   const primary = clean(product.featured_image, 2048);
