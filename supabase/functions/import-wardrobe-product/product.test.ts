@@ -38,6 +38,13 @@ describe("product metadata", () => {
     const html = '<meta property="og:type" content="product"><meta property="og:title" content="Solid white shirt"><meta property="product:color" content="navy">';
     expect(parseProduct(html, url)).toMatchObject({ colors: ["#172D50"], pattern: "solid" });
   });
+  it("supports single-product microdata and strict retailer detail paths", () => {
+    const micro = '<div itemscope itemtype="https://schema.org/Product"><meta itemprop="name" content="Blue striped shirt"><meta itemprop="color" content="Light blue"><img itemprop="image" src="/shirt.jpg"></div>';
+    expect(parseProduct(micro, url)).toMatchObject({ name: "Blue striped shirt", colors: ["#A9C9E9"], pattern: "striped", imageUrls: [new URL("/shirt.jpg", url).href] });
+    const og = '<meta property="og:type" content="website"><meta property="og:title" content="Gestreept overhemd"><meta property="og:image" content="https://static.massimodutti.net/shirt.jpg"><meta property="product:color" content="Hemelsblauw">';
+    expect(parseProduct(og, new URL("https://www.massimodutti.com/nl/overhemd-l02107263"))).toMatchObject({ category: "Shirts", colors: ["#A9C9E9"], pattern: "striped" });
+    expect(parseProduct(og, new URL("https://www.massimodutti.com/nl/overhemden"))).toBeNull();
+  });
   it("supports product Open Graph metadata and decodes entities", () => {
     expect(parseProduct('<meta content="product" property="og:type"><meta property="og:title" content="White &amp; navy striped shirt"><meta property="og:image" content="/a.jpg">', url)).toMatchObject({name: "White & navy striped shirt", colors: ["#FFFFFF", "#172D50"], pattern: "striped"});
   });

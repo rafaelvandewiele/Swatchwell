@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fetchRetailerProduct } from "./fetch-product";
+import { fetchRetailerProduct, readBounded } from "./fetch-product";
 import { retailerUrl } from "./product";
 
 // Public product URLs. No user credentials, tracking parameters, or private data.
@@ -11,7 +11,26 @@ describe.skipIf(process.env.SWATCHWELL_LIVE_IMPORT !== "1")("live retailer produ
   ])("imports %s", async (retailer, link) => {
     const target = retailerUrl(link);
     expect(target).not.toBeNull();
-    const result = await fetchRetailerProduct(target!);
+    const diagnosticFetch: typeof fetch = async (input, init) => {
+      const response = await fetch(input, init);
+      const contentType = response.headers.get("content-type") ?? "";
+      if (response.ok && /text\/html|application\/xhtml\+xml/i.test(contentType)) {
+        const bytes = await readBounded(response, 2_500_000);
+        const html = new TextDecoder().decode(bytes);
+        const title = html.match(/<title[^>]*>([\s\S]{0,250}?)<\/title>/i)?.[1]?.replace(/\s+/g, " ").trim() ?? "";
+        const metaKeys = [...html.matchAll(/<meta\b[^>]*(?:property|name)\s*=\s*["']([^"']+)["'][^>]*>/gi)].map(match => match[1]).slice(0, 40);
+        console.info(retailer, JSON.stringify({
+          status: response.status, contentType, bytes: bytes.length, title,
+          metaKeys, jsonLdCount: (html.match(/application\/ld\+json/gi) ?? []).length,
+          productScopeCount: (html.match(/schema\.org\/Product/gi) ?? []).length,
+          challenge: /access denied|verify you are human|captcha|pardon our interruption|just a moment|enable javascript and cookies/i.test(title + " " + html.slice(0, 3000)),
+        }));
+        return new Response(bytes, { status: response.status, headers: response.headers });
+      }
+      console.info(retailer, JSON.stringify({ status: response.status, contentType }));
+      return response;
+    };
+    const result = await fetchRetailerProduct(target!, diagnosticFetch);
     // Log only a diagnostic summary, not the image itself or raw HTML.
     console.info(retailer, JSON.stringify({
       name: result.name, category: result.category, pattern: result.pattern,

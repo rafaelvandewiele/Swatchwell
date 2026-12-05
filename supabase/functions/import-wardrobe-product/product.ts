@@ -144,10 +144,37 @@ export function inferCategory(value: string) {
   return rules.find(([expression]) => matches(text, expression))?.[1];
 }
 
+// Conservative fallback for specific, known product-detail URL shapes.
+// Never infer that a general category page is a product from its title alone.
+function productDetailPath(page: URL): boolean {
+  const shop = retailerUrl(page.href)?.retailer;
+  const path = page.pathname;
+  if (shop === "tyrwhitt") return /\/[a-z]{3}\d{4}[a-z0-9]{3}\.html$/i.test(path);
+  if (shop === "massimo") return /-l\d{7,10}\/?$/i.test(path);
+  if (shop === "zara") return /-p\d{6,10}\.html$/i.test(path);
+  if (shop === "hm") return /\/productpage\.\d+\.html$/i.test(path);
+  if (shop === "uniqlo") return /\/products\/E\d{5,}/i.test(path);
+  if (shop === "suitsupply") return /\/[a-z]\d{3,8}[a-z0-9]*\.html$/i.test(path);
+  return false;
+}
+
 export function parseProduct(html: string, page: URL) {
   const candidates: RecordValue[] = [];
   const meta = new Map<string, string>();
+  const micro = new Map<string, string>();
+  const microImages: string[] = [];
   const images: string[] = [];
+  const productScopes = [...html.matchAll(/itemtype\s*=\s*["']https?:\/\/schema\.org\/Product["']/gi)].length;
+  if (productScopes === 1) {
+    for (const match of html.matchAll(/<(?:meta|link|img)\b[^>]*>/gi)) {
+      const attr = attributes(match[0]);
+      const value = attr.content ?? attr.href ?? attr.src;
+      const key = attr.itemprop?.toLowerCase();
+      if (!key || !value) continue;
+      if (!micro.has(key)) micro.set(key, value);
+      if (key === "image") microImages.push(value);
+    }
+  }
   for (const match of html.matchAll(/<meta\b[^>]*>/gi)) {
     const attr = attributes(match[0]);
     const key = (attr.property ?? attr.name ?? "").toLowerCase();
@@ -181,24 +208,28 @@ export function parseProduct(html: string, page: URL) {
     ?? (groups.length === 1 ? groups[0] : undefined);
   // A list of products is not a single product page.
   if (!product && candidates.length > 1) return null;
-  const isProduct = !!product || meta.get("og:type")?.toLowerCase() === "product" || meta.has("product:price:amount");
+  const ogTitle = clean(meta.get("og:title"), 300);
+  const ogProduct = /^product(?:[.:][a-z]+)?$/i.test(meta.get("og:type") ?? "") || meta.has("product:price:amount") || meta.has("product:retailer_item_id");
+  const pathProduct = productDetailPath(page) && !!inferCategory(ogTitle) && images.some(Boolean);
+  const isProduct = !!product || ogProduct || (productScopes === 1 && (micro.has("name") || !!ogTitle)) || pathProduct;
   if (!isProduct) return null;
-  const name = clean(product?.name ?? meta.get("og:title"), 70);
+  const fullName = clean(product?.name ?? micro.get("name") ?? ogTitle, 300);
+  const name = fullName.slice(0, 70);
   if (!name) return null;
   const group = candidates.find((candidate) => hasType(candidate, "ProductGroup"));
-  const brandValue = product?.brand ?? group?.brand ?? meta.get("product:brand");
+  const brandValue = product?.brand ?? group?.brand ?? micro.get("brand") ?? meta.get("product:brand");
   const brand = clean(record(brandValue)?.name ?? brandValue, 50);
-  const colorText = list(product?.color ?? meta.get("product:color") ?? meta.get("product:colour")).map((color) => clean(record(color)?.name ?? color, 150)).filter(Boolean).join(" ");
-  const categoryText = list(product?.category ?? group?.category).map((category) => clean(category)).join(" ");
-  const patternText = clean(product?.pattern);
+  const colorText = list(product?.color ?? micro.get("color") ?? meta.get("product:color") ?? meta.get("product:colour")).map((color) => clean(record(color)?.name ?? color, 150)).filter(Boolean).join(" ");
+  const categoryText = list(product?.category ?? group?.category ?? micro.get("category")).map((category) => clean(category)).join(" ");
+  const patternText = clean(product?.pattern ?? micro.get("pattern"));
   const explicitColors = inferColors(colorText);
-  const colors = explicitColors.length ? explicitColors : inferColors(name);
+  const colors = explicitColors.length ? explicitColors : inferColors(fullName);
   const imageValues = list(product?.image).map((image) => {
     const entry = record(image);
     return clean(entry?.contentUrl ?? entry?.url ?? image, 2048);
   });
-  const imageUrls = [...new Set([...imageValues, ...images].filter(Boolean).flatMap((value) => {
+  const imageUrls = [...new Set([...imageValues, ...microImages, ...images].filter(Boolean).flatMap((value) => {
     try { return [new URL(value, page).href]; } catch { return []; }
   }))].slice(0, 8);
-  return { name, brand, colors, category: inferCategory(name) ?? inferCategory(categoryText), pattern: inferPattern(patternText + " " + name), imageUrls };
+  return { name, brand, colors, category: inferCategory(fullName) ?? inferCategory(categoryText), pattern: inferPattern(patternText + " " + fullName), imageUrls };
 }
