@@ -14,6 +14,9 @@ type Dictionary = Record<string, string>
 
 const translations: Record<Language, Dictionary> = {
   en: {
+    "Shirts, T-shirts or polo shirts": "Shirts, T-shirts or polo shirts",
+    "Extra packed piece": "Extra packed piece",
+    "No compatible outfit is available for this day.": "No compatible outfit is available for this day.",
     "Explore curated colour combinations and see how your selected pieces work together.": "Explore curated colour combinations and see how your selected pieces work together.",
     "Keep track of outfits you have worn, manage garment availability and avoid unnecessary repeats.": "Keep track of outfits you have worn, manage garment availability and avoid unnecessary repeats.",
     "Checking your Premium access...": "Checking your Premium access...",
@@ -132,6 +135,9 @@ const translations: Record<Language, Dictionary> = {
     "Trips can be planned for up to 31 days.": "Trips can be planned for up to 31 days.",
   },
   nl: {
+    "Shirts, T-shirts or polo shirts": "Hemden, T-shirts of polo’s",
+    "Extra packed piece": "Extra ingepakt kledingstuk",
+    "No compatible outfit is available for this day.": "Er is geen passende outfit beschikbaar voor deze dag.",
     "Explore curated colour combinations and see how your selected pieces work together.": "Ontdek zorgvuldig gekozen kleurencombinaties en zie hoe je geselecteerde kledingstukken samengaan.",
     "Keep track of outfits you have worn, manage garment availability and avoid unnecessary repeats.": "Hou bij welke outfits je draagt, beheer de beschikbaarheid van je kleding en vermijd onnodige herhaling.",
     "Checking your Premium access...": "Je Premium-toegang controleren...",
@@ -862,6 +868,9 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Wordt alleen gebruikt voor je persoonlijke inzichten over kostprijs per draagbeurt.",
   },
   fr: {
+    "Shirts, T-shirts or polo shirts": "Chemises, T-shirts ou polos",
+    "Extra packed piece": "Pièce supplémentaire à emporter",
+    "No compatible outfit is available for this day.": "Aucune tenue compatible n’est disponible pour cette journée.",
     "Explore curated colour combinations and see how your selected pieces work together.": "Découvrez des combinaisons de couleurs soignées et voyez comment les pièces choisies s’accordent.",
     "Keep track of outfits you have worn, manage garment availability and avoid unnecessary repeats.": "Suivez vos tenues portées, gérez la disponibilité de vos vêtements et évitez les répétitions inutiles.",
     "Checking your Premium access...": "Vérification de votre accès Premium...",
@@ -1591,6 +1600,9 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Utilisé uniquement pour vos analyses privées du coût par port.",
   },
   de: {
+    "Shirts, T-shirts or polo shirts": "Hemden, T-Shirts oder Poloshirts",
+    "Extra packed piece": "Zusätzlich eingepacktes Kleidungsstück",
+    "No compatible outfit is available for this day.": "Für diesen Tag ist kein passendes Outfit verfügbar.",
     "Explore curated colour combinations and see how your selected pieces work together.": "Entdecke abgestimmte Farbkombinationen und sieh, wie deine ausgewählten Stücke zusammenpassen.",
     "Keep track of outfits you have worn, manage garment availability and avoid unnecessary repeats.": "Verfolge getragene Outfits, verwalte die Verfügbarkeit deiner Kleidung und vermeide unnötige Wiederholungen.",
     "Checking your Premium access...": "Dein Premium-Zugang wird geprüft...",

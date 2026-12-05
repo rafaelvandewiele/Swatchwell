@@ -1,5 +1,5 @@
 import type { ClothingItem } from "@swatchwell/shared";
-import { generateOutfits, getOutfitRankingScore } from "@swatchwell/outfit-engine";
+import { generateOutfits, getOutfitRankingScore, isBaseTop } from "@swatchwell/outfit-engine";
 import type { ColorSeason } from "@swatchwell/color-engine";
 
 export type TripType = "city" | "business" | "relaxing" | "outdoor";
@@ -7,7 +7,7 @@ export interface TripInput { destination:string; startDate:string; endDate:strin
 export interface PackingEntry { itemId:string; packed:boolean; }
 export interface TripDay { date:string; activity:string; itemIds:string[]; }
 export interface ManualEssential { id:string; name:string; packed:boolean; }
-export interface TravelPlan { id:string; input:TripInput; entries:PackingEntry[]; days:TripDay[]; essentials:ManualEssential[]; createdAt:string; updatedAt:string; }
+export interface TravelPlan { id:string; input:TripInput; entries:PackingEntry[]; days:TripDay[]; essentials:ManualEssential[]; extraItemIds?:string[]; createdAt:string; updatedAt:string; }
 
 export function inclusiveTripDays(start:string,end:string):string[] {
  if(!/^\d{4}-\d{2}-\d{2}$/.test(start)||!/^\d{4}-\d{2}-\d{2}$/.test(end))return [];
@@ -25,29 +25,156 @@ export function validateTrip(input:TripInput):string|null {
  if(days.length>31)return "Trips can be planned for up to 31 days.";
  return null;
 }
-export function buildTripOutfits(wardrobe:ClothingItem[],input:TripInput,season?:ColorSeason):TripDay[] {
- const dates=inclusiveTripDays(input.startDate,input.endDate);
- const candidates=generateOutfits(wardrobe,{limit:50,...(season?{season}:{})});
- const unique=new Map<string,typeof candidates[number]>();
- for(const candidate of candidates){const key=candidate.items.map(x=>x.id).sort().join("|");if(key&&!unique.has(key))unique.set(key,candidate);}
- const pool=[...unique.values()];
- const usage=new Map<string,number>();let cursor=0;
- return dates.map((date,index)=>{
-  const activity=input.activities[index%Math.max(1,input.activities.length)]??input.tripType;
-  const ranked=pool.map((outfit)=>{const names=outfit.items.map(item=>item.name.toLowerCase()).join(" ");const categories=new Set(outfit.items.map(item=>item.category));let context=0;if(/Business meetings/.test(activity)||input.tripType==="business"){context+=(categories.has("shirt")||categories.has("polo")?3:0);context+=(/suit|blazer|formal|tailored|loafer|derby|oxford/.test(names)?4:0);}if(/Hiking/.test(activity)||input.tripType==="outdoor"){context+=(/hiking|trail|outdoor|walking|boot|sneaker/.test(names)?4:0);context+=(/formal|loafer|derby/.test(names)?-3:0);}if(/Beach/.test(activity)||input.tripType==="relaxing"){context+=(/linen|short|light|cotton|sandal/.test(names)?2:0);context+=(/wool|heavy|coat/.test(names)?-3:0);}if(input.dressCode==="Formal")context+=(/shirt|blazer|trouser|loafer|derby|oxford/.test(names)?4:-2);if(input.weather.trim()){const cold=/cold|snow|winter|[0-9]{1,2}°/.test(input.weather);const warm=/warm|hot|summer|2[5-9]°|3[0-9]°/.test(input.weather);context+=cold?(categories.has("sweater")?3:0)+(categories.has("jacket")?3:0):warm?(categories.has("sweater")?-2:0)+(categories.has("jacket")?-2:0):0;}return {outfit,score:getOutfitRankingScore(outfit)+context-outfit.items.reduce((n,item)=>n+(usage.get(item.id)??0)*7,0)};}).sort((a,b)=>b.score-a.score);
-  const selected=ranked.find(x=>!x.outfit.items.every(item=>(usage.get(item.id)??0)>0))?.outfit??ranked[cursor++%Math.max(1,ranked.length)]?.outfit;
-  if(!selected)return {date,activity,itemIds:[]};
-  selected.items.forEach(item=>usage.set(item.id,(usage.get(item.id)??0)+1));
-  return {date,activity,itemIds:selected.items.map(item=>item.id)};
- });
+
+export function getTravelMissingCategories(wardrobe: readonly ClothingItem[]): string[] {
+  return [
+    ...(!wardrobe.some(isBaseTop) ? ["Shirts, T-shirts or polo shirts"] : []),
+    ...([["pants","Trousers"],["shoes","Shoes"],["sweater","Sweaters"],["jacket","Outerwear"]] as const)
+      .filter(([category]) => !wardrobe.some(item => item.category === category))
+      .map(([,label]) => label),
+  ];
 }
-export function createTravelPlan(input:TripInput,wardrobe:ClothingItem[],season?:ColorSeason):TravelPlan {
- const days=buildTripOutfits(wardrobe,input,season);
- const ids=[...new Set(days.flatMap(day=>day.itemIds))];
- return {id:crypto.randomUUID(),input,days,entries:ids.map(itemId=>({itemId,packed:false})),essentials:[],createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
+
+export type TravelWeather = "cold" | "mild" | "warm" | "unknown";
+export function classifyTravelWeather(value: string): TravelWeather {
+  const text = value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+  const match = text.match(/(-?\d{1,3}(?:[.,]\d+)?)\s*(?:[–—-]\s*(-?\d{1,3}(?:[.,]\d+)?)\s*)?°\s*([cf])?/);
+  if (match) {
+    const first = Number(match[1].replace(",", "."));
+    const last = match[2] ? Number(match[2].replace(",", ".")) : first;
+    let average = (first + last) / 2;
+    if (match[3] === "f") average = (average - 32) * 5 / 9;
+    if (average >= -60 && average <= 65) return average <= 10 ? "cold" : average >= 25 ? "warm" : "mild";
+  }
+  if (/\b(cold|snow|winter|koud|sneeuw|froid|neige|hiver|kalt|schnee)\b/.test(text)) return "cold";
+  if (/\b(warm|hot|summer|zomer|chaud|ete|heiss|sommer)\b/.test(text)) return "warm";
+  return "unknown";
 }
-export function reconcilePacking(plan:TravelPlan,days:TripDay[]):TravelPlan {
- const ids=[...new Set(days.flatMap(day=>day.itemIds))];
- const previous=new Map(plan.entries.map(entry=>[entry.itemId,entry.packed]));
- return {...plan,days,entries:ids.map(itemId=>({itemId,packed:previous.get(itemId)??false})),updatedAt:new Date().toISOString()};
+
+type TravelCandidate = { id: string; items: ClothingItem[]; score: number };
+const signature = (ids: readonly string[]) => JSON.stringify([...new Set(ids)].sort());
+function contextFit(outfit: TravelCandidate, input: TripInput, activity: string): number {
+  const names = outfit.items.map(item => item.name.toLowerCase()).join(" ");
+  const categories = new Set(outfit.items.map(item => item.category));
+  let context = 0;
+  if (activity === "Business meetings" || input.tripType === "business") {
+    context += categories.has("shirt") || categories.has("polo") ? 3 : 0;
+    context += /suit|blazer|formal|tailored|loafer|derby|oxford/.test(names) ? 4 : 0;
+  }
+  if (activity === "Hiking" || input.tripType === "outdoor") {
+    context += /hiking|trail|outdoor|walking|boot|sneaker/.test(names) ? 4 : 0;
+    context -= /formal|loafer|derby/.test(names) ? 3 : 0;
+  }
+  if (activity === "Beach" || input.tripType === "relaxing") {
+    context += /linen|short|light|cotton|sandal/.test(names) ? 2 : 0;
+    context -= /wool|heavy|coat/.test(names) ? 3 : 0;
+  }
+  if (input.dressCode === "Formal") context += /shirt|blazer|trouser|loafer|derby|oxford/.test(names) ? 4 : -2;
+  const weather = classifyTravelWeather(input.weather);
+  const layers = Number(categories.has("sweater")) + Number(categories.has("jacket"));
+  if (weather === "cold") context += layers * 5;
+  if (weather === "warm") context -= layers * 5;
+  return context;
+}
+
+/** Prefer a compact packing list rather than introducing a new item every day.
+ * A distinct compatible look is preferred, but sensible reuse is allowed.
+ * The same context, seasonal and shirt-ranking rules apply to refreshing a day.
+ */
+export function selectTravelOutfit(candidates: readonly TravelCandidate[], input: TripInput, activity: string, otherDays: readonly TripDay[], excluded?: readonly string[]): TravelCandidate | undefined {
+  const packed = new Set(otherDays.flatMap(day => day.itemIds));
+  const signatures = otherDays.filter(day => day.itemIds.length).map(day => signature(day.itemIds));
+  const excludedSignature = excluded ? signature(excluded) : null;
+  const ranked = candidates
+    .filter(outfit => signature(outfit.items.map(item => item.id)) !== excludedSignature)
+    .map(outfit => {
+      const key = signature(outfit.items.map(item => item.id));
+      const repeats = signatures.filter(value => value === key).length;
+      const newPieces = packed.size ? outfit.items.filter(item => !packed.has(item.id)).length : 0;
+      return {outfit, repeats, score: getOutfitRankingScore(outfit) + contextFit(outfit,input,activity) - newPieces * 5 - repeats * 9};
+    })
+    .sort((a,b) => b.score - a.score || a.repeats - b.repeats || a.outfit.id.localeCompare(b.outfit.id));
+  const best = ranked[0];
+  const distinct = ranked.find(entry => entry.repeats === 0);
+  return distinct && best && distinct.score >= best.score - 5 ? distinct.outfit : best?.outfit;
+}
+
+export function buildTripOutfits(wardrobe: ClothingItem[], input: TripInput, season?: ColorSeason): TripDay[] {
+  if (validateTrip(input)) return [];
+  const dates = inclusiveTripDays(input.startDate,input.endDate);
+  const pool = generateOutfits(wardrobe,{limit:50,...(season ? {season} : {})});
+  const days: TripDay[] = [];
+  for (const [index,date] of dates.entries()) {
+    const activity = input.activities[index % Math.max(1,input.activities.length)] ?? input.tripType;
+    const selected = selectTravelOutfit(pool,input,activity,days);
+    days.push({date,activity,itemIds:selected?.items.map(item => item.id) ?? []});
+  }
+  return days;
+}
+
+export function createTravelPlan(input: TripInput, wardrobe: ClothingItem[], season?: ColorSeason): TravelPlan {
+  const invalid = validateTrip(input);
+  if (invalid) throw new Error(invalid);
+  const days = buildTripOutfits(wardrobe,input,season);
+  const now = new Date().toISOString();
+  return {id:crypto.randomUUID(),input,days,entries:[...new Set(days.flatMap(day=>day.itemIds))].map(itemId=>({itemId,packed:false})),essentials:[],extraItemIds:[],createdAt:now,updatedAt:now};
+}
+
+export function reconcilePacking(plan: TravelPlan, days: TripDay[]): TravelPlan {
+  const extraItemIds = [...new Set(plan.extraItemIds ?? [])];
+  const ids = [...new Set([...days.flatMap(day => day.itemIds), ...extraItemIds])];
+  const previous = new Map(plan.entries.map(entry => [entry.itemId,entry.packed]));
+  return {...plan,days,extraItemIds,entries:ids.map(itemId=>({itemId,packed:previous.get(itemId)??false})),updatedAt:new Date().toISOString()};
+}
+
+export function addPackingGarment(plan: TravelPlan, itemId: string, ownedIds: ReadonlySet<string>): TravelPlan {
+  if (!ownedIds.has(itemId) || plan.entries.some(entry => entry.itemId === itemId)) return plan;
+  // A manually packed extra is not a second base top in the first day's outfit.
+  return reconcilePacking({...plan,extraItemIds:[...(plan.extraItemIds ?? []),itemId]},plan.days);
+}
+
+export function removePackingGarment(plan: TravelPlan, itemId: string): TravelPlan {
+  const days = plan.days.map(day => ({...day,itemIds:day.itemIds.filter(id=>id!==itemId)}));
+  return reconcilePacking({...plan,extraItemIds:(plan.extraItemIds??[]).filter(id=>id!==itemId)},days);
+}
+
+export function sanitizeTravelPlanForWardrobe(plan: TravelPlan, ownedIds: ReadonlySet<string>): TravelPlan {
+  const days = plan.days.map(day=>({...day,itemIds:[...new Set(day.itemIds.filter(id=>ownedIds.has(id)))]}));
+  const extras = (plan.extraItemIds??[]).filter(id=>ownedIds.has(id));
+  // Do not change timestamps or write back automatically on read.
+  return {...reconcilePacking({...plan,extraItemIds:extras},days),updatedAt:plan.updatedAt};
+}
+
+export function regenerateTravelPlan(plan: TravelPlan, wardrobe: ClothingItem[], season?: ColorSeason): TravelPlan {
+  const owned = new Set(wardrobe.map(item=>item.id));
+  const clean = sanitizeTravelPlanForWardrobe(plan,owned);
+  return reconcilePacking(clean,buildTripOutfits(wardrobe,plan.input,season));
+}
+
+export function refreshTravelDay(plan: TravelPlan, index: number, wardrobe: ClothingItem[], season?: ColorSeason): TravelPlan | null {
+  const current = plan.days[index];
+  if (!current) return null;
+  const pool = generateOutfits(wardrobe,{limit:50,...(season ? {season} : {})});
+  const candidate = selectTravelOutfit(pool,plan.input,current.activity,plan.days.filter((_,i)=>i!==index),current.itemIds);
+  if (!candidate) return null;
+  const owned = new Set(wardrobe.map(item=>item.id));
+  const clean = sanitizeTravelPlanForWardrobe(plan,owned);
+  return reconcilePacking(clean,clean.days.map((day,i)=>i===index?{...day,itemIds:candidate.items.map(item=>item.id)}:day));
+}
+
+const object = (value: unknown): value is Record<string,unknown> => !!value && typeof value === "object" && !Array.isArray(value);
+const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every(item=>typeof item === "string");
+export function isStoredTravelPlan(value: unknown): value is TravelPlan {
+  if (!object(value) || typeof value.id !== "string" || !value.id || !object(value.input) || typeof value.createdAt !== "string" || typeof value.updatedAt !== "string") return false;
+  const input = value.input;
+  if (typeof input.destination !== "string" || typeof input.startDate !== "string" || typeof input.endDate !== "string" ||
+      !["city","business","relaxing","outdoor"].includes(String(input.tripType)) || !strings(input.activities) ||
+      typeof input.dressCode !== "string" || typeof input.weather !== "string") return false;
+  if (validateTrip(input as unknown as TripInput)) return false;
+  const dates = inclusiveTripDays(input.startDate,input.endDate);
+  if (!Array.isArray(value.days) || value.days.length !== dates.length ||
+      !value.days.every((day,i)=>object(day) && day.date === dates[i] && typeof day.activity === "string" && strings(day.itemIds))) return false;
+  if (!Array.isArray(value.entries) || !value.entries.every(entry=>object(entry)&&typeof entry.itemId==="string"&&typeof entry.packed==="boolean")) return false;
+  if (!Array.isArray(value.essentials) || !value.essentials.every(entry=>object(entry)&&typeof entry.id==="string"&&typeof entry.name==="string"&&typeof entry.packed==="boolean")) return false;
+  return value.extraItemIds === undefined || strings(value.extraItemIds);
 }
