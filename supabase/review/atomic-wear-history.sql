@@ -35,6 +35,77 @@ alter table public.outfit_wear_contributions enable row level security;
 revoke all on public.wear_history_versions,public.outfit_wear_contributions from public,anon,authenticated;
 grant select,insert,update,delete on public.wear_history_versions,public.outfit_wear_contributions to service_role;
 
+-- Weekly Planner is a fourth wear-history writer. A persisted link, not an
+-- outfit/date/item-array guess, identifies the history created by that day.
+alter table public.user_weekly_plans add column plan_revision bigint not null default 0
+  check(plan_revision>=0), add constraint weekly_plan_owner_id_unique unique(user_id,id);
+create table public.weekly_plan_wear_links (
+  user_id uuid not null,
+  plan_id uuid not null,
+  day_date date not null,
+  outfit_id uuid not null,
+  primary key(user_id,plan_id,day_date),
+  unique(user_id,outfit_id),
+  foreign key(user_id,plan_id) references public.user_weekly_plans(user_id,id) on delete cascade,
+  foreign key(user_id,outfit_id) references public.user_outfit_wear_events(user_id,id) on delete cascade
+);
+alter table public.weekly_plan_wear_links enable row level security;
+revoke all on public.weekly_plan_wear_links from public,anon,authenticated;
+grant select,insert,update,delete on public.weekly_plan_wear_links to service_role;
+grant select,insert,update,delete on public.user_weekly_plans to service_role;
+
+-- These helpers are internal, with no RPC permission for public clients.
+-- Match both persisted snake-case and historical camel-case representations.
+create function public.weekly_worn_projection(p_days jsonb) returns jsonb
+language sql immutable security invoker set search_path='' as $
+ select coalesce(jsonb_agg(jsonb_build_object('date',d->>'date',
+   'items',case when jsonb_typeof(d->'item_ids')='array' then d->'item_ids' else d->'itemIds' end,
+   'worn',coalesce(nullif(d->'worn_at','null'::jsonb),nullif(d->'wornAt','null'::jsonb))) order by d->>'date'),'[]'::jsonb)
+ from jsonb_array_elements(p_days) d
+ where coalesce(nullif(d->'worn_at','null'::jsonb),nullif(d->'wornAt','null'::jsonb)) is not null;
+$;
+-- Invoker trigger needs execute on this pure helper; it reads no table or secret.
+revoke all on function public.weekly_worn_projection(jsonb) from public,anon;
+grant execute on function public.weekly_worn_projection(jsonb) to authenticated,service_role;
+
+create function public.guard_weekly_wear_fields() returns trigger
+language plpgsql security invoker set search_path='' as $
+begin
+ if tg_op='DELETE' then
+   if current_user='authenticated' and public.weekly_worn_projection(old.days)<>'[]'::jsonb then
+     raise exception 'weekly_undo_wear_first' using errcode='42501';
+   end if;
+   return old;
+ end if;
+ if tg_op='UPDATE' and (new.user_id is distinct from old.user_id or new.id is distinct from old.id
+   or new.week_start is distinct from old.week_start) then
+   raise exception 'weekly_identity_immutable' using errcode='22023';
+ end if;
+ if jsonb_typeof(new.days) is distinct from 'array' or jsonb_array_length(new.days)<>7
+   or (select count(distinct d->>'date') from jsonb_array_elements(new.days) d)<>7
+   or exists(select 1 from jsonb_array_elements(new.days) d where jsonb_typeof(d) is distinct from 'object'
+      or not exists(select 1 from generate_series(0,6) n where d->>'date'=to_char(new.week_start+n,'YYYY-MM-DD'))) then
+   raise exception 'weekly_invalid_days' using errcode='22023';
+ end if;
+ if current_user='authenticated' then
+   if (tg_op='INSERT' and public.weekly_worn_projection(new.days)<>'[]'::jsonb)
+     or (tg_op='UPDATE' and public.weekly_worn_projection(new.days) is distinct from public.weekly_worn_projection(old.days)) then
+     raise exception 'weekly_wear_requires_atomic_api' using errcode='42501';
+   end if;
+ end if;
+ if tg_op='UPDATE' then
+   new.plan_revision:=old.plan_revision+1;
+   new.updated_at:=greatest(clock_timestamp(),old.updated_at+interval '1 microsecond');
+ else
+   new.plan_revision:=0;
+ end if;
+ return new;
+end;
+$;
+revoke all on function public.guard_weekly_wear_fields() from public,anon,authenticated;
+create trigger guard_weekly_wear_fields before insert or update or delete on public.user_weekly_plans
+for each row execute function public.guard_weekly_wear_fields();
+
 -- All writers must move to the guarded API together. Old tabs fail closed.
 -- This includes the live-only UPDATE grant missing from the original migration.
 revoke insert,update,delete,truncate,references,trigger on public.user_garment_wear_events,public.user_outfit_wear_events from public,anon,authenticated;
@@ -143,6 +214,9 @@ begin
       where user_id=p_actor_id and id=p_entry_id for update;
     if not found then return jsonb_build_object('status','not_found','revision',v_revision);end if;
     v_legacy:=v_outfit.legacy_unknown;
+    if exists(select 1 from public.weekly_plan_wear_links where user_id=p_actor_id and outfit_id=p_entry_id) then
+      return jsonb_build_object('status','planner_linked','revision',v_revision);
+    end if;
 
     if p_action='outfit_move' and p_worn_on is distinct from v_outfit.worn_on then
       -- Only move surviving explicit links. Never reconstruct deleted links
@@ -190,4 +264,112 @@ end;
 $$;
 revoke all on function public.mutate_wear_history(uuid,uuid,bigint,text,uuid,text[],text,date) from public,anon,authenticated;
 grant execute on function public.mutate_wear_history(uuid,uuid,bigint,text,uuid,text[],text,date) to service_role;
+-- Pin each page to the verified actor and the same revision. A SHARE lock
+-- excludes every coordinated mutation while this page is being constructed.
+create function public.wear_history_page(p_actor_id uuid,p_expected_user_id uuid,p_kind text,
+  p_expected_revision bigint default null,p_after_id uuid default null)
+returns jsonb language plpgsql security invoker set search_path='' as $
+declare v_revision bigint; v_rows jsonb; v_next uuid;
+begin
+ if current_user<>'service_role' or p_actor_id is null or p_actor_id is distinct from p_expected_user_id then
+   raise exception 'wear_access_denied' using errcode='42501';
+ end if;
+ if p_kind is null or p_kind not in ('outfit','garment') or (p_expected_revision is null)<>(p_after_id is null)
+   or p_expected_revision<0 then raise exception 'wear_invalid_request' using errcode='22023';end if;
+ perform 1 from public.profiles where id=p_actor_id and (is_premium or role='admin') for share;
+ if not found then raise exception 'wear_access_denied' using errcode='42501';end if;
+ select revision into v_revision from public.wear_history_versions where user_id=p_actor_id;
+ v_revision:=coalesce(v_revision,0);
+ if p_expected_revision is not null and p_expected_revision<>v_revision then
+   return jsonb_build_object('status','conflict','revision',v_revision);
+ end if;
+ if p_kind='outfit' then
+   select coalesce(jsonb_agg(to_jsonb(x) order by x.id),'[]'::jsonb) into v_rows
+   from (select id,item_ids,outfit_name,worn_on,created_at from public.user_outfit_wear_events
+     where user_id=p_actor_id and (p_after_id is null or id>p_after_id) order by id limit 251) x;
+ else
+   select coalesce(jsonb_agg(to_jsonb(x) order by x.id),'[]'::jsonb) into v_rows
+   from (select id,item_id,worn_on from public.user_garment_wear_events
+     where user_id=p_actor_id and (p_after_id is null or id>p_after_id) order by id limit 251) x;
+ end if;
+ if jsonb_array_length(v_rows)>250 then
+   v_rows:=v_rows-250; v_next:=(v_rows->249->>'id')::uuid;
+ end if;
+ return jsonb_build_object('status','ok','revision',v_revision,'rows',v_rows,'next_after_id',v_next);
+end;
+$;
+revoke all on function public.wear_history_page(uuid,uuid,text,bigint,uuid) from public,anon,authenticated;
+grant execute on function public.wear_history_page(uuid,uuid,text,bigint,uuid) to service_role;
+
+-- Mark/undo and weekly day marker are one transaction. Legacy markers are
+-- never treated as proof of which outfit or garment rows should be removed.
+create function public.mutate_weekly_plan_wear(p_actor_id uuid,p_expected_user_id uuid,p_expected_revision bigint,
+ p_action text,p_plan_id uuid,p_plan_revision bigint,p_worn_on date,
+ p_entry_id uuid default null,p_item_ids text[] default null,p_name text default null)
+returns jsonb language plpgsql security invoker set search_path='' as $
+declare
+ v_plan public.user_weekly_plans%rowtype;
+ v_day jsonb; v_index integer; v_count integer; v_revision bigint;
+ v_items jsonb; v_worn jsonb; v_outfit_id uuid; v_result jsonb;
+begin
+ if current_user<>'service_role' or p_actor_id is null or p_actor_id is distinct from p_expected_user_id then
+   raise exception 'wear_access_denied' using errcode='42501';
+ end if;
+ if p_action is null or p_action not in ('planner_mark','planner_undo')
+   or p_plan_id is null or p_plan_revision is null or p_plan_revision<0
+   or p_expected_revision is null or p_expected_revision<0 or p_worn_on is null or not isfinite(p_worn_on)
+   or (p_action='planner_mark' and (p_entry_id is null or p_item_ids is null or p_worn_on>current_date+1))
+   or (p_action='planner_undo' and (p_entry_id is not null or p_item_ids is not null or p_name is not null)) then
+   raise exception 'wear_invalid_request' using errcode='22023';
+ end if;
+ perform 1 from public.profiles where id=p_actor_id and (is_premium or role='admin') for update;
+ if not found then raise exception 'wear_access_denied' using errcode='42501';end if;
+ v_revision:=public.wear_history_revision(p_actor_id,p_expected_user_id);
+ if v_revision<>p_expected_revision then return jsonb_build_object('status','conflict','revision',v_revision);end if;
+ select * into v_plan from public.user_weekly_plans where user_id=p_actor_id and id=p_plan_id for update;
+ if not found then return jsonb_build_object('status','not_found','revision',v_revision);end if;
+ if v_plan.plan_revision<>p_plan_revision then return jsonb_build_object('status','conflict','revision',v_revision);end if;
+ if p_worn_on<v_plan.week_start or p_worn_on>v_plan.week_start+6 then
+   raise exception 'weekly_invalid_date' using errcode='22023';
+ end if;
+ select count(*),min(n-1) into v_count,v_index
+ from jsonb_array_elements(v_plan.days) with ordinality as x(d,n) where d->>'date'=to_char(p_worn_on,'YYYY-MM-DD');
+ if v_count<>1 then raise exception 'weekly_invalid_day' using errcode='22023';end if;
+ v_day:=v_plan.days->v_index;
+ v_items:=case when jsonb_typeof(v_day->'item_ids')='array' then v_day->'item_ids' else v_day->'itemIds' end;
+ v_worn:=coalesce(nullif(v_day->'worn_at','null'::jsonb),nullif(v_day->'wornAt','null'::jsonb));
+ select outfit_id into v_outfit_id from public.weekly_plan_wear_links
+   where user_id=p_actor_id and plan_id=p_plan_id and day_date=p_worn_on;
+ if p_action='planner_mark' then
+   if v_worn is not null or v_outfit_id is not null or v_items is distinct from to_jsonb(p_item_ids) then
+     return jsonb_build_object('status','conflict','revision',v_revision);
+   end if;
+   v_result:=public.mutate_wear_history(p_actor_id,p_expected_user_id,p_expected_revision,'outfit_add',p_entry_id,p_item_ids,p_name,p_worn_on);
+   if v_result->>'status' is distinct from 'applied' then raise exception 'weekly_wear_not_applied';end if;
+   insert into public.weekly_plan_wear_links(user_id,plan_id,day_date,outfit_id)
+     values(p_actor_id,p_plan_id,p_worn_on,p_entry_id);
+   v_day:=jsonb_set(v_day-'wornAt','{worn_at}',to_jsonb(clock_timestamp()),true);
+ else
+   if v_worn is null then return jsonb_build_object('status','conflict','revision',v_revision);end if;
+   if v_outfit_id is not null then
+     -- Remove this exact link before the ordinary removal. The entire
+     -- transaction rolls back if any step fails; unrelated logs survive.
+     delete from public.weekly_plan_wear_links where user_id=p_actor_id and plan_id=p_plan_id and day_date=p_worn_on;
+     v_result:=public.mutate_wear_history(p_actor_id,p_expected_user_id,p_expected_revision,'outfit_remove',v_outfit_id);
+     if v_result->>'status' is distinct from 'applied' then raise exception 'weekly_wear_not_applied';end if;
+     v_result:=jsonb_set(v_result,'{entry_id}','null'::jsonb);
+   else
+     insert into public.wear_history_versions(user_id) values(p_actor_id) on conflict(user_id) do nothing;
+     update public.wear_history_versions set revision=revision+1 where user_id=p_actor_id returning revision into v_revision;
+     v_result:=jsonb_build_object('status','applied','revision',v_revision,'entry_id',null,'legacy_preserved',true);
+   end if;
+   v_day:=jsonb_set(v_day-'wornAt','{worn_at}','null'::jsonb,true);
+ end if;
+ update public.user_weekly_plans set days=jsonb_set(v_plan.days,array[v_index::text],v_day,false)
+   where user_id=p_actor_id and id=p_plan_id;
+ return v_result;
+end;
+$;
+revoke all on function public.mutate_weekly_plan_wear(uuid,uuid,bigint,text,uuid,bigint,date,uuid,text[],text) from public,anon,authenticated;
+grant execute on function public.mutate_weekly_plan_wear(uuid,uuid,bigint,text,uuid,bigint,date,uuid,text[],text) to service_role;
 commit;

@@ -49,7 +49,7 @@ Deno.serve(async(req)=>{
     }
     const result=validateWearResult(command,data);
     if(!result)return reply({error:"operation_not_confirmed"},503);
-    if(result.status==="conflict")return reply(result,409);
+    if(result.status==="conflict"||result.status==="planner_linked")return reply(result,409);
     if(result.status==="not_found")return reply(result,404);
     return reply(result);
   }catch{return reply({error:"operation_not_confirmed"},503);}
