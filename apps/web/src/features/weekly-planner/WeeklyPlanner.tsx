@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ColorSeason } from "@swatchwell/color-engine";
-import { generateOutfits } from "@swatchwell/outfit-engine";
+import { generateOutfits, isBaseTop } from "@swatchwell/outfit-engine";
 import { useI18n, translateCategory } from "../../lib/i18n";
 import { supabase } from "../../lib/supabase";
 import { loadUserStyleData } from "../../lib/user-style-data";
 import { getWardrobePhotoUrl } from "../../lib/wardrobe-photos";
-import { toGeneratorWardrobe, type WardrobeGarment } from "../wardrobe/wardrobe-adapter";
+import { toGeneratorWardrobe, sortOutfitLayers, type WardrobeGarment } from "../wardrobe/wardrobe-adapter";
 import {
   createEmptyWeeklyPlan,
   generateWeeklyOutfits,
@@ -90,9 +90,9 @@ export default function WeeklyPlanner({ isPremium, isAuthenticated, onSignIn, on
 
   const generatorWardrobe = useMemo(
     () => toGeneratorWardrobe(wardrobe).filter((item) => isGarmentAvailable(garmentStatuses.find((status) => status.item_id === item.id)?.status)),
-    [wardrobe],
+    [wardrobe, garmentStatuses],
   );
-  const hasPlannerTop = generatorWardrobe.some((item) => item.category === "tshirt");
+  const hasPlannerTop = generatorWardrobe.some(isBaseTop);
   const hasPlannerTrousers = generatorWardrobe.some((item) => item.category === "pants");
   const hasPlannerSweater = generatorWardrobe.some((item) => item.category === "sweater");
   const hasPlannerShoes = generatorWardrobe.some((item) => item.category === "shoes");
@@ -295,7 +295,7 @@ export default function WeeklyPlanner({ isPremium, isAuthenticated, onSignIn, on
 
   const generateWeek = async () => {
     if (!hasPlannerTop || !hasPlannerTrousers || !hasPlannerSweater || !hasPlannerShoes) {
-      setError(t("Add at least one T-shirt, sweater, pair of trousers and shoes to generate complete outfits."));
+      setError(t("Add at least one shirt, T-shirt or polo, a sweater, trousers and shoes to generate complete outfits."));
       return;
     }
     setGenerating(true);
@@ -491,12 +491,12 @@ export default function WeeklyPlanner({ isPremium, isAuthenticated, onSignIn, on
       </div>
 
       {error && <div className="weekly-planner-error" role="alert">{error}</div>}
-      {!loading && wardrobe.length > 0 && (!hasPlannerTop || !hasPlannerTrousers || !hasPlannerSweater || !hasPlannerShoes) && <div className="weekly-planner-error" role="status">{t("The planner needs at least one T-shirt, sweater, pair of trousers and shoes. Add the missing pieces to your wardrobe.")}</div>}
+      {!loading && wardrobe.length > 0 && (!hasPlannerTop || !hasPlannerTrousers || !hasPlannerSweater || !hasPlannerShoes) && <div className="weekly-planner-error" role="status">{t("The planner needs a shirt, T-shirt or polo, a sweater, trousers and shoes. Add the missing pieces to your wardrobe.")}</div>}
 
       {!loading && wardrobe.length === 0 && (
         <div className="weekly-planner-empty">
           <h2>{t("Your wardrobe comes first.")}</h2>
-          <p>{t("Add a T-shirt, sweater, pair of trousers and shoes. Swatchwell needs all four pieces to build a complete outfit.")}</p>
+          <p>{t("Add a shirt, T-shirt or polo, a sweater, trousers and shoes. Swatchwell needs all four pieces to build a complete outfit.")}</p>
           <button className="primary-button" type="button" onClick={onOpenWardrobe}>{t("Open my wardrobe")}</button>
         </div>
       )}
@@ -538,10 +538,7 @@ export default function WeeklyPlanner({ isPremium, isAuthenticated, onSignIn, on
 
               {outfitItems.length > 0 ? (
                 <div className="weekly-planner-outfit">
-                  {[...outfitItems].sort((a, b) => {
-                    const order: Record<string, number> = { sweater: 0, tshirt: 1, pants: 2, shoes: 3, shirt: 4, polo: 4, jacket: 5, accessory: 6 };
-                    return (order[a.category] ?? 99) - (order[b.category] ?? 99);
-                  }).map((item) => {
+                  {sortOutfitLayers(outfitItems).map((item) => {
                     const wardrobeItem = wardrobe.find((entry) => entry.id === item.id);
                     return (
                       <div className="weekly-planner-garment" key={item.id}>

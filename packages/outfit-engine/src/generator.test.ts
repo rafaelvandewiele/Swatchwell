@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { generateOutfits } from "./generator";
+import { generateOutfits, getOutfitRankingScore, isCompleteLayeredOutfit } from "./generator";
 import { analyzeOutfitHarmony } from "./index";
 import type { ClothingItem } from "@swatchwell/shared";
 
@@ -83,12 +83,12 @@ describe("Outfit generator", () => {
     expect(results[0].harmony.seasonalCompatibility).toBeDefined();
   });
 
-  it("sorts results by score, highest first", () => {
+  it("sorts results by recommendation ranking, highest first", () => {
     const results = generateOutfits(wardrobe, { limit: 50 });
 
     for (let i = 1; i < results.length; i += 1) {
-      expect(results[i - 1].score).toBeGreaterThanOrEqual(
-        results[i].score,
+      expect(getOutfitRankingScore(results[i - 1])).toBeGreaterThanOrEqual(
+        getOutfitRankingScore(results[i]),
       );
     }
   });
@@ -115,7 +115,7 @@ describe("Outfit generator", () => {
     expect(results).toEqual([]);
   });
 
-  it("requires a sweater, T-shirt, trousers and shoes for complete layered outfits", () => {
+  it("requires a sweater, a base top, trousers and shoes for complete layered outfits", () => {
     const layered: ClothingItem[] = [
       { id: "tee", name: "White T-shirt", category: "tshirt", color: "#FFFFFF" },
       { id: "sweater", name: "Navy sweater", category: "sweater", color: "#26364A" },
@@ -127,6 +127,47 @@ describe("Outfit generator", () => {
     expect(results[0].items.map((item) => item.category)).toEqual(["tshirt", "pants", "shoes", "sweater"]);
     expect(generateOutfits(layered.filter((item) => item.category !== "sweater"), { requireCompleteLayers: true })).toEqual([]);
   });
+
+  it("accepts imported-style shirts and polos in complete layered outfits", () => {
+    const layers: ClothingItem[] = [
+      { id: "sweater", name: "Grey sweater", category: "sweater", color: "#888888" },
+      { id: "pants", name: "Navy trousers", category: "pants", color: "#26364A" },
+      { id: "shoes", name: "Brown shoes", category: "shoes", color: "#684B35" },
+    ];
+    const shirt: ClothingItem = { id: "new-shirt", name: "Striped Oxford", category: "shirt", color: "#A9C9E9", extraColors: ["#FFFFFF"], pattern: "striped" };
+    const polo: ClothingItem = { ...shirt, id: "polo", name: "Polo", category: "polo" };
+    for (const top of [shirt, polo]) {
+      const result = generateOutfits([top, ...layers], { requireCompleteLayers: true });
+      expect(result).toHaveLength(1);
+      expect(result[0].items).toContain(top);
+      expect(isCompleteLayeredOutfit(result[0].items)).toBe(true);
+      expect(result[0].harmony.normalizedGarments.find(item => item.id === top.id)?.extraColors).toEqual(["#FFFFFF"]);
+    }
+    expect(isCompleteLayeredOutfit([shirt,polo,...layers])).toBe(false);
+  });
+
+  it("prefers shirts to equally harmonious polos and T-shirts without inflating the compatibility score", () => {
+    const tops: ClothingItem[] = [
+      { id: "a-tee", name: "T-shirt", category: "tshirt", color: "#A9C9E9" },
+      { id: "b-polo", name: "Polo", category: "polo", color: "#A9C9E9" },
+      { id: "z-shirt", name: "Shirt", category: "shirt", color: "#A9C9E9" },
+    ];
+    const pants: ClothingItem = { id: "pants", name: "Trousers", category: "pants", color: "#26364A" };
+    const outfits = generateOutfits([...tops,pants], {limit: 3});
+    expect(outfits.map(outfit => outfit.items[0].category)).toEqual(["shirt","tshirt","polo"]);
+    expect(new Set(outfits.map(outfit => outfit.score)).size).toBe(1);
+    expect(getOutfitRankingScore(outfits[0]) - getOutfitRankingScore(outfits[1])).toBe(3);
+    expect(getOutfitRankingScore({...outfits[1], score: outfits[0].score + 4})).toBeGreaterThan(getOutfitRankingScore(outfits[0]));
+  });
+
+  it("does not exhaust the candidate budget on the first top before considering a later shirt", () => {
+    const tee: ClothingItem = { id: "a-tee", name: "T-shirt", category: "tshirt", color: "#A9C9E9" };
+    const shirt: ClothingItem = { ...tee, id: "z-shirt", name: "Shirt", category: "shirt" };
+    const pants: ClothingItem[] = Array.from({length: 100}, (_,i) => ({id:"pants-"+i,name:"Trousers",category:"pants",color:"#26364A"}));
+    const shoes: ClothingItem[] = Array.from({length: 50}, (_,i) => ({id:"shoes-"+i,name:"Shoes",category:"shoes",color:"#684B35"}));
+    const result = generateOutfits([tee,...pants,...shoes,shirt],{limit:1});
+    expect(result[0].items.some(item => item.id === shirt.id)).toBe(true);
+  }, 20_000);
 
   it("does not use a sweater as a replacement for a base top", () => {
     const sweaterOnlyWardrobe: ClothingItem[] = [

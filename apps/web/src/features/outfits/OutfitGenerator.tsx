@@ -10,10 +10,10 @@ import {
 } from "@swatchwell/color-engine";
 
 import {
-  analyzeOutfitHarmony,
   generateOutfits,
   type OutfitRecommendation,
 } from "@swatchwell/outfit-engine";
+import { reconcileSavedOutfits, type StoredOutfit } from "./saved-outfits";
 
 import { getSeasonLabel } from "../color-profile/color-profile";
 
@@ -31,10 +31,6 @@ interface StoredWardrobeItem extends WardrobeGarment {
   notes: string;
   imageKey: string;
   createdAt: number;
-}
-
-interface StoredOutfit {
-  outfit: OutfitRecommendation;
 }
 
 
@@ -69,71 +65,6 @@ function isOutfitRecommendation(
       (note: unknown) => typeof note === "string",
     )
   );
-}
-
-function reconcileSavedOutfits(
-  saved: StoredOutfit[],
-  wardrobe: StoredWardrobeItem[],
-  season?: ColorSeason,
-): StoredOutfit[] {
-  const availableItems = new Map(
-    toGeneratorWardrobe(wardrobe).map((item) => [item.id, item]),
-  );
-
-  return saved.flatMap(({ outfit }) => {
-    const items = outfit.items
-      .map((item) => availableItems.get(item.id))
-      .filter(
-        (item): item is NonNullable<typeof item> =>
-          item !== undefined,
-      );
-
-    const hasTop = items.some((item) =>
-      item.category === "tshirt",
-    );
-
-    const hasTrousers = items.some((item) => item.category === "pants");
-    const hasSweater = items.some((item) => item.category === "sweater");
-    const hasShoes = items.some((item) => item.category === "shoes");
-
-    // Keep only favourites that still form a complete outfit.
-    if (!hasTop || !hasTrousers || !hasSweater || !hasShoes) {
-      return [];
-    }
-
-    const harmony = analyzeOutfitHarmony(
-      items.map((item) => ({
-        id: item.id,
-        name: item.name,
-        color: item.color,
-        extraColors: item.extraColors,
-        pattern: item.pattern,
-      })),
-      season,
-    );
-
-    const explanation = [...harmony.recommendations];
-
-    if (harmony.seasonalCompatibility !== undefined) {
-      explanation.push(
-        `Seasonal palette compatibility: ${harmony.seasonalCompatibility}/100.`,
-      );
-    }
-
-    return [
-      {
-        outfit: {
-          ...outfit,
-          id: items.map((item) => item.id).sort().join("-"),
-          items,
-          score: harmony.score,
-          rating: harmony.rating,
-          harmony,
-          explanation,
-        },
-      },
-    ];
-  });
 }
 
 function OutfitCard({
@@ -241,6 +172,7 @@ export default function OutfitGenerator({ isPremium = false }: { isPremium?: boo
   const [savedOutfits, setSavedOutfits] = useState<StoredOutfit[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
   const [garmentStatuses, setGarmentStatuses] = useState<GarmentStatusRecord[]>([]);
   const [wearHistory, setWearHistory] = useState<OutfitWearRecord[]>([]);
   const [repeatDays, setRepeatDays] = useState(7);
@@ -267,6 +199,7 @@ export default function OutfitGenerator({ isPremium = false }: { isPremium?: boo
     async function loadForUser(id: string | null) {
       const current = ++generation;
       setUserId(id);
+      setLoadedUserId(null);
       setWardrobe([]);
       setSavedOutfits([]);
       setSeason(undefined);
@@ -297,12 +230,14 @@ export default function OutfitGenerator({ isPremium = false }: { isPremium?: boo
           supabase.from("user_outfit_wear_events").select("id,item_ids,outfit_name,worn_on").eq("user_id", id).order("worn_on", { ascending: false }),
           supabase.from("user_outfit_rotation_settings").select("repeat_days").eq("user_id", id).maybeSingle(),
         ]);
+        if (!active || current !== generation) return;
         if (statusResult.error && !isMissingRotationMigration(statusResult.error.message)) throw statusResult.error;
         if (historyResult.error && !isMissingRotationMigration(historyResult.error.message)) throw historyResult.error;
         if (profileResult.error && !isMissingRotationMigration(profileResult.error.message)) throw profileResult.error;
         setGarmentStatuses((statusResult.data ?? []) as GarmentStatusRecord[]);
         setWearHistory((historyResult.data ?? []) as OutfitWearRecord[]);
         setRepeatDays([0,7,14,30].includes(profileResult.data?.repeat_days) ? profileResult.data!.repeat_days : 7);
+        setLoadedUserId(id);
       } catch {
         if (active && current === generation) {
           setSaveError(t("Your personal style data could not be loaded. Please refresh."));
@@ -387,17 +322,18 @@ export default function OutfitGenerator({ isPremium = false }: { isPremium?: boo
 
     // Reconcile saved outfits with the current wardrobe.
     const reconciledSavedOutfits = useMemo(
-      () => reconcileSavedOutfits(savedOutfits, wardrobe.filter((item) => isGarmentAvailable(garmentStatuses.find((status) => status.item_id === item.id)?.status, includeUnavailable)), season),
-      [savedOutfits, wardrobe, season, garmentStatuses, includeUnavailable],
+      () => reconcileSavedOutfits(savedOutfits, wardrobe, season),
+      [savedOutfits, wardrobe, season],
     );
 
     // Keep reconciled favourites in the active account.
     useEffect(() => {
-      if (!userId || loading) return;
-      void saveUserStyleData({ savedOutfits: reconciledSavedOutfits }).catch(() => {
+      if (!userId || loading || loadedUserId !== userId) return;
+      if (JSON.stringify(savedOutfits) === JSON.stringify(reconciledSavedOutfits)) return;
+      void saveUserStyleData({ savedOutfits: reconciledSavedOutfits }, userId).catch(() => {
         setSaveError(t("Your saved outfits could not be synchronised."));
       });
-    }, [reconciledSavedOutfits, userId, loading]);
+    }, [reconciledSavedOutfits, savedOutfits, userId, loadedUserId, loading]);
 
   const topCount = wardrobe.filter((item) =>
     ["Shirts", "T-shirts", "Polo shirts"].includes(item.category),
@@ -420,7 +356,7 @@ export default function OutfitGenerator({ isPremium = false }: { isPremium?: boo
     }
 
     async function toggleSavedOutfit(outfit: OutfitRecommendation) {
-      if (!userId || loading) return;
+      if (!userId || loading || loadedUserId !== userId) return;
 
       const alreadySaved = reconciledSavedOutfits.some(
         (saved) => saved.outfit.id === outfit.id,
@@ -430,7 +366,7 @@ export default function OutfitGenerator({ isPremium = false }: { isPremium?: boo
         : [...reconciledSavedOutfits, { outfit }];
 
       try {
-        await saveUserStyleData({ savedOutfits: updated });
+        await saveUserStyleData({ savedOutfits: updated }, userId);
         setSavedOutfits(updated);
         setSaveError("");
       } catch {
@@ -450,6 +386,7 @@ export default function OutfitGenerator({ isPremium = false }: { isPremium?: boo
         ),
       );
       setSeason(data.colorProfile?.analysis?.season);
+      setLoadedUserId(userId);
       setSaveError("");
     } catch {
       setSaveError(t("Your wardrobe could not be refreshed."));
@@ -597,7 +534,7 @@ export default function OutfitGenerator({ isPremium = false }: { isPremium?: boo
             <h2>{t("A few more essentials.")}</h2>
 
             <p>
-              {t("Add at least one shirt, T-shirt or polo shirt and one pair of trousers to create complete outfit combinations.")}
+              {t("Add a shirt, T-shirt or polo, a sweater, trousers and shoes to build a complete outfit. Unavailable or recently worn combinations may be excluded.")}
             </p>
           </div>
         )}

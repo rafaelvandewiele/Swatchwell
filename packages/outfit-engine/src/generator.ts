@@ -14,7 +14,7 @@ export interface OutfitGeneratorOptions {
   limit?: number;
   includeJackets?: boolean;
   includeAccessories?: boolean;
-  /** Requires a complete layered look: sweater, T-shirt, trousers and shoes. */
+  /** Requires a sweater, one shirt/T-shirt/polo, trousers and shoes. */
   requireCompleteLayers?: boolean;
 }
 
@@ -32,6 +32,24 @@ const BASE_TOP_CATEGORIES: ClothingCategory[] = [
   "tshirt",
   "polo",
 ];
+
+/** All wardrobe tops are eligible, whether imported or added manually. */
+export function isBaseTop(item: Pick<ClothingItem, "category">): boolean {
+  return BASE_TOP_CATEGORIES.includes(item.category);
+}
+
+export function isCompleteLayeredOutfit(items: readonly ClothingItem[]): boolean {
+  return items.filter(isBaseTop).length === 1 &&
+    ["sweater", "pants", "shoes"].every(category => items.some(item => item.category === category));
+}
+
+// A small classic-style preference influences ranking, not the displayed
+// colour/pattern/season compatibility score. A >3-point harmony difference
+// still outweighs the preference, and occasion/rotation rules can override it.
+export const SHIRT_RANKING_BONUS = 3;
+export function getOutfitRankingScore(outfit: Pick<OutfitRecommendation, "score" | "items">): number {
+  return outfit.score + (outfit.items.some(item => item.category === "shirt") ? SHIRT_RANKING_BONUS : 0);
+}
 
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 50;
@@ -87,7 +105,7 @@ function validateOptions(options: OutfitGeneratorOptions): number {
   return limit;
 }
 
-function createRecommendation(
+export function createOutfitRecommendation(
   items: ClothingItem[],
   season?: ColorSeason,
 ): OutfitRecommendation {
@@ -130,9 +148,7 @@ export function generateOutfits(
 
   const limit = validateOptions(options);
 
-  const baseTops = wardrobe.filter((item) =>
-    options.requireCompleteLayers ? item.category === "tshirt" : BASE_TOP_CATEGORIES.includes(item.category),
-  );
+  const baseTops = wardrobe.filter(isBaseTop);
 
   const sweaters = wardrobe.filter(
     (item) => item.category === "sweater",
@@ -175,59 +191,33 @@ export function generateOutfits(
   const recommendations: OutfitRecommendation[] = [];
   const seen = new Set<string>();
 
-  for (const top of baseTops) {
-    for (const bottom of pants) {
-      for (const shoe of shoeOptions) {
-        for (const sweater of sweaterOptions) {
-          for (const jacket of jacketOptions) {
-            for (const accessory of accessoryOptions) {
-              const outfit = [
-                top,
-                bottom,
-                shoe,
-                sweater,
-                jacket,
-                accessory,
-              ].filter(
-                (item): item is ClothingItem => item !== undefined,
-              );
-
-              const id = outfit
-                .map((item) => item.id)
-                .sort()
-                .join("-");
-
+  // Iterate tops in the inner loop so an early T-shirt with thousands of
+  // combinations cannot consume the entire bounded candidate budget before
+  // later shirts or polos are ever evaluated.
+  candidateLoop: for (const bottom of pants) {
+    for (const shoe of shoeOptions) {
+      for (const sweater of sweaterOptions) {
+        for (const jacket of jacketOptions) {
+          for (const accessory of accessoryOptions) {
+            for (const top of baseTops) {
+              const outfit = [top, bottom, shoe, sweater, jacket, accessory]
+                .filter((item): item is ClothingItem => item !== undefined);
+              const id = outfit.map((item) => item.id).sort().join("-");
               if (seen.has(id)) continue;
-
               seen.add(id);
-
-              recommendations.push(
-                createRecommendation(outfit, options.season),
-              );
-
-              if (recommendations.length >= MAX_CANDIDATES) {
-                break;
-              }
+              recommendations.push(createOutfitRecommendation(outfit, options.season));
+              if (recommendations.length >= MAX_CANDIDATES) break candidateLoop;
             }
-
-            if (recommendations.length >= MAX_CANDIDATES) break;
           }
-
-          if (recommendations.length >= MAX_CANDIDATES) break;
         }
-
-        if (recommendations.length >= MAX_CANDIDATES) break;
       }
-
-      if (recommendations.length >= MAX_CANDIDATES) break;
     }
-
-    if (recommendations.length >= MAX_CANDIDATES) break;
   }
 
   return recommendations
     .sort(
       (first, second) =>
+        getOutfitRankingScore(second) - getOutfitRankingScore(first) ||
         second.score - first.score ||
         first.id.localeCompare(second.id),
     )

@@ -1,6 +1,6 @@
 import type { ClothingItem } from "@swatchwell/shared";
 import type { ColorSeason } from "@swatchwell/color-engine";
-import { generateOutfits, type OutfitRecommendation } from "@swatchwell/outfit-engine";
+import { generateOutfits, isBaseTop, isCompleteLayeredOutfit, getOutfitRankingScore, type OutfitRecommendation } from "@swatchwell/outfit-engine";
 
 export const PLANNER_OCCASIONS = [
   "Everyday",
@@ -156,14 +156,9 @@ export function getWeatherFit(outfit: OutfitRecommendation, weather: PlannerWeat
   return hasLayer ? -2 : 1;
 }
 
-function isCompleteLayeredOutfit(items: ClothingItem[]): boolean {
-  const categories = new Set(items.map((item) => item.category));
-  return categories.has("sweater") && categories.has("tshirt") && categories.has("pants") && categories.has("shoes");
-}
-
 function getOutfitCoreKey(items: OutfitRecommendation["items"]): string {
   return items
-    .filter((item) => ["sweater", "tshirt", "pants"].includes(item.category))
+    .filter((item) => isBaseTop(item) || item.category === "sweater" || item.category === "pants")
     .map((item) => item.id)
     .sort()
     .join("-");
@@ -176,7 +171,7 @@ function selectCandidate(
 ): OutfitRecommendation | undefined {
   return [...pool].sort((first, second) => {
     const value = (candidate: OutfitRecommendation) =>
-      candidate.score
+      getOutfitRankingScore(candidate)
       + getOccasionFit(candidate, day.occasion) * 5
       + getWeatherFit(candidate, day.weather) * 4
       - candidate.items.reduce((sum, item) => sum + (usage.get(item.id) ?? 0) * 5, 0);
@@ -205,10 +200,7 @@ export function generateWeeklyOutfits(
   });
   const availableIds = new Set(wardrobe.map((item) => item.id));
   const validCandidates = candidates.filter((outfit) =>
-    outfit.items.some((item) => item.category === "sweater") &&
-    outfit.items.some((item) => item.category === "tshirt") &&
-    outfit.items.some((item) => item.category === "pants") &&
-    outfit.items.some((item) => item.category === "shoes") &&
+    isCompleteLayeredOutfit(outfit.items) &&
     outfit.items.every((item) => availableIds.has(item.id)),
   );
   const usage = new Map<string, number>();

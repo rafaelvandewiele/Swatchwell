@@ -86,12 +86,42 @@ describe("weekly outfit selection", () => {
     expect(new Set(coreLooks).size).toBe(coreLooks.length);
     for (const day of result.days) {
       if (day.itemIds) {
-        expect(day.itemIds.some((id) => id.startsWith("tee-"))).toBe(true);
+        expect(day.itemIds.some((id) => id.startsWith("tee-") || id.startsWith("shirt-"))).toBe(true);
         expect(day.itemIds.some((id) => id.startsWith("sweater-"))).toBe(true);
         expect(day.itemIds.some((id) => id.startsWith("pants-"))).toBe(true);
         expect(day.itemIds.some((id) => id.startsWith("shoes-"))).toBe(true);
       }
     }
+  });
+
+  it("generates and preserves shirt-only and polo-only layered outfits without needing a T-shirt", () => {
+    const layers = wardrobe.filter(item => !["shirt","tshirt"].includes(item.category));
+    const days = createEmptyWeeklyPlan("2026-11-16").days;
+    for (const category of ["shirt","polo"] as const) {
+      const top = {id:"imported-"+category,name:"Imported "+category,category,color:"#A9C9E9",pattern:"striped" as const};
+      const items = [top,...layers];
+      const result = generateWeeklyOutfits(items,undefined,days);
+      expect(result.days[0].itemIds).toContain(top.id);
+      const pinned = { ...result.days[0], pinned:true };
+      const plan = {weekStart:"2026-11-16",days:[pinned,...result.days.slice(1)]};
+      expect(sanitizeWeeklyPlanForWardrobe(plan,new Set(items.map(item=>item.id)),items).days[0]).toEqual(pinned);
+      expect(generateWeeklyOutfits(items,undefined,plan.days).days[0]).toEqual(pinned);
+    }
+  });
+
+  it("distinguishes different shirts as different core looks and prefers shirts at equal harmony", () => {
+    const layers = wardrobe.filter(item => !["shirt","tshirt"].includes(item.category) && ["sweater-1","pants-1","shoes-1"].includes(item.id));
+    const tops = [
+      {id:"a-tee",name:"T-shirt",category:"tshirt" as const,color:"#FFFFFF"},
+      {id:"b-polo",name:"Polo",category:"polo" as const,color:"#FFFFFF"},
+      {id:"z-shirt1",name:"Shirt one",category:"shirt" as const,color:"#FFFFFF"},
+      {id:"z-shirt2",name:"Shirt two",category:"shirt" as const,color:"#FFFFFF"},
+    ];
+    const result = generateWeeklyOutfits([...tops,...layers],undefined,createEmptyWeeklyPlan("2026-11-16").days);
+    expect(result.days[0].itemIds?.some(id=>id.startsWith("z-shirt"))).toBe(true);
+    expect(result.days.flatMap(day=>day.itemIds??[])).toContain("z-shirt1");
+    expect(result.days.flatMap(day=>day.itemIds??[])).toContain("z-shirt2");
+    expect(result.days.filter(day=>day.itemIds)).toHaveLength(4);
   });
 
   it("clears saved outfit references that do not belong to the signed-in user's wardrobe", () => {
