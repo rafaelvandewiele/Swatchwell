@@ -15,3 +15,7 @@ The owner has requested careful use of the monthly 3,000-minute allowance and **
 - Before any release, confirm the applicable tests, the exact commit, and the deployment outcome. If tests cannot be run without consuming the remaining budget, keep the work staged and clearly mark it unverified.
 
 References: [GitHub skip workflow runs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/skip-workflow-runs), [Cloudflare Pages skip a build](https://developers.cloudflare.com/pages/configuration/git-integration/github-integration/#skipping-a-build-via-a-commit-message).
+
+## Dependency-free importer check
+
+Run `npm run test:import:offline` locally with Node.js 22.16 or later. This command uses the built-in Node test runner and actual TypeScript importer modules, with no dependency installation, GitHub runner, external requests or Supabase project. The explicit test filenames use `.check.mts` so they are not picked up as Vitest test files. It checks all recognised retailer host mappings using synthetic product fixtures, variant isolation, redirects, byte limits, JPEG validation and source-URL privacy. It is not a substitute for the full build, the Vitest suite or live retailer verification. When the importer changes, keep the offline fixtures and ordinary tests consistent.
