@@ -67,6 +67,8 @@ describe("product metadata", () => {
     const imageRoot = "https://image.uniqlo.com/UQ/ST3/eu/imagesgoods/486578/item/";
     const html = '<meta property="og:type" content="product"><meta property="og:title" content="Oxford Shirt (Striped)"><meta property="og:image" content="'+imageRoot+'eugoods_01_486578.jpg"><img src="'+imageRoot+'eugoods_65_486578.jpg"><img src="'+imageRoot+'eugoods_65_486578_detail.jpg">';
     expect(parseProduct(html,page)?.imageUrls).toEqual([imageRoot+"eugoods_65_486578.jpg"]);
+    page.searchParams.set("colorDisplayCode", "[");
+    expect(() => parseProduct(html,page)).not.toThrow();
   });
   it("does not use a parent page's default image for a specifically selected structured variant", () => {
     const group = {"@type":"ProductGroup",name:"Oxford shirt",hasVariant:[

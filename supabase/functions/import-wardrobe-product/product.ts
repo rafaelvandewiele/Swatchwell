@@ -166,12 +166,15 @@ function imageFilename(url: URL): string {
   const name = url.pathname.split("/").pop() ?? "";
   try { return decodeURIComponent(name).toLowerCase(); } catch { return name.toLowerCase(); }
 }
-function imageViewScore(url: URL): number {
+function imageViewScore(url: URL, sku?: string): number {
   const filename = imageFilename(url);
-  const tokens = filename.replace(/\.[a-z0-9]+$/i, "").split(/[^a-z0-9]+/);
+  const stem = filename.replace(/\.[a-z0-9]+$/i, "");
+  const tokens = (sku ? stem.slice(sku.length) : stem).split(/[^a-z0-9]+/);
   const has = (...words: string[]) => words.some(word => tokens.includes(word));
-  if (has("logo", "swatch", "placeholder", "icon", "banner", "spinner", "loading", "sizeguide", "thumbnail", "thumb")) return -100;
-  if (has("detail", "details", "closeup", "close", "macro", "texture", "fabric", "feature", "features", "cuff", "collar", "zoom")) return -100;
+  if (has("swatch", "placeholder", "icon", "banner", "spinner", "loading", "sizeguide", "thumbnail", "thumb")) return -100;
+  if (has("detail", "details", "closeup", "macro", "feature", "features", "zoom")) return -100;
+  if (sku && has("collar", "cuff", "fabric", "texture", "logo")) return -100;
+  if (!sku && /(?:^|[_-])(?:logo|swatch|collar|cuff|fabric|texture)(?:[_-]\d+)?$/.test(stem)) return -100;
   // A shirt styled under a jacket or with a tie isn't a clear wardrobe photo.
   if (has("model") && has("suit", "tie", "styled", "lifestyle")) return -100;
   if (has("flat", "flatlay", "packshot", "ghost", "cutout", "isolated", "laydown")) return 60;
@@ -201,7 +204,8 @@ function rankProductImages(raw: string[], page: URL): string[] {
   if (!retailer) return [];
   const sku = exactSku(page);
   const uniqloId = retailer === "uniqlo" ? page.pathname.match(/\/products\/E(\d{5,})/i)?.[1] : undefined;
-  const uniqloCode = uniqloId ? page.searchParams.get("colorDisplayCode") : null;
+  const requestedCode = uniqloId ? page.searchParams.get("colorDisplayCode") : null;
+  const uniqloCode = requestedCode && /^\d{2}$/.test(requestedCode) ? requestedCode : null;
   const candidates: { url: URL; score: number; resolution: number; index: number }[] = [];
   for (const [index, value] of raw.entries()) {
     if (!value) continue;
@@ -210,7 +214,7 @@ function rankProductImages(raw: string[], page: URL): string[] {
       const allowed = retailerUrl(url.href, retailer, true);
       if (!allowed) continue;
       if (sku && !skuMatchesImage(allowed.url, sku)) continue;
-      const score = imageViewScore(allowed.url);
+      const score = imageViewScore(allowed.url, sku);
       if (score <= -100) continue;
       // On UNIQLO's public image CDN, colour-specific "goods_XX" assets
       // must match the selected colour, rather than a default variant.
@@ -389,7 +393,7 @@ export function parseProduct(html: string, page: URL) {
       if (uniqlo) {
         const id = page.pathname.match(/\/products\/E(\d{5,})/i)?.[1];
         const code = page.searchParams.get("colorDisplayCode");
-        return !!id && !!code && link.hostname === "image.uniqlo.com" &&
+        return !!id && !!code && /^\d{2}$/.test(code) && link.hostname === "image.uniqlo.com" &&
           link.pathname.includes("/imagesgoods/" + id + "/") &&
           new RegExp("(?:^|[a-z])goods_" + code + "(?:[_.-]|$)", "i").test(imageFilename(link));
       }

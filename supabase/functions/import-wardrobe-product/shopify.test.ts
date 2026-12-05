@@ -22,6 +22,12 @@ describe("Shopify public product API", () => {
     expect(parseShopifyProduct(sample, new URL("https://colorfulstandard.com/products/another-shirt"))).toBeNull();
     expect(parseShopifyProduct({ ...sample, handle: "oxford-polar-blue", options: [{name:"Size", values:["S","M"]}] }, new URL("https://colorfulstandard.com/products/oxford-polar-blue"))?.colors).toEqual(["#A9C9E9"]);
   });
+  it("keeps a legitimate product photo whose name contains a clothing construction term", () => {
+    const product = { ...sample, title:"Open Collar Shirt", options:[{name:"Size",values:["S","M"]}],
+      featured_image:"//cdn.shopify.com/Organic_Collar_Shirt_White_1.jpg",
+      images:["//cdn.shopify.com/Organic_Collar_Shirt_White_1.jpg"], variants:[] };
+    expect(parseShopifyProduct(product,new URL("https://colorfulstandard.com/products/oxford-shirt"))?.imageUrls).toEqual(["https://cdn.shopify.com/Organic_Collar_Shirt_White_1.jpg"]);
+  });
   it("fetches JSON then imports only an allowlisted verified product photo", async () => {
     const request = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(JSON.stringify(sample), {headers: {"content-type": "text/javascript; charset=utf-8"}}))
