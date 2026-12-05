@@ -41,7 +41,10 @@ try{
  `);
  const snapshot=async(sql)=> (await db.query(sql)).rows;
  const before=await snapshot(`select (select jsonb_agg(to_jsonb(g)) from public.user_garment_wear_events g where user_id='${id}') as garments,(select jsonb_agg(to_jsonb(o)) from public.user_outfit_wear_events o where user_id='${id}') as outfits,(select jsonb_agg(to_jsonb(p)) from public.user_weekly_plans p where user_id='${id}') as plans`);
- await db.exec(read("supabase/review/atomic-wear-history.sql"));
+ const review=read("supabase/review/atomic-wear-history.sql");
+ assert.ok(!/ as \$|^\$;$/m.test(review),"unbalanced SQL body delimiter");
+ assert.equal((review.match(/ as \$\$/gm)||[]).length,(review.match(/^\$\$;$/gm)||[]).length);
+ await db.exec(review);
  const after=await snapshot(`select (select jsonb_agg(to_jsonb(g)-'legacy_unknown'-'manual_support') from public.user_garment_wear_events g where user_id='${id}') as garments,(select jsonb_agg(to_jsonb(o)-'legacy_unknown') from public.user_outfit_wear_events o where user_id='${id}') as outfits,(select jsonb_agg(to_jsonb(p)-'plan_revision') from public.user_weekly_plans p where user_id='${id}') as plans`);
  assert.deepEqual(after,before);
  const flags=await snapshot(`select (select bool_and(legacy_unknown and not manual_support) from public.user_garment_wear_events) as garments_preserved,(select bool_and(legacy_unknown) from public.user_outfit_wear_events) as outfits_preserved,(select count(*)=0 from public.outfit_wear_contributions) as no_inferred_links,(select count(*)=0 from public.weekly_plan_wear_links) as no_inferred_plan_links`);
@@ -54,4 +57,7 @@ try{
  const remaining=await snapshot("select count(*)::int as users from auth.users");
  assert.deepEqual(remaining,[{users:1}]);
  console.log("PASS synthetic transaction fixtures rolled back");
+}catch(error){
+ console.error("Isolated SQL failure:",error?.message??String(error),"code",error?.code,"position",error?.position,"where",error?.where);
+ process.exitCode=1;
 }finally{await db.close();}

@@ -28,7 +28,7 @@ vi.mock("../apps/web/src/lib/supabase.ts",()=>({supabase:{
  },
  removeChannel:async(channel:any)=>{for(const fn of channel.callbacks)fake.realtime.delete(fn);}
 }}));
-import {useWearHistory,type WearCommand} from "../apps/web/src/features/outfit-history/useWearHistory";
+import {useWearHistory} from "../apps/web/src/features/outfit-history/useWearHistory";
 
 const A="8ba153e0-9c70-4ff0-8ff1-f3c799d4fa01",B="8ba153e0-9c70-4ff0-8ff1-f3c799d4fa02";
 const row=(id:string,item_id:string)=>({id,item_id,worn_on:"2026-01-05"});

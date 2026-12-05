@@ -35,20 +35,30 @@ jobs:
       - name: Check runner policy without dependencies
         run: node scripts/check-ci-runners.mjs
       - name: Install dependencies
+        id: install
         run: npm ci
-      - name: Isolated wear history regression suites (one-off release check)
+      - name: Install isolated regression runtime
+        id: isolated
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         shell: bash
         run: |
           runtime="$RUNNER_TEMP/swatchwell-wear-tests"
           mkdir -p "$runtime"
           printf '{"private":true}' > "$runtime/package.json"
           npm install --prefix "$runtime" --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.3.16 jsdom@26.1.0
-          export SWATCHWELL_WEAR_TEST_RUNTIME="$runtime"
-          node scripts/wear-history-db.check.mjs
-          npx vitest run --config scripts/wear-history-account.vitest.config.mts
+          printf 'SWATCHWELL_WEAR_TEST_RUNTIME=%s\n' "$runtime" >> "$GITHUB_ENV"
+      - name: Isolated wear history PostgreSQL checks
+        if: ${{ !cancelled() && steps.isolated.outcome == 'success' }}
+        run: node scripts/wear-history-db.check.mjs
+      - name: Actual React wear hook checks
+        if: ${{ !cancelled() && steps.isolated.outcome == 'success' }}
+        run: npx vitest run --config scripts/wear-history-account.vitest.config.mts
       - name: Run unit tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm test
       - name: Build web application
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run build:web
       - name: Check mobile TypeScript
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm exec --workspace=@swatchwell/mobile -- tsc --noEmit

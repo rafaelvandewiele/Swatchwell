@@ -58,19 +58,19 @@ revoke truncate,references,trigger on public.user_weekly_plans from public,anon,
 -- These helpers are internal, with no RPC permission for public clients.
 -- Match both persisted snake-case and historical camel-case representations.
 create function public.weekly_worn_projection(p_days jsonb) returns jsonb
-language sql immutable security invoker set search_path='' as $
+language sql immutable security invoker set search_path='' as $$
  select coalesce(jsonb_agg(jsonb_build_object('date',d->>'date',
    'items',case when jsonb_typeof(d->'item_ids')='array' then d->'item_ids' else d->'itemIds' end,
    'worn',coalesce(nullif(d->'worn_at','null'::jsonb),nullif(d->'wornAt','null'::jsonb))) order by d->>'date'),'[]'::jsonb)
  from jsonb_array_elements(p_days) d
  where coalesce(nullif(d->'worn_at','null'::jsonb),nullif(d->'wornAt','null'::jsonb)) is not null;
-$;
+$$;
 -- Invoker trigger needs execute on this pure helper; it reads no table or secret.
 revoke all on function public.weekly_worn_projection(jsonb) from public,anon;
 grant execute on function public.weekly_worn_projection(jsonb) to authenticated,service_role;
 
 create function public.guard_weekly_wear_fields() returns trigger
-language plpgsql security invoker set search_path='' as $
+language plpgsql security invoker set search_path='' as $$
 begin
  if tg_op='DELETE' then
    if current_user='authenticated' and public.weekly_worn_projection(old.days)<>'[]'::jsonb then
@@ -102,7 +102,7 @@ begin
  end if;
  return new;
 end;
-$;
+$$;
 revoke all on function public.guard_weekly_wear_fields() from public,anon,authenticated;
 create trigger guard_weekly_wear_fields before insert or update or delete on public.user_weekly_plans
 for each row execute function public.guard_weekly_wear_fields();
@@ -269,7 +269,7 @@ grant execute on function public.mutate_wear_history(uuid,uuid,bigint,text,uuid,
 -- excludes every coordinated mutation while this page is being constructed.
 create function public.wear_history_page(p_actor_id uuid,p_expected_user_id uuid,p_kind text,
   p_expected_revision bigint default null,p_after_id uuid default null)
-returns jsonb language plpgsql security invoker set search_path='' as $
+returns jsonb language plpgsql security invoker set search_path='' as $$
 declare v_revision bigint; v_rows jsonb; v_next uuid;
 begin
  if current_user<>'service_role' or p_actor_id is null or p_actor_id is distinct from p_expected_user_id then
@@ -298,7 +298,7 @@ begin
  end if;
  return jsonb_build_object('status','ok','revision',v_revision,'rows',v_rows,'next_after_id',v_next);
 end;
-$;
+$$;
 revoke all on function public.wear_history_page(uuid,uuid,text,bigint,uuid) from public,anon,authenticated;
 grant execute on function public.wear_history_page(uuid,uuid,text,bigint,uuid) to service_role;
 
@@ -307,7 +307,7 @@ grant execute on function public.wear_history_page(uuid,uuid,text,bigint,uuid) t
 create function public.mutate_weekly_plan_wear(p_actor_id uuid,p_expected_user_id uuid,p_expected_revision bigint,
  p_action text,p_plan_id uuid,p_plan_revision bigint,p_worn_on date,
  p_entry_id uuid default null,p_item_ids text[] default null,p_name text default null)
-returns jsonb language plpgsql security invoker set search_path='' as $
+returns jsonb language plpgsql security invoker set search_path='' as $$
 declare
  v_plan public.user_weekly_plans%rowtype;
  v_day jsonb; v_index integer; v_count integer; v_revision bigint;
@@ -370,7 +370,7 @@ begin
    where user_id=p_actor_id and id=p_plan_id;
  return v_result;
 end;
-$;
+$$;
 revoke all on function public.mutate_weekly_plan_wear(uuid,uuid,bigint,text,uuid,bigint,date,uuid,text[],text) from public,anon,authenticated;
 grant execute on function public.mutate_weekly_plan_wear(uuid,uuid,bigint,text,uuid,bigint,date,uuid,text[],text) to service_role;
 commit;
