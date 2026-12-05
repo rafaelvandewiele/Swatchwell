@@ -1,0 +1,187 @@
+// Pure product parsing and URL policy. Never execute scripts from retailer pages.
+const shops: Record<string, { pages: string[]; images: string[] }> = {
+  suitsupply: { pages: ["suitsupply.com", "www.suitsupply.com"], images: ["images.suitsupply.com", "cdn.suitsupply.com"] },
+  tyrwhitt: { pages: ["charlestyrwhitt.com", "www.charlestyrwhitt.com", "www.ctshirts.com", "ctshirts.com"], images: ["www.charlestyrwhitt.com", "charlestyrwhitt.com", "images.charlestyrwhitt.com", "charlestyrwhitt.scene7.com"] },
+  massimo: { pages: ["massimodutti.com", "www.massimodutti.com"], images: ["static.massimodutti.net", "static.massimodutti.com"] },
+  zara: { pages: ["zara.com", "www.zara.com"], images: ["static.zara.net"] },
+  ralph: { pages: ["ralphlauren.com", "www.ralphlauren.com", "ralphlauren.eu", "www.ralphlauren.eu", "ralphlauren.nl", "www.ralphlauren.nl", "ralphlauren.be", "www.ralphlauren.be"], images: ["www.ralphlauren.com", "rl.scene7.com"] },
+  hm: { pages: ["www2.hm.com", "www.hm.com", "hm.com"], images: ["image.hm.com"] },
+  uniqlo: { pages: ["uniqlo.com", "www.uniqlo.com"], images: ["image.uniqlo.com", "www.uniqlo.com"] },
+  zalando: { pages: ["zalando.be", "www.zalando.be", "zalando.nl", "www.zalando.nl", "zalando.de", "www.zalando.de", "zalando.fr", "www.zalando.fr", "zalando.com", "www.zalando.com"], images: ["img01.ztat.net", "img02.ztat.net", "img03.ztat.net", "img04.ztat.net", "img05.ztat.net"] },
+  mango: { pages: ["shop.mango.com", "mango.com", "www.mango.com"], images: ["st.mngbcn.com", "static.mango.com"] },
+  cos: { pages: ["cos.com", "www.cos.com"], images: ["media.cos.com", "image.hm.com"] },
+  arket: { pages: ["arket.com", "www.arket.com"], images: ["media.arket.com", "image.hm.com"] },
+  as: { pages: ["asos.com", "www.asos.com"], images: ["images.asos-media.com"] },
+  dickies: { pages: ["dickieslife.com", "www.dickieslife.com", "dickies.com", "www.dickies.com"], images: ["images.dickies.com", "dickieslife.com", "www.dickieslife.com"] },
+};
+
+export function retailerUrl(value: string, retailer?: string, image = false): { url: URL; retailer: string } | null {
+  if (typeof value !== "string" || value.length > 2048) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.port || url.username || url.password) return null;
+    const shop = Object.entries(shops).find(([name, entry]) =>
+      (!retailer || name === retailer) &&
+      (entry.pages.includes(url.hostname) || (image && entry.images.includes(url.hostname))),
+    );
+    if (!shop) return null;
+    url.hash = "";
+    return { url, retailer: shop[0] };
+  } catch { return null; }
+}
+
+type RecordValue = Record<string, unknown>;
+const record = (value: unknown): RecordValue | undefined => value && typeof value === "object" && !Array.isArray(value) ? value as RecordValue : undefined;
+const list = (value: unknown): unknown[] => Array.isArray(value) ? value : value === undefined || value === null ? [] : [value];
+const clean = (value: unknown, limit = 300): string => typeof value === "string" ? decode(value).replace(/\s+/g, " ").trim().slice(0, limit) : "";
+function decode(value: string) {
+  return value.replace(/&(?:amp|quot|apos|lt|gt|nbsp|#39|#x27|#\d{1,7}|#x[\da-f]{1,6});/gi, (entity) => {
+    const named: Record<string, string> = { "&amp;": "&", "&quot;": '"', "&apos;": "'", "&lt;": "<", "&gt;": ">", "&nbsp;": " ", "&#39;": "'", "&#x27;": "'" };
+    if (named[entity.toLowerCase()]) return named[entity.toLowerCase()];
+    const n = entity[2]?.toLowerCase() === "x" ? parseInt(entity.slice(3, -1), 16) : parseInt(entity.slice(2, -1), 10);
+    return n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : "";
+  });
+}
+function attributes(tag: string): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const match of tag.matchAll(/([a-z][\w:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>]+))/gi)) {
+    values[match[1].toLowerCase()] = decode(match[2] ?? match[3] ?? match[4] ?? "");
+  }
+  return values;
+}
+function hasType(entry: RecordValue, type: string) {
+  return list(entry["@type"]).some((value) => typeof value === "string" && value.split(/[/#]/).pop() === type);
+}
+function products(value: unknown): RecordValue[] {
+  const result: RecordValue[] = [];
+  const queue = list(value);
+  let count = 0;
+  while (queue.length && count++ < 250) {
+    const next = queue.shift();
+    if (Array.isArray(next)) { queue.push(...next.slice(0, 100)); continue; }
+    const node = record(next);
+    if (!node) continue;
+    if (hasType(node, "Product") || hasType(node, "ProductGroup")) result.push(node);
+    // Do not mix in related/recommended items or arbitrary variants.
+    for (const key of ["@graph", "mainEntity", "mainEntityOfPage"]) if (node[key]) queue.push(node[key]);
+  }
+  return result;
+}
+const normalize = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+function matches(text: string, expression: string) {
+  return new RegExp("(?:^|[^\\p{L}\\p{N}])(?:" + expression + ")(?=$|[^\\p{L}\\p{N}])", "iu").test(text);
+}
+const colourNames: [string, string][] = [
+  ["navy(?: blue)?|marine(?:blauw|blau)?|bleu marine|donkerblauw|dunkelblau|midnight blue", "#172D50"],
+  ["light blue|sky blue|lichtblauw|hellblau|bleu clair|bleu ciel", "#A9C9E9"],
+  ["dark green|donkergroen|dunkelgrun|vert fonce|forest green", "#244A36"],
+  ["olive(?: green)?|olijf(?:groen)?|oliv(?:grun)?|vert olive", "#687348"],
+  ["light grey|light gray|lichtgrijs|hellgrau|gris clair", "#C7C9CC"],
+  ["dark grey|dark gray|charcoal|donkergrijs|dunkelgrau|gris fonce|anthracite|antraciet", "#45474D"],
+  ["off[- ]white|ecru|ivory|ivoor|el fenbein|elfenbein|cream|creme|broken white|gebroken wit", "#F2EBDD"],
+  ["burgundy|bordeaux|wine red|wijnrood|weinrot", "#762C41"],
+  ["light pink|lichtroze|hellrosa|rose clair", "#F1C5D1"],
+  ["beige|sand|zand|sable|tan", "#C8B394"],
+  ["camel|cognac", "#B17A48"],
+  ["white|wit|weiss|blanc(?:he)?", "#FFFFFF"],
+  ["black|zwart|schwarz|noir(?:e)?", "#171717"],
+  ["grey|gray|grijs|grau|gris", "#8B8D91"],
+  ["blue|blauw|blau|bleu", "#416A9B"],
+  ["green|groen|grun|vert(?:e)?", "#477653"],
+  ["brown|bruin|braun|marron|brun", "#79573E"],
+  ["red|rood|rot|rouge", "#B43A3C"],
+  ["pink|roze|rosa|rose", "#DB87A8"],
+  ["purple|paars|violett|violet|lila", "#805C99"],
+  ["yellow|geel|gelb|jaune", "#E1BC53"],
+  ["orange|oranje", "#D77A3C"],
+];
+
+export function inferColors(value: string): string[] {
+  let text = normalize(value);
+  const hits: { index: number; color: string }[] = [];
+  for (const match of text.matchAll(/#[a-f0-9]{6}\b/gi)) hits.push({ index: match.index ?? 0, color: match[0].toUpperCase() });
+  for (const [expression, color] of colourNames) {
+    const re = new RegExp("(^|[^\\p{L}\\p{N}])(" + expression + ")(?=$|[^\\p{L}\\p{N}])", "giu");
+    text = text.replace(re, (full: string, prefix: string, name: string, index: number) => {
+      hits.push({ index: index + prefix.length, color });
+      return prefix + " ".repeat(name.length);
+    });
+  }
+  return [...new Set(hits.sort((a, b) => a.index - b.index).map((hit) => hit.color))].slice(0, 6);
+}
+
+export function inferPattern(value: string) {
+  const text = normalize(value);
+  if (matches(text, "houndstooth|pied[- ]de[- ]poule|pepita|hahnentritt")) return "houndstooth";
+  if (matches(text, "herringbone|visgraat|chevrons?|fischgrat")) return "herringbone";
+  if (matches(text, "paisley|cachemire print")) return "paisley";
+  if (matches(text, "strip(?:e[sd]?|ing)|pinstripes?|strepen|gestreept(?:e)?|ray(?:e|ee|es|ees|ures?)|streifen|gestreift(?:e[rsn]?)?")) return "striped";
+  if (matches(text, "check(?:ed|s)?|plaid|tartan|gingham|windowpane|ruit(?:en|jes)?|geruit(?:e)?|carreaux|vichy|kariert(?:e[rsn]?)?|karo")) return "checked";
+  if (matches(text, "polka[ -]dots?|dotted|stippen|gestipt|pois|gepunktet")) return "dotted";
+  if (matches(text, "floral|flower(?:ed|s)?|bloemen|fleuri(?:e)?|blumen")) return "floral";
+  if (matches(text, "graphic|printed|print|motif|bedrukt|imprime|bedruckt")) return "printed";
+  return undefined;
+}
+
+export function inferCategory(value: string) {
+  const text = normalize(value);
+  const rules: [string, string][] = [
+    ["polo(?: shirt)?|poloshirt|polohemd", "Polo shirts"],
+    ["t[- ]?shirts?|tee(?: shirt)?|tshirts?", "T-shirts"],
+    ["sweater|sweatshirt|hoodie|pullover|jumper|cardigan|knitwear|rollneck|turtleneck|trui|vest|pull|strick|strickjacke|gilet", "Sweaters"],
+    ["trousers?|pants|chinos?|jeans|shorts|broeken?|pantalons?|hose[n]?", "Trousers"],
+    ["blazer|jacket|coat|overcoat|parka|jas|mantel|veste|manteau|jacke|sakko|surchemise", "Outerwear"],
+    ["sneakers?|shoes?|loafers?|boots?|trainers?|schoenen|chaussures|schuhe|stiefel", "Shoes"],
+    ["tie|scarf|belt|hat|cap|bag|accessories|stropdas|sjaal|riem|cravate|echarpe|ceinture|gurtel", "Accessories"],
+    ["shirts?|hemd(?:en)?|overhemd(?:en)?|chemises?|hemdbluse|blouse", "Shirts"],
+  ];
+  return rules.find(([expression]) => matches(text, expression))?.[1];
+}
+
+export function parseProduct(html: string, page: URL) {
+  const candidates: RecordValue[] = [];
+  const meta = new Map<string, string>();
+  const images: string[] = [];
+  for (const match of html.matchAll(/<meta\b[^>]*>/gi)) {
+    const attr = attributes(match[0]);
+    const key = (attr.property ?? attr.name ?? "").toLowerCase();
+    if (key && attr.content && !meta.has(key)) meta.set(key, attr.content);
+    if (key === "og:image" || key === "og:image:secure_url") images.push(attr.content ?? "");
+  }
+  for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
+    const attr = attributes(match[1]);
+    if (attr.type?.toLowerCase() !== "application/ld+json" || match[2].length > 500_000) continue;
+    try { candidates.push(...products(JSON.parse(match[2]))); } catch { /* malformed structured data */ }
+  }
+  function samePage(value: unknown) {
+    try {
+      if (typeof value !== "string") return false;
+      const link = new URL(value, page);
+      return link.hostname === page.hostname && link.pathname.replace(/\/$/, "") === page.pathname.replace(/\/$/, "") && link.search === page.search;
+    } catch { return false; }
+  }
+  // Prefer an explicitly matching variant, otherwise never pick a random variant from a group.
+  const variants = candidates.flatMap((candidate) => hasType(candidate, "ProductGroup") ? list(candidate.hasVariant).map(record).filter((entry): entry is RecordValue => !!entry && hasType(entry, "Product")) : []);
+  const product = [...candidates, ...variants].find((candidate) => samePage(candidate.url))
+    ?? candidates.find((candidate) => hasType(candidate, "Product"))
+    ?? candidates[0];
+  const isProduct = !!product || meta.get("og:type")?.toLowerCase() === "product" || meta.has("product:price:amount");
+  if (!isProduct) return null;
+  const name = clean(product?.name ?? meta.get("og:title"), 70);
+  if (!name) return null;
+  const group = candidates.find((candidate) => hasType(candidate, "ProductGroup"));
+  const brandValue = product?.brand ?? group?.brand ?? meta.get("product:brand");
+  const brand = clean(record(brandValue)?.name ?? brandValue, 50);
+  const colorText = list(product?.color).map((color) => clean(record(color)?.name ?? color, 150)).filter(Boolean).join(" ");
+  const categoryText = list(product?.category ?? group?.category).map((category) => clean(category)).join(" ");
+  const patternText = clean(product?.pattern);
+  const colors = inferColors(colorText || name);
+  const imageValues = list(product?.image).map((image) => {
+    const entry = record(image);
+    return clean(entry?.contentUrl ?? entry?.url ?? image, 2048);
+  });
+  const imageUrls = [...new Set([...imageValues, ...images].filter(Boolean).flatMap((value) => {
+    try { return [new URL(value, page).href]; } catch { return []; }
+  }))].slice(0, 8);
+  return { name, brand, colors, category: inferCategory(name) ?? inferCategory(categoryText), pattern: inferPattern(patternText + " " + name), imageUrls };
+}

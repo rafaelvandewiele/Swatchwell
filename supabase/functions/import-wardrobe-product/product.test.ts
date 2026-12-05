@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import { inferCategory, inferColors, inferPattern, parseProduct, retailerUrl } from "./product";
+
+const url = new URL("https://www.charlestyrwhitt.com/eu/shirt.html");
+describe("retailer import policy", () => {
+  it("allows explicit HTTPS retailer domains only", () => {
+    expect(retailerUrl(url.href)?.retailer).toBe("tyrwhitt");
+    for (const value of ["http://www.charlestyrwhitt.com/a", "https://www.charlestyrwhitt.com.evil.example/a", "https://user@www.charlestyrwhitt.com/a", "https://www.charlestyrwhitt.com:444/a", "https://127.0.0.1/a", "https://[::1]/a", "file:///etc/passwd"]) expect(retailerUrl(value)).toBeNull();
+    expect(retailerUrl("https://static.zara.net/image.jpg", "tyrwhitt", true)).toBeNull();
+    expect(retailerUrl("https://static.zara.net/image.jpg", "zara", true)).not.toBeNull();
+  });
+});
+describe("product metadata", () => {
+  it("extracts structured product name, brand, colors, pattern, category and photos", () => {
+    const html = '<script type="application/ld+json">' + JSON.stringify({ "@graph": [{ "@type": "Product", name: "Blue striped Oxford shirt", brand: {name: "Example"}, color: "Light blue / white", image: [{contentUrl: "/image.jpg"}] }] }) + "</script>";
+    expect(parseProduct(html, url)).toEqual({ name: "Blue striped Oxford shirt", brand: "Example", colors: ["#A9C9E9", "#FFFFFF"], pattern: "striped", category: "Shirts", imageUrls: [new URL("/image.jpg", url).href] });
+  });
+  it("does not mistake a general website or related product for a garment", () => {
+    expect(parseProduct('<meta property="og:title" content="Home"><meta property="og:image" content="/logo.png">', url)).toBeNull();
+    expect(parseProduct('<script type="application/ld+json">{"@type":"WebPage","relatedLink":{"@type":"Product","name":"Unrelated"}}</script>', url)).toBeNull();
+  });
+  it("prefers an explicitly matching product variant, without mixing colours", () => {
+    const group = { "@type": "ProductGroup", name: "Oxford shirt", hasVariant: [{ "@type": "Product", name: "Red shirt", color: "red", url: "/shirt.html?color=red" }, { "@type": "Product", name: "Blue shirt", color: "blue", url: "/shirt.html?color=blue" }] };
+    const html = '<script type="application/ld+json">' + JSON.stringify(group) + "</script>";
+    expect(parseProduct(html, new URL(url.href + "?color=blue"))?.colors).toEqual(["#416A9B"]);
+    expect(parseProduct(html, url)?.colors).toEqual([]);
+  });
+  it("supports product Open Graph metadata and decodes entities", () => {
+    expect(parseProduct('<meta content="product" property="og:type"><meta property="og:title" content="White &amp; navy striped shirt"><meta property="og:image" content="/a.jpg">', url)).toMatchObject({name: "White & navy striped shirt", colors: ["#FFFFFF", "#172D50"], pattern: "striped"});
+  });
+  it("recognises several languages without counting colour-name substrings", () => {
+    expect(inferColors("marineblauw / gebroken wit")).toEqual(["#172D50", "#F2EBDD"]);
+    expect(inferPattern("geruit overhemd")).toBe("checked");
+    expect(inferPattern("chemise rayée")).toBe("striped");
+    expect(inferCategory("navy polo shirt")).toBe("Polo shirts");
+    expect(inferCategory("white T-shirt")).toBe("T-shirts");
+    expect(inferColors("blackberry")).toEqual([]);
+    expect(inferPattern("Oxford shirt")).toBeUndefined();
+  });
+});
