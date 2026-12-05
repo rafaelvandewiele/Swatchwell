@@ -735,7 +735,7 @@ function App() {
           </PremiumFeatureGate>
         )}
         {page === "Color analysis" && <ColorProfile />}
-        {page === "Settings" && <SettingsPage /> }
+        {page === "Settings" && <SettingsPage accountId={authenticatedUserId} /> }
         {page === "Confirm account deletion" && <SettingsPage confirmDeletion /> }
 
 

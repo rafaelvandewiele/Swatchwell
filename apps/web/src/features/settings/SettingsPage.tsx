@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabase'
 import { useI18n, type Language } from '../../lib/i18n'
 import './SettingsPage.css'
 import BillingSettings from './BillingSettings'
+import { clearScopedWardrobePhotoCache } from '../../lib/wardrobe-photos'
 
 const copy = {
   en: { title:'Settings', intro:'Manage your personal details and account.', profile:'Personal details', first:'First name', last:'Surname', language:'Preferred language', save:'Save changes', saving:'Saving…', saved:'Your settings have been saved.', deleteTitle:'Delete account', deleteText:'Request a confirmation email to permanently delete your account and associated personal data. This cannot be undone.', deleteButton:'Send confirmation email', sent:'If your account is eligible, a confirmation email has been sent to your account address.', confirmTitle:'Confirm account deletion', confirmText:'This will permanently delete your account and its associated data.', confirmButton:'Permanently delete my account', done:'Your account has been deleted.', error:'Something went wrong. Please try again.', signIn:'Sign in to manage your settings.' },
@@ -11,7 +12,7 @@ const copy = {
   de: { title:'Einstellungen', intro:'Verwalte deine persönlichen Daten und dein Konto.', profile:'Persönliche Daten', first:'Vorname', last:'Nachname', language:'Bevorzugte Sprache', save:'Änderungen speichern', saving:'Speichern…', saved:'Deine Einstellungen wurden gespeichert.', deleteTitle:'Konto löschen', deleteText:'Fordere eine Bestätigungs-E-Mail an, um dein Konto und die zugehörigen personenbezogenen Daten dauerhaft zu löschen. Dieser Vorgang kann nicht rückgängig gemacht werden.', deleteButton:'Bestätigungs-E-Mail senden', sent:'Falls dein Konto dafür infrage kommt, wurde eine Bestätigungs-E-Mail an deine Konto-Adresse gesendet.', confirmTitle:'Kontolöschung bestätigen', confirmText:'Dein Konto und die zugehörigen Daten werden dauerhaft gelöscht.', confirmButton:'Mein Konto endgültig löschen', done:'Dein Konto wurde gelöscht.', error:'Etwas ist schiefgelaufen. Bitte versuche es erneut.', signIn:'Melde dich an, um deine Einstellungen zu verwalten.' },
 } satisfies Record<Language, Record<string,string>>
 
-export default function SettingsPage({ confirmDeletion = false }: { confirmDeletion?: boolean }) {
+export default function SettingsPage({ confirmDeletion = false, accountId = null }: { confirmDeletion?: boolean; accountId?: string | null }) {
   const { language, setLanguage } = useI18n()
   const c = copy[language]
   const [firstName,setFirstName] = useState('')
@@ -27,7 +28,7 @@ export default function SettingsPage({ confirmDeletion = false }: { confirmDelet
     if (!supabase) return
     let active = true
     void supabase.auth.getUser().then(async ({data}) => {
-      if (!active || !data.user) return
+      if (!active || !data.user || (!confirmDeletion && data.user.id !== accountId)) return
       setSignedIn(true)
       setEmail(data.user.email ?? '')
       const {data: profile} = await supabase.from('profiles').select('first_name,last_name,language').eq('id',data.user.id).maybeSingle()
@@ -37,7 +38,7 @@ export default function SettingsPage({ confirmDeletion = false }: { confirmDelet
       if (['nl','en','fr','de'].includes(profile.language)) setLanguage(profile.language as Language)
     })
     return () => { active = false }
-  }, [setLanguage])
+  }, [setLanguage, accountId, confirmDeletion])
 
   async function save(event: FormEvent) {
     event.preventDefault()
@@ -50,23 +51,48 @@ export default function SettingsPage({ confirmDeletion = false }: { confirmDelet
   }
 
   async function requestDeletion() {
-    if (!supabase) return
+    if (!supabase || !accountId || busy) return
     setBusy(true); setError(''); setMessage('')
-    const {error: invokeError} = await supabase.functions.invoke('account-deletion', {body:{action:'request'}})
-    if (invokeError) setError(c.error)
-    else setMessage(c.sent)
-    setBusy(false)
+    try {
+      const {data:before,error:authError}=await supabase.auth.getUser()
+      if(authError || before.user?.id!==accountId) throw new Error(c.error)
+      const {error:invokeError}=await supabase.functions.invoke('account-deletion',{
+        body:{action:'request',expectedUserId:accountId},
+      })
+      if(invokeError) throw invokeError
+      const {data:after}=await supabase.auth.getUser()
+      if(after.user?.id===accountId) setMessage(c.sent)
+    } catch {
+      setError(c.error)
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function confirm() {
-    if (!supabase) return
+    if (!supabase || busy || deleted) return
     const token = new URLSearchParams(window.location.search).get('token')
     if (!token) { setError(c.error); return }
     setBusy(true); setError(''); setMessage('')
-    const {data,error: invokeError} = await supabase.functions.invoke('account-deletion', {body:{action:'confirm',token}})
-    if (invokeError || !data?.success) setError(c.error)
-    else { setDeleted(true); setMessage(c.done); window.history.replaceState({},'', '/account-deletion/confirm'); await supabase.auth.signOut({scope:'local'}) }
-    setBusy(false)
+    try {
+      const {data,error:invokeError}=await supabase.functions.invoke('account-deletion',{body:{action:'confirm',token}})
+      if(invokeError || !data?.success) throw new Error(c.error)
+      setDeleted(true); setMessage(c.done)
+      window.history.replaceState({},'', '/account-deletion/confirm')
+      // The old deployed endpoint returns success without an account ID.
+      // Never clear or sign out a possibly unrelated account in that case.
+      if(typeof data.userId==='string') {
+        try { await clearScopedWardrobePhotoCache(data.userId) } catch { /* best effort on this browser */ }
+        try {
+          const {data:current}=await supabase.auth.getSession()
+          if(current.session?.user.id===data.userId) await supabase.auth.signOut({scope:'local'})
+        } catch { /* server deletion succeeded; do not report failure */ }
+      }
+    } catch {
+      setError(c.error)
+    } finally {
+      setBusy(false)
+    }
   }
 
   return <div className="settings-page page-content">

@@ -116,3 +116,30 @@ export async function deleteWardrobePhoto(
 
   if (error) throw error
 }
+
+// Only remove explicitly account-scoped cached blobs. Legacy unowned keys
+// cannot be attributed safely to a deleted account on a shared browser.
+export async function clearScopedWardrobePhotoCache(userId: string): Promise<void> {
+  if (!userId || userId.includes(':') || typeof indexedDB === 'undefined') return
+  const db = await openPhotoDatabase()
+  try {
+    if (!db.objectStoreNames.contains(STORE_NAME)) return
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite')
+      const cursor = tx.objectStore(STORE_NAME).openKeyCursor()
+      cursor.onsuccess = () => {
+        const entry = cursor.result
+        if (!entry) return
+        if (typeof entry.primaryKey === 'string' && entry.primaryKey.startsWith(userId + ':')) {
+          tx.objectStore(STORE_NAME).delete(entry.primaryKey)
+        }
+        entry.continue()
+      }
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error)
+      tx.onabort = () => reject(tx.error ?? new Error('Photo cache cleanup aborted'))
+    })
+  } finally {
+    db.close()
+  }
+}
