@@ -94,6 +94,15 @@ describe("product metadata", () => {
   it("supports product Open Graph metadata and decodes entities", () => {
     expect(parseProduct('<meta content="product" property="og:type"><meta property="og:title" content="White &amp; navy striped shirt"><meta property="og:image" content="/a.jpg">', url)).toMatchObject({name: "White & navy striped shirt", colors: ["#FFFFFF", "#172D50"], pattern: "striped"});
   });
+  it("extracts Italian garments and product attributes used on multilingual shops", () => {
+    const product = {"@type":"Product",name:"Camicia in cotone",additionalProperty:[{name:"Colore",value:"celeste"},{name:"Fantasia",value:"a righe"}],image:"/shirt-front.jpg"};
+    const html = '<script type="application/ld+json">'+JSON.stringify(product)+'</script>';
+    expect(parseProduct(html,new URL("https://www.boggi.com/it_IT/camicia-BO25A0416.html"))).toMatchObject({name:"Camicia in cotone",category:"Shirts",brand:"Boggi Milano",colors:["#A9C9E9"],pattern:"striped"});
+    expect(inferCategory("overshirt in cotone")).toBe("Outerwear");
+    expect(inferCategory("blauwe broeken")).toBe("Trousers");
+    expect(inferCategory("maglione blu")).toBe("Sweaters");
+    expect(inferColors("blu navy / bianco")).toEqual(["#172D50","#FFFFFF"]);
+  });
   it("recognises several languages without counting colour-name substrings", () => {
     expect(inferColors("marineblauw / gebroken wit")).toEqual(["#172D50", "#F2EBDD"]);
     expect(inferPattern("geruit overhemd")).toBe("checked");

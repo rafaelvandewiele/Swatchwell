@@ -26,7 +26,7 @@ export async function readBounded(response: Response, maxBytes: number): Promise
 
 // Fixed HTTPS retailer/CDN allowlists and checked redirect hops prevent arbitrary URL fetching.
 // No cookies, user tokens or API keys are forwarded to external sites.
-async function getRetailerResponse(url: URL, retailer: string, image: boolean, signal: AbortSignal, fetcher: typeof fetch, accept?: string) {
+export async function getRetailerResponse(url: URL, retailer: string, image: boolean, signal: AbortSignal, fetcher: typeof fetch, accept?: string) {
   let next = url;
   for (let hop = 0; hop <= 3; hop++) {
     if (!retailerUrl(next.href, retailer, image)) throw new Error("Unsupported host");
@@ -112,7 +112,7 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
     }
     // Store a shareable product path, not tracking parameters or tokens from the pasted link.
     const source = new URL(pageUrl.href);
-    for (const key of [...source.searchParams.keys()]) if (!/^(color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor)$/i.test(key)) source.searchParams.delete(key);
+    for (const key of [...source.searchParams.keys()]) if (!/^(color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)) source.searchParams.delete(key);
     source.hash = "";
     return { ...details, sourceUrl: source.href, image: images[0] ?? null };
 

@@ -1,21 +1,5 @@
 // Pure product parsing and URL policy. Never execute scripts from retailer pages.
-const shops: Record<string, { pages: string[]; images: string[] }> = {
-  suitsupply: { pages: ["suitsupply.com", "www.suitsupply.com"], images: ["images.suitsupply.com", "cdn.suitsupply.com"] },
-  tyrwhitt: { pages: ["charlestyrwhitt.com", "www.charlestyrwhitt.com", "www.ctshirts.com", "ctshirts.com"], images: ["www.charlestyrwhitt.com", "charlestyrwhitt.com", "images.charlestyrwhitt.com", "charlestyrwhitt.scene7.com"] },
-  massimo: { pages: ["massimodutti.com", "www.massimodutti.com"], images: ["static.massimodutti.net", "static.massimodutti.com"] },
-  zara: { pages: ["zara.com", "www.zara.com"], images: ["static.zara.net"] },
-  ralph: { pages: ["ralphlauren.com", "www.ralphlauren.com", "ralphlauren.eu", "www.ralphlauren.eu", "ralphlauren.nl", "www.ralphlauren.nl", "ralphlauren.be", "www.ralphlauren.be"], images: ["www.ralphlauren.com", "rl.scene7.com"] },
-  hm: { pages: ["www2.hm.com", "www.hm.com", "hm.com"], images: ["image.hm.com"] },
-  uniqlo: { pages: ["uniqlo.com", "www.uniqlo.com"], images: ["image.uniqlo.com", "www.uniqlo.com"] },
-  zalando: { pages: ["zalando.be", "www.zalando.be", "zalando.nl", "www.zalando.nl", "zalando.de", "www.zalando.de", "zalando.fr", "www.zalando.fr", "zalando.com", "www.zalando.com"], images: ["img01.ztat.net", "img02.ztat.net", "img03.ztat.net", "img04.ztat.net", "img05.ztat.net"] },
-  mango: { pages: ["shop.mango.com", "mango.com", "www.mango.com"], images: ["st.mngbcn.com", "static.mango.com"] },
-  cos: { pages: ["cos.com", "www.cos.com"], images: ["media.cos.com", "image.hm.com"] },
-  arket: { pages: ["arket.com", "www.arket.com"], images: ["media.arket.com", "image.hm.com"] },
-  as: { pages: ["asos.com", "www.asos.com"], images: ["images.asos-media.com"] },
-  dickies: { pages: ["dickieslife.com", "www.dickieslife.com", "dickies.com", "www.dickies.com"], images: ["images.dickies.com", "dickieslife.com", "www.dickieslife.com"] },
-  colorfulstandard: { pages: ["colorfulstandard.com", "www.colorfulstandard.com"], images: ["cdn.shopify.com"] },
-  portugueseflannel: { pages: ["portugueseflannel.com", "www.portugueseflannel.com"], images: ["cdn.shopify.com"] },
-};
+import { retailers as shops } from "./retailers.ts";
 
 export function retailerUrl(value: string, retailer?: string, image = false): { url: URL; retailer: string } | null {
   if (typeof value !== "string" || value.length > 2048) return null;
@@ -74,33 +58,33 @@ function matches(text: string, expression: string) {
   return new RegExp("(?:^|[^\\p{L}\\p{N}])(?:" + expression + ")(?=$|[^\\p{L}\\p{N}])", "iu").test(text);
 }
 const colourNames: [string, string][] = [
-  ["navy(?: blue)?|marine(?:blauw|blau)?|bleu marine|donkerblauw|dunkelblau|midnight blue", "#172D50"],
-  ["light blue|sky blue|polar blue|lichtblauw|hemelsblauw|hellblau|bleu clair|bleu ciel", "#A9C9E9"],
+  ["navy(?: blue)?|marine(?:blauw|blau)?|bleu marine|donkerblauw|dunkelblau|midnight blue|blu navy|blu notte|azul marino", "#172D50"],
+  ["light blue|sky blue|polar blue|lichtblauw|hemelsblauw|hellblau|bleu clair|bleu ciel|celeste|azzurro chiaro|azul claro", "#A9C9E9"],
   ["petroleumblauw|eendenblauw|petrol(?: blue)?|bleu petrole|petrolblau", "#285E6B"],
   ["mid blue|medium blue|middenblauw|mittelblau", "#608DBF"],
-  ["dark green|donkergroen|dunkelgrun|vert fonce|forest green", "#244A36"],
-  ["olive(?: green)?|olijf(?:groen)?|oliv(?:grun)?|vert olive|khaki|kaki", "#687348"],
+  ["dark green|donkergroen|dunkelgrun|vert fonce|forest green|verde scuro|verde oscuro", "#244A36"],
+  ["olive(?: green)?|olijf(?:groen)?|oliv(?:grun)?|vert olive|khaki|kaki|verde oliva", "#687348"],
   ["light brown|lichtbruin|hellbraun|marron clair", "#AD8664"],
   ["dark brown|donkerbruin|dunkelbraun|marron fonce", "#4D372A"],
   ["ochre|oker|ocker|ocre", "#C19A35"],
   ["light grey|light gray|lichtgrijs|hellgrau|gris clair", "#C7C9CC"],
   ["dark grey|dark gray|charcoal|donkergrijs|dunkelgrau|gris fonce|anthracite|antraciet", "#45474D"],
-  ["off[- ]white|ecru|ivory|ivoor|el fenbein|elfenbein|cream|creme|broken white|gebroken wit", "#F2EBDD"],
+  ["off[- ]white|ecru|ivory|ivoor|el fenbein|elfenbein|cream|creme|broken white|gebroken wit|panna|avorio|marfil", "#F2EBDD"],
   ["burgundy|bordeaux|wine red|wijnrood|weinrot", "#762C41"],
   ["light pink|lichtroze|hellrosa|rose clair", "#F1C5D1"],
   ["beige|sand|zand|sable|tan", "#C8B394"],
-  ["camel|cognac", "#B17A48"],
-  ["white|wit|weiss|blanc(?:he)?", "#FFFFFF"],
-  ["black|zwart|schwarz|noir(?:e)?", "#171717"],
-  ["grey|gray|grijs|grau|gris", "#8B8D91"],
-  ["blue|blauw|blau|bleu", "#416A9B"],
-  ["green|groen|grun|vert(?:e)?", "#477653"],
-  ["brown|bruin|braun|marron|brun", "#79573E"],
-  ["red|rood|rot|rouge", "#B43A3C"],
+  ["camel|cognac|cammello", "#B17A48"],
+  ["white|wit|weiss|blanc(?:he)?s?|bianc[oa]|blanc[oa]", "#FFFFFF"],
+  ["black|zwart|schwarz|noir(?:e)?s?|ner[oa]|negr[oa]", "#171717"],
+  ["grey|gray|grijs|grau|gris|grigi[oa]", "#8B8D91"],
+  ["blue|blauw|blau|bleu(?:e)?s?|blu|azzurr[oa]|azul", "#416A9B"],
+  ["green|groen|grun|vert(?:e)?s?|verde", "#477653"],
+  ["brown|bruin|braun|marron|brun|marrone|moro|tabacco", "#79573E"],
+  ["red|rood|rot|rouge|ross[oa]|roj[oa]", "#B43A3C"],
   ["pink|roze|rosa|rose", "#DB87A8"],
   ["purple|paars|violett|violet|lila", "#805C99"],
-  ["yellow|geel|gelb|jaune", "#E1BC53"],
-  ["orange|oranje", "#D77A3C"],
+  ["yellow|geel|gelb|jaune|giall[oa]|amarill[oa]", "#E1BC53"],
+  ["orange|oranje|arancio|naranja", "#D77A3C"],
 ];
 
 export function inferColors(value: string): string[] {
@@ -122,26 +106,26 @@ export function inferPattern(value: string) {
   if (matches(text, "houndstooth|pied[- ]de[- ]poule|pepita|hahnentritt")) return "houndstooth";
   if (matches(text, "herringbone|visgraat|chevrons?|fischgrat")) return "herringbone";
   if (matches(text, "paisley|cachemire print")) return "paisley";
-  if (matches(text, "strip(?:e[sd]?|ing)|pinstripes?|strepen(?:print)?|streepdessin|gestreept(?:e)?|ray(?:e|ee|es|ees|ures?)|streifen|gestreift(?:e[rsn]?)?")) return "striped";
-  if (matches(text, "check(?:ed|s)?|plaid|tartan|gingham|windowpane|ruit(?:en|jes)?|geruit(?:e)?|carreaux|vichy|kariert(?:e[rsn]?)?|karo")) return "checked";
+  if (matches(text, "strip(?:e[sd]?|ing)|pinstripes?|strepen(?:print)?|streepdessin|a righe|a rayas|streeppatroon|gestreept(?:e)?|ray(?:e|ee|es|ees|ures?)|streifen|gestreift(?:e[rsn]?)?")) return "striped";
+  if (matches(text, "check(?:ed|s)?|plaid|tartan|gingham|windowpane|a quadri|a cuadros|ruitpatroon|ruit(?:en|jes)?|geruit(?:e)?|carreaux|vichy|kariert(?:e[rsn]?)?|karo")) return "checked";
   if (matches(text, "polka[ -]dots?|dotted|stippen|gestipt|pois|gepunktet")) return "dotted";
   if (matches(text, "floral|flower(?:ed|s)?|bloemen|fleuri(?:e)?|blumen")) return "floral";
-  if (matches(text, "graphic|printed|print|motif|bedrukt|imprime|bedruckt")) return "printed";
-  if (matches(text, "solid(?: colou?r)?|plain|effen|uni(?:e)?|einfarbig")) return "solid";
+  if (matches(text, "graphic|printed|print|stampa|estampad[oa]|motif|bedrukt|imprime|bedruckt")) return "printed";
+  if (matches(text, "solid(?: colou?r)?|plain|tinta unita|liso|effen|uni(?:e)?|einfarbig")) return "solid";
   return undefined;
 }
 
 export function inferCategory(value: string) {
   const text = normalize(value);
   const rules: [string, string][] = [
-    ["polo(?: shirt)?|poloshirt|polohemd", "Polo shirts"],
-    ["t[- ]?shirts?|tee(?: shirt)?|tshirts?", "T-shirts"],
-    ["sweater|sweatshirt|hoodie|pullover|jumper|cardigan|knitwear|rollneck|turtleneck|trui(?:en)?|vest|pull|strick|strickjacke|gilet", "Sweaters"],
-    ["trousers?|pants|chinos?|jeans|shorts|broeken?|pantalons?|hose[n]?", "Trousers"],
-    ["blazer|jacket|coat|overcoat|parka|jas|mantel|veste|manteau|jacke|sakko|surchemise", "Outerwear"],
-    ["sneakers?|shoes?|loafers?|boots?|trainers?|schoenen|chaussures|schuhe|stiefel", "Shoes"],
-    ["tie|scarf|belt|hat|cap|bag|accessories|stropdas|sjaal|riem|cravate|echarpe|ceinture|gurtel", "Accessories"],
-    ["shirts?|hemd(?:en)?|overhemd(?:en)?|chemises?|hemdbluse|blouse", "Shirts"],
+    ["polo(?: shirt)?s?|poloshirts?|polohemd(?:en)?", "Polo shirts"],
+    ["t[- ]?shirts?|tee(?: shirt)?s?|tshirts?|camisetas?|magliett[ae]", "T-shirts"],
+    ["sweaters?|sweatshirts?|hoodies?|pullovers?|jumpers?|cardigans?|knitwear|rollneck|turtleneck|trui(?:en)?|vest(?:en)?|pulls?|strick|strickjacke|gilets?|maglion[ei]|maglia|maglieria|felp[ae]|sudaderas?|jerseys?", "Sweaters"],
+    ["trousers?|pants|chinos?|jeans|shorts|broek(?:en)?|pantalons?|pantaloni|pantalones|hose[n]?|bermudas?", "Trousers"],
+    ["blazers?|jackets?|coats?|overcoats?|parkas?|jas(?:sen)?|mantels?|vestes?|manteaux?|jacken?|sakko|surchemises?|overshirts?|giacch[ae]|giubbott[oi]|cappott[oi]|chaquetas?|abrigos?", "Outerwear"],
+    ["sneakers?|shoes?|loafers?|boots?|trainers?|schoenen|chaussures|schuhe|stiefel|scarpe|mocassini|zapatos|zapatillas|sandal(?:en|s)?", "Shoes"],
+    ["ties?|scarves|scarf|belts?|hats?|caps?|bags?|accessories|stropdas|sjaal|riem|cravate|echarpe|ceinture|gurtel|cravatt[ae]|cintur[ae]|borse|cinturon", "Accessories"],
+    ["shirts?|hemd(?:en)?|overhemd(?:en)?|chemises?|hemdbluse|blouses?|camici[ae]|camisas?", "Shirts"],
   ];
   return rules.find(([expression]) => matches(text, expression))?.[1];
 }
@@ -157,7 +141,12 @@ function productDetailPath(page: URL): boolean {
   if (shop === "hm") return /\/productpage\.\d+\.html$/i.test(path);
   if (shop === "uniqlo") return /\/products\/E\d{5,}/i.test(path);
   if (shop === "suitsupply") return /\/[a-z]\d{3,8}[a-z0-9]*\.html$/i.test(path);
-  return false;
+  if (shop === "boggi") return /-BO\d{2}[A-Z]\d{4}(?:[A-Z0-9]+)?\.html$/i.test(path);
+  if (shop === "jackjones" || shop === "selected" || ["only","veromoda","nameit","pieces","vila"].includes(shop ?? "")) return /\/product\/\d{7,10}(?:_[a-z0-9_]+)?\/[a-z0-9-]+\/?$/i.test(path);
+  if (shop === "brooklyn") return /-\d{8,12}-\d{2,8}\/?$/i.test(path);
+  if (shop === "pmelegend") return /-[a-z]{3}\d{6,9}-\d{3,6}\/?$/i.test(path);
+  if (shop === "zalando") return /-[a-z0-9]{9}-[a-z0-9]{3}\.html$/i.test(path);
+  return !!shop && !!shopifyProductEndpoint(page, shop);
 }
 
 // Compare the image's filename, not the surrounding product/CDN directory.
@@ -329,7 +318,7 @@ export function parseProduct(html: string, page: URL) {
     const attr = attributes(match[0]);
     const key = (attr.property ?? attr.name ?? "").toLowerCase();
     if (key && attr.content && !meta.has(key)) meta.set(key, attr.content);
-    if (key === "og:image" || key === "og:image:secure_url") images.push(attr.content ?? "");
+    if (["og:image", "og:image:secure_url", "og:image:url"].includes(key)) images.push(attr.content ?? "");
   }
   for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
     const attr = attributes(match[1]);
@@ -373,11 +362,14 @@ export function parseProduct(html: string, page: URL) {
   const name = fullName.slice(0, 70);
   if (!name) return null;
   const group = candidates.find((candidate) => hasType(candidate, "ProductGroup"));
-  const brandValue = product?.brand ?? group?.brand ?? micro.get("brand") ?? meta.get("product:brand") ?? skuFallback?.brand;
-  const brand = clean(record(brandValue)?.name ?? brandValue, 50) || (uniqlo ? "UNIQLO" : "");
-  const colorText = list(product?.color ?? micro.get("color") ?? meta.get("product:color") ?? meta.get("product:colour")).map((color) => clean(record(color)?.name ?? color, 150)).filter(Boolean).join(" ");
-  const categoryText = list(product?.category ?? group?.category ?? micro.get("category")).map((category) => clean(category)).join(" ");
-  const patternText = clean(product?.pattern ?? micro.get("pattern"));
+  const retailer = shops[retailerUrl(page.href)?.retailer ?? ""];
+  const props = list(product?.additionalProperty).map(record).filter((entry): entry is RecordValue => !!entry);
+  const property = (names: RegExp) => props.find(entry => names.test(normalize(clean(entry.name ?? entry.propertyID))))?.value;
+  const brandValue = product?.brand ?? group?.brand ?? micro.get("brand") ?? meta.get("product:brand") ?? property(/^(brand|merk|marque|marke|marca)$/) ?? skuFallback?.brand;
+  const brand = clean(record(brandValue)?.name ?? brandValue, 50) || (uniqlo ? "UNIQLO" : retailer?.ownBrand ? retailer.name : "");
+  const colorText = list(product?.color ?? product?.colour ?? micro.get("color") ?? meta.get("product:color") ?? meta.get("product:colour") ?? property(/^(colou?r|kleur(?:detail)?|couleur|farbe|colore|coloris)$/)).map((color) => clean(record(color)?.name ?? color, 150)).filter(Boolean).join(" ");
+  const categoryText = list(product?.category ?? group?.category ?? micro.get("category") ?? meta.get("product:category") ?? property(/^(category|categorie|kategorie|categoria|product type|producttype)$/)).map((category) => clean(record(category)?.name ?? category)).join(" ");
+  const patternText = clean(product?.pattern ?? micro.get("pattern") ?? property(/^(pattern|patroon|print|motif|muster|fantasia)$/));
   const explicitColors = inferColors(colorText);
   const selectedColors = inferColors(uniqloVariantColour(page, html));
   const colors = selectedColors.length ? selectedColors : explicitColors.length ? explicitColors : inferColors(fullName);
@@ -412,7 +404,7 @@ export function parseProduct(html: string, page: URL) {
 // Shopify's documented, public storefront Product Ajax API. Only known Shopify
 // retailer domains are enabled; never construct requests to arbitrary shops.
 export function shopifyProductEndpoint(page: URL, retailer: string): URL | null {
-  if (!["colorfulstandard", "portugueseflannel"].includes(retailer) || !retailerUrl(page.href, retailer)) return null;
+  if (!shops[retailer]?.shopify || !retailerUrl(page.href, retailer)) return null;
   const match = page.pathname.match(/^\/(?:([a-z]{2}(?:-[a-z]{2})?)\/)?(?:collections\/[a-z0-9-]+\/)?products\/([a-z0-9][a-z0-9-]{0,180})\/?$/i);
   if (!match) return null;
   return new URL((match[1] ? "/" + match[1] : "") + "/products/" + match[2] + ".js", page.origin);
@@ -429,11 +421,12 @@ export function parseShopifyProduct(value: unknown, page: URL) {
   const variantId = page.searchParams.get("variant");
   const variant = variantId ? variants.find(entry => String(entry.id) === variantId) : undefined;
   const options = list(product.options).map(record).filter((entry): entry is RecordValue => !!entry);
-  const colorOption = options.find(option => /^(?:colou?r|kleur|couleur|farbe)$/i.test(clean(option.name)));
+  const colorOption = options.find(option => /^(?:colou?r|kleur|couleur|farbe|colore|coloris)$/i.test(clean(option.name)));
   const index = Number(colorOption?.position ?? (colorOption ? options.indexOf(colorOption) + 1 : 0));
   const colorValues = colorOption ? [...new Set(list(colorOption.values).map(value => clean(value)).filter(Boolean))] : [];
   const selectedColor = variant && index >= 1 && index <= 3 ? clean(list(variant.options)[index - 1] ?? variant["option" + index]) : "";
-  const explicit = inferColors(selectedColor || (colorValues.length === 1 ? colorValues[0] : title));
+  const ambiguousColor = colorValues.length > 1 && !selectedColor;
+  const explicit = ambiguousColor ? [] : inferColors(selectedColor || (colorValues.length === 1 ? colorValues[0] : title));
   const colors = explicit.length ? explicit : colorValues.length > 1 ? [] : inferColors(product.handle.replace(/-/g, " "));
   const featured = record(variant?.featured_image);
   const variantImage = clean(featured?.src ?? featured?.url ?? variant?.featured_image, 2048);
@@ -443,7 +436,7 @@ export function parseShopifyProduct(value: unknown, page: URL) {
   const rawImages = ambiguous ? (variantImage ? [variantImage] : []) : [variantImage, ...productImages];
   const imageUrls = rankProductImages(rawImages, page);
   return {
-    name: title.slice(0, 70), brand: clean(product.vendor, 50), colors,
+    name: title.slice(0, 70), brand: clean(product.vendor, 50) || (shops[retailerUrl(page.href)?.retailer ?? ""]?.ownBrand ? shops[retailerUrl(page.href)!.retailer].name : ""), colors,
     category: inferCategory(type) ?? inferCategory(title),
     pattern: inferPattern(title + " " + type), imageUrls,
   };

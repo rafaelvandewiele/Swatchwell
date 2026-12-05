@@ -4,7 +4,7 @@ Paste an HTTPS product page from a supported retailer, then review the imported 
 
 The authenticated Supabase Edge Function `import-wardrobe-product` uses structured Product/ProductGroup JSON-LD and product Open Graph metadata, never executes retailer scripts, and fetches at most one validated product photo. Colour names are mapped to approximate HEX values; never assume a retailer's colour text is calibrated. The function limits redirects, bytes, candidate images and request time. HTTPS hosts are explicitly allowlisted per retailer; extend only with verified retailer-owned domains. No external API or paid AI dependency.
 
-Initial retailer allowlist: Suitsupply, Charles Tyrwhitt, Massimo Dutti, Zara, Ralph Lauren, H&M, Uniqlo, Zalando, Mango, COS, ARKET, ASOS and Dickies. An allowlisted domain is not a guarantee of extraction; anti-bot protections and regional hosts vary.
+The catalog in `retailers.ts` currently recognizes 105 retailer families, including all fourteen requested retailers. An allowlisted domain is not a guarantee of extraction; anti-bot protections and regional hosts vary. Exact host matches only, and image-only CDNs are not product-page hosts. See the [retailer catalog](./retailer-catalog.md) for all entries.
 
 Deployment: deploy `supabase/functions/import-wardrobe-product` to the **Swatchwell** Supabase project (never a different project), with JWT verification enabled. The function validates the signed-in, email-confirmed user again before fetching. Apply the tracked daily-quota migration before deployment. Uses built-in Supabase URL, anon key and server-only service role key. Review retailer terms and monitor project usage.
 
@@ -16,8 +16,10 @@ The unit suite covers URL allowlists, variant selection, redirects, maximum resp
 
 The Edge Function includes a best-effort per-isolate limit of 10 imports per verified user per minute, one concurrent request per user, and four per isolate. A separate atomic Postgres reservation limits external import attempts to 15 per user and 40 globally per UTC day. Failed retailer attempts also consume a reservation; database errors fail closed. These conservative initial limits can be adjusted by a reviewed migration. They are not a guarantee of zero provider charges.
 
-Shopify stores with explicitly allowlisted hosts (Colorful Standard and Portuguese Flannel) use the documented [Shopify Product Ajax API](https://shopify.dev/docs/api/ajax/reference/product) rather than parsing HTML. The importer honours a selected variant and avoids mixing photos from ambiguous colour variants. This uses public product data only, no access tokens or paid API.
+Shopify stores with explicitly configured hosts (Colorful Standard, Portuguese Flannel, AMI Paris, Dan John, Bellerose and Arte Antwerp) use the documented [Shopify Product Ajax API](https://shopify.dev/docs/api/ajax/reference/product) rather than parsing HTML. The importer honours a selected variant and avoids mixing photos from ambiguous colour variants. This uses public product data only, no access tokens or paid API.
 
 ## Product photo selection
 
 Rank full garment views (flat/packshot/front) above model front, folded and other views. Do not select known detail, swatch, logo or styled suit/tie images. For retailer URLs with an exact article SKU, require that SKU in the image filename and prefer the gallery over a misleading structured metadata image. UNIQLO colour-specific CDN assets are checked against the selected colour code when identifiable. Ambiguous parent product images are not used in place of selected variants. Existing saved photos are not rewritten; the user can replace them manually.
+
+The separate Retailer coverage workflow probes a single public product per store where a link is available. `complete` means the diagnostic returned a name, category, colour and validated image; `partial` means metadata was usable but one or more details were missing; `no_product_link` or `unavailable` is not verified support. This workflow does not use a production account or circumvent retailer access restrictions.

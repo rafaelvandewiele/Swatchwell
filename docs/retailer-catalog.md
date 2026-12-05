@@ -1,0 +1,111 @@
+# Retailer catalog (105 retailer families)
+
+Recognized official storefronts, not a guarantee that every product can be imported. See the live diagnostic for individual results. No paid scraping service or unrestricted URL fetching is used.
+
+| Store | Storefront domains | Import route |
+| --- | --- | --- |
+| Suitsupply | `suitsupply.com` | Product JSON-LD / Open Graph / microdata |
+| Charles Tyrwhitt | `charlestyrwhitt.com`, `ctshirts.com` | Product JSON-LD / Open Graph / microdata |
+| Massimo Dutti | `massimodutti.com` | Product JSON-LD / Open Graph / microdata |
+| Zara | `zara.com` | Product JSON-LD / Open Graph / microdata |
+| Ralph Lauren | `ralphlauren.com`, `ralphlauren.eu`, `ralphlauren.nl`, `ralphlauren.be` | Product JSON-LD / Open Graph / microdata |
+| H&M | `hm.com` | Product JSON-LD / Open Graph / microdata |
+| Uniqlo | `uniqlo.com` | Product JSON-LD / Open Graph / microdata |
+| Zalando | `zalando.be`, `zalando.nl`, `zalando.de`, `zalando.fr`, `zalando.com` | Product JSON-LD / Open Graph / microdata |
+| Mango | `mango.com` | Product JSON-LD / Open Graph / microdata |
+| COS | `cos.com` | Product JSON-LD / Open Graph / microdata |
+| ARKET | `arket.com` | Product JSON-LD / Open Graph / microdata |
+| ASOS | `asos.com` | Product JSON-LD / Open Graph / microdata |
+| Dickies | `dickieslife.com`, `dickies.com` | Product JSON-LD / Open Graph / microdata |
+| Colorful Standard | `colorfulstandard.com` | Public Shopify Product Ajax API for recognized product paths; otherwise HTML |
+| Portuguese Flannel | `portugueseflannel.com` | Public Shopify Product Ajax API for recognized product paths; otherwise HTML |
+| Boggi Milano | `boggi.com` | Product JSON-LD / Open Graph / microdata |
+| Jack & Jones | `jackjones.com` | Product JSON-LD / Open Graph / microdata |
+| AMI Paris | `amiparis.com` | Public Shopify Product Ajax API for recognized product paths; otherwise HTML |
+| Carhartt WIP | `carhartt-wip.com` | Product JSON-LD / Open Graph / microdata |
+| Brooklyn | `brooklyn.be` | Product JSON-LD / Open Graph / microdata |
+| Dan John | `danjohn.com` | Public Shopify Product Ajax API for recognized product paths; otherwise HTML |
+| PME Legend | `pme-legend.com` | Product JSON-LD / Open Graph / microdata |
+| Carhartt | `carhartt.com` | Product JSON-LD / Open Graph / microdata |
+| JBC | `jbc.be` | Product JSON-LD / Open Graph / microdata |
+| ZEB | `zeb.be` | Product JSON-LD / Open Graph / microdata |
+| e5 | `e5.be`, `e5mode.be` | Product JSON-LD / Open Graph / microdata |
+| C&A | `c-and-a.com` | Product JSON-LD / Open Graph / microdata |
+| WE Fashion | `wefashion.com` | Product JSON-LD / Open Graph / microdata |
+| Bel&Bo | `bel-bo.be` | Product JSON-LD / Open Graph / microdata |
+| INNO | `inno.be` | Product JSON-LD / Open Graph / microdata |
+| Torfs | `torfs.be` | Product JSON-LD / Open Graph / microdata |
+| A.S.Adventure | `asadventure.com` | Product JSON-LD / Open Graph / microdata |
+| Veritas | `veritas.be` | Product JSON-LD / Open Graph / microdata |
+| Bellerose | `bellerose.com` | Public Shopify Product Ajax API for recognized product paths; otherwise HTML |
+| Essentiel Antwerp | `essentiel-antwerp.com` | Product JSON-LD / Open Graph / microdata |
+| Arte Antwerp | `arte-antwerp.com` | Public Shopify Product Ajax API for recognized product paths; otherwise HTML |
+| CKS | `cks-fashion.com` | Product JSON-LD / Open Graph / microdata |
+| LolaLiza | `lolaliza.com` | Product JSON-LD / Open Graph / microdata |
+| Xandres | `xandres.com` | Product JSON-LD / Open Graph / microdata |
+| Mayerline | `mayerline.be` | Product JSON-LD / Open Graph / microdata |
+| Paprika | `paprika-shopping.com` | Product JSON-LD / Open Graph / microdata |
+| River Woods | `riverwoods.net` | Product JSON-LD / Open Graph / microdata |
+| Selected | `selected.com` | Product JSON-LD / Open Graph / microdata |
+| ONLY | `only.com` | Product JSON-LD / Open Graph / microdata |
+| Vero Moda | `veromoda.com` | Product JSON-LD / Open Graph / microdata |
+| NAME IT | `nameit.com` | Product JSON-LD / Open Graph / microdata |
+| PIECES | `pieces.com` | Product JSON-LD / Open Graph / microdata |
+| VILA | `vila.com` | Product JSON-LD / Open Graph / microdata |
+| Bershka | `bershka.com` | Product JSON-LD / Open Graph / microdata |
+| Pull&Bear | `pullandbear.com` | Product JSON-LD / Open Graph / microdata |
+| Stradivarius | `stradivarius.com` | Product JSON-LD / Open Graph / microdata |
+| Reserved | `reserved.com` | Product JSON-LD / Open Graph / microdata |
+| Sinsay | `sinsay.com` | Product JSON-LD / Open Graph / microdata |
+| Primark | `primark.com` | Product JSON-LD / Open Graph / microdata |
+| Kiabi | `kiabi.be`, `kiabi.com` | Product JSON-LD / Open Graph / microdata |
+| HEMA | `hema.be`, `hema.nl`, `hema.com` | Product JSON-LD / Open Graph / microdata |
+| Next | `next.be`, `nextdirect.com`, `next.co.uk` | Product JSON-LD / Open Graph / microdata |
+| Marks & Spencer | `marksandspencer.com` | Product JSON-LD / Open Graph / microdata |
+| ABOUT YOU | `aboutyou.be`, `aboutyou.nl`, `aboutyou.de`, `aboutyou.com` | Product JSON-LD / Open Graph / microdata |
+| Peek & Cloppenburg | `peek-cloppenburg.be`, `peek-cloppenburg.nl`, `peek-cloppenburg.de` | Product JSON-LD / Open Graph / microdata |
+| Tommy Hilfiger | `tommy.com` | Product JSON-LD / Open Graph / microdata |
+| Calvin Klein | `calvinklein.be`, `calvinklein.nl`, `calvinklein.com` | Product JSON-LD / Open Graph / microdata |
+| BOSS / HUGO | `hugoboss.com` | Product JSON-LD / Open Graph / microdata |
+| GANT | `gant.be`, `gant.nl`, `gant.com` | Product JSON-LD / Open Graph / microdata |
+| Lacoste | `lacoste.com` | Product JSON-LD / Open Graph / microdata |
+| Fred Perry | `fredperry.com` | Product JSON-LD / Open Graph / microdata |
+| Scotch & Soda | `scotch-soda.com`, `scotchandsoda.com` | Product JSON-LD / Open Graph / microdata |
+| Superdry | `superdry.be`, `superdry.com` | Product JSON-LD / Open Graph / microdata |
+| Marc O'Polo | `marc-o-polo.com` | Product JSON-LD / Open Graph / microdata |
+| State of Art | `stateofart.com` | Product JSON-LD / Open Graph / microdata |
+| Cast Iron | `castiron.com` | Product JSON-LD / Open Graph / microdata |
+| Vanguard | `vanguard-clothing.com` | Product JSON-LD / Open Graph / microdata |
+| No Excess | `no-excess.com` | Product JSON-LD / Open Graph / microdata |
+| OLYMP | `olymp.com` | Product JSON-LD / Open Graph / microdata |
+| ETERNA | `eterna.de` | Product JSON-LD / Open Graph / microdata |
+| Seidensticker | `seidensticker.com` | Product JSON-LD / Open Graph / microdata |
+| Hackett London | `hackett.com` | Product JSON-LD / Open Graph / microdata |
+| Brooks Brothers | `brooksbrothers.com` | Product JSON-LD / Open Graph / microdata |
+| Les Deux | `lesdeux.com` | Product JSON-LD / Open Graph / microdata |
+| Dstrezzed | `dstrezzed.com` | Product JSON-LD / Open Graph / microdata |
+| ARMEDANGELS | `armedangels.com` | Product JSON-LD / Open Graph / microdata |
+| Levi's | `levi.com` | Product JSON-LD / Open Graph / microdata |
+| G-STAR | `g-star.com` | Product JSON-LD / Open Graph / microdata |
+| Diesel | `diesel.com` | Product JSON-LD / Open Graph / microdata |
+| Replay | `replayjeans.com` | Product JSON-LD / Open Graph / microdata |
+| Lee | `lee.com` | Product JSON-LD / Open Graph / microdata |
+| Wrangler | `wrangler.com` | Product JSON-LD / Open Graph / microdata |
+| Nike | `nike.com` | Product JSON-LD / Open Graph / microdata |
+| adidas | `adidas.be`, `adidas.nl`, `adidas.com` | Product JSON-LD / Open Graph / microdata |
+| PUMA | `puma.com` | Product JSON-LD / Open Graph / microdata |
+| New Balance | `newbalance.be`, `newbalance.eu`, `newbalance.com` | Product JSON-LD / Open Graph / microdata |
+| ASICS | `asics.com` | Product JSON-LD / Open Graph / microdata |
+| Converse | `converse.com` | Product JSON-LD / Open Graph / microdata |
+| Vans | `vans.be`, `vans.com` | Product JSON-LD / Open Graph / microdata |
+| Decathlon | `decathlon.be`, `decathlon.fr`, `decathlon.nl`, `decathlon.com` | Product JSON-LD / Open Graph / microdata |
+| JD Sports | `jdsports.be`, `jdsports.nl`, `jdsports.com` | Product JSON-LD / Open Graph / microdata |
+| Foot Locker | `footlocker.be`, `footlocker.eu`, `footlocker.nl` | Product JSON-LD / Open Graph / microdata |
+| SNIPES | `snipes.be`, `snipes.com` | Product JSON-LD / Open Graph / microdata |
+| Sarenza | `sarenza.be`, `sarenza.com` | Product JSON-LD / Open Graph / microdata |
+| Clarks | `clarks.com` | Product JSON-LD / Open Graph / microdata |
+| Timberland | `timberland.be`, `timberland.com` | Product JSON-LD / Open Graph / microdata |
+| The North Face | `thenorthface.be`, `thenorthface.com` | Product JSON-LD / Open Graph / microdata |
+| Patagonia | `patagonia.com` | Product JSON-LD / Open Graph / microdata |
+| Columbia | `columbiasportswear.be`, `columbiasportswear.fr`, `columbia.com` | Product JSON-LD / Open Graph / microdata |
+| Birkenstock | `birkenstock.com` | Product JSON-LD / Open Graph / microdata |
