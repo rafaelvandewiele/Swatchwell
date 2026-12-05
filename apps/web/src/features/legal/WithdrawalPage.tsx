@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useI18n } from "../../lib/i18n";
 import { supabase } from "../../lib/supabase";
-import { withdrawalCopy, validateWithdrawal, receiptText, type WithdrawalPayload } from "../../../../../packages/shared/src/withdrawal.mjs";
+import { withdrawalCopy, validateWithdrawal, receiptText, type WithdrawalPayload } from "../../../../../supabase/functions/_shared/withdrawal.mjs";
 import "./WithdrawalPage.css";
 
 export const withdrawalEnabled=import.meta.env.VITE_WITHDRAWAL_ENABLED==="true";

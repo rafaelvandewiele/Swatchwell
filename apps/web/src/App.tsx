@@ -25,7 +25,7 @@ import LegalPage from "./features/legal/LegalPage";
 import { LEGAL_LINKS, getLegalDocument, legalKindForPage } from "./features/legal/legal-copy";
 import { legalReady } from "./features/legal/operator-details";
 import WithdrawalPage, { WithdrawalLink } from "./features/legal/WithdrawalPage";
-import { withdrawalCopy } from "../../../packages/shared/src/withdrawal.mjs";
+import { withdrawalCopy } from "../../../supabase/functions/_shared/withdrawal.mjs";
 import { supabase, initialAuthLink } from "./lib/supabase";
 import { loadUserStyleData } from "./lib/user-style-data";
 import type { StoredColorProfile } from "./features/color-profile/color-profile";

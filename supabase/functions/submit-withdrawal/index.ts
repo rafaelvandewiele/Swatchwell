@@ -1,5 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { validateWithdrawal, receiptText, withdrawalCopy } from "../../../packages/shared/src/withdrawal.mjs";
+import { validateWithdrawal, receiptText, withdrawalCopy } from "../_shared/withdrawal.mjs";
 
 const MAX_BYTES=4096;
 async function boundedBody(req:Request){
