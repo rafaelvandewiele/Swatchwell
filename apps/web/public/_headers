@@ -72,3 +72,28 @@
 /style-profiles
   X-Robots-Tag: noindex, nofollow
   Referrer-Policy: no-referrer
+
+# Legal review drafts must not be indexed before operator approval.
+/privacy
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer
+
+/terms
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer
+
+/cookies
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer
+
+/subscription-policy
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer
+
+/acceptable-use
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer
+
+/legal-notice
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer

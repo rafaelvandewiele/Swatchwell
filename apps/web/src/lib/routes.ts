@@ -26,10 +26,13 @@ export const ROUTES = {
   "Privacy policy": "/privacy",
   "Terms and conditions": "/terms",
   "Cookie policy": "/cookies",
+  "Subscription policy": "/subscription-policy",
+  "Acceptable use policy": "/acceptable-use",
+  "Legal notice": "/legal-notice",
   "Confirm account deletion": "/account-deletion/confirm",
 } as const;
 export type Page = keyof typeof ROUTES;
-export const PUBLIC_PAGES = ["Home","Product","Solutions","Resources","Pricing","Privacy policy","Terms and conditions","Cookie policy"] as const;
+export const PUBLIC_PAGES = ["Home","Product","Solutions","Resources","Pricing","Privacy policy","Terms and conditions","Cookie policy","Subscription policy","Acceptable use policy","Legal notice"] as const;
 export type PublicPage = typeof PUBLIC_PAGES[number];
 export const AUTH_PAGES = ["Sign in","Create account","Forgot password","Auth callback","Account"] as const;
 export type AuthPage = typeof AUTH_PAGES[number];
