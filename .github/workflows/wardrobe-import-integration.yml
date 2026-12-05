@@ -1,7 +1,9 @@
 name: Local Supabase integration
-# Expensive opt-in check. Never run this automatically on a PR or push.
+# Expensive opt-in check. Explicit dispatch or a deliberate label only.
 on:
   workflow_dispatch:
+  pull_request:
+    types: [labeled]
 permissions:
   contents: read
 concurrency:
@@ -9,6 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   local-supabase:
+    if: github.event_name == 'workflow_dispatch' || (github.event.label.name == 'run-local-supabase' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: sengi-basic-4-ubuntu-2404
     timeout-minutes: 12
     steps:
