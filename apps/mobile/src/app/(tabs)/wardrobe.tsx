@@ -144,6 +144,8 @@ export default function WardrobeScreen() {
     useState<(typeof CATEGORIES)[number]>('All');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [wardrobeReady, setWardrobeReady] = useState(false);
+  const readyRef = useRef(false);
   const [modalVisible, setModalVisible] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
@@ -159,10 +161,12 @@ export default function WardrobeScreen() {
     void refresh();
 
     const client = supabase;
-    const authListener = client?.auth.onAuthStateChange((event) => {
+    const authListener = client?.auth.onAuthStateChange((event, session) => {
       if (!active) return;
 
       if (event === 'SIGNED_OUT') {
+        readyRef.current = false;
+        setWardrobeReady(false);
         ownerRef.current = null;
         resetImport();
         setSaving(false);
@@ -177,7 +181,9 @@ export default function WardrobeScreen() {
         return;
       }
 
-      if (event === 'SIGNED_IN') {
+      if (event === 'SIGNED_IN' && ownerRef.current !== session?.user.id) {
+        readyRef.current = false;
+        setWardrobeReady(false);
         ownerRef.current = null;
         resetImport();
         setSaving(false);
@@ -189,15 +195,16 @@ export default function WardrobeScreen() {
         setModalVisible(false);
         setEditingId(null);
         setForm(EMPTY_FORM);
-        queueMicrotask(() => {
+        setTimeout(() => {
           if (active) void loadItems();
-        });
+        }, 0);
       }
     });
     return () => {
       active = false;
       importVersion.current += 1;
       ownerRef.current = null;
+      readyRef.current = false;
       loadVersion.current += 1;
       authListener?.data.subscription.unsubscribe();
     };
@@ -234,21 +241,35 @@ export default function WardrobeScreen() {
 
     try {
       if (!client) throw new Error('Supabase is not configured.');
+      readyRef.current = false;
+      setWardrobeReady(false);
       setLoading(true);
 
       const { data: { user }, error: userError } = await client.auth.getUser();
       if (userError) throw userError;
       if (!isCurrent()) return;
 
-      if (!user) {
+      if (!user || !user.email_confirmed_at) {
         ownerRef.current = null;
+        resetImport();
+        setModalVisible(false);
+        setEditingId(null);
+        setForm(EMPTY_FORM);
         setItems([]);
         setPhotoUrls({});
         setCurrentUserId(null);
         return;
       }
 
-      ownerRef.current = user.id;
+      if (ownerRef.current !== user.id) {
+        ownerRef.current = user.id;
+        setItems([]);
+        setPhotoUrls({});
+        resetImport();
+        setModalVisible(false);
+        setEditingId(null);
+        setForm(EMPTY_FORM);
+      }
       setCurrentUserId(user.id);
 
       const { data, error } = await client
@@ -299,6 +320,8 @@ export default function WardrobeScreen() {
 
       setItems(garments);
       setPhotoUrls(urls);
+      readyRef.current = true;
+      setWardrobeReady(true);
     } catch {
       if (isCurrent()) {
         Alert.alert('Storage error', 'Your cloud wardrobe could not be loaded.');
@@ -312,11 +335,11 @@ export default function WardrobeScreen() {
     const client = supabase;
 
     try {
-      if (!client) throw new Error('Supabase is not configured.');
+      if (!client || !readyRef.current) throw new Error('Wardrobe is not loaded.');
 
       const { data: { user }, error: userError } = await client.auth.getUser();
       if (userError) throw userError;
-      if (!user || !expectedUserId || user.id !== expectedUserId || ownerRef.current !== expectedUserId) {
+      if (!user || !user.email_confirmed_at || !readyRef.current || !expectedUserId || user.id !== expectedUserId || ownerRef.current !== expectedUserId) {
         Alert.alert('Sign in required', 'Sign in to save your wardrobe.');
         return false;
       }
@@ -397,7 +420,7 @@ export default function WardrobeScreen() {
   }
 
   async function importProduct() {
-    if (!supabase || !currentUserId || loading || !productLink.trim() || importing || saving) return;
+    if (!supabase || !currentUserId || !readyRef.current || loading || !productLink.trim() || importing || saving) return;
     const owner = currentUserId;
     const generation = ++importVersion.current;
     const current = () => generation === importVersion.current && ownerRef.current === owner;
@@ -437,6 +460,7 @@ export default function WardrobeScreen() {
   }
 
   function openNewItem() {
+    if (!wardrobeReady || !readyRef.current || loading || saving) return;
     resetImport();
     setEditingId(null);
     setForm(EMPTY_FORM);
@@ -444,6 +468,7 @@ export default function WardrobeScreen() {
   }
 
   function openEditItem(item: Garment) {
+    if (!wardrobeReady || !readyRef.current || loading || saving) return;
     resetImport();
     setEditingId(item.id);
     setForm({
@@ -518,7 +543,7 @@ export default function WardrobeScreen() {
   }
 
   async function saveItem() {
-    if (importing || saving || !currentUserId || ownerRef.current !== currentUserId) return;
+    if (importing || saving || loading || !readyRef.current || !currentUserId || ownerRef.current !== currentUserId) return;
     const expectedUserId = currentUserId;
     const name = form.name.trim();
     const mainColor = normalizeHex(form.color);
@@ -550,7 +575,7 @@ export default function WardrobeScreen() {
 
       const { data: { user }, error: userError } = await client.auth.getUser();
       if (userError) throw userError;
-      if (!user || user.id !== expectedUserId || ownerRef.current !== expectedUserId) {
+      if (!user || !user.email_confirmed_at || user.id !== expectedUserId || ownerRef.current !== expectedUserId) {
         setSaving(false);
         return;
       }
@@ -627,6 +652,8 @@ export default function WardrobeScreen() {
   }
 
   function deleteItem(item: Garment) {
+    if (!currentUserId || !readyRef.current || loading || saving) return;
+    const owner = currentUserId;
     Alert.alert(
       'Delete garment',
       `Remove "${item.name}" from your wardrobe?`,
@@ -636,18 +663,24 @@ export default function WardrobeScreen() {
           text: 'Delete',
           style: 'destructive',
           onPress: () => {
-            const client = supabase;
-            if (client && currentUserId) {
-              void client.storage
-                .from('wardrobe-photos')
-                .remove([`${currentUserId}/${item.id}`]);
-            }
-            void persistItems(items.filter((entry) => entry.id !== item.id));
-            setPhotoUrls((current) => {
-              const next = { ...current };
-              delete next[item.id];
-              return next;
-            });
+            void (async () => {
+              const client = supabase;
+              if (!client || ownerRef.current !== owner || !readyRef.current) return;
+              setSaving(true);
+              try {
+                const saved = await persistItems(items.filter((entry) => entry.id !== item.id), owner);
+                if (!saved || ownerRef.current !== owner) return;
+                await client.storage.from('wardrobe-photos').remove([`${owner}/${item.id}`]);
+                if (ownerRef.current !== owner) return;
+                setPhotoUrls((current) => {
+                  const next = { ...current };
+                  delete next[item.id];
+                  return next;
+                });
+              } finally {
+                if (ownerRef.current === owner) setSaving(false);
+              }
+            })();
           },
         },
       ],
@@ -680,7 +713,7 @@ export default function WardrobeScreen() {
           </View>
         </View>
 
-        <Pressable style={styles.addButton} disabled={loading || !currentUserId} onPress={openNewItem}>
+        <Pressable style={styles.addButton} disabled={loading || !currentUserId || !wardrobeReady || saving} onPress={openNewItem}>
           <Text style={styles.addButtonText}>＋  Add garment</Text>
         </Pressable>
 
@@ -733,7 +766,7 @@ export default function WardrobeScreen() {
                 : 'Try another search or category.'}
             </Text>
             {items.length === 0 && (
-              <Pressable onPress={openNewItem} style={styles.emptyButton}>
+              <Pressable disabled={!wardrobeReady || loading || saving} onPress={openNewItem} style={styles.emptyButton}>
                 <Text style={styles.emptyButtonText}>Add your first garment</Text>
               </Pressable>
             )}
@@ -820,7 +853,7 @@ export default function WardrobeScreen() {
                 <Text style={styles.fieldLabel}>IMPORT FROM A PRODUCT LINK</Text>
                 <TextInput style={styles.input} value={productLink} onChangeText={setProductLink}
                   keyboardType="url" autoCapitalize="none" autoCorrect={false} editable={!importing && !saving} placeholder="https://…" />
-                <Pressable style={styles.addButton} disabled={!productLink.trim() || importing || saving} onPress={() => void importProduct()}>
+                <Pressable style={styles.addButton} disabled={!productLink.trim() || importing || saving || loading || !wardrobeReady} onPress={() => void importProduct()}>
                   <Text style={styles.addButtonText}>{importing ? 'Importing product…' : 'Import product'}</Text>
                 </Pressable>
                 <Text style={styles.helperText}>Verified examples: Charles Tyrwhitt and Colorful Standard. Other shops may block automatic import.</Text>
@@ -1007,7 +1040,7 @@ export default function WardrobeScreen() {
               )}
             </Pressable>
 
-            <Pressable style={styles.saveButton} disabled={importing || saving} onPress={saveItem}>
+            <Pressable style={styles.saveButton} disabled={importing || saving || loading || !wardrobeReady} onPress={saveItem}>
               <Text style={styles.saveButtonText}>
                 {saving ? 'Saving…' : editingId ? 'Save changes' : 'Add to wardrobe'}
               </Text>

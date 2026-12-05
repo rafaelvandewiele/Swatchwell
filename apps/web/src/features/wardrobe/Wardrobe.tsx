@@ -76,6 +76,8 @@ export default function Wardrobe() {
   const [items, setItems] = useState<ClothingItem[]>([])
   const [photos, setPhotos] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
+  const [wardrobeReady, setWardrobeReady] = useState(false)
+  const readyRef = useRef(false)
   const [userId, setUserId] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('All pieces')
@@ -107,43 +109,20 @@ export default function Wardrobe() {
 
     let active = true
     let generation = 0
-    let urls: string[] = []
+    let initialized = false
 
-    async function loadForUser(id: string | null) {
-      const current = ++generation
-      urls.forEach(URL.revokeObjectURL)
-      urls = []
-      if (ownerRef.current !== id) {
-        ownerRef.current = id
-        importGeneration.current++
-        setImporting(false)
-        setSaving(false)
-        setProductLink('')
-        setImportNotice('')
-        setModalOpen(false)
-        setEditing(null)
-        setDraft(emptyDraft)
-      }
-      setUserId(id)
-      setItems([])
-      setPhotos({})
-      setError('')
-      setLoading(Boolean(id))
-
-      if (!id) {
-        setLoading(false)
-        return
-      }
-
+    async function loadForUser(id: string, current: number) {
       try {
         const data = await loadUserStyleData()
-        if (!active || current !== generation || data?.userId !== id) return
+        if (!active || current !== generation) return
+        if (data?.userId !== id) throw new Error('Wardrobe unavailable.')
 
         const stored = data.wardrobe as ClothingItem[]
         setItems(stored)
         const loadedPhotos: Record<string, string> = {}
 
         for (const item of stored) {
+          if (!active || current !== generation) return
           try {
             const url = await getWardrobePhotoUrl(id, item.id, item.imageKey)
             if (!active || current !== generation) return
@@ -153,7 +132,11 @@ export default function Wardrobe() {
           }
         }
 
-        if (active && current === generation) setPhotos(loadedPhotos)
+        if (active && current === generation) {
+          setPhotos(loadedPhotos)
+          readyRef.current = true
+          setWardrobeReady(true)
+        }
       } catch {
         if (active && current === generation) {
           setError(t('Your wardrobe could not be loaded. Please refresh the page.'))
@@ -163,21 +146,43 @@ export default function Wardrobe() {
       }
     }
 
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-      void loadForUser(session?.user.id ?? null)
-    })
+    function scheduleUser(id: string | null) {
+      if (!active || (initialized && ownerRef.current === id)) return
+      initialized = true
+      const current = ++generation
+      ownerRef.current = id
+      readyRef.current = false
+      importGeneration.current++
+      setWardrobeReady(false)
+      setImporting(false)
+      setSaving(false)
+      setProductLink('')
+      setImportNotice('')
+      setModalOpen(false)
+      setEditing(null)
+      setDraft(emptyDraft)
+      setUserId(id)
+      setItems([])
+      setPhotos({})
+      setError('')
+      setLoading(Boolean(id))
+      // Never call a second Supabase auth operation inside onAuthStateChange.
+      if (id) setTimeout(() => {
+        if (active && current === generation) void loadForUser(id, current)
+      }, 0)
+    }
 
-    void supabase.auth.getSession().then(({ data }) => {
-      if (active) void loadForUser(data.session?.user.id ?? null)
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      scheduleUser(session?.user.id ?? null)
     })
 
     return () => {
       active = false
       importGeneration.current++
       ownerRef.current = null
+      readyRef.current = false
       generation++
       data.subscription.unsubscribe()
-      urls.forEach(URL.revokeObjectURL)
     }
   }, [])
 
@@ -198,7 +203,7 @@ export default function Wardrobe() {
   }, [items, search, filter, t])
 
   async function persist(next: ClothingItem[]) {
-    if (!userId) throw new Error(t('Sign in before saving wardrobe items.'))
+    if (!userId || !readyRef.current || ownerRef.current !== userId) throw new Error(t('Sign in before saving wardrobe items.'))
     await saveUserStyleData({ wardrobe: next }, userId)
     if (ownerRef.current === userId) setItems(next)
   }
@@ -217,7 +222,7 @@ export default function Wardrobe() {
   }
 
   async function handleImport() {
-    if (!userId || loading || !productLink.trim() || importing || saving) return
+    if (!userId || !readyRef.current || loading || !productLink.trim() || importing || saving) return
     const generation = ++importGeneration.current
     const owner = userId
     const current = () => generation === importGeneration.current && ownerRef.current === owner
@@ -260,6 +265,7 @@ export default function Wardrobe() {
   }
 
   function openNew() {
+    if (!wardrobeReady || !readyRef.current || loading || saving) return
     resetImport()
     setEditing(null)
     setDraft(emptyDraft)
@@ -268,6 +274,7 @@ export default function Wardrobe() {
   }
 
   function openEdit(item: ClothingItem) {
+    if (!wardrobeReady || !readyRef.current || loading || saving) return
     resetImport()
     setEditing(item.id)
     setDraft({
@@ -288,7 +295,7 @@ export default function Wardrobe() {
 
   async function handleSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (importing || saving || !userId || ownerRef.current !== userId) return
+    if (importing || saving || loading || !readyRef.current || !userId || ownerRef.current !== userId) return
     if (!draft.name.trim()) {
       setError(t('Please enter a name for this piece.'))
       return
@@ -350,7 +357,7 @@ export default function Wardrobe() {
   }
 
   async function handleDelete(item: ClothingItem) {
-    if (!userId || ownerRef.current !== userId || loading) return
+    if (!userId || ownerRef.current !== userId || loading || saving || !readyRef.current) return
     if (!window.confirm(t("Remove item confirmation").replace("{name}", item.name))) return
 
     try {
@@ -391,7 +398,7 @@ export default function Wardrobe() {
           </p>
         </div>
 
-        <button className="primary-button wardrobe-add" disabled={loading || !userId} onClick={openNew}>
+        <button className="primary-button wardrobe-add" disabled={loading || !userId || !wardrobeReady || saving} onClick={openNew}>
           <span className="add-symbol">+</span>{t('Add a piece')}
         </button>
       </div>
@@ -455,7 +462,7 @@ export default function Wardrobe() {
               : t('Try another search or category, or add a new piece.')}
           </p>
           {items.length === 0 && (
-            <button className="primary-button" onClick={openNew}>{t('Add your first piece')} <span>↗</span></button>
+            <button className="primary-button" disabled={!wardrobeReady || loading || saving} onClick={openNew}>{t('Add your first piece')} <span>↗</span></button>
           )}
         </div>
       ) : (
@@ -520,7 +527,7 @@ export default function Wardrobe() {
                   <input type="text" inputMode="url" placeholder="https://…" value={productLink}
                     disabled={importing || saving} onChange={(event) => setProductLink(event.target.value)} />
                 </label>
-                <button type="button" className="primary-button" disabled={!productLink.trim() || importing || saving} onClick={() => void handleImport()}>
+                <button type="button" className="primary-button" disabled={!productLink.trim() || importing || saving || loading || !wardrobeReady} onClick={() => void handleImport()}>
                   {t(importing ? 'Importing product…' : 'Import product')}
                 </button>
                 <p className="wardrobe-field-hint">{t('Paste a supported shop’s product link to fill in the details and photo, or enter them manually.')}</p>
@@ -681,7 +688,7 @@ export default function Wardrobe() {
 
             <div className="wardrobe-modal-footer">
               <button type="button" className="cancel-button" disabled={saving} onClick={closeModal}>{t('Cancel')}</button>
-              <button type="submit" className="primary-button" disabled={saving || importing}>
+              <button type="submit" className="primary-button" disabled={saving || importing || loading || !wardrobeReady}>
                 {saving ? t('Saving…') : editing ? t('Save changes') : t('Add to wardrobe')}
               </button>
             </div>
