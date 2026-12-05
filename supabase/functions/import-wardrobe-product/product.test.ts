@@ -94,6 +94,38 @@ describe("product metadata", () => {
   it("supports product Open Graph metadata and decodes entities", () => {
     expect(parseProduct('<meta content="product" property="og:type"><meta property="og:title" content="White &amp; navy striped shirt"><meta property="og:image" content="/a.jpg">', url)).toMatchObject({name: "White & navy striped shirt", colors: ["#FFFFFF", "#172D50"], pattern: "striped"});
   });
+  it("extracts Italian garments and product attributes used on multilingual shops", () => {
+    const product = {"@type":"Product",name:"Camicia in cotone",additionalProperty:[{name:"Colore",value:"celeste"},{name:"Fantasia",value:"a righe"}],image:"/shirt-front.jpg"};
+    const html = '<script type="application/ld+json">'+JSON.stringify(product)+'</script>';
+    expect(parseProduct(html,new URL("https://www.boggi.com/it_IT/camicia-BO25A0416.html"))).toMatchObject({name:"Camicia in cotone",category:"Shirts",brand:"Boggi Milano",colors:["#A9C9E9"],pattern:"striped"});
+    expect(inferCategory("overshirt in cotone")).toBe("Outerwear");
+    expect(inferCategory("blauwe broeken")).toBe("Trousers");
+    expect(inferCategory("maglione blu")).toBe("Sweaters");
+    expect(inferColors("blu navy / bianco")).toEqual(["#172D50","#FFFFFF"]);
+  });
+  it("recognises newly verified retailer photo hosts only as images", () => {
+    for (const [shop, host] of [["jackjones","images.jackjones.com"],["brooklyn","brooklyn.cdn.amplifydigital.be"],["pmelegend","webcdn.justbrands.nl"],["hema","static.hema.com"],["replay","replayjeans.kleecks-cdn.com"]]) {
+      const photo = "https://" + host + "/shirt.jpg";
+      expect(retailerUrl(photo,shop,true)?.retailer).toBe(shop);
+      expect(retailerUrl(photo,shop)).toBeNull();
+      expect(retailerUrl(photo,"tyrwhitt",true)).toBeNull();
+    }
+  });
+  it("refines Brooklyn's broad colour and imports the verified garment CDN", () => {
+    const page = new URL("https://www.brooklyn.be/nl/twelve-ounce-lichtblauw-the-oxford-hemd-blauw-201887186-1264");
+    const html = '<script type="application/ld+json">' + JSON.stringify({"@type":"Product",name:"Twelve Ounce - Lichtblauw The Oxford hemd",color:"Blauw",image:"https://brooklyn.cdn.amplifydigital.be/product.jpg"}) + '</script>';
+    expect(parseProduct(html,page)).toMatchObject({colors:["#A9C9E9"],category:"Shirts",imageUrls:["https://brooklyn.cdn.amplifydigital.be/product.jpg"]});
+  });
+  it("uses colour in a PME Legend product slug if structured colour is absent", () => {
+    const html = '<script type="application/ld+json">{"@type":"Product","name":"Overhemd met garment-dye wassing","image":"https://webcdn.justbrands.nl/shirt.jpg"}</script>';
+    expect(parseProduct(html,new URL("https://www.pme-legend.com/be/nl/overhemd-obsidian-bruin-psi2606204-9140"))).toMatchObject({colors:["#79573E"],category:"Shirts",imageUrls:["https://webcdn.justbrands.nl/shirt.jpg"]});
+  });
+  it("recognises compound Dutch garment names and excludes obvious non-clothing products", () => {
+    expect(inferCategory("Bruin jeanshemd met strik en studs")).toBe("Shirts");
+    expect(inferCategory("babytrui Noors")).toBe("Sweaters");
+    expect(parseProduct('<script type="application/ld+json">{"@type":"Product","name":"Gift card"}</script>',url)).toBeNull();
+    expect(parseProduct('<script type="application/ld+json">{"@type":"Product","name":"Chocolate brown shirt"}</script>',url)?.category).toBe("Shirts");
+  });
   it("recognises several languages without counting colour-name substrings", () => {
     expect(inferColors("marineblauw / gebroken wit")).toEqual(["#172D50", "#F2EBDD"]);
     expect(inferPattern("geruit overhemd")).toBe("checked");

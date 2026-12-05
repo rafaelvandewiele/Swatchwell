@@ -856,7 +856,7 @@ export default function WardrobeScreen() {
                 <Pressable style={styles.addButton} disabled={!productLink.trim() || importing || saving || loading || !wardrobeReady} onPress={() => void importProduct()}>
                   <Text style={styles.addButtonText}>{importing ? 'Importing product…' : 'Import product'}</Text>
                 </Pressable>
-                <Text style={styles.helperText}>Verified examples: Charles Tyrwhitt and Colorful Standard. Other shops may block automatic import.</Text>
+                <Text style={styles.helperText}>Try a product link from Zalando, Jack & Jones, Charles Tyrwhitt or another listed shop. Some shops block automatic import; manual entry is always available.</Text>
                 {importNotice ? <Text accessibilityLiveRegion="polite" style={styles.helperText}>{importNotice}</Text> : null}
               </>
             )}

@@ -24,9 +24,13 @@ export async function readBounded(response: Response, maxBytes: number): Promise
   return bytes;
 }
 
+class RetailerHttpError extends Error {
+  constructor(public readonly status: number) { super("Retailer unavailable"); }
+}
+
 // Fixed HTTPS retailer/CDN allowlists and checked redirect hops prevent arbitrary URL fetching.
 // No cookies, user tokens or API keys are forwarded to external sites.
-async function getRetailerResponse(url: URL, retailer: string, image: boolean, signal: AbortSignal, fetcher: typeof fetch, accept?: string) {
+export async function getRetailerResponse(url: URL, retailer: string, image: boolean, signal: AbortSignal, fetcher: typeof fetch, accept?: string) {
   let next = url;
   for (let hop = 0; hop <= 3; hop++) {
     if (!retailerUrl(next.href, retailer, image)) throw new Error("Unsupported host");
@@ -43,7 +47,7 @@ async function getRetailerResponse(url: URL, retailer: string, image: boolean, s
     }
     if (!response.ok) {
       await response.body?.cancel();
-      throw new Error("Retailer unavailable");
+      throw new RetailerHttpError(response.status);
     }
     return { response, url: next };
   }
@@ -74,7 +78,14 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
   let product: ReturnType<typeof parseProduct> = null;
   const endpoint = shopifyProductEndpoint(target.url, target.retailer);
   if (endpoint) {
-    const data = await getRetailerResponse(endpoint, target.retailer, false, signal, fetcher, "application/json");
+    // Some official shops expose HTML product pages but not the optional
+    // Ajax endpoint. Fall back only if the endpoint is explicitly absent.
+    // Never retry access-denied or rate-limited requests using another route.
+    const data = await getRetailerResponse(endpoint, target.retailer, false, signal, fetcher, "application/json").catch(error => {
+      if (error instanceof RetailerHttpError && [404,405,415].includes(error.status)) return null;
+      throw error;
+    });
+    if (data) {
     const contentType = data.response.headers.get("content-type") ?? "";
     // Shopify's documented .js endpoint sometimes serves strict JSON with
     // a JavaScript MIME type. Parse as JSON only; never execute the response.
@@ -84,7 +95,10 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
     }
     const value = JSON.parse(new TextDecoder().decode(await readBounded(data.response, 1_500_000)));
     product = parseShopifyProduct(value, target.url);
-  } else {
+    if (!product) throw new ProductImportError("not_a_product");
+    }
+  }
+  if (!product) {
     const page = await getRetailerResponse(target.url, target.retailer, false, signal, fetcher);
     pageUrl = page.url;
     const type = page.response.headers.get("content-type") ?? "";
@@ -112,7 +126,7 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
     }
     // Store a shareable product path, not tracking parameters or tokens from the pasted link.
     const source = new URL(pageUrl.href);
-    for (const key of [...source.searchParams.keys()]) if (!/^(color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor)$/i.test(key)) source.searchParams.delete(key);
+    for (const key of [...source.searchParams.keys()]) if (!/^(color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)) source.searchParams.delete(key);
     source.hash = "";
     return { ...details, sourceUrl: source.href, image: images[0] ?? null };
 

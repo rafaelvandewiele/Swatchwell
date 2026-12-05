@@ -531,7 +531,7 @@ export default function Wardrobe() {
                   {t(importing ? 'Importing product…' : 'Import product')}
                 </button>
                 <p className="wardrobe-field-hint">{t('Paste a supported shop’s product link to fill in the details and photo, or enter them manually.')}</p>
-                <p className="wardrobe-field-hint">{t('Verified examples: Charles Tyrwhitt and Colorful Standard. Other shops may block automatic import.')}</p>
+                <p className="wardrobe-field-hint">{t('Try a product link from Zalando, Jack & Jones, Charles Tyrwhitt or another listed shop. Some shops block automatic import; manual entry is always available.')}</p>
                 {importNotice && <p className="wardrobe-field-hint" role="status" aria-live="polite">{importNotice}</p>}
               </div>
             )}
