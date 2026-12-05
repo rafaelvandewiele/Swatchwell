@@ -160,6 +160,8 @@ function productDetailPath(page: URL): boolean {
   if (shop === "boggi") return /-BO\d{2}[A-Z]\d{4}(?:[A-Z0-9]+)?\.html$/i.test(path);
   if (shop === "jackjones" || shop === "selected" || ["only","veromoda","nameit","pieces","vila"].includes(shop ?? "")) return /\/product\/\d{7,10}(?:_[a-z0-9_]+)?\/[a-z0-9-]+\/?$/i.test(path);
   if (shop === "brooklyn") return /-\d{8,12}-\d{2,8}\/?$/i.test(path);
+  if (shop === "e5") return /-\d{6,9}\/?$/i.test(path);
+  if (shop === "carharttwip") return /\/(?:[a-z]{2}-[a-z]{2}\/)?p\/[a-z0-9-]+-\d+\/?$/i.test(path);
   if (shop === "pmelegend") return /-[a-z]{3}\d{6,9}-\d{3,6}\/?$/i.test(path);
   if (shop === "zalando") return /-[a-z0-9]{9}-[a-z0-9]{3}\.html$/i.test(path);
   return !!shop && !!shopifyProductEndpoint(page, shop);

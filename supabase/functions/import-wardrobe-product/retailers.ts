@@ -38,7 +38,7 @@ export const retailers: Readonly<Record<string, Retailer>> = {
   carhartt: shop("Carhartt", "carhartt.com", "", true, false, ["eu.carhartt.com"]),
   jbc: shop("JBC", "jbc.be", "media.jbc.be", false, false),
   zeb: shop("ZEB", "zeb.be", "", false, false),
-  e5: shop("e5", "e5.be e5mode.be", "cdn.e5mode.be", false, false),
+  e5: shop("e5", "e5.be e5mode.be", "cdn.e5mode.be cdn.e5.be", false, false),
   ca: shop("C&A", "c-and-a.com", "", true, false),
   wefashion: shop("WE Fashion", "wefashion.com", "", true, false),
   belbo: shop("Bel&Bo", "bel-bo.be", "", false, false),

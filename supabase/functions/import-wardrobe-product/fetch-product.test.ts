@@ -44,6 +44,23 @@ describe("product fetch", () => {
       .mockResolvedValueOnce(new Response("<svg/>", { headers: { "content-type": "image/jpeg" } }));
     expect(await fetchRetailerProduct(target, fetcher)).toMatchObject({ name: "Blue striped shirt", image: null });
   });
+  it("falls back to the official product HTML if the optional Ajax endpoint is absent", async () => {
+    const shop = retailerUrl("https://www.amiparis.com/en-be/products/blue-shirt")!;
+    const markup = '<script type="application/ld+json">{"@type":"Product","name":"Blue shirt","color":"Blue"}</script>';
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null,{status:404}))
+      .mockResolvedValueOnce(new Response(markup,{headers:{"content-type":"text/html"}}));
+    expect((await fetchRetailerProduct(shop,fetcher)).name).toBe("Blue shirt");
+    expect(fetcher.mock.calls.map(call=>call[0])).toEqual(["https://www.amiparis.com/en-be/products/blue-shirt.js","https://www.amiparis.com/en-be/products/blue-shirt"]);
+  });
+  it("does not fall back after an access restriction or rate limit", async () => {
+    const shop = retailerUrl("https://www.amiparis.com/en-be/products/blue-shirt")!;
+    for (const status of [401,403,429]) {
+      const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null,{status}));
+      await expect(fetchRetailerProduct(shop,fetcher)).rejects.toThrow("Retailer unavailable");
+      expect(fetcher).toHaveBeenCalledTimes(1);
+    }
+  });
   it("rejects oversized responses and non-product pages", async () => {
     await expect(readBounded(new Response("1234"), 3)).rejects.toThrow("Response too large");
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response("not a product", { headers: { "content-type": "text/html" } }));

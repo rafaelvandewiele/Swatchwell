@@ -4,7 +4,12 @@ import { retailerUrl } from "./product";
 import { fetchRetailerProduct, getRetailerResponse, readBounded } from "./fetch-product";
 
 const direct: Record<string,string> = {
-  "zalando": "https://www.zalando.be/pier-one-overhemd-multi-coloured-pi922d0fo-t11.html",
+  "ami": "https://www.amiparis.com/en-be/products/blue-cotton-shirt-with-ami-de-coeur-hsh958co03074844",
+  "carharttwip": "https://www.carhartt-wip.com/en-be/p/l-s-lucas-shirt-blue-bleached-1085",
+  "bellerose": "https://bellerose.com/products/men-shirts-gollip-blue-fog",
+  "e5": "https://www.e5.be/nl/matinique-blauw-hemd-regular-fit-30205626-8337249",
+  "zeb": "https://www.zeb.be/products/premium-by-jack-jones-hemden-korte-mouwen-blauw-12289361-navy-blazer-aop",
+  "zalando": "https://www.zalando.be/jack-and-jones-premium-hawaii-hemd-relaxed-fit-hawaii-hemd-overhemd-faded-denim-jam22d0gm-k11.html",
   "boggi": "https://www.boggi.com/it_IT/camicia-a-righe-in-cotone-slim-fit-BO25A0416.html?dwvar_BO25A0416_color=LTBL",
   "jackjones": "https://www.jackjones.com/nl-be/product/12293325_1256_1251302/regular-fit-button-down-kraag-overhemd",
   "brooklyn": "https://www.brooklyn.be/nl/twelve-ounce-lichtblauw-the-oxford-hemd-blauw-201887186-1264",
