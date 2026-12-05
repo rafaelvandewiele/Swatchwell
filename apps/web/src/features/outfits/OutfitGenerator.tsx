@@ -332,19 +332,19 @@ export default function OutfitGenerator({ isPremium = false }: { isPremium?: boo
 
   // Generate outfit recommendations with the same core rules for every profile.
   const result = useMemo(() => {
-    if (styleState.loading) return { outfits: [] as OutfitRecommendation[], error: "" };
+    if (loading || styleState.loading || (userId && loadedUserId!==userId)) return { outfits: [] as OutfitRecommendation[], error: "" };
     try {
-      return {outfits: generateForStyle(wardrobe, season, garmentStatuses, includeUnavailable, wearHistory, repeatDays, styleProfile), error: ""};
+      return {outfits: generateForStyle(wardrobe, season, garmentStatuses, isPremium && includeUnavailable, wearHistory, repeatDays, styleProfile), error: ""};
     } catch {
       return {outfits: [] as OutfitRecommendation[], error: t("Some wardrobe items have invalid data. Please review your wardrobe.")};
     }
-  }, [wardrobe, season, garmentStatuses, includeUnavailable, wearHistory, repeatDays, styleProfile, styleState.loading, t]);
+  }, [wardrobe, season, garmentStatuses, isPremium, includeUnavailable, wearHistory, repeatDays, styleProfile, styleState.loading, loading, userId, loadedUserId, t]);
   const preview = useMemo(() => {
-    if (!isPremium || styleState.loading || styleState.error || loading || previewRequest === null || (previewRequest !== "" && !previewProfile)) return null;
+    if (!isPremium || styleState.loading || styleState.error || loading || !userId || loadedUserId!==userId || previewRequest === null || (previewRequest !== "" && !previewProfile)) return null;
     try {
       return generateForStyle(wardrobe, season, garmentStatuses, false, wearHistory, repeatDays, previewProfile)[0] ?? null;
     } catch { return null; }
-  }, [isPremium, styleState.loading, styleState.error, loading, previewRequest, previewProfile, wardrobe, season, garmentStatuses, wearHistory, repeatDays]);
+  }, [isPremium, styleState.loading, styleState.error, loading, previewRequest, previewProfile, wardrobe, season, garmentStatuses, wearHistory, repeatDays, userId, loadedUserId]);
 
     // Reconcile saved outfits with the current wardrobe.
     const reconciledSavedOutfits = useMemo(

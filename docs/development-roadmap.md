@@ -2,12 +2,19 @@
 
 Last updated: 2026-12-05. This is a working tracker reconstructed from the open GitHub issues and the current implementation; it is not a replacement for any separate original development plan. Review the issue acceptance criteria before implementation. The current [development and CI budget](development-budget.md) applies to every batch.
 
-## Current batch: Smart shopping check (#22)
+## Current batch: Occasion-based style profiles (#23)
+
+- Dedicated seventh Premium page at /style-profiles with five editable templates, optional default, colour/category/formality preferences and explicit garment exclusions. All four locales supported.
+- Exclusions precede candidate generation, preference bonus ranks candidates without changing colour harmony scores. Preserve available owned pieces, complete layers, recent-repeat avoidance and pinned/worn weekly outfits. Temporary page choice, one-outfit preview and one-day refresh override do not alter the saved default.
+- Atomic SECURITY INVOKER profile saves with per-owner lock, unique default constraint, explicit expected account ID, RLS and limited mutation grants. Migrations 20261205143213 and 20261205143505 applied on production. No paid integration.
+- Release only after ordinary CI and isolated real Auth/Postgres profile tests. Browser walkthrough remains separate. Supersede the old draft without merging its stale changes.
+
+## Previous batch: Smart shopping check (#22) — deployed in #40
 
 - Wardrobe-only candidate analysis; bounded outfit search requires the exact proposed item, with colour and pattern comparisons, category gaps, and optional price/brand.
 - Private shortlist CRUD, owner and Premium RLS, column-level mutation privileges and typed database constraints. Migration 20261205141946 is applied on the Swatchwell project. Optional image is an in-tab preview, not persisted or analysed.
 - Register the sixth Premium destination across the shared paywall, navigation, product and pricing pages, and all four languages.
-- Release only after standard CI and the disposable local Supabase ownership test succeed. Real signed-in browser behaviour remains a separate verification step.
+- Standard CI passed 380 tests (107 skipped); both local integration tests passed and the tested tree was deployed. Real signed-in browser behaviour remains a separate verification step.
 
 ## Previous batch: public launch experience (#31) — deployed in #39
 
@@ -33,7 +40,7 @@ Last updated: 2026-12-05. This is a working tracker reconstructed from the open 
 1. #31 — public launch experience. Separate the marketing homepage, product/solutions and pricing content from the app. Add dedicated sign-in/register routes and route signed-in visitors to their dashboard. Preserve existing links and authentication redirects. Use the existing deployment and URL structure until the owner confirms the final domain; do not purchase a domain or invent team subscriptions/pricing. Add an optional onboarding tour after the navigation is stable.
 2. #22 — Smart shopping check. Use owned garments and existing outfit/colour logic for a proposed item, understandable duplicate warnings, potential outfit combinations, and a private shortlist. Manual entry is the baseline; no paid AI or search API. Register the tool in the shared Premium gate. Test ownership and persistence before release.
 3. #32 — product import reliability. Keep the 105 recognised store domains distinct from stores whose live product import is verified. Collect concrete failing product URLs, use bounded fixtures and local checks first, then run only targeted live coverage when necessary. Do not imply every domain works.
-4. #23 — occasion-based style profiles and preferences. Review the existing draft against the latest outfit engine, Premium gate, data model and translation requirements before rebasing.
+4. #23 — occasion-based style profiles and preferences. Rebuilt on current main; validate profile CRUD, atomic default switching, filtering, one-off overrides and weekly planner integration before release.
 5. #30 and #29 — separate launch-readiness and legal review. Do not merge old CI workflows with GitHub-hosted runners or stale billing jobs. Verify the legal operator details and release prerequisites with the owner before publishing. Audit database migrations and privacy boundaries separately.
 
 ## Release checklist
