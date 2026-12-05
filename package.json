@@ -11,7 +11,8 @@
     "test": "vitest run",
     "dev:web": "npm run dev --workspace=@swatchwell/web",
     "dev:mobile": "npm run start --workspace=@swatchwell/mobile",
-    "build:web": "npm run build --workspace=@swatchwell/web"
+    "build:web": "npm run build --workspace=@swatchwell/web",
+    "test:import:offline": "node --experimental-transform-types --test scripts/product-evidence.check.mts scripts/import-offline.check.mts"
   },
   "keywords": [],
   "author": "",

@@ -23,3 +23,12 @@ Shopify stores with explicitly configured hosts (Colorful Standard, Portuguese F
 Rank full garment views (flat/packshot/front) above model front, folded and other views. Do not select known detail, swatch, logo or styled suit/tie images. For retailer URLs with an exact article SKU, require that SKU in the image filename and prefer the gallery over a misleading structured metadata image. UNIQLO colour-specific CDN assets are checked against the selected colour code when identifiable. Ambiguous parent product images are not used in place of selected variants. Existing saved photos are not rewritten; the user can replace them manually.
 
 The separate Retailer coverage workflow probes a single public product per store where a link is available. `complete` means the diagnostic returned a name, category, colour and validated image; `partial` means metadata was usable but one or more details were missing; `no_product_link` or `unavailable` is not verified support. This workflow does not use a production account or circumvent retailer access restrictions.
+
+
+## Safer identity, images and inexpensive development
+
+The parser distinguishes an exact product/variant URL from a related path and rejects unrelated structured metadata. Unresolved variants leave uncertain colours and photos for manual review. A bounded HTML prefix may be used for large retailer pages only when a complete metadata block proves the exact product identity; the existing byte and request-time budgets remain unchanged. The legacy `image/jpg` MIME alias is accepted only when the bytes have a JPEG signature. These changes do not circumvent retailer access restrictions.
+
+See [development budget](./development-budget.md). Live retailer diagnostics and disposable Supabase integration tests are opt-in workflow dispatches; ordinary deterministic CI is run for a ready PR, not again automatically after merging it.
+
+The web and mobile forms display the same recognised-shop directory (checked against the server catalog) and allow a safe HTTPS source link to be kept without calling the importer. This manual path does not fetch the link, spend an import quota reservation or claim the shop was successfully imported. Unrelated tracking and credential query parameters are removed from saved links. An existing manually selected photo is retained when the import supplies no photo, except when switching to a different source product.

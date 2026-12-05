@@ -1,0 +1,121 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseProduct, parseShopifyProduct, retailerUrl, inferColors, inferTitleColors } from '../supabase/functions/import-wardrobe-product/product.ts';
+import { fetchRetailerProduct, readBoundedPrefix } from '../supabase/functions/import-wardrobe-product/fetch-product.ts';
+import { retailers } from '../supabase/functions/import-wardrobe-product/retailers.ts';
+import { IMPORT_RETAILER_NAMES } from '../packages/shared/src/retailer-directory.ts';
+import { normalizeProductSourceUrl } from '../packages/shared/src/product-source.ts';
+import { productSourceUrl } from '../supabase/functions/import-wardrobe-product/product-evidence.ts';
+
+// Offline fixtures exercise the actual importer; they do not prove live retailer access.
+const jsonld = (data: unknown) => '<script type="application/ld+json">' + JSON.stringify(data) + '</script>';
+const garment = (overrides = {}) => ({ '@type':'Product', name:'Blue striped Oxford shirt', brand:{name:'Sample brand'}, color:'Light blue / white', image:'/product-front.jpg', ...overrides });
+for (const [id, shop] of Object.entries(retailers)) {
+  test(shop.name + ': host and structured product fixture', () => {
+    for (const host of shop.pages) {
+      assert.equal(retailerUrl('https://'+host+'/item')?.retailer,id);
+      assert.equal(retailerUrl('https://'+host+'.example.org/item'),null);
+      assert.equal(retailerUrl('https://'+host+':444/item'),null);
+    }
+    for (const host of shop.images) assert.equal(retailerUrl('https://'+host+'/image.jpg',id,true)?.retailer,id);
+    const page = new URL('https://'+shop.pages[0]+'/product');
+    const product = parseProduct(jsonld(garment()),page);
+    assert.equal(product?.name,'Blue striped Oxford shirt');
+    assert.equal(product?.brand,'Sample brand');
+    assert.deepEqual(product?.colors,['#A9C9E9','#FFFFFF']);
+    assert.equal(product?.category,'Shirts');
+    assert.equal(product?.pattern,'striped');
+    assert.deepEqual(product?.imageUrls,[new URL('/product-front.jpg',page).href]);
+  });
+}
+const page = new URL('https://www.brooklyn.be/products/shirt?color=blue');
+test('reject unrelated Product data on a product page', () => {
+  assert.equal(parseProduct(jsonld(garment({url:'/other-product'})),page),null);
+});
+test('exact product variant uses its own color, brand and image', () => {
+  const group = {'@type':'ProductGroup',name:'Oxford shirt',brand:{name:'Parent brand'},url:'/products/shirt',hasVariant:[garment({url:'/products/shirt?color=red',color:'Red',image:'/red.jpg'}),garment({url:undefined,offers:{url:'https://brooklyn.be/products/shirt?color=blue'},color:'Blue',image:'/blue.jpg',brand:undefined})]};
+  const product = parseProduct(jsonld([garment({url:'/other-product'}),group])+'<meta property="og:image" content="/red.jpg">',page);
+  assert.equal(product?.brand,'Parent brand');
+  assert.deepEqual(product?.colors,inferColors('Blue'));
+  assert.deepEqual(product?.imageUrls,['https://www.brooklyn.be/blue.jpg']);
+});
+test('unresolved variant does not use a different color or photo', () => {
+  const result = parseProduct(jsonld(garment({url:'/products/shirt?color=red',color:'Red',image:'/red.jpg'})),page);
+  assert.deepEqual(result?.colors,[]);
+  assert.deepEqual(result?.imageUrls,[]);
+});
+test('a color suffix overrides a collection name, Dutch inflection is recognized', () => {
+  assert.deepEqual(inferTitleColors('Pink Serial T-shirt - White'),['#FFFFFF']);
+  assert.deepEqual(inferTitleColors('Oxford shirt \u2013 Light blue / white | Store'),['#A9C9E9','#FFFFFF']);
+  assert.deepEqual(inferColors('witte en blauwe strepen'),['#FFFFFF',...inferColors('blue')]);
+});
+test('explicit product path may supply color missing in metadata', () => {
+  const url = new URL('https://www.armedangels.com/en-us/products/rib-knit-sweater-frosted-rose');
+  assert.deepEqual(parseProduct(jsonld(garment({url:url.href,name:'Rib knit sweater',color:undefined})),url)?.colors,['#F1C5D1']);
+});
+test('truncated pages require exact identity', () => {
+  assert.equal(parseProduct(jsonld(garment()),page,{requireExplicitIdentity:true}),null);
+  assert.ok(parseProduct(jsonld(garment({url:page.href})),page,{requireExplicitIdentity:true}));
+});
+test('Shopify unknown variant stays unselected', () => {
+  const data = {id:123,handle:'shirt',title:'Red Oxford shirt',type:'Shirt',vendor:'Example',options:[{name:'Color',position:1,values:['Red','Blue']}],variants:[{id:12,options:['Red'],featured_image:{src:'/red.jpg'}},{id:13,options:['Blue'],featured_image:{src:'/blue.jpg'}}],featured_image:'/red.jpg',images:['/red.jpg','/blue.jpg']};
+  const url = new URL('https://colorfulstandard.com/products/shirt?variant=99');
+  assert.deepEqual(parseShopifyProduct(data,url)?.colors,[]);
+  assert.deepEqual(parseShopifyProduct(data,url)?.imageUrls,[]);
+  url.searchParams.set('variant','13');
+  assert.deepEqual(parseShopifyProduct(data,url)?.colors,inferColors('Blue'));
+  assert.deepEqual(parseShopifyProduct(data,url)?.imageUrls,['https://colorfulstandard.com/blue.jpg']);
+});
+test('retailer directory matches the server catalog', () => {
+  assert.deepEqual([...IMPORT_RETAILER_NAMES].sort(),Object.values(retailers).map(x=>x.name).sort());
+});
+test('shared and server source URL normalization preserve variant and remove tokens', () => {
+  const link='https://www.brooklyn.be/products/shirt?variant=13&token=secret&utm_source=x&dwvar_A1_color=BLUE#details';
+  assert.equal(normalizeProductSourceUrl(link),'https://www.brooklyn.be/products/shirt?variant=13&dwvar_A1_color=BLUE');
+  assert.equal(normalizeProductSourceUrl(link),productSourceUrl(link));
+  for(const unsafe of ['javascript:alert(1)','http://www.brooklyn.be/shirt','https://user:pass@www.brooklyn.be/shirt','https://www.brooklyn.be:444/shirt']) assert.equal(normalizeProductSourceUrl(unsafe),null);
+});
+const htmlResponse = (body:string) => new Response(body,{headers:{'content-type':'text/html'}});
+const target = {retailer:'e5',url:new URL('https://www.e5.be/products/shirt')};
+test('legacy image/jpg accepted only if JPEG bytes agree; no cookies or auth forwarded',async()=>{
+  const jpeg = new Uint8Array([255,216,255,1,2]);
+  const urls:string[]=[];
+  const mock:typeof fetch = async(input,init)=>{
+    const url=String(input); urls.push(url);
+    assert.equal(init?.redirect,'manual');
+    const headers=new Headers(init?.headers); assert.equal(headers.has('authorization'),false); assert.equal(headers.has('cookie'),false);
+    if(url.endsWith('.jpg')) return new Response(jpeg,{headers:{'content-type':'image/jpg'}});
+    return htmlResponse(jsonld(garment({url:target.url.href})));
+  };
+  const result=await fetchRetailerProduct(target,mock);
+  assert.deepEqual(result.image,{contentType:'image/jpeg',base64:Buffer.from(jpeg).toString('base64')});
+  assert.equal(urls.length,2);
+});
+test('invalid JPEG bytes are not retained',async()=>{
+  const mock:typeof fetch = async(input)=> String(input).endsWith('.jpg') ? new Response('not an image',{headers:{'content-type':'image/jpg'}}) : htmlResponse(jsonld(garment({url:target.url.href})));
+  assert.equal((await fetchRetailerProduct(target,mock)).image,null);
+});
+test('bounded prefix cancels the stream and limits bytes',async()=>{
+  let canceled=false;
+  const stream=new ReadableStream<Uint8Array>({start(controller){controller.enqueue(new Uint8Array(10));},cancel(){canceled=true;}});
+  const result=await readBoundedPrefix(new Response(stream),5);
+  assert.equal(result.bytes.length,5); assert.equal(result.truncated,true); assert.equal(canceled,true);
+});
+test('oversized HTML can use complete exact product metadata, not an anonymous product',async()=>{
+  const pad=' '.repeat(2_500_100);
+  const mock:typeof fetch = async()=>htmlResponse(jsonld(garment({url:target.url.href,image:undefined}))+pad);
+  assert.equal((await fetchRetailerProduct(target,mock)).name,'Blue striped Oxford shirt');
+  await assert.rejects(fetchRetailerProduct(target,async()=>htmlResponse(jsonld(garment({image:undefined}))+pad)),/not_a_product/);
+});
+test('redirect to unknown host is refused without contacting it',async()=>{
+  let requests=0;
+  const mock:typeof fetch = async()=>{requests++; return new Response(null,{status:302,headers:{location:'https://www.e5.be.example.org/item'}});};
+  await assert.rejects(fetchRetailerProduct(target,mock),/Unsupported host/);
+  assert.equal(requests,1);
+});
+test('no alternate-route retry after Shopify access-denied',async()=>{
+  let requests=0;
+  const mock:typeof fetch = async()=>{requests++;return new Response(null,{status:403});};
+  await assert.rejects(fetchRetailerProduct({retailer:'colorfulstandard',url:new URL('https://colorfulstandard.com/products/shirt')},mock),/Retailer unavailable/);
+  assert.equal(requests,1);
+});

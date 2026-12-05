@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { retailers } from "./retailers";
 import { retailerUrl } from "./product";
-import { fetchRetailerProduct, getRetailerResponse, readBounded } from "./fetch-product";
+import { fetchRetailerProduct, getRetailerResponse, readBounded, readBoundedPrefix } from "./fetch-product";
 
 const direct: Record<string,string> = {
   "ami": "https://www.amiparis.com/en-be/products/blue-cotton-shirt-with-ami-de-coeur-hsh958co03074844",
@@ -66,7 +66,7 @@ describe.skipIf(process.env.SWATCHWELL_RETAILER_COVERAGE !== "1")("public retail
         console.info("COVERAGE_IMAGE",JSON.stringify({id,host:new URL(String(input)).hostname,http:response.status,mime:type,bytes:response.headers.get("content-length")}));
       }
       if (response.ok && /text\/html|application\/xhtml\+xml/i.test(type)) {
-        const bytes = await readBounded(response,2_500_000);
+        const { bytes, truncated } = await readBoundedPrefix(response, 2_500_000);
         const html = new TextDecoder().decode(bytes);
         // Report candidate CDN hosts found in public product metadata for later review.
         const hosts = new Set<string>();
@@ -75,7 +75,11 @@ describe.skipIf(process.env.SWATCHWELL_RETAILER_COVERAGE !== "1")("public retail
           if (hosts.size >= 12) break;
         }
         console.info("COVERAGE_HOSTS",JSON.stringify({id,hosts:[...hosts]}));
-        return new Response(bytes,{status:response.status,headers:response.headers});
+        const headers = new Headers(response.headers);
+        headers.delete("content-encoding");
+        headers.set("content-length", String(bytes.byteLength));
+        if (truncated) console.info("HTML byte limit reached; exact product identity required");
+        return new Response(bytes, { status: response.status, headers });
       }
       return response;
     };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeImportedProduct, readProductImportError, productImportErrorCode } from "./index";
+import { normalizeImportedProduct, normalizeProductSourceUrl, readProductImportError, productImportErrorCode } from "./index";
 
 const product = { name: "Blue shirt", brand: "Example", category: "Shirts", colors: ["#a9c9e9","#A9C9E9","#FFFFFF","invalid"], pattern: "striped", sourceUrl: "https://example.com/product#detail", image: { contentType:"image/jpeg",base64:"/9j/AQI=" } };
 describe("shared product import response", () => {
@@ -11,6 +11,15 @@ describe("shared product import response", () => {
     expect(normalizeImportedProduct({ ...product, sourceUrl:"https://user:password@example.com" })).toBeNull();
     expect(normalizeImportedProduct({ ...product, name:"" })).toBeNull();
     expect(normalizeImportedProduct({ ...product, image:{contentType:"image/svg+xml",base64:"AAAA"}, pattern:"unknown", category:"unknown" })).toMatchObject({image:null, pattern:undefined,category:undefined});
+  });
+  it("keeps a safe manual product link without fetching or preserving tracking data", () => {
+    expect(normalizeProductSourceUrl("  https://www.example.com/shirt?color=navy&variant=10&token=secret&utm_source=test#photo  ")).toBe("https://www.example.com/shirt?color=navy&variant=10");
+    expect(normalizeProductSourceUrl("https://example.com/shirt?dwvar_A1_color=BLUE")).toBe("https://example.com/shirt?dwvar_A1_color=BLUE");
+    expect(normalizeProductSourceUrl("https://user:secret@example.com/shirt")).toBeNull();
+    expect(normalizeProductSourceUrl("https://example.com:444/shirt")).toBeNull();
+    expect(normalizeProductSourceUrl("not a link")).toBeNull();
+    expect(normalizeProductSourceUrl(null)).toBeNull();
+    expect(normalizeImportedProduct({...product,sourceUrl:"https://example.com/item?variant=42&token=secret"})?.sourceUrl).toBe("https://example.com/item?variant=42");
   });
   it("maps HTTP errors without displaying arbitrary server messages", async () => {
     expect(await readProductImportError({context:new Response('{"error":"daily_limit"}',{status:429})})).toBe("daily_limit");

@@ -1,3 +1,7 @@
+import { normalizeProductSourceUrl } from "./product-source";
+export { normalizeProductSourceUrl } from "./product-source";
+export { IMPORT_RETAILER_NAMES } from "./retailer-directory";
+
 export const APP_NAME = "Swatchwell";
 
 export const APP_DESCRIPTION =
@@ -75,12 +79,8 @@ export function normalizeImportedProduct(value: unknown): ImportedProduct | null
   if (!value || typeof value !== "object") return null;
   const raw = value as Record<string, unknown>;
   if (typeof raw.name !== "string" || !raw.name.trim() || !Array.isArray(raw.colors) || typeof raw.sourceUrl !== "string") return null;
-  let sourceUrl: URL;
-  try {
-    sourceUrl = new URL(raw.sourceUrl);
-    if (sourceUrl.protocol !== "https:" || sourceUrl.username || sourceUrl.password || sourceUrl.port || raw.sourceUrl.length > 2048) return null;
-    sourceUrl.hash = "";
-  } catch { return null; }
+  const sourceUrl = normalizeProductSourceUrl(raw.sourceUrl);
+  if (!sourceUrl) return null;
   const colors = [...new Set(raw.colors.filter((color): color is string => typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color)).map(color => color.toUpperCase()))].slice(0, 6);
   let image: ImportedProduct["image"] = null;
   if (raw.image && typeof raw.image === "object") {
@@ -94,7 +94,7 @@ export function normalizeImportedProduct(value: unknown): ImportedProduct | null
   return {
     name: raw.name.trim().slice(0, 70), brand: typeof raw.brand === "string" ? raw.brand.trim().slice(0, 50) : "",
     category: typeof raw.category === "string" && IMPORT_CATEGORIES.includes(raw.category) ? raw.category : undefined,
-    colors, pattern: normalizeGarmentPattern(raw.pattern), sourceUrl: sourceUrl.href, image,
+    colors, pattern: normalizeGarmentPattern(raw.pattern), sourceUrl, image,
   };
 }
 

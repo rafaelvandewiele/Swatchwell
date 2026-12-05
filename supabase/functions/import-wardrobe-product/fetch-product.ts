@@ -1,4 +1,5 @@
 import { parseProduct, parseShopifyProduct, retailerUrl, shopifyProductEndpoint } from "./product.ts";
+import { productSourceUrl } from "./product-evidence.ts";
 
 export async function readBounded(response: Response, maxBytes: number): Promise<Uint8Array> {
   if (!response.body) throw new Error("Missing body");
@@ -22,6 +23,32 @@ export async function readBounded(response: Response, maxBytes: number): Promise
   let offset = 0;
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
   return bytes;
+}
+
+// HTML can exceed the existing response budget even if the complete product
+// metadata is in its head. Read at most the same number of bytes, cancel the
+// rest, and require explicit product identity when parsing a truncated page.
+export async function readBoundedPrefix(response: Response, maxBytes: number): Promise<{ bytes: Uint8Array; truncated: boolean }> {
+  if (!response.body) throw new Error("Missing body");
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new Error("Invalid byte limit");
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  let truncated = false;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const take = Math.min(value.byteLength, maxBytes - size);
+      if (take) chunks.push(take === value.byteLength ? value : value.slice(0,take));
+      size += take;
+      if (size >= maxBytes) { truncated = true; break; }
+    }
+  } finally { await reader.cancel().catch(() => undefined); }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk,offset); offset += chunk.byteLength; }
+  return { bytes, truncated };
 }
 
 class RetailerHttpError extends Error {
@@ -106,8 +133,8 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
       await page.response.body?.cancel();
       throw new ProductImportError("not_a_product");
     }
-    const html = new TextDecoder().decode(await readBounded(page.response, 2_500_000));
-    product = parseProduct(html, page.url);
+    const { bytes, truncated } = await readBoundedPrefix(page.response, 2_500_000);
+    product = parseProduct(new TextDecoder().decode(bytes), page.url, { requireExplicitIdentity: truncated });
   }
   if (!product) throw new ProductImportError("not_a_product");
     const { imageUrls, ...details } = product;
@@ -116,7 +143,10 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
     for (const candidate of imageUrls.filter((url) => retailerUrl(url, target.retailer, true)).slice(0, 3)) {
       try {
         const image = await getRetailerResponse(new URL(candidate), target.retailer, true, signal, fetcher);
-        const mime = (image.response.headers.get("content-type") ?? "").split(";")[0].toLowerCase();
+        const declaredMime = (image.response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+        // e5 and some CDNs use a legacy alias. The JPEG magic bytes must
+        // still match; a misleading content type is never sufficient.
+        const mime = ["image/jpg", "image/pjpeg"].includes(declaredMime) ? "image/jpeg" : declaredMime;
         if (!["image/jpeg", "image/png", "image/webp"].includes(mime)) { await image.response.body?.cancel(); continue; }
         const bytes = await readBounded(image.response, 2_000_000);
         if (imageMime(bytes) !== mime) continue;
@@ -125,9 +155,8 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
       } catch { /* metadata is still useful if a shop blocks its images */ }
     }
     // Store a shareable product path, not tracking parameters or tokens from the pasted link.
-    const source = new URL(pageUrl.href);
-    for (const key of [...source.searchParams.keys()]) if (!/^(color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)) source.searchParams.delete(key);
-    source.hash = "";
-    return { ...details, sourceUrl: source.href, image: images[0] ?? null };
+    const source = productSourceUrl(pageUrl.href);
+    if (!source) throw new ProductImportError("not_a_product");
+    return { ...details, sourceUrl: source, image: images[0] ?? null };
 
 }

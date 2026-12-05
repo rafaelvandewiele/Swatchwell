@@ -1,5 +1,6 @@
 // Pure product parsing and URL policy. Never execute scripts from retailer pages.
 import { retailers as shops } from "./retailers.ts";
+import { isProductVariantParameter, productLinkRelation, selectStructuredProduct } from "./product-evidence.ts";
 
 export function retailerUrl(value: string, retailer?: string, image = false): { url: URL; retailer: string } | null {
   if (typeof value !== "string" || value.length > 2048) return null;
@@ -58,32 +59,32 @@ function matches(text: string, expression: string) {
   return new RegExp("(?:^|[^\\p{L}\\p{N}])(?:" + expression + ")(?=$|[^\\p{L}\\p{N}])", "iu").test(text);
 }
 const colourNames: [string, string][] = [
-  ["navy(?: blue)?|marine(?:blauw|blau)?|bleu marine|donkerblauw|dunkelblau|midnight blue|blu navy|blu notte|azul marino", "#172D50"],
-  ["light blue|sky blue|polar blue|lichtblauw|hemelsblauw|hellblau|bleu clair|bleu ciel|celeste|azzurro chiaro|azul claro", "#A9C9E9"],
+  ["navy(?: blue)?|marine(?:blauw|blau)?|bleu marine|donkerblauw(?:e)?|dunkelblau|midnight blue|blu navy|blu notte|azul marino", "#172D50"],
+  ["light blue|sky blue|polar blue|lichtblauw(?:e)?|hemelsblauw(?:e)?|hellblau|bleu clair|bleu ciel|celeste|azzurro chiaro|azul claro", "#A9C9E9"],
   ["petroleumblauw|eendenblauw|petrol(?: blue)?|bleu petrole|petrolblau", "#285E6B"],
   ["mid blue|medium blue|middenblauw|mittelblau", "#608DBF"],
-  ["dark green|donkergroen|dunkelgrun|vert fonce|forest green|verde scuro|verde oscuro", "#244A36"],
+  ["dark green|donkergroen(?:e)?|dunkelgrun|vert fonce|forest green|verde scuro|verde oscuro", "#244A36"],
   ["olive(?: green)?|olijf(?:groen)?|oliv(?:grun)?|vert olive|khaki|kaki|verde oliva", "#687348"],
-  ["light brown|lichtbruin|hellbraun|marron clair", "#AD8664"],
-  ["dark brown|donkerbruin|dunkelbraun|marron fonce", "#4D372A"],
+  ["light brown|lichtbruin(?:e)?|hellbraun|marron clair", "#AD8664"],
+  ["dark brown|donkerbruin(?:e)?|dunkelbraun|marron fonce", "#4D372A"],
   ["ochre|oker|ocker|ocre", "#C19A35"],
-  ["light grey|light gray|lichtgrijs|hellgrau|gris clair", "#C7C9CC"],
-  ["dark grey|dark gray|charcoal|donkergrijs|dunkelgrau|gris fonce|anthracite|antraciet", "#45474D"],
+  ["light grey|light gray|lichtgrijs(?:e)?|lichtgrijze|hellgrau|gris clair", "#C7C9CC"],
+  ["dark grey|dark gray|charcoal|donkergrijs(?:e)?|donkergrijze|dunkelgrau|gris fonce|anthracite|antraciet", "#45474D"],
   ["off[- ]white|ecru|ivory|ivoor|el fenbein|elfenbein|cream|creme|broken white|gebroken wit|panna|avorio|marfil|eggnog", "#F2EBDD"],
   ["burgundy|bordeaux|wine red|wijnrood|weinrot", "#762C41"],
   ["light pink|lichtroze|hellrosa|rose clair|frosted rose", "#F1C5D1"],
   ["beige|sand|zand|sable|tan", "#C8B394"],
   ["camel|cognac|cammello", "#B17A48"],
-  ["white|wit|weiss|blanc(?:he)?s?|bianc[oa]|blanc[oa]", "#FFFFFF"],
-  ["black|zwart|schwarz|noir(?:e)?s?|ner[oa]|negr[oa]", "#171717"],
-  ["grey|gray|grijs|grau|gris|grigi[oa]", "#8B8D91"],
-  ["blue|blauw|blau|bleu(?:e)?s?|blu|azzurr[oa]|azul", "#416A9B"],
-  ["green|groen|grun|vert(?:e)?s?|verde", "#477653"],
-  ["brown|bruin|braun|marron|brun|marrone|moro|tabacco", "#79573E"],
-  ["red|rood|rot|rouge|ross[oa]|roj[oa]", "#B43A3C"],
+  ["white|wit(?:te)?|weiss|blanc(?:he)?s?|bianc[oa]|blanc[oa]", "#FFFFFF"],
+  ["black|zwart(?:e)?|schwarz|noir(?:e)?s?|ner[oa]|negr[oa]", "#171717"],
+  ["grey|gray|grijs|grijze|grau|gris|grigi[oa]", "#8B8D91"],
+  ["blue|blauw(?:e)?|blau|bleu(?:e)?s?|blu|azzurr[oa]|azul", "#416A9B"],
+  ["green|groen(?:e)?|grun|vert(?:e)?s?|verde", "#477653"],
+  ["brown|bruin(?:e)?|braun|marron|brun|marrone|moro|tabacco", "#79573E"],
+  ["red|rood|rode|rot|rouge|ross[oa]|roj[oa]", "#B43A3C"],
   ["pink|roze|rosa|rose", "#DB87A8"],
   ["purple|paars|violett|violet|lila", "#805C99"],
-  ["yellow|geel|gelb|jaune|giall[oa]|amarill[oa]", "#E1BC53"],
+  ["yellow|geel|gele|gelb|jaune|giall[oa]|amarill[oa]", "#E1BC53"],
   ["orange|oranje|arancio|naranja", "#D77A3C"],
 ];
 
@@ -99,6 +100,21 @@ export function inferColors(value: string): string[] {
     });
   }
   return [...new Set(hits.sort((a, b) => a.index - b.index).map((hit) => hit.color))].slice(0, 6);
+}
+
+// Prefer an explicit colour suffix such as "Pink Serial T-shirt - White"
+// over a collection name that happens to contain another colour word.
+export function inferTitleColors(value: string): string[] {
+  const suffixes = value.split(/\s+(?:[-–—]|\|)\s+/).slice(1).reverse();
+  for (const suffix of suffixes) {
+    const parts = normalize(suffix).split(/\s*(?:\/|,|&|\+|\b(?:and|en|et|und|e|y)\b)\s*/i).filter(Boolean);
+    if (parts.length && parts.every(part => /^#[a-f0-9]{6}$/i.test(part.trim()) ||
+        colourNames.some(([pattern]) => new RegExp("^(?:" + pattern + ")$", "iu").test(part.trim())))) {
+      const colors = inferColors(suffix);
+      if (colors.length) return colors;
+    }
+  }
+  return inferColors(value);
 }
 
 export function inferPattern(value: string) {
@@ -315,7 +331,7 @@ function uniqloVariantColour(page: URL, html: string): string {
   return "";
 }
 
-export function parseProduct(html: string, page: URL) {
+export function parseProduct(html: string, page: URL, options: { requireExplicitIdentity?: boolean } = {}) {
   const candidates: RecordValue[] = [];
   const meta = new Map<string, string>();
   const micro = new Map<string, string>();
@@ -343,60 +359,60 @@ export function parseProduct(html: string, page: URL) {
     if (attr.type?.split(";")[0].trim().toLowerCase() !== "application/ld+json" || match[2].length > 500_000) continue;
     candidates.push(...products(parseLinkedData(match[2])));
   }
-  function samePage(value: unknown) {
-    try {
-      if (typeof value !== "string") return false;
-      const link = new URL(value, page);
-      const relevant = (url: URL) => {
-        const params = new URLSearchParams(url.search);
-        for (const key of [...params.keys()]) {
-          if (/^(utm_|gclid$|fbclid$|msclkid$)/i.test(key)) params.delete(key);
-          else if (retailerUrl(page.href)?.retailer === "tyrwhitt" && /^(?:sourceCode|pf|dwvar_[a-z0-9]+_(?:collarSize|cuffType|sleeveLength|variation-fit))$/i.test(key)) params.delete(key);
-        }
-        params.sort();
-        return params.toString();
-      };
-      return link.protocol === "https:" && link.hostname === page.hostname && link.pathname.replace(/\/$/, "") === page.pathname.replace(/\/$/, "") && relevant(link) === relevant(page);
-    } catch { return false; }
-  }
-  // Prefer an explicitly matching variant, otherwise never pick a random variant from a group.
-  const variants = candidates.flatMap((candidate) => hasType(candidate, "ProductGroup") ? list(candidate.hasVariant).map(record).filter((entry): entry is RecordValue => !!entry && hasType(entry, "Product")) : []);
-  const direct = candidates.filter((candidate) => hasType(candidate, "Product"));
-  const groups = candidates.filter((candidate) => hasType(candidate, "ProductGroup"));
-  const product = [...variants, ...direct, ...groups].find((candidate) => samePage(candidate.url))
-    ?? (direct.length === 1 ? direct[0] : undefined)
-    ?? (groups.length === 1 ? groups[0] : undefined);
-  // A list of products is not a single product page.
+  const shopId = retailerUrl(page.href)?.retailer;
+  const ignoreParameter = (key: string) => shopId === "tyrwhitt" && /^(?:sourceCode|pf|dwvar_[a-z0-9]+_(?:collarSize|cuffType|sleeveLength|variation-fit))$/i.test(key);
+  const direct = candidates.filter(candidate => hasType(candidate, "Product"));
+  const groups = candidates.filter(candidate => hasType(candidate, "ProductGroup"));
+  const variantsOf = (candidate: RecordValue) => list(candidate.hasVariant).map(record)
+    .filter((entry): entry is RecordValue => !!entry && hasType(entry, "Product"));
+  const relation = (candidate: RecordValue) => productLinkRelation([
+    ...list(candidate.url),
+    ...list(candidate.offers).flatMap(offer => list(record(offer)?.url)),
+  ], page, ignoreParameter);
+  const selection = selectStructuredProduct(direct, groups, variantsOf, relation);
+  const product = selection.product;
+  const group = selection.group;
   const skuFallback = skuProductFallback(html, page);
-  if (!product && candidates.length > 1 && !skuFallback) return null;
   const ogTitle = clean(meta.get("og:title"), 300);
   const ogProduct = /^product(?:[.:][a-z]+)?$/i.test(meta.get("og:type") ?? "") || meta.has("product:price:amount") || meta.has("product:retailer_item_id");
+  const exactOgProduct = ogProduct && !!ogTitle && productLinkRelation([meta.get("og:url")], page, ignoreParameter) === "exact";
+  // A list or an unrelated product is not proof of this page's garment.
+  if (!product && candidates.length && !skuFallback && !exactOgProduct) return null;
+  const trustMicro = candidates.length === 0 || !!product;
   const pathProduct = productDetailPath(page) && !!inferCategory(ogTitle) && images.some(Boolean);
-  const isProduct = !!product || ogProduct || (productScopes === 1 && (micro.has("name") || !!ogTitle)) || pathProduct || !!skuFallback;
+  const isProduct = !!product || ogProduct || (trustMicro && productScopes === 1 && (micro.has("name") || !!ogTitle)) || pathProduct || !!skuFallback;
   if (!isProduct) return null;
+  // If the HTML exceeded the existing byte cap, accept only explicit product
+  // identity from complete metadata within the bounded prefix.
+  if (options.requireExplicitIdentity && !(product && selection.relation === "exact") && !exactOgProduct) return null;
   const uniqlo = retailerUrl(page.href)?.retailer === "uniqlo";
-  const rawName = clean(product?.name ?? micro.get("name") ?? (ogTitle || skuFallback?.title), 300);
+  const rawName = clean(product?.name ?? group?.name ?? (trustMicro ? micro.get("name") : undefined) ?? (ogTitle || skuFallback?.title), 300);
   const fullName = uniqlo ? rawName.replace(/\s*\|\s*UNIQLO(?:\s+[A-Z]{2})?$/i, "").trim() : rawName;
   const name = fullName.slice(0, 70);
   if (!name) return null;
-  const group = candidates.find((candidate) => hasType(candidate, "ProductGroup"));
-  const retailer = shops[retailerUrl(page.href)?.retailer ?? ""];
+  const retailer = shops[shopId ?? ""];
   const props = list(product?.additionalProperty).map(record).filter((entry): entry is RecordValue => !!entry);
   const property = (names: RegExp) => props.find(entry => names.test(normalize(clean(entry.name ?? entry.propertyID))))?.value;
-  const brandValue = product?.brand ?? group?.brand ?? micro.get("brand") ?? meta.get("product:brand") ?? property(/^(brand|merk|marque|marke|marca)$/) ?? skuFallback?.brand;
+  const ownMetadataOnly = selection.matchedVariant;
+  const microValue = (key: string) => trustMicro && !ownMetadataOnly ? micro.get(key) : undefined;
+  const metaValue = (key: string) => !ownMetadataOnly ? meta.get(key) : undefined;
+  const brandValue = product?.brand ?? group?.brand ?? microValue("brand") ?? metaValue("product:brand") ?? property(/^(brand|merk|marque|marke|marca)$/) ?? skuFallback?.brand;
   const brand = clean(record(brandValue)?.name ?? brandValue, 50) || (uniqlo ? "UNIQLO" : retailer?.ownBrand ? retailer.name : "");
-  const colorText = list(product?.color ?? product?.colour ?? micro.get("color") ?? meta.get("product:color") ?? meta.get("product:colour") ?? property(/^(colou?r|kleur(?:detail)?|couleur|farbe|colore|coloris)$/)).map((color) => clean(record(color)?.name ?? color, 150)).filter(Boolean).join(" ");
-  const categoryText = list(product?.category ?? group?.category ?? micro.get("category") ?? meta.get("product:category") ?? property(/^(category|categorie|kategorie|categoria|product type|producttype)$/)).map((category) => clean(record(category)?.name ?? category)).join(" ");
-  const patternText = clean(product?.pattern ?? micro.get("pattern") ?? property(/^(pattern|patroon|print|motif|muster|fantasia)$/));
+  const colorText = list(product?.color ?? product?.colour ?? property(/^(colou?r|kleur(?:detail)?|couleur|farbe|colore|coloris)$/) ?? microValue("color") ?? metaValue("product:color") ?? metaValue("product:colour")).map(color => clean(record(color)?.name ?? color,150)).filter(Boolean).join(" ");
+  const categoryText = list(product?.category ?? group?.category ?? microValue("category") ?? metaValue("product:category") ?? property(/^(category|categorie|kategorie|categoria|product type|producttype)$/)).map(category => clean(record(category)?.name ?? category)).join(" ");
+  const patternText = clean(product?.pattern ?? property(/^(pattern|patroon|print|motif|muster|fantasia)$/) ?? microValue("pattern"));
   const explicitColors = inferColors(colorText);
   const selectedColors = inferColors(uniqloVariantColour(page, html));
-  const shopId = retailerUrl(page.href)?.retailer;
-  const titleColors = inferColors(fullName);
-  // A product-specific URL can carry a colour omitted from the metadata, e.g.
-  // PME Legend's descriptive slug. Do not guess from generic listing URLs.
-  const slugColors = productDetailPath(page) && !variants.length && !groups.length
-    ? inferColors(page.pathname.split("/").pop()!.replace(/-/g," ")) : [];
-  const colors = selectedColors.length ? selectedColors : explicitColors.length
+  const titleColors = ownMetadataOnly && !clean(product?.name) ? [] : inferTitleColors(fullName);
+  const unresolvedVariant = !!product && selection.relation === "path" && [...page.searchParams.keys()].some(isProductVariantParameter);
+  // A proven product can have a descriptive colour-bearing slug even when its
+  // shop uses ordinary HTML rather than the optional Shopify Ajax API.
+  const slugPath = /\/products\/[a-z0-9][a-z0-9-]{0,180}\/?$/i.test(page.pathname);
+  let slug = page.pathname.split("/").filter(Boolean).pop() ?? "";
+  try { slug = decodeURIComponent(slug); } catch { /* Keep the original pathname. */ }
+  const slugColors = (productDetailPath(page) || (slugPath && !!product)) && !groups.length
+    ? inferColors(slug.replace(/-/g," ")) : [];
+  const colors = selectedColors.length ? selectedColors : selection.ambiguous || unresolvedVariant ? [] : explicitColors.length
     ? refineColors(explicitColors, titleColors, shopId) : titleColors.length ? titleColors : slugColors;
   const category = inferCategory(fullName) ?? inferCategory(categoryText);
   if (isNonClothing(fullName, category)) return null;
@@ -405,8 +421,7 @@ export function parseProduct(html: string, page: URL) {
     return clean(entry?.contentUrl ?? entry?.url ?? image, 2048);
   });
   // A selected structured variant may not use a parent product's OG image.
-  const matchedVariant = !!product && variants.includes(product);
-  const ambiguousGroup = !!product && hasType(product, "ProductGroup") && list(product.hasVariant).length > 1;
+  const matchedVariant = selection.matchedVariant;
   const gallery = exactSku(page) || uniqlo ? galleryImageValues(html).filter(value => {
     try {
       const link = new URL(value, page);
@@ -422,8 +437,8 @@ export function parseProduct(html: string, page: URL) {
       return /\.(?:jpe?g|png|webp)$/i.test(link.pathname);
     } catch { return false; }
   }) : [];
-  const rawImages = ambiguousGroup ? [] : matchedVariant ? imageValues :
-    [...imageValues, ...(skuFallback?.images ?? []), ...gallery, ...microImages, ...images];
+  const rawImages = selection.ambiguous ? [] : matchedVariant ? imageValues : unresolvedVariant ? gallery :
+    [...imageValues, ...(skuFallback?.images ?? []), ...gallery, ...(trustMicro ? microImages : []), ...images];
   const imageUrls = rankProductImages(rawImages, page);
   return { name, brand, colors, category, pattern: inferPattern(patternText + " " + fullName), imageUrls };
 }
@@ -454,13 +469,15 @@ export function parseShopifyProduct(value: unknown, page: URL) {
   const index = Number(colorOption?.position ?? (colorOption ? options.indexOf(colorOption) + 1 : 0));
   const colorValues = colorOption ? [...new Set(list(colorOption.values).map(value => clean(value)).filter(Boolean))] : [];
   const selectedColor = variant && index >= 1 && index <= 3 ? clean(list(variant.options)[index - 1] ?? variant["option" + index]) : "";
-  const ambiguousColor = colorValues.length > 1 && !selectedColor;
-  const explicit = ambiguousColor ? [] : inferColors(selectedColor || (colorValues.length === 1 ? colorValues[0] : title));
-  const colors = explicit.length ? explicit : colorValues.length > 1 ? [] : inferColors(product.handle.replace(/-/g, " "));
+  const unknownVariant = variantId !== null && !variant;
+  const titleColors = inferTitleColors(title);
+  const colors = unknownVariant ? [] : selectedColor ? inferColors(selectedColor) :
+    colorValues.length > 1 ? [] : colorValues.length === 1 ? inferColors(colorValues[0]) :
+      titleColors.length ? titleColors : inferColors(product.handle.replace(/-/g, " "));
   const featured = record(variant?.featured_image);
   const variantImage = clean(featured?.src ?? featured?.url ?? variant?.featured_image, 2048);
   const primary = clean(product.featured_image, 2048);
-  const ambiguous = colorValues.length > 1 || (variantId !== null && !variant);
+  const ambiguous = colorValues.length > 1 || unknownVariant;
   const productImages = [primary, ...list(product.images).map(image => clean(record(image)?.src ?? image, 2048))];
   const rawImages = ambiguous ? (variantImage ? [variantImage] : []) : [variantImage, ...productImages];
   const imageUrls = rankProductImages(rawImages, page);

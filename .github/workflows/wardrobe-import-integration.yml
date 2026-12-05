@@ -1,11 +1,7 @@
 name: Wardrobe import integration
+# Expensive opt-in check. Never run this automatically on a PR or push.
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - 'supabase/functions/import-wardrobe-product/**'
-      - 'supabase/migrations/**wardrobe**'
-      - '.github/workflows/wardrobe-import-integration.yml'
 permissions:
   contents: read
 concurrency:
@@ -13,9 +9,14 @@ concurrency:
   cancel-in-progress: true
 jobs:
   local-supabase:
-    runs-on: ubuntu-latest
+    runs-on: sengi-basic-4-ubuntu-2404
     timeout-minutes: 12
     steps:
+      - name: Confirm external runner
+        shell: bash
+        run: |
+          test "$RUNNER_ENVIRONMENT" = self-hosted
+          printf 'External runner: %s (%s)\n' "$RUNNER_NAME" "$RUNNER_ENVIRONMENT"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
