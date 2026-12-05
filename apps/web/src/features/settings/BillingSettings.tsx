@@ -15,7 +15,7 @@ type AdminUser = {
   is_premium: boolean
   premium_source: string
 }
-type AdminSubscription = { status: string; cancel_at_period_end: boolean }
+type AdminSubscription = { stripe_subscription_id: string; status: string; cancel_at_period_end: boolean }
 
 const copy = {
   en: { title:'Swatchwell Premium', intro:'Unlock guided colour combinations and upcoming premium features.', free:'Free plan', premium:'Premium', price:'€2.99 / month', subscribe:'Subscribe', manage:'Manage subscription and invoices', admin:'Administrator access is always Premium.', cancelAt:'Renews are cancelled. Access remains available until', loading:'Loading billing details…', signIn:'Sign in to manage your subscription.', error:'Billing could not be completed. Please try again.', grantSuccess:'Premium access updated successfully.', grantFailure:'Premium access could not be updated: ', migrationMissing:'The Premium admin database function is not installed. Apply the Stripe subscriptions migration in Supabase, then try again.', users:'User access management', grant:'Grant Premium', revoke:'Revoke Premium', source:'Access source', active:'Active', pastDue:'Payment overdue', cancelled:'Cancelled', noSubscription:'No active subscription.', cancelNow:'Cancel immediately', cancelEnd:'Cancel at period end', resume:'Resume renewal' },
@@ -51,8 +51,8 @@ export default function BillingSettings() {
     if (profile?.role === 'admin') {
       const { data: rows } = await supabase.from('profiles').select('id,email,role,is_premium,premium_source').order('created_at', { ascending: false })
       setUsers((rows ?? []) as AdminUser[])
-      const { data: subscriptionRows } = await supabase.from('billing_subscriptions').select('user_id,status,cancel_at_period_end')
-      setSubscriptions(Object.fromEntries((subscriptionRows ?? []).map(row => [row.user_id, { status: row.status, cancel_at_period_end: row.cancel_at_period_end }])))
+      const { data: subscriptionRows } = await supabase.from('billing_subscriptions').select('user_id,stripe_subscription_id,status,cancel_at_period_end')
+      setSubscriptions(Object.fromEntries((subscriptionRows ?? []).map(row => [row.user_id, { stripe_subscription_id: row.stripe_subscription_id, status: row.status, cancel_at_period_end: row.cancel_at_period_end }])))
     }
     setLoading(false)
   }
@@ -90,10 +90,11 @@ export default function BillingSettings() {
   }
 
   async function updateSubscription(userId: string, action: 'cancel_now' | 'cancel_at_period_end' | 'resume') {
-    if (!supabase) return
+    if (!supabase || busy || !subscriptions[userId]?.stripe_subscription_id) return
+    const expectedSubscriptionId = subscriptions[userId].stripe_subscription_id
     if (action === 'cancel_now' && !window.confirm('Cancel this Stripe subscription immediately?')) return
     setBusy(true); setError(''); setNotice('')
-    const { error: invokeError } = await supabase.functions.invoke('admin-update-subscription', { body: { userId, action } })
+    const { error: invokeError } = await supabase.functions.invoke('admin-update-subscription', { body: { userId, action, expectedSubscriptionId } })
     if (invokeError) setError(c.error)
     await refresh()
     setBusy(false)
