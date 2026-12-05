@@ -202,6 +202,25 @@ function parseLinkedData(raw: string): unknown {
   return undefined;
 }
 
+// UNIQLO exposes the selected colour in its public product URL. Recognise
+// only colour codes observed on its own product pages; these are approximate
+// colour families, not calibrated garment colours.
+const uniqloColours: Record<string, string> = {
+  "11": "pink", "17": "red", "55": "green", "63": "blue", "65": "blue",
+};
+function uniqloVariantColour(page: URL, html: string): string {
+  if (retailerUrl(page.href)?.retailer !== "uniqlo" || !productDetailPath(page)) return "";
+  const code = page.searchParams.get("colorDisplayCode");
+  if (code && /^\d{2}$/.test(code)) {
+    // Look for a visible colour label matching the selected variant.
+    const plain = decode(html.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, " ").replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, " ").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ");
+    const match = plain.match(new RegExp("(?:Colou?r|Kleur|Couleur|Farbe)\\s*:?\\s*" + code + "\\s+([\\p{L} -]{1,28})", "iu"));
+    if (match && inferColors(match[1]).length) return match[1];
+    return uniqloColours[code] ?? "";
+  }
+  return "";
+}
+
 export function parseProduct(html: string, page: URL) {
   const candidates: RecordValue[] = [];
   const meta = new Map<string, string>();
@@ -261,17 +280,20 @@ export function parseProduct(html: string, page: URL) {
   const pathProduct = productDetailPath(page) && !!inferCategory(ogTitle) && images.some(Boolean);
   const isProduct = !!product || ogProduct || (productScopes === 1 && (micro.has("name") || !!ogTitle)) || pathProduct || !!skuFallback;
   if (!isProduct) return null;
-  const fullName = clean(product?.name ?? micro.get("name") ?? (ogTitle || skuFallback?.title), 300);
+  const uniqlo = retailerUrl(page.href)?.retailer === "uniqlo";
+  const rawName = clean(product?.name ?? micro.get("name") ?? (ogTitle || skuFallback?.title), 300);
+  const fullName = uniqlo ? rawName.replace(/\s*\|\s*UNIQLO(?:\s+[A-Z]{2})?$/i, "").trim() : rawName;
   const name = fullName.slice(0, 70);
   if (!name) return null;
   const group = candidates.find((candidate) => hasType(candidate, "ProductGroup"));
   const brandValue = product?.brand ?? group?.brand ?? micro.get("brand") ?? meta.get("product:brand") ?? skuFallback?.brand;
-  const brand = clean(record(brandValue)?.name ?? brandValue, 50);
+  const brand = clean(record(brandValue)?.name ?? brandValue, 50) || (uniqlo ? "UNIQLO" : "");
   const colorText = list(product?.color ?? micro.get("color") ?? meta.get("product:color") ?? meta.get("product:colour")).map((color) => clean(record(color)?.name ?? color, 150)).filter(Boolean).join(" ");
   const categoryText = list(product?.category ?? group?.category ?? micro.get("category")).map((category) => clean(category)).join(" ");
   const patternText = clean(product?.pattern ?? micro.get("pattern"));
   const explicitColors = inferColors(colorText);
-  const colors = explicitColors.length ? explicitColors : inferColors(fullName);
+  const selectedColors = inferColors(uniqloVariantColour(page, html));
+  const colors = selectedColors.length ? selectedColors : explicitColors.length ? explicitColors : inferColors(fullName);
   const imageValues = list(product?.image).map((image) => {
     const entry = record(image);
     return clean(entry?.contentUrl ?? entry?.url ?? image, 2048);

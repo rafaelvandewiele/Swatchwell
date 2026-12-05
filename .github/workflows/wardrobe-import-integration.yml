@@ -1,0 +1,61 @@
+name: Wardrobe import integration
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'supabase/functions/import-wardrobe-product/**'
+      - 'supabase/migrations/**wardrobe**'
+      - '.github/workflows/wardrobe-import-integration.yml'
+permissions:
+  contents: read
+concurrency:
+  group: wardrobe-import-integration-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  local-supabase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 2.84.2
+      - name: Initialise an isolated local stack
+        shell: bash
+        run: |
+          supabase --version
+          supabase init --help >/dev/null
+          supabase start --help >/dev/null
+          supabase status --help >/dev/null
+          supabase stop --help >/dev/null
+          mkdir -p "$RUNNER_TEMP/swatchwell-import"
+          cd "$RUNNER_TEMP/swatchwell-import"
+          supabase init
+          mkdir -p supabase/migrations
+          for migration in 20261105000100_user_style_data.sql 20261106000100_shared_wardrobe_storage.sql 20261106000200_color_profile_storage.sql 20261205123102_wardrobe_import_daily_quota.sql; do
+            cp "$GITHUB_WORKSPACE/supabase/migrations/$migration" supabase/migrations/
+          done
+          supabase start
+      - name: Test actual local authentication, quota, private storage and persistence
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/swatchwell-import"
+          supabase status -o env > "$RUNNER_TEMP/swatchwell-local.env"
+          set -a
+          source "$RUNNER_TEMP/swatchwell-local.env"
+          set +a
+          cd "$GITHUB_WORKSPACE"
+          SWATCHWELL_LOCAL_INTEGRATION=1 SWATCHWELL_LOCAL_URL="$API_URL" SWATCHWELL_LOCAL_ANON_KEY="$ANON_KEY" SWATCHWELL_LOCAL_SERVICE_KEY="$SERVICE_ROLE_KEY" npm test -- supabase/functions/import-wardrobe-product/local-integration.test.ts
+      - name: Stop disposable stack
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "$RUNNER_TEMP/swatchwell-import" ]; then
+            cd "$RUNNER_TEMP/swatchwell-import"
+            supabase stop --no-backup
+          fi

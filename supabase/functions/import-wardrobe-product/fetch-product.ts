@@ -112,7 +112,7 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
     }
     // Store a shareable product path, not tracking parameters or tokens from the pasted link.
     const source = new URL(pageUrl.href);
-    for (const key of [...source.searchParams.keys()]) if (!/^(color|colour|colorid|colourid|variant|sku|pid|pelement|selectedcolor)$/i.test(key)) source.searchParams.delete(key);
+    for (const key of [...source.searchParams.keys()]) if (!/^(color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor)$/i.test(key)) source.searchParams.delete(key);
     source.hash = "";
     return { ...details, sourceUrl: source.href, image: images[0] ?? null };
 
