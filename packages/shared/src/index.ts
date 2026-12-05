@@ -1,6 +1,7 @@
 import { normalizeProductSourceUrl } from "./product-source";
 export { normalizeProductSourceUrl } from "./product-source";
 export { IMPORT_RETAILER_NAMES } from "./retailer-directory";
+export { hostedBillingUrl, type BillingDestination } from "./billing-url";
 
 export const APP_NAME = "Swatchwell";
 
