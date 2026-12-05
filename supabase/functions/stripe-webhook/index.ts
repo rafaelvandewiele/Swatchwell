@@ -1,24 +1,22 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-const hex = (bytes: Uint8Array) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
-async function validSignature(payload: string, header: string, secret: string) {
-  const parts = Object.fromEntries(header.split(",").map((part) => part.split("=", 2)));
-  const timestamp = parts.t;
-  const signature = parts.v1;
-  if (!timestamp || !signature || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const digest = hex(new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(timestamp + "." + payload))));
-  return digest === signature;
-}
+import { verifyStripeSignature } from "../_shared/stripe-signature.ts";
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
   const secret = Deno.env.get("STRIPE_WEBHOOK_SECRET"), url = Deno.env.get("SUPABASE_URL"), service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!secret || !url || !service) return new Response("Billing webhook is not configured.", { status: 503 });
   const payload = await req.text();
-  if (!await validSignature(payload, req.headers.get("Stripe-Signature") ?? "", secret)) return new Response("Invalid signature", { status: 400 });
+  if (!await verifyStripeSignature(payload, req.headers.get("Stripe-Signature") ?? "", secret)) return new Response("Invalid signature", { status: 400 });
   let event: any;
-  try { event = JSON.parse(payload); } catch { return new Response("Invalid JSON", { status: 400 }); }
+  try {
+    event = JSON.parse(payload);
+    if (!event || typeof event !== "object" || Array.isArray(event) ||
+        typeof event.type !== "string" || !event.type ||
+        !event.data?.object || typeof event.data.object !== "object" || Array.isArray(event.data.object)) {
+      return new Response("Invalid event", { status: 400 });
+    }
+  } catch { return new Response("Invalid JSON", { status: 400 }); }
   const admin = createClient(url, service);
   const object = event.data?.object ?? {};
 
