@@ -1,0 +1,346 @@
+// Pure product parsing and URL policy. Never execute scripts from retailer pages.
+const shops: Record<string, { pages: string[]; images: string[] }> = {
+  suitsupply: { pages: ["suitsupply.com", "www.suitsupply.com"], images: ["images.suitsupply.com", "cdn.suitsupply.com"] },
+  tyrwhitt: { pages: ["charlestyrwhitt.com", "www.charlestyrwhitt.com", "www.ctshirts.com", "ctshirts.com"], images: ["www.charlestyrwhitt.com", "charlestyrwhitt.com", "images.charlestyrwhitt.com", "charlestyrwhitt.scene7.com"] },
+  massimo: { pages: ["massimodutti.com", "www.massimodutti.com"], images: ["static.massimodutti.net", "static.massimodutti.com"] },
+  zara: { pages: ["zara.com", "www.zara.com"], images: ["static.zara.net"] },
+  ralph: { pages: ["ralphlauren.com", "www.ralphlauren.com", "ralphlauren.eu", "www.ralphlauren.eu", "ralphlauren.nl", "www.ralphlauren.nl", "ralphlauren.be", "www.ralphlauren.be"], images: ["www.ralphlauren.com", "rl.scene7.com"] },
+  hm: { pages: ["www2.hm.com", "www.hm.com", "hm.com"], images: ["image.hm.com"] },
+  uniqlo: { pages: ["uniqlo.com", "www.uniqlo.com"], images: ["image.uniqlo.com", "www.uniqlo.com"] },
+  zalando: { pages: ["zalando.be", "www.zalando.be", "zalando.nl", "www.zalando.nl", "zalando.de", "www.zalando.de", "zalando.fr", "www.zalando.fr", "zalando.com", "www.zalando.com"], images: ["img01.ztat.net", "img02.ztat.net", "img03.ztat.net", "img04.ztat.net", "img05.ztat.net"] },
+  mango: { pages: ["shop.mango.com", "mango.com", "www.mango.com"], images: ["st.mngbcn.com", "static.mango.com"] },
+  cos: { pages: ["cos.com", "www.cos.com"], images: ["media.cos.com", "image.hm.com"] },
+  arket: { pages: ["arket.com", "www.arket.com"], images: ["media.arket.com", "image.hm.com"] },
+  as: { pages: ["asos.com", "www.asos.com"], images: ["images.asos-media.com"] },
+  dickies: { pages: ["dickieslife.com", "www.dickieslife.com", "dickies.com", "www.dickies.com"], images: ["images.dickies.com", "dickieslife.com", "www.dickieslife.com"] },
+  colorfulstandard: { pages: ["colorfulstandard.com", "www.colorfulstandard.com"], images: ["cdn.shopify.com"] },
+  portugueseflannel: { pages: ["portugueseflannel.com", "www.portugueseflannel.com"], images: ["cdn.shopify.com"] },
+};
+
+export function retailerUrl(value: string, retailer?: string, image = false): { url: URL; retailer: string } | null {
+  if (typeof value !== "string" || value.length > 2048) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.port || url.username || url.password) return null;
+    const shop = Object.entries(shops).find(([name, entry]) =>
+      (!retailer || name === retailer) &&
+      (entry.pages.includes(url.hostname) || (image && entry.images.includes(url.hostname))),
+    );
+    if (!shop) return null;
+    url.hash = "";
+    return { url, retailer: shop[0] };
+  } catch { return null; }
+}
+
+type RecordValue = Record<string, unknown>;
+const record = (value: unknown): RecordValue | undefined => value && typeof value === "object" && !Array.isArray(value) ? value as RecordValue : undefined;
+const list = (value: unknown): unknown[] => Array.isArray(value) ? value : value === undefined || value === null ? [] : [value];
+const clean = (value: unknown, limit = 300): string => typeof value === "string" ? decode(value).replace(/\s+/g, " ").trim().slice(0, limit) : "";
+function decode(value: string) {
+  return value.replace(/&(?:amp|quot|apos|lt|gt|nbsp|#39|#x27|#\d{1,7}|#x[\da-f]{1,6});/gi, (entity) => {
+    const named: Record<string, string> = { "&amp;": "&", "&quot;": '"', "&apos;": "'", "&lt;": "<", "&gt;": ">", "&nbsp;": " ", "&#39;": "'", "&#x27;": "'" };
+    if (named[entity.toLowerCase()]) return named[entity.toLowerCase()];
+    const n = entity[2]?.toLowerCase() === "x" ? parseInt(entity.slice(3, -1), 16) : parseInt(entity.slice(2, -1), 10);
+    return n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : "";
+  });
+}
+function attributes(tag: string): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const match of tag.matchAll(/([a-z][\w:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>]+))/gi)) {
+    values[match[1].toLowerCase()] = decode(match[2] ?? match[3] ?? match[4] ?? "");
+  }
+  return values;
+}
+function hasType(entry: RecordValue, type: string) {
+  return list(entry["@type"]).some((value) => typeof value === "string" && value.split(/[/#:]/).pop() === type);
+}
+function products(value: unknown): RecordValue[] {
+  const result: RecordValue[] = [];
+  const queue = list(value);
+  let count = 0;
+  while (queue.length && count++ < 250) {
+    const next = queue.shift();
+    if (Array.isArray(next)) { queue.push(...next.slice(0, 100)); continue; }
+    const node = record(next);
+    if (!node) continue;
+    if (hasType(node, "Product") || hasType(node, "ProductGroup")) result.push(node);
+    // Do not mix in related/recommended items or arbitrary variants.
+    for (const key of ["@graph", "mainEntity", "mainEntityOfPage"]) if (node[key]) queue.push(node[key]);
+  }
+  return result;
+}
+const normalize = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+function matches(text: string, expression: string) {
+  return new RegExp("(?:^|[^\\p{L}\\p{N}])(?:" + expression + ")(?=$|[^\\p{L}\\p{N}])", "iu").test(text);
+}
+const colourNames: [string, string][] = [
+  ["navy(?: blue)?|marine(?:blauw|blau)?|bleu marine|donkerblauw|dunkelblau|midnight blue", "#172D50"],
+  ["light blue|sky blue|polar blue|lichtblauw|hemelsblauw|hellblau|bleu clair|bleu ciel", "#A9C9E9"],
+  ["petroleumblauw|eendenblauw|petrol(?: blue)?|bleu petrole|petrolblau", "#285E6B"],
+  ["mid blue|medium blue|middenblauw|mittelblau", "#608DBF"],
+  ["dark green|donkergroen|dunkelgrun|vert fonce|forest green", "#244A36"],
+  ["olive(?: green)?|olijf(?:groen)?|oliv(?:grun)?|vert olive|khaki|kaki", "#687348"],
+  ["light brown|lichtbruin|hellbraun|marron clair", "#AD8664"],
+  ["dark brown|donkerbruin|dunkelbraun|marron fonce", "#4D372A"],
+  ["ochre|oker|ocker|ocre", "#C19A35"],
+  ["light grey|light gray|lichtgrijs|hellgrau|gris clair", "#C7C9CC"],
+  ["dark grey|dark gray|charcoal|donkergrijs|dunkelgrau|gris fonce|anthracite|antraciet", "#45474D"],
+  ["off[- ]white|ecru|ivory|ivoor|el fenbein|elfenbein|cream|creme|broken white|gebroken wit", "#F2EBDD"],
+  ["burgundy|bordeaux|wine red|wijnrood|weinrot", "#762C41"],
+  ["light pink|lichtroze|hellrosa|rose clair", "#F1C5D1"],
+  ["beige|sand|zand|sable|tan", "#C8B394"],
+  ["camel|cognac", "#B17A48"],
+  ["white|wit|weiss|blanc(?:he)?", "#FFFFFF"],
+  ["black|zwart|schwarz|noir(?:e)?", "#171717"],
+  ["grey|gray|grijs|grau|gris", "#8B8D91"],
+  ["blue|blauw|blau|bleu", "#416A9B"],
+  ["green|groen|grun|vert(?:e)?", "#477653"],
+  ["brown|bruin|braun|marron|brun", "#79573E"],
+  ["red|rood|rot|rouge", "#B43A3C"],
+  ["pink|roze|rosa|rose", "#DB87A8"],
+  ["purple|paars|violett|violet|lila", "#805C99"],
+  ["yellow|geel|gelb|jaune", "#E1BC53"],
+  ["orange|oranje", "#D77A3C"],
+];
+
+export function inferColors(value: string): string[] {
+  let text = normalize(value);
+  const hits: { index: number; color: string }[] = [];
+  for (const match of text.matchAll(/#[a-f0-9]{6}\b/gi)) hits.push({ index: match.index ?? 0, color: match[0].toUpperCase() });
+  for (const [expression, color] of colourNames) {
+    const re = new RegExp("(^|[^\\p{L}\\p{N}])(" + expression + ")(?=$|[^\\p{L}\\p{N}])", "giu");
+    text = text.replace(re, (full: string, prefix: string, name: string, index: number) => {
+      hits.push({ index: index + prefix.length, color });
+      return prefix + " ".repeat(name.length);
+    });
+  }
+  return [...new Set(hits.sort((a, b) => a.index - b.index).map((hit) => hit.color))].slice(0, 6);
+}
+
+export function inferPattern(value: string) {
+  const text = normalize(value);
+  if (matches(text, "houndstooth|pied[- ]de[- ]poule|pepita|hahnentritt")) return "houndstooth";
+  if (matches(text, "herringbone|visgraat|chevrons?|fischgrat")) return "herringbone";
+  if (matches(text, "paisley|cachemire print")) return "paisley";
+  if (matches(text, "strip(?:e[sd]?|ing)|pinstripes?|strepen(?:print)?|streepdessin|gestreept(?:e)?|ray(?:e|ee|es|ees|ures?)|streifen|gestreift(?:e[rsn]?)?")) return "striped";
+  if (matches(text, "check(?:ed|s)?|plaid|tartan|gingham|windowpane|ruit(?:en|jes)?|geruit(?:e)?|carreaux|vichy|kariert(?:e[rsn]?)?|karo")) return "checked";
+  if (matches(text, "polka[ -]dots?|dotted|stippen|gestipt|pois|gepunktet")) return "dotted";
+  if (matches(text, "floral|flower(?:ed|s)?|bloemen|fleuri(?:e)?|blumen")) return "floral";
+  if (matches(text, "graphic|printed|print|motif|bedrukt|imprime|bedruckt")) return "printed";
+  if (matches(text, "solid(?: colou?r)?|plain|effen|uni(?:e)?|einfarbig")) return "solid";
+  return undefined;
+}
+
+export function inferCategory(value: string) {
+  const text = normalize(value);
+  const rules: [string, string][] = [
+    ["polo(?: shirt)?|poloshirt|polohemd", "Polo shirts"],
+    ["t[- ]?shirts?|tee(?: shirt)?|tshirts?", "T-shirts"],
+    ["sweater|sweatshirt|hoodie|pullover|jumper|cardigan|knitwear|rollneck|turtleneck|trui(?:en)?|vest|pull|strick|strickjacke|gilet", "Sweaters"],
+    ["trousers?|pants|chinos?|jeans|shorts|broeken?|pantalons?|hose[n]?", "Trousers"],
+    ["blazer|jacket|coat|overcoat|parka|jas|mantel|veste|manteau|jacke|sakko|surchemise", "Outerwear"],
+    ["sneakers?|shoes?|loafers?|boots?|trainers?|schoenen|chaussures|schuhe|stiefel", "Shoes"],
+    ["tie|scarf|belt|hat|cap|bag|accessories|stropdas|sjaal|riem|cravate|echarpe|ceinture|gurtel", "Accessories"],
+    ["shirts?|hemd(?:en)?|overhemd(?:en)?|chemises?|hemdbluse|blouse", "Shirts"],
+  ];
+  return rules.find(([expression]) => matches(text, expression))?.[1];
+}
+
+// Conservative fallback for specific, known product-detail URL shapes.
+// Never infer that a general category page is a product from its title alone.
+function productDetailPath(page: URL): boolean {
+  const shop = retailerUrl(page.href)?.retailer;
+  const path = page.pathname;
+  if (shop === "tyrwhitt") return /\/[a-z]{3}\d{4}[a-z0-9]{3}\.html$/i.test(path);
+  if (shop === "massimo") return /-l\d{7,10}\/?$/i.test(path);
+  if (shop === "zara") return /-p\d{6,10}\.html$/i.test(path);
+  if (shop === "hm") return /\/productpage\.\d+\.html$/i.test(path);
+  if (shop === "uniqlo") return /\/products\/E\d{5,}/i.test(path);
+  if (shop === "suitsupply") return /\/[a-z]\d{3,8}[a-z0-9]*\.html$/i.test(path);
+  return false;
+}
+
+// Some retailer pages publish the visible product title and SKU-specific image
+// tags, but no usable OG product metadata. Only use this evidence when the
+// product URL itself has a known SKU and the image path includes that exact SKU.
+function skuProductFallback(html: string, page: URL) {
+  const retailer = retailerUrl(page.href)?.retailer;
+  const sku = retailer === "tyrwhitt" || retailer === "suitsupply"
+    ? page.pathname.match(/\/([a-z][a-z0-9]{3,15})\.html$/i)?.[1] : undefined;
+  if (!sku || !productDetailPath(page)) return null;
+  const title = clean(html.match(/<title\b[^>]*>([\s\S]{1,400}?)<\/title>/i)?.[1], 300).split("|")[0].trim();
+  if (!title || !inferCategory(title)) return null;
+  const skuPath = new RegExp("(?:^|[/_.-])" + sku + "(?:[/_.-]|$)", "i");
+  const candidates: string[] = [];
+  for (const match of html.matchAll(/<(?:img|source|meta|link)\b[^>]*>/gi)) {
+    const attr = attributes(match[0]);
+    const values = [attr.src, attr["data-src"], attr["data-lazy-src"], attr["data-original"], attr.href, attr.content];
+    for (const source of [attr.srcset, attr["data-srcset"]]) {
+      if (source) for (const entry of source.split(",")) values.push(entry.trim().split(/\s+/)[0]);
+    }
+    for (const value of values) {
+      if (!value) continue;
+      try {
+        const image = new URL(value, page);
+        if (!retailerUrl(image.href, retailer, true) || !skuPath.test(image.pathname) || !/\.(?:jpe?g|png|webp)$/i.test(image.pathname)) continue;
+        candidates.push(image.href);
+      } catch { /* Invalid image URL. */ }
+    }
+  }
+  const score = (url: string) => /(?:front|flat|packshot|product)/i.test(url) ? 2 : /(?:collar|detail|swatch|thumb)/i.test(url) ? -1 : 0;
+  const images = [...new Set(candidates)].sort((a, b) => score(b) - score(a)).slice(0, 8);
+  if (!images.length) return null;
+  return { title, images, brand: retailer === "tyrwhitt" ? "Charles Tyrwhitt" : "Suitsupply" };
+}
+
+function parseLinkedData(raw: string): unknown {
+  const text = raw.trim().replace(/^\uFEFF/, "").replace(/^<!--\s*|\s*-->$/g, "").trim();
+  try { return JSON.parse(text); } catch { /* Some templates encode JSON entities. */ }
+  if (/&(?:quot|#34|#x22);/i.test(text)) {
+    try { return JSON.parse(decode(text)); } catch { /* Do not evaluate non-JSON data. */ }
+  }
+  return undefined;
+}
+
+// UNIQLO exposes the selected colour in its public product URL. Recognise
+// only colour codes observed on its own product pages; these are approximate
+// colour families, not calibrated garment colours.
+const uniqloColours: Record<string, string> = {
+  "11": "pink", "17": "red", "55": "green", "63": "blue", "65": "blue",
+};
+function uniqloVariantColour(page: URL, html: string): string {
+  if (retailerUrl(page.href)?.retailer !== "uniqlo" || !productDetailPath(page)) return "";
+  const code = page.searchParams.get("colorDisplayCode");
+  if (code && /^\d{2}$/.test(code)) {
+    // Look for a visible colour label matching the selected variant.
+    const plain = decode(html.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, " ").replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, " ").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ");
+    const match = plain.match(new RegExp("(?:Colou?r|Kleur|Couleur|Farbe)\\s*:?\\s*" + code + "\\s+([\\p{L} -]{1,28})", "iu"));
+    if (match && inferColors(match[1]).length) return match[1];
+    return uniqloColours[code] ?? "";
+  }
+  return "";
+}
+
+export function parseProduct(html: string, page: URL) {
+  const candidates: RecordValue[] = [];
+  const meta = new Map<string, string>();
+  const micro = new Map<string, string>();
+  const microImages: string[] = [];
+  const images: string[] = [];
+  const productScopes = [...html.matchAll(/itemtype\s*=\s*["']https?:\/\/schema\.org\/Product["']/gi)].length;
+  if (productScopes === 1) {
+    for (const match of html.matchAll(/<(?:meta|link|img)\b[^>]*>/gi)) {
+      const attr = attributes(match[0]);
+      const value = attr.content ?? attr.href ?? attr.src;
+      const key = attr.itemprop?.toLowerCase();
+      if (!key || !value) continue;
+      if (!micro.has(key)) micro.set(key, value);
+      if (key === "image") microImages.push(value);
+    }
+  }
+  for (const match of html.matchAll(/<meta\b[^>]*>/gi)) {
+    const attr = attributes(match[0]);
+    const key = (attr.property ?? attr.name ?? "").toLowerCase();
+    if (key && attr.content && !meta.has(key)) meta.set(key, attr.content);
+    if (key === "og:image" || key === "og:image:secure_url") images.push(attr.content ?? "");
+  }
+  for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
+    const attr = attributes(match[1]);
+    if (attr.type?.split(";")[0].trim().toLowerCase() !== "application/ld+json" || match[2].length > 500_000) continue;
+    candidates.push(...products(parseLinkedData(match[2])));
+  }
+  function samePage(value: unknown) {
+    try {
+      if (typeof value !== "string") return false;
+      const link = new URL(value, page);
+      const relevant = (url: URL) => {
+        const params = new URLSearchParams(url.search);
+        for (const key of [...params.keys()]) {
+          if (/^(utm_|gclid$|fbclid$|msclkid$)/i.test(key)) params.delete(key);
+          else if (retailerUrl(page.href)?.retailer === "tyrwhitt" && /^(?:sourceCode|pf|dwvar_[a-z0-9]+_(?:collarSize|cuffType|sleeveLength|variation-fit))$/i.test(key)) params.delete(key);
+        }
+        params.sort();
+        return params.toString();
+      };
+      return link.protocol === "https:" && link.hostname === page.hostname && link.pathname.replace(/\/$/, "") === page.pathname.replace(/\/$/, "") && relevant(link) === relevant(page);
+    } catch { return false; }
+  }
+  // Prefer an explicitly matching variant, otherwise never pick a random variant from a group.
+  const variants = candidates.flatMap((candidate) => hasType(candidate, "ProductGroup") ? list(candidate.hasVariant).map(record).filter((entry): entry is RecordValue => !!entry && hasType(entry, "Product")) : []);
+  const direct = candidates.filter((candidate) => hasType(candidate, "Product"));
+  const groups = candidates.filter((candidate) => hasType(candidate, "ProductGroup"));
+  const product = [...variants, ...direct, ...groups].find((candidate) => samePage(candidate.url))
+    ?? (direct.length === 1 ? direct[0] : undefined)
+    ?? (groups.length === 1 ? groups[0] : undefined);
+  // A list of products is not a single product page.
+  const skuFallback = skuProductFallback(html, page);
+  if (!product && candidates.length > 1 && !skuFallback) return null;
+  const ogTitle = clean(meta.get("og:title"), 300);
+  const ogProduct = /^product(?:[.:][a-z]+)?$/i.test(meta.get("og:type") ?? "") || meta.has("product:price:amount") || meta.has("product:retailer_item_id");
+  const pathProduct = productDetailPath(page) && !!inferCategory(ogTitle) && images.some(Boolean);
+  const isProduct = !!product || ogProduct || (productScopes === 1 && (micro.has("name") || !!ogTitle)) || pathProduct || !!skuFallback;
+  if (!isProduct) return null;
+  const uniqlo = retailerUrl(page.href)?.retailer === "uniqlo";
+  const rawName = clean(product?.name ?? micro.get("name") ?? (ogTitle || skuFallback?.title), 300);
+  const fullName = uniqlo ? rawName.replace(/\s*\|\s*UNIQLO(?:\s+[A-Z]{2})?$/i, "").trim() : rawName;
+  const name = fullName.slice(0, 70);
+  if (!name) return null;
+  const group = candidates.find((candidate) => hasType(candidate, "ProductGroup"));
+  const brandValue = product?.brand ?? group?.brand ?? micro.get("brand") ?? meta.get("product:brand") ?? skuFallback?.brand;
+  const brand = clean(record(brandValue)?.name ?? brandValue, 50) || (uniqlo ? "UNIQLO" : "");
+  const colorText = list(product?.color ?? micro.get("color") ?? meta.get("product:color") ?? meta.get("product:colour")).map((color) => clean(record(color)?.name ?? color, 150)).filter(Boolean).join(" ");
+  const categoryText = list(product?.category ?? group?.category ?? micro.get("category")).map((category) => clean(category)).join(" ");
+  const patternText = clean(product?.pattern ?? micro.get("pattern"));
+  const explicitColors = inferColors(colorText);
+  const selectedColors = inferColors(uniqloVariantColour(page, html));
+  const colors = selectedColors.length ? selectedColors : explicitColors.length ? explicitColors : inferColors(fullName);
+  const imageValues = list(product?.image).map((image) => {
+    const entry = record(image);
+    return clean(entry?.contentUrl ?? entry?.url ?? image, 2048);
+  });
+  const imageUrls = [...new Set([...imageValues, ...(skuFallback?.images ?? []), ...microImages, ...images].filter(Boolean).flatMap((value) => {
+    try { return [new URL(value, page).href]; } catch { return []; }
+  }))].slice(0, 8);
+  return { name, brand, colors, category: inferCategory(fullName) ?? inferCategory(categoryText), pattern: inferPattern(patternText + " " + fullName), imageUrls };
+}
+
+// Shopify's documented, public storefront Product Ajax API. Only known Shopify
+// retailer domains are enabled; never construct requests to arbitrary shops.
+export function shopifyProductEndpoint(page: URL, retailer: string): URL | null {
+  if (!["colorfulstandard", "portugueseflannel"].includes(retailer) || !retailerUrl(page.href, retailer)) return null;
+  const match = page.pathname.match(/^\/(?:([a-z]{2}(?:-[a-z]{2})?)\/)?(?:collections\/[a-z0-9-]+\/)?products\/([a-z0-9][a-z0-9-]{0,180})\/?$/i);
+  if (!match) return null;
+  return new URL((match[1] ? "/" + match[1] : "") + "/products/" + match[2] + ".js", page.origin);
+}
+
+export function parseShopifyProduct(value: unknown, page: URL) {
+  const product = record(value);
+  if (!product || !/^\d+$/.test(String(product.id ?? "")) || typeof product.handle !== "string" ||
+    !page.pathname.replace(/\/$/, "").endsWith("/products/" + product.handle)) return null;
+  const title = clean(product.title, 300);
+  if (!title) return null;
+  const type = clean(product.type);
+  const variants = list(product.variants).slice(0, 250).map(record).filter((entry): entry is RecordValue => !!entry);
+  const variantId = page.searchParams.get("variant");
+  const variant = variantId ? variants.find(entry => String(entry.id) === variantId) : undefined;
+  const options = list(product.options).map(record).filter((entry): entry is RecordValue => !!entry);
+  const colorOption = options.find(option => /^(?:colou?r|kleur|couleur|farbe)$/i.test(clean(option.name)));
+  const index = Number(colorOption?.position ?? (colorOption ? options.indexOf(colorOption) + 1 : 0));
+  const colorValues = colorOption ? [...new Set(list(colorOption.values).map(value => clean(value)).filter(Boolean))] : [];
+  const selectedColor = variant && index >= 1 && index <= 3 ? clean(list(variant.options)[index - 1] ?? variant["option" + index]) : "";
+  const explicit = inferColors(selectedColor || (colorValues.length === 1 ? colorValues[0] : title));
+  const colors = explicit.length ? explicit : colorValues.length > 1 ? [] : inferColors(product.handle.replace(/-/g, " "));
+  const featured = record(variant?.featured_image);
+  const variantImage = clean(featured?.src ?? featured?.url ?? variant?.featured_image, 2048);
+  const primary = clean(product.featured_image, 2048);
+  const ambiguous = colorValues.length > 1 || (variantId !== null && !variant);
+  const rawImages = variantImage ? [variantImage] : ambiguous ? [] : [primary, ...list(product.images).map(image => clean(record(image)?.src ?? image, 2048))];
+  const imageUrls = [...new Set(rawImages.filter(Boolean).flatMap(url => {
+    try { return [new URL(url, page).href]; } catch { return []; }
+  }))].slice(0, 8);
+  return {
+    name: title.slice(0, 70), brand: clean(product.vendor, 50), colors,
+    category: inferCategory(type) ?? inferCategory(title),
+    pattern: inferPattern(title + " " + type), imageUrls,
+  };
+}

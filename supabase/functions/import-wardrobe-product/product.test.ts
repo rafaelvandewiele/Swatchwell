@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+import { inferCategory, inferColors, inferPattern, parseProduct, retailerUrl } from "./product";
+
+const url = new URL("https://www.charlestyrwhitt.com/eu/shirt.html");
+describe("retailer import policy", () => {
+  it("allows explicit HTTPS retailer domains only", () => {
+    expect(retailerUrl(url.href)?.retailer).toBe("tyrwhitt");
+    for (const value of ["http://www.charlestyrwhitt.com/a", "https://www.charlestyrwhitt.com.evil.example/a", "https://user@www.charlestyrwhitt.com/a", "https://www.charlestyrwhitt.com:444/a", "https://127.0.0.1/a", "https://[::1]/a", "file:///etc/passwd"]) expect(retailerUrl(value)).toBeNull();
+    expect(retailerUrl("https://static.zara.net/image.jpg", "tyrwhitt", true)).toBeNull();
+    expect(retailerUrl("https://static.zara.net/image.jpg", "zara", true)).not.toBeNull();
+  });
+});
+describe("product metadata", () => {
+  it("extracts structured product name, brand, colors, pattern, category and photos", () => {
+    const html = '<script type="application/ld+json">' + JSON.stringify({ "@graph": [{ "@type": "Product", name: "Blue striped Oxford shirt", brand: {name: "Example"}, color: "Light blue / white", image: [{contentUrl: "/image.jpg"}] }] }) + "</script>";
+    expect(parseProduct(html, url)).toEqual({ name: "Blue striped Oxford shirt", brand: "Example", colors: ["#A9C9E9", "#FFFFFF"], pattern: "striped", category: "Shirts", imageUrls: [new URL("/image.jpg", url).href] });
+  });
+  it("does not mistake a general website or related product for a garment", () => {
+    expect(parseProduct('<meta property="og:title" content="Home"><meta property="og:image" content="/logo.png">', url)).toBeNull();
+    expect(parseProduct('<script type="application/ld+json">{"@type":"WebPage","relatedLink":{"@type":"Product","name":"Unrelated"}}</script>', url)).toBeNull();
+  });
+  it("prefers an explicitly matching product variant, without mixing colours", () => {
+    const group = { "@type": "ProductGroup", name: "Oxford shirt", hasVariant: [{ "@type": "Product", name: "Red shirt", color: "red", url: "/eu/shirt.html?color=red" }, { "@type": "Product", name: "Blue shirt", color: "blue", url: "/eu/shirt.html?color=blue" }] };
+    const html = '<script type="application/ld+json">' + JSON.stringify(group) + "</script>";
+    expect(parseProduct(html, new URL(url.href + "?color=blue"))?.colors).toEqual(["#416A9B"]);
+    expect(parseProduct(html, url)?.colors).toEqual([]);
+    expect(parseProduct(html, new URL(url.href + "?utm_source=example&color=blue"))?.colors).toEqual(["#416A9B"]);
+    expect(parseProduct(html, new URL(url.href + "?color=green"))?.colors).toEqual([]);
+  });
+  it("rejects ambiguous unrelated products on a listing page", () => {
+    const html = '<script type="application/ld+json">' + JSON.stringify([
+      { "@type": "Product", name: "Red shirt", url: "/eu/red.html" },
+      { "@type": "Product", name: "Blue shirt", url: "/eu/blue.html" },
+    ]) + "</script>";
+    expect(parseProduct(html, url)).toBeNull();
+  });
+  it("uses explicit product colour metadata before title and recognises solid patterns", () => {
+    const html = '<meta property="og:type" content="product"><meta property="og:title" content="Solid white shirt"><meta property="product:color" content="navy">';
+    expect(parseProduct(html, url)).toMatchObject({ colors: ["#172D50"], pattern: "solid" });
+  });
+  it("supports single-product microdata and strict retailer detail paths", () => {
+    const micro = '<div itemscope itemtype="https://schema.org/Product"><meta itemprop="name" content="Blue striped shirt"><meta itemprop="color" content="Light blue"><img itemprop="image" src="/shirt.jpg"></div>';
+    expect(parseProduct(micro, url)).toMatchObject({ name: "Blue striped shirt", colors: ["#A9C9E9"], pattern: "striped", imageUrls: [new URL("/shirt.jpg", url).href] });
+    const og = '<meta property="og:type" content="website"><meta property="og:title" content="Gestreept overhemd"><meta property="og:image" content="https://static.massimodutti.net/shirt.jpg"><meta property="product:color" content="Hemelsblauw">';
+    expect(parseProduct(og, new URL("https://www.massimodutti.com/nl/overhemd-l02107263"))).toMatchObject({ category: "Shirts", colors: ["#A9C9E9"], pattern: "striped" });
+    expect(parseProduct(og, new URL("https://www.massimodutti.com/nl/overhemden"))).toBeNull();
+  });
+  it("uses a product title and SKU-specific retailer photo when structured metadata is missing", () => {
+    const page = new URL("https://www.charlestyrwhitt.com/eu/en_IE/shirt/FOH0004LBU.html");
+    const html = '<title>Non-Iron Herringbone Stripe Shirt – Light Blue | Charles Tyrwhitt EU</title><img src="/images/FOH0004LBU/FOH0004LBU_COLLAR_DETAIL.jpg"><img data-src="/images/FOH0004LBU/FOH0004LBU_FRONT.jpg"><img src="/images/FOH0001RED_FRONT.jpg">';
+    const product = parseProduct(html, page);
+    expect(product).toMatchObject({ name: "Non-Iron Herringbone Stripe Shirt – Light Blue", brand: "Charles Tyrwhitt", category: "Shirts", colors: ["#A9C9E9"], pattern: "herringbone" });
+    expect(product?.imageUrls).toEqual(["https://www.charlestyrwhitt.com/images/FOH0004LBU/FOH0004LBU_FRONT.jpg", "https://www.charlestyrwhitt.com/images/FOH0004LBU/FOH0004LBU_COLLAR_DETAIL.jpg"]);
+    expect(parseProduct('<title>Blue shirt</title><img src="/images/FOH0001RED_FRONT.jpg">', page)).toBeNull();
+  });
+  it("parses linked data with optional charset and JSON entity encoding without evaluating scripts", () => {
+    const html = '<script type="application/ld+json; charset=UTF-8"><!--{&quot;@type&quot;:&quot;schema:Product&quot;,&quot;name&quot;:&quot;White shirt&quot;}--></script>';
+    expect(parseProduct(html, url)).toMatchObject({ name: "White shirt", colors: ["#FFFFFF"] });
+  });
+  it("retains the selected UNIQLO colour family and cleans retailer branding", () => {
+    const page = new URL("https://www.uniqlo.com/be/en/products/E486578-000/00?colorDisplayCode=65");
+    const html = '<meta property="og:type" content="website"><meta property="og:title" content="Oxford Shirt (Striped) | UNIQLO BE"><meta property="og:image" content="https://image.uniqlo.com/example.jpg">';
+    expect(parseProduct(html, page)).toMatchObject({name: "Oxford Shirt (Striped)", brand: "UNIQLO", category: "Shirts", colors: ["#416A9B"], pattern: "striped"});
+    const unknownVariant = new URL(page.href);
+    unknownVariant.searchParams.set("colorDisplayCode", "99");
+    expect(parseProduct(html, unknownVariant)?.colors).toEqual([]);
+  });
+  it("supports product Open Graph metadata and decodes entities", () => {
+    expect(parseProduct('<meta content="product" property="og:type"><meta property="og:title" content="White &amp; navy striped shirt"><meta property="og:image" content="/a.jpg">', url)).toMatchObject({name: "White & navy striped shirt", colors: ["#FFFFFF", "#172D50"], pattern: "striped"});
+  });
+  it("recognises several languages without counting colour-name substrings", () => {
+    expect(inferColors("marineblauw / gebroken wit")).toEqual(["#172D50", "#F2EBDD"]);
+    expect(inferPattern("geruit overhemd")).toBe("checked");
+    expect(inferPattern("overhemd met fijne strepenprint")).toBe("striped");
+    expect(inferColors("Hemelsblauw")).toEqual(["#A9C9E9"]);
+    expect(inferColors("Petroleumblauw")).toEqual(["#285E6B"]);
+    expect(inferPattern("chemise rayée")).toBe("striped");
+    expect(inferCategory("navy polo shirt")).toBe("Polo shirts");
+    expect(inferCategory("white T-shirt")).toBe("T-shirts");
+    expect(inferColors("blackberry")).toEqual([]);
+    expect(inferPattern("Oxford shirt")).toBeUndefined();
+  });
+});

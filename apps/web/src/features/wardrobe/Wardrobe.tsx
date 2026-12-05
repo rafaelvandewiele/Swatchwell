@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './Wardrobe.css'
+import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, PRODUCT_IMPORT_MESSAGES, productImportErrorCode, type GarmentPattern } from '@swatchwell/shared'
+import { importWardrobeProduct, estimatePhotoColours } from './product-import'
+import { combineProductColours } from './photo-colours'
 import { supabase } from '../../lib/supabase'
 import { useI18n, translateCategory } from '../../lib/i18n'
 import { loadUserStyleData, saveUserStyleData } from '../../lib/user-style-data'
@@ -26,6 +29,8 @@ interface ClothingItem {
   imageKey: string
   createdAt: number
   purchasePrice?: number
+  pattern?: GarmentPattern
+  sourceUrl?: string
 }
 
 interface Draft {
@@ -37,6 +42,8 @@ interface Draft {
   notes: string
   purchasePrice: string
   image: File | null
+  pattern: GarmentPattern | ''
+  sourceUrl: string
 }
 
 const categories: Category[] = [
@@ -59,6 +66,8 @@ const emptyDraft: Draft = {
   notes: '',
   purchasePrice: '',
   image: null,
+  pattern: '',
+  sourceUrl: '',
 }
 
 
@@ -67,6 +76,8 @@ export default function Wardrobe() {
   const [items, setItems] = useState<ClothingItem[]>([])
   const [photos, setPhotos] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
+  const [wardrobeReady, setWardrobeReady] = useState(false)
+  const readyRef = useRef(false)
   const [userId, setUserId] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('All pieces')
@@ -76,6 +87,19 @@ export default function Wardrobe() {
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  const ownerRef = useRef<string | null>(null)
+  const importGeneration = useRef(0)
+  const [productLink, setProductLink] = useState('')
+  const [importing, setImporting] = useState(false)
+  const [importNotice, setImportNotice] = useState('')
+  const [imagePreview, setImagePreview] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!draft.image) { setImagePreview(null); return }
+    const url = URL.createObjectURL(draft.image)
+    setImagePreview(url)
+    return () => URL.revokeObjectURL(url)
+  }, [draft.image])
 
   useEffect(() => {
     if (!supabase) {
@@ -85,32 +109,20 @@ export default function Wardrobe() {
 
     let active = true
     let generation = 0
-    let urls: string[] = []
+    let initialized = false
 
-    async function loadForUser(id: string | null) {
-      const current = ++generation
-      urls.forEach(URL.revokeObjectURL)
-      urls = []
-      setUserId(id)
-      setItems([])
-      setPhotos({})
-      setError('')
-      setLoading(Boolean(id))
-
-      if (!id) {
-        setLoading(false)
-        return
-      }
-
+    async function loadForUser(id: string, current: number) {
       try {
         const data = await loadUserStyleData()
-        if (!active || current !== generation || data?.userId !== id) return
+        if (!active || current !== generation) return
+        if (data?.userId !== id) throw new Error('Wardrobe unavailable.')
 
         const stored = data.wardrobe as ClothingItem[]
         setItems(stored)
         const loadedPhotos: Record<string, string> = {}
 
         for (const item of stored) {
+          if (!active || current !== generation) return
           try {
             const url = await getWardrobePhotoUrl(id, item.id, item.imageKey)
             if (!active || current !== generation) return
@@ -120,7 +132,11 @@ export default function Wardrobe() {
           }
         }
 
-        if (active && current === generation) setPhotos(loadedPhotos)
+        if (active && current === generation) {
+          setPhotos(loadedPhotos)
+          readyRef.current = true
+          setWardrobeReady(true)
+        }
       } catch {
         if (active && current === generation) {
           setError(t('Your wardrobe could not be loaded. Please refresh the page.'))
@@ -130,19 +146,43 @@ export default function Wardrobe() {
       }
     }
 
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-      void loadForUser(session?.user.id ?? null)
-    })
+    function scheduleUser(id: string | null) {
+      if (!active || (initialized && ownerRef.current === id)) return
+      initialized = true
+      const current = ++generation
+      ownerRef.current = id
+      readyRef.current = false
+      importGeneration.current++
+      setWardrobeReady(false)
+      setImporting(false)
+      setSaving(false)
+      setProductLink('')
+      setImportNotice('')
+      setModalOpen(false)
+      setEditing(null)
+      setDraft(emptyDraft)
+      setUserId(id)
+      setItems([])
+      setPhotos({})
+      setError('')
+      setLoading(Boolean(id))
+      // Never call a second Supabase auth operation inside onAuthStateChange.
+      if (id) setTimeout(() => {
+        if (active && current === generation) void loadForUser(id, current)
+      }, 0)
+    }
 
-    void supabase.auth.getSession().then(({ data }) => {
-      if (active) void loadForUser(data.session?.user.id ?? null)
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      scheduleUser(session?.user.id ?? null)
     })
 
     return () => {
       active = false
+      importGeneration.current++
+      ownerRef.current = null
+      readyRef.current = false
       generation++
       data.subscription.unsubscribe()
-      urls.forEach(URL.revokeObjectURL)
     }
   }, [])
 
@@ -155,19 +195,78 @@ export default function Wardrobe() {
         !query ||
         item.name.toLowerCase().includes(query) ||
         item.brand.toLowerCase().includes(query) ||
-        item.notes.toLowerCase().includes(query)
+        item.notes.toLowerCase().includes(query) ||
+        (normalizeGarmentPattern(item.pattern) ? t(PATTERN_LABELS[normalizeGarmentPattern(item.pattern)!]).toLowerCase().includes(query) : false)
 
       return matchesCategory && matchesSearch
     })
-  }, [items, search, filter])
+  }, [items, search, filter, t])
 
   async function persist(next: ClothingItem[]) {
-    if (!userId) throw new Error(t('Sign in before saving wardrobe items.'))
-    await saveUserStyleData({ wardrobe: next })
-    setItems(next)
+    if (!userId || !readyRef.current || ownerRef.current !== userId) throw new Error(t('Sign in before saving wardrobe items.'))
+    await saveUserStyleData({ wardrobe: next }, userId)
+    if (ownerRef.current === userId) setItems(next)
+  }
+
+  function resetImport() {
+    importGeneration.current++
+    setImporting(false)
+    setProductLink('')
+    setImportNotice('')
+  }
+
+  function closeModal() {
+    resetImport()
+    setModalOpen(false)
+    setDraft(emptyDraft)
+  }
+
+  async function handleImport() {
+    if (!userId || !readyRef.current || loading || !productLink.trim() || importing || saving) return
+    const generation = ++importGeneration.current
+    const owner = userId
+    const current = () => generation === importGeneration.current && ownerRef.current === owner
+    setImporting(true)
+    setImportNotice('')
+    setError('')
+    try {
+      const result = await importWardrobeProduct(productLink.trim())
+      const pattern = normalizeGarmentPattern(result.pattern)
+      const patterned = !!pattern && pattern !== 'solid'
+      const photoColors = result.image && (!result.colors.length || (patterned && result.colors.length === 1))
+        ? await estimatePhotoColours(result.image) : []
+      const colors = combineProductColours(result.colors, photoColors, patterned)
+      if (!current()) return
+      setDraft((previous) => ({
+        ...previous,
+        name: result.name,
+        brand: result.brand,
+        category: categories.includes(result.category as Category) ? result.category as Category : previous.category,
+        color: colors[0] ?? previous.color,
+        extraColors: colors.slice(1, 6),
+        pattern: normalizeGarmentPattern(result.pattern) ?? '',
+        sourceUrl: result.sourceUrl,
+        image: result.image,
+        purchasePrice: '',
+        notes: '',
+      }))
+      const notices = [t('Review the imported details before adding this piece. Colours and patterns are estimates.')]
+      if (!colors.length) notices.push(t('No reliable colour was found. Choose the correct colour manually.'))
+      if (!result.category) notices.push(t('The garment category could not be detected. Select the correct category.'))
+      if (!result.image) notices.push(t('Product details imported, but no photo was available. You can upload one manually.'))
+      setImportNotice(notices.join(' '))
+    } catch (error) {
+      if (!current()) return
+      const code = productImportErrorCode(error instanceof Error ? error.message : '')
+      setImportNotice(t(PRODUCT_IMPORT_MESSAGES[code]))
+    } finally {
+      if (current()) setImporting(false)
+    }
   }
 
   function openNew() {
+    if (!wardrobeReady || !readyRef.current || loading || saving) return
+    resetImport()
     setEditing(null)
     setDraft(emptyDraft)
     setError('')
@@ -175,6 +274,8 @@ export default function Wardrobe() {
   }
 
   function openEdit(item: ClothingItem) {
+    if (!wardrobeReady || !readyRef.current || loading || saving) return
+    resetImport()
     setEditing(item.id)
     setDraft({
       name: item.name,
@@ -184,6 +285,8 @@ export default function Wardrobe() {
       brand: item.brand,
       notes: item.notes,
       purchasePrice: item.purchasePrice === undefined ? "" : String(item.purchasePrice),
+      pattern: normalizeGarmentPattern(item.pattern) ?? '',
+      sourceUrl: item.sourceUrl ?? '',
       image: null,
     })
     setError('')
@@ -192,6 +295,7 @@ export default function Wardrobe() {
 
   async function handleSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (importing || saving || loading || !readyRef.current || !userId || ownerRef.current !== userId) return
     if (!draft.name.trim()) {
       setError(t('Please enter a name for this piece.'))
       return
@@ -219,6 +323,8 @@ export default function Wardrobe() {
             /^#[0-9a-fA-F]{6}$/.test(color),
           ),
         )].slice(0, 5),
+        ...(draft.pattern ? { pattern: draft.pattern } : {}),
+        ...(draft.sourceUrl ? { sourceUrl: draft.sourceUrl } : {}),
         brand: draft.brand.trim(),
         notes: draft.notes.trim(),
         imageKey,
@@ -231,42 +337,42 @@ export default function Wardrobe() {
         : [updated, ...items]
 
       await persist(next)
+      if (ownerRef.current !== userId) return
 
       if (draft.image) {
 
 
         const photoUrl = await getWardrobePhotoUrl(userId, id)
-        if (photoUrl) {
+        if (photoUrl && ownerRef.current === userId) {
           setPhotos((current) => ({ ...current, [id]: photoUrl }))
         }
       }
 
-      setModalOpen(false)
-      setDraft(emptyDraft)
+      if (ownerRef.current === userId) closeModal()
     } catch {
-      setError(t('Could not save this piece. Please try again.'))
+      if (ownerRef.current === userId) setError(t('Could not save this piece. Please try again.'))
     } finally {
-      setSaving(false)
+      if (ownerRef.current === userId) setSaving(false)
     }
   }
 
   async function handleDelete(item: ClothingItem) {
+    if (!userId || ownerRef.current !== userId || loading || saving || !readyRef.current) return
     if (!window.confirm(t("Remove item confirmation").replace("{name}", item.name))) return
 
     try {
       const next = items.filter((entry) => entry.id !== item.id)
       await persist(next)
+      if (ownerRef.current !== userId) return
       await deleteWardrobePhoto(userId, item.id)
-
-
-
+      if (ownerRef.current !== userId) return
       setPhotos((current) => {
         const nextPhotos = { ...current }
         delete nextPhotos[item.id]
         return nextPhotos
       })
     } catch {
-      setError(t('Could not remove this piece. Please try again.'))
+      if (ownerRef.current === userId) setError(t('Could not remove this piece. Please try again.'))
     }
   }
 
@@ -292,7 +398,7 @@ export default function Wardrobe() {
           </p>
         </div>
 
-        <button className="primary-button wardrobe-add" onClick={openNew}>
+        <button className="primary-button wardrobe-add" disabled={loading || !userId || !wardrobeReady || saving} onClick={openNew}>
           <span className="add-symbol">+</span>{t('Add a piece')}
         </button>
       </div>
@@ -356,7 +462,7 @@ export default function Wardrobe() {
               : t('Try another search or category, or add a new piece.')}
           </p>
           {items.length === 0 && (
-            <button className="primary-button" onClick={openNew}>{t('Add your first piece')} <span>↗</span></button>
+            <button className="primary-button" disabled={!wardrobeReady || loading || saving} onClick={openNew}>{t('Add your first piece')} <span>↗</span></button>
           )}
         </div>
       ) : (
@@ -380,7 +486,7 @@ export default function Wardrobe() {
               </div>
               <div className="wardrobe-live-details">
                 <div>
-                  <span className="wardrobe-category">{translateCategory(item.category, t)}</span>
+                  <span className="wardrobe-category">{translateCategory(item.category, t)}{normalizeGarmentPattern(item.pattern) && <> · {t(PATTERN_LABELS[normalizeGarmentPattern(item.pattern)!])}</>}</span>
                   <h3>{item.name}</h3>
                   <p>{item.brand || t('No brand added')}</p>
                 </div>
@@ -403,7 +509,7 @@ export default function Wardrobe() {
 
       {modalOpen && (
         <div className="wardrobe-modal-backdrop" onMouseDown={(event) => {
-          if (event.target === event.currentTarget) setModalOpen(false)
+          if (event.target === event.currentTarget && !saving) closeModal()
         }}>
           <form className="wardrobe-modal" onSubmit={handleSave}>
             <div className="wardrobe-modal-header">
@@ -411,12 +517,32 @@ export default function Wardrobe() {
                 <div className="eyebrow">{editing ? t('REFINE YOUR COLLECTION') : t('ADD TO YOUR COLLECTION')}</div>
                 <h2>{editing ? t('Edit your piece.') : t('A new favourite.')}</h2>
               </div>
-              <button type="button" className="modal-close" onClick={() => setModalOpen(false)}>×</button>
+              <button type="button" className="modal-close" disabled={saving} onClick={closeModal}>×</button>
             </div>
+
+            {!editing && (
+              <div className="wardrobe-import">
+                <label className="wardrobe-field">
+                  <span>{t('IMPORT FROM A PRODUCT LINK')}</span>
+                  <input type="text" inputMode="url" placeholder="https://…" value={productLink}
+                    disabled={importing || saving} onChange={(event) => setProductLink(event.target.value)} />
+                </label>
+                <button type="button" className="primary-button" disabled={!productLink.trim() || importing || saving || loading || !wardrobeReady} onClick={() => void handleImport()}>
+                  {t(importing ? 'Importing product…' : 'Import product')}
+                </button>
+                <p className="wardrobe-field-hint">{t('Paste a supported shop’s product link to fill in the details and photo, or enter them manually.')}</p>
+                <p className="wardrobe-field-hint">{t('Verified examples: Charles Tyrwhitt and Colorful Standard. Other shops may block automatic import.')}</p>
+                {importNotice && <p className="wardrobe-field-hint" role="status" aria-live="polite">{importNotice}</p>}
+              </div>
+            )}
+            {draft.sourceUrl && <p className="wardrobe-field-hint wardrobe-import-source">{t('Imported from')}: {draft.sourceUrl}</p>}
 
             <label className="photo-upload">
               {draft.image ? (
-                <span>{draft.image.name}</span>
+                <>
+                  {imagePreview && <img className="wardrobe-import-preview" src={imagePreview} alt={t('Garment photo preview')} />}
+                  <span>{draft.image.name}</span>
+                </>
               ) : (
                 <>
                   <span className="upload-icon">↑</span>
@@ -475,6 +601,14 @@ export default function Wardrobe() {
                 />
               </label>
             </div>
+
+            <label className="wardrobe-field">
+              <span>{t('PATTERN')}</span>
+              <select value={draft.pattern} onChange={(event) => setDraft({ ...draft, pattern: normalizeGarmentPattern(event.target.value) ?? '' })}>
+                <option value="">{t('Not specified')}</option>
+                {GARMENT_PATTERNS.map((pattern) => <option key={pattern} value={pattern}>{t(PATTERN_LABELS[pattern])}</option>)}
+              </select>
+            </label>
 
             <label className="wardrobe-field">
               <span>{t('COLOUR')}</span>
@@ -553,8 +687,8 @@ export default function Wardrobe() {
             {error && <p className="wardrobe-error">{error}</p>}
 
             <div className="wardrobe-modal-footer">
-              <button type="button" className="cancel-button" onClick={() => setModalOpen(false)}>{t('Cancel')}</button>
-              <button type="submit" className="primary-button" disabled={saving}>
+              <button type="button" className="cancel-button" disabled={saving} onClick={closeModal}>{t('Cancel')}</button>
+              <button type="submit" className="primary-button" disabled={saving || importing || loading || !wardrobeReady}>
                 {saving ? t('Saving…') : editing ? t('Save changes') : t('Add to wardrobe')}
               </button>
             </div>

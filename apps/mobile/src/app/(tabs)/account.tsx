@@ -35,39 +35,53 @@ export default function AccountScreen() {
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    if (!supabase) return
+    const client = supabase
+    if (!client) return
 
-    supabase.auth.getSession().then(async ({ data }) => {
-      setSession(data.session)
+    let active = true
+    let generation = 0
+
+    function syncAccount(nextSession: Session | null) {
+      const current = ++generation
+      setSession(nextSession)
+      // Clear any previous account's profile immediately.
+      setProfile(null)
+      if (!nextSession) return
+      queueMicrotask(async () => {
+        if (!active || current !== generation) return
+        try {
+          const { data: accountProfile, error } = await client!.from('profiles').select('role,is_premium').eq('id', nextSession.user.id).maybeSingle()
+          if (active && current === generation && !error) setProfile(accountProfile)
+        } catch { /* Missing profile must not prevent sign-in. */ }
+      })
+    }
+
+    const initial = generation
+    void client.auth.getSession().then(({ data }) => {
+      if (!active || generation !== initial) return
+      syncAccount(data.session)
       if (data.session && recovery !== '1') setMode('account')
-      if (data.session) {
-        const { data: accountProfile } = await supabase.from('profiles').select('role,is_premium').eq('id', data.session.user.id).maybeSingle()
-        setProfile(accountProfile)
-      }
     })
 
-    const { data } = supabase.auth.onAuthStateChange((event, nextSession) => {
-      setSession(nextSession)
-      if (nextSession) {
-        queueMicrotask(async () => {
-          const { data: accountProfile } = await supabase.from('profiles').select('role,is_premium').eq('id', nextSession.user.id).maybeSingle()
-          setProfile(accountProfile)
-        })
-      } else {
-        setProfile(null)
-      }
+    const { data } = client.auth.onAuthStateChange((event, nextSession) => {
+      if (!active) return
+      syncAccount(nextSession)
 
       if (event === 'PASSWORD_RECOVERY') {
         setMode('update')
         setMessage('Choose a new password for your account.')
       } else if (nextSession) {
-        setMode('account')
+        setMode((current) => current === 'update' ? current : 'account')
       } else {
         setMode('login')
       }
     })
 
-    return () => data.subscription.unsubscribe()
+    return () => {
+      active = false
+      generation++
+      data.subscription.unsubscribe()
+    }
   }, [])
 
   function clearFeedback() {

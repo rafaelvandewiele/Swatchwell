@@ -15,6 +15,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -30,3 +32,20 @@ jobs:
 
       - name: Build web application
         run: npm run build:web
+
+      - name: Check mobile TypeScript
+        run: npm exec --workspace=@swatchwell/mobile -- tsc --noEmit
+
+      # Store availability is external, so this diagnostic is non-blocking.
+      # It runs only for PRs that actually change the importer.
+      - name: Live retailer diagnostic
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          SWATCHWELL_LIVE_IMPORT: '1'
+        run: |
+          if git diff --name-only HEAD^1 HEAD | grep -q '^supabase/functions/import-wardrobe-product/'; then
+            npm test -- supabase/functions/import-wardrobe-product/live-smoke.test.ts
+          else
+            echo "Importer unchanged; skipping retailer requests."
+          fi

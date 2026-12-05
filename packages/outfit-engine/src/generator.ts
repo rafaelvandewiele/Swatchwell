@@ -96,6 +96,7 @@ function createRecommendation(
       id: item.id,
       name: item.name,
       color: item.color,
+      ...(item.pattern ? { pattern: item.pattern } : {}),
       ...(item.extraColors?.length
         ? { extraColors: item.extraColors }
         : {}),

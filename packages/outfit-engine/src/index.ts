@@ -7,11 +7,14 @@ import {
   type ColorSeason,
 } from "@swatchwell/color-engine";
 
+import { normalizeGarmentPattern, type GarmentPattern } from "@swatchwell/shared";
+
 export interface OutfitGarment {
   id: string;
   name: string;
   color: string;
   extraColors?: string[];
+  pattern?: GarmentPattern;
 }
 
 export type OutfitRating =
@@ -264,11 +267,18 @@ export function analyzeOutfitHarmony(
     );
   }
 
-  const score = Math.round(
-    seasonalCompatibility === undefined
-      ? harmony.score
-      : harmony.score * 0.75 + seasonalCompatibility * 0.25,
-  );
+  // A single patterned piece is neutral; several may compete.
+  const patternedCount = normalizedGarments.filter((garment) => {
+    const pattern = normalizeGarmentPattern(garment.pattern);
+    return pattern !== undefined && pattern !== "solid";
+  }).length;
+  const patternPenalty = Math.min(18, Math.max(0, patternedCount - 1) * 7);
+  const colourScore = seasonalCompatibility === undefined
+    ? harmony.score : harmony.score * 0.75 + seasonalCompatibility * 0.25;
+  const score = Math.max(0, Math.round(colourScore - patternPenalty));
+  const recommendations = buildRecommendations(harmony.averageDifference);
+  if (patternedCount > 1) recommendations.push("Several patterned pieces can compete for attention. Balance them with solid pieces.");
+  else if (patternedCount === 1) recommendations.push("A single patterned piece adds visual interest without competing patterns.");
 
   return {
     score,
@@ -276,7 +286,7 @@ export function analyzeOutfitHarmony(
     garmentCount: normalizedGarments.length,
     averageColorDifference: Number(harmony.averageDifference.toFixed(2)),
     ...(seasonalCompatibility !== undefined && { seasonalCompatibility }),
-    recommendations: buildRecommendations(harmony.averageDifference),
+    recommendations,
     styleCommentary: getStyleCommentary(normalizedGarments),
     normalizedGarments,
   };

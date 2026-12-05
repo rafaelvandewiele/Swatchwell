@@ -183,6 +183,7 @@ export async function loadUserStyleData(): Promise<UserStyleData | null> {
 
 export async function saveUserStyleData(
   patch: Partial<Pick<UserStyleData, 'wardrobe' | 'savedOutfits' | 'colorProfile'>>,
+  expectedUserId?: string,
 ): Promise<void> {
   if (!supabase) throw new Error('Account storage is not configured.')
 
@@ -197,6 +198,7 @@ export async function saveUserStyleData(
   }
 
   const userId = authData.user.id
+  if (expectedUserId && userId !== expectedUserId) throw new Error('The active account changed.')
   const updatedAt = new Date().toISOString()
 
   const values: {

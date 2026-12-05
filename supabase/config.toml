@@ -6,3 +6,6 @@ verify_jwt = false
 
 [functions.billing-dunning]
 verify_jwt = false
+
+[functions.import-wardrobe-product]
+verify_jwt = true

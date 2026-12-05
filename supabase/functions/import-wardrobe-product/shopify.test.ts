@@ -1,0 +1,33 @@
+import { describe, expect, it, vi } from "vitest";
+import { retailerUrl, shopifyProductEndpoint, parseShopifyProduct } from "./product";
+import { fetchRetailerProduct } from "./fetch-product";
+
+const url = new URL("https://colorfulstandard.com/en-be/products/oxford-shirt?variant=102");
+const sample = {
+  id: 123, handle: "oxford-shirt", title: "Organic Oxford Shirt", vendor: "Example", type: "Shirt",
+  options: [{name:"Color", position: 1, values: ["Red", "Polar Blue"]}, {name:"Size", position: 2, values: ["S", "M"]}],
+  variants: [{id: 101, options: ["Red","S"], featured_image: {src: "//cdn.shopify.com/red.jpg"}}, {id: 102, options: ["Polar Blue","M"], featured_image: {src: "//cdn.shopify.com/blue.jpg"}}],
+  featured_image: "//cdn.shopify.com/red.jpg",
+  images: ["//cdn.shopify.com/red.jpg", "//cdn.shopify.com/blue.jpg"],
+};
+describe("Shopify public product API", () => {
+  it("uses a locale-aware product endpoint only on explicitly configured Shopify stores", () => {
+    expect(shopifyProductEndpoint(url, "colorfulstandard")?.href).toBe("https://colorfulstandard.com/en-be/products/oxford-shirt.js");
+    expect(shopifyProductEndpoint(url, "zara")).toBeNull();
+    expect(shopifyProductEndpoint(new URL("https://colorfulstandard.com/collections/all"), "colorfulstandard")).toBeNull();
+  });
+  it("uses selected variant colours and photos without mixing unrelated variants", () => {
+    expect(parseShopifyProduct(sample, url)).toMatchObject({ name: "Organic Oxford Shirt", category: "Shirts", colors: ["#A9C9E9"], imageUrls: ["https://cdn.shopify.com/blue.jpg"] });
+    expect(parseShopifyProduct(sample, new URL("https://colorfulstandard.com/products/oxford-shirt"))).toMatchObject({ colors: [], imageUrls: [] });
+    expect(parseShopifyProduct(sample, new URL("https://colorfulstandard.com/products/another-shirt"))).toBeNull();
+    expect(parseShopifyProduct({ ...sample, handle: "oxford-polar-blue", options: [{name:"Size", values:["S","M"]}] }, new URL("https://colorfulstandard.com/products/oxford-polar-blue"))?.colors).toEqual(["#A9C9E9"]);
+  });
+  it("fetches JSON then imports only an allowlisted verified product photo", async () => {
+    const request = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(JSON.stringify(sample), {headers: {"content-type": "text/javascript; charset=utf-8"}}))
+      .mockResolvedValueOnce(new Response(Uint8Array.from([255,216,255,1,2]), {headers: {"content-type": "image/jpeg"}}));
+    expect(await fetchRetailerProduct(retailerUrl(url.href)!, request)).toMatchObject({ colors: ["#A9C9E9"], image: {contentType:"image/jpeg"} });
+    expect(request.mock.calls[0][0]).toBe("https://colorfulstandard.com/en-be/products/oxford-shirt.js");
+    expect(request.mock.calls[1][0]).toBe("https://cdn.shopify.com/blue.jpg");
+  });
+});
