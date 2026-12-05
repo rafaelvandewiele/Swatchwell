@@ -1,9 +1,13 @@
 # Billing reconciliation and coordinated release
 
-Status: draft, no Stripe Edge Function deployed. The two additive database migrations were applied and verified on Swatchwell before this commit; the migration filenames match the actual Supabase migration versions.
+Status: draft, no Stripe Edge Function deployed. The three additive database migrations were applied and verified on Swatchwell before this commit; the migration filenames match the actual Supabase migration versions.
 
 - `20261205160228_require_existing_profile_for_wardrobe_storage.sql`: restrictive storage rule requires a live account profile in addition to the pre-existing owner policy.
 - `20261205160438_atomic_billing_projection.sql`: service-role-only, SECURITY INVOKER, fixed search path. Locks profile, customer mapping and subscription, compares the exact prior version, commits subscription and entitlement together, preserves manual/admin Premium and computes grace period on the server. No existing subscription or account was changed by installing this function. Seven transactional SQL checks passed with a synthetic account rolled back; privilege checks confirmed anon/authenticated cannot execute and service_role can.
+
+- `20261205160727_guard_billing_reminder_marker.sql`: service-role-only monotonic database timestamp for successful reminders, with subscription/version/status/grace checks. Six rollback-only SQL checks passed; the synthetic account was removed by rollback. No caller has been deployed.
+
+The web and mobile billing screens pin requests to a verified account and refuse unexpected hosted payment URLs; the admin request also carries the actor ID and expected subscription ID.
 
 The webhook reads a fresh Stripe subscription snapshot, not an old event's status. All new subscription/entitlement writers use the same guarded RPC. Admin actions validate current subscription identity against the ID in the admin UI; the frontend must be deployed before the new admin endpoint. Billing portal validates the verified account, Stripe customer metadata and hosted redirect. Legacy Stripe customers with missing ownership metadata require manual investigation; do not loosen validation blindly.
 

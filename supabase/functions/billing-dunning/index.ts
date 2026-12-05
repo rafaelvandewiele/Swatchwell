@@ -35,13 +35,13 @@ Deno.serve(async(req)=>{
       if(!profile||profile.role==="admin"||!profile.email)continue;
       const language=Object.hasOwn(messages,profile.language)?profile.language as keyof typeof messages:"en";
       const copy=messages[language];
-      const {data:latest,error:latestError}=await admin.from("billing_subscriptions").select("updated_at").eq("user_id",row.user_id).eq("stripe_subscription_id",projection.stripe_subscription_id).maybeSingle();
-      if(latestError||!latest||latest.updated_at!==projection.updated_at)throw new Error("projection_changed_before_reminder");
+      const {data:latest,error:latestError}=await admin.from("billing_subscriptions").select("updated_at").eq("user_id",row.user_id).eq("stripe_subscription_id",projection.stripe_subscription_id).eq("updated_at",projection.updated_at).maybeSingle();
+      if(latestError||!latest)throw new Error("projection_changed_before_reminder");
       const sent=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+resendKey,"Content-Type":"application/json","Idempotency-Key":reminderKey(projection.stripe_subscription_id,projection.failed_at)},body:JSON.stringify({from:"Swatchwell <swatchwell@veyca.dev>",to:[profile.email],subject:copy.subject,text:copy.body+"\n\nhttps://swatchwell.veyca.dev/settings"}),signal:AbortSignal.timeout(12000)});
       if(!sent.ok)throw new Error("reminder_send_failed");
       // Guard the reminder timestamp against an intervening subscription update.
-      const {data:marked,error:markError}=await admin.from("billing_subscriptions").update({last_dunning_email_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("user_id",row.user_id).eq("stripe_subscription_id",projection.stripe_subscription_id).eq("updated_at",projection.updated_at).select("stripe_subscription_id").maybeSingle();
-      if(markError||!marked)throw new Error("reminder_marker_retry");
+      const {data:marked,error:markError}=await admin.rpc("mark_billing_reminder_sent",{p_user_id:row.user_id,p_subscription_id:projection.stripe_subscription_id,p_expected_updated_at:projection.updated_at});
+      if(markError||marked!==true)throw new Error("reminder_marker_retry");
       reminders++;
     }catch{failures++;}
   }

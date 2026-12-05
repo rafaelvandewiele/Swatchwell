@@ -24,7 +24,7 @@ Deno.serve(async (req) => {
   let body;
   try{body=record(await req.json());}catch{return json({error:"Invalid request."},400,origin);}
   if(!body||typeof body.userId!=="string"||!(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(body.userId))||
-    typeof body.expectedSubscriptionId!=="string"||!/^sub_[A-Za-z0-9_]+$/.test(body.expectedSubscriptionId)||
+    body.expectedActorId!==user.id||typeof body.expectedSubscriptionId!=="string"||!/^sub_[A-Za-z0-9_]+$/.test(body.expectedSubscriptionId)||
     !["cancel_now","cancel_at_period_end","resume"].includes(body.action))return json({error:"Invalid or outdated subscription request. Refresh billing settings."},400,origin);
   let stripeAccepted=false;
   try{

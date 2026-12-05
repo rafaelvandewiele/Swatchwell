@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { hostedBillingUrl, type BillingDestination } from '@swatchwell/shared'
 import { useLocalSearchParams } from 'expo-router'
 import {
   ActivityIndicator,
@@ -33,6 +34,8 @@ export default function AccountScreen() {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const billingAccountId = useRef<string | null>(null)
+  const billingBusy = useRef(false)
 
   useEffect(() => {
     const client = supabase
@@ -43,6 +46,7 @@ export default function AccountScreen() {
 
     function syncAccount(nextSession: Session | null) {
       const current = ++generation
+      billingAccountId.current = nextSession?.user.id ?? null
       setSession(nextSession)
       // Clear any previous account's profile immediately.
       setProfile(null)
@@ -79,6 +83,7 @@ export default function AccountScreen() {
 
     return () => {
       active = false
+      billingAccountId.current = null
       generation++
       data.subscription.unsubscribe()
     }
@@ -152,18 +157,27 @@ export default function AccountScreen() {
   }
 
   async function openSubscriptionAction() {
-    if (!supabase) return
-    setBusy(true)
-    setError('')
+    if (!supabase || !profile || !session || profile.role === 'admin' || billingBusy.current) return
+    const expected = session.user.id
+    if (billingAccountId.current !== expected) return
+    billingBusy.current = true; setBusy(true); setError('')
     try {
-      const functionName = profile?.is_premium ? 'create-billing-portal' : 'create-checkout-session'
-      const { data, error: invokeError } = await supabase.functions.invoke(functionName, { body: {} })
-      if (invokeError || !data?.url) throw invokeError ?? new Error('Billing could not be opened.')
-      await Linking.openURL(data.url)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Billing could not be opened.')
+      const { data: { session: current }, error: sessionError } = await supabase.auth.getSession()
+      if (sessionError || !current || current.user.id !== expected) throw new Error('Account changed.')
+      const { data: { user }, error: authError } = await supabase.auth.getUser(current.access_token)
+      if (authError || user?.id !== expected || !user.email_confirmed_at || billingAccountId.current !== expected) throw new Error('Account changed.')
+      const destination: BillingDestination = profile.is_premium ? 'portal' : 'checkout'
+      const functionName = destination === 'portal' ? 'create-billing-portal' : 'create-checkout-session'
+      const { data, error: invokeError } = await supabase.functions.invoke(functionName, { body: {}, headers: { Authorization: 'Bearer ' + current.access_token } })
+      const url = hostedBillingUrl(data?.url, destination)
+      if (invokeError || !url) throw new Error('Billing could not be opened.')
+      const { data: latest } = await supabase.auth.getSession()
+      if (billingAccountId.current !== expected || latest.session?.user.id !== expected) return
+      await Linking.openURL(url)
+    } catch {
+      if (billingAccountId.current === expected) setError('Billing could not be opened. Please try again.')
     } finally {
-      setBusy(false)
+      billingBusy.current = false; setBusy(false)
     }
   }
 
@@ -226,7 +240,7 @@ export default function AccountScreen() {
             {profile?.is_premium ? 'Premium' : 'Free'}
           </Text>
 
-          {profile?.role !== 'admin' && (
+          {profile && profile.role !== 'admin' && (
             <Pressable style={styles.secondaryButton} onPress={() => void openSubscriptionAction()} disabled={busy}>
               <Text style={styles.secondaryText}>{profile?.is_premium ? 'Manage subscription and invoices' : 'Subscribe to Premium · €2.99/month'}</Text>
             </Pressable>
