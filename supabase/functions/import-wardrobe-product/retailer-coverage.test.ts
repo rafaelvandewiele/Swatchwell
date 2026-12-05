@@ -40,6 +40,7 @@ function findProductLink(html: string, page: URL, retailer: string): string | un
       if (!/\/(?:products?|pd|p)\/(?:[a-z0-9][a-z0-9_-]*\/)*[a-z0-9][a-z0-9_-]{4,}(?:\.html)?\/?$/i.test(target.pathname) &&
           !/-(?:[a-z]{2}\d{2}[a-z]\d{4}|\d{7,12})(?:-\d{2,8})?(?:\.html)?\/?$/i.test(target.pathname)) continue;
       if (/\/(?:products?|p)\/(?:all|men|women|kids|new-in|sale|search|view-all)(?:\/|$)/i.test(target.pathname)) continue;
+      if (/gift[-_]?cards?|cadeaubon|cadeaukaart|cupcake|chocolat|perfume|parfum/i.test(target.pathname)) continue;
       candidates.push(target.href);
     } catch { /* malformed link */ }
   }
@@ -56,6 +57,9 @@ describe.skipIf(process.env.SWATCHWELL_RETAILER_COVERAGE !== "1")("public retail
       const response = await fetch(input,init);
       const type = response.headers.get("content-type") ?? "";
       if (!type.startsWith("image/")) lastStatus = response.status;
+      if (retailerUrl(String(input),id,true) && init?.headers && new Headers(init.headers).get("accept")?.startsWith("image/")) {
+        console.info("COVERAGE_IMAGE",JSON.stringify({id,host:new URL(String(input)).hostname,http:response.status,mime:type,bytes:response.headers.get("content-length")}));
+      }
       if (response.ok && /text\/html|application\/xhtml\+xml/i.test(type)) {
         const bytes = await readBounded(response,2_500_000);
         const html = new TextDecoder().decode(bytes);
@@ -84,7 +88,7 @@ describe.skipIf(process.env.SWATCHWELL_RETAILER_COVERAGE !== "1")("public retail
       const target = retailerUrl(source,id);
       expect(target).not.toBeNull();
       const result = await fetchRetailerProduct(target!,diagnosticFetch);
-      const status = result.image && result.category && result.colors.length ? "complete" : "partial";
+      const status = result.image && result.category && result.colors.length ? "complete" : result.category ? "partial" : "unclassified";
       console.info("COVERAGE",JSON.stringify({id,status,name:result.name,category:result.category??null,colors:result.colors,photo:result.image?.contentType??null,source:new URL(result.sourceUrl).pathname}));
       expect(result.name.length).toBeGreaterThan(0);
     } catch(error) {

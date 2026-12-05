@@ -69,9 +69,9 @@ const colourNames: [string, string][] = [
   ["ochre|oker|ocker|ocre", "#C19A35"],
   ["light grey|light gray|lichtgrijs|hellgrau|gris clair", "#C7C9CC"],
   ["dark grey|dark gray|charcoal|donkergrijs|dunkelgrau|gris fonce|anthracite|antraciet", "#45474D"],
-  ["off[- ]white|ecru|ivory|ivoor|el fenbein|elfenbein|cream|creme|broken white|gebroken wit|panna|avorio|marfil", "#F2EBDD"],
+  ["off[- ]white|ecru|ivory|ivoor|el fenbein|elfenbein|cream|creme|broken white|gebroken wit|panna|avorio|marfil|eggnog", "#F2EBDD"],
   ["burgundy|bordeaux|wine red|wijnrood|weinrot", "#762C41"],
-  ["light pink|lichtroze|hellrosa|rose clair", "#F1C5D1"],
+  ["light pink|lichtroze|hellrosa|rose clair|frosted rose", "#F1C5D1"],
   ["beige|sand|zand|sable|tan", "#C8B394"],
   ["camel|cognac|cammello", "#B17A48"],
   ["white|wit|weiss|blanc(?:he)?s?|bianc[oa]|blanc[oa]", "#FFFFFF"],
@@ -120,14 +120,30 @@ export function inferCategory(value: string) {
   const rules: [string, string][] = [
     ["polo(?: shirt)?s?|poloshirts?|polohemd(?:en)?", "Polo shirts"],
     ["t[- ]?shirts?|tee(?: shirt)?s?|tshirts?|camisetas?|magliett[ae]", "T-shirts"],
-    ["sweaters?|sweatshirts?|hoodies?|pullovers?|jumpers?|cardigans?|knitwear|rollneck|turtleneck|trui(?:en)?|vest(?:en)?|pulls?|strick|strickjacke|gilets?|maglion[ei]|maglia|maglieria|felp[ae]|sudaderas?|jerseys?", "Sweaters"],
+    ["sweaters?|sweatshirts?|hoodies?|pullovers?|jumpers?|cardigans?|knitwear|rollneck|turtleneck|(?:baby|kinder)?trui(?:en)?|vest(?:en)?|pulls?|strick|strickjacke|gilets?|maglion[ei]|maglia|maglieria|felp[ae]|sudaderas?|jerseys?", "Sweaters"],
     ["trousers?|pants|chinos?|jeans|shorts|broek(?:en)?|pantalons?|pantaloni|pantalones|hose[n]?|bermudas?", "Trousers"],
     ["blazers?|jackets?|coats?|overcoats?|parkas?|jas(?:sen)?|mantels?|vestes?|manteaux?|jacken?|sakko|surchemises?|overshirts?|giacch[ae]|giubbott[oi]|cappott[oi]|chaquetas?|abrigos?", "Outerwear"],
     ["sneakers?|shoes?|loafers?|boots?|trainers?|schoenen|chaussures|schuhe|stiefel|scarpe|mocassini|zapatos|zapatillas|sandal(?:en|s)?", "Shoes"],
     ["ties?|scarves|scarf|belts?|hats?|caps?|bags?|accessories|stropdas|sjaal|riem|cravate|echarpe|ceinture|gurtel|cravatt[ae]|cintur[ae]|borse|cinturon", "Accessories"],
-    ["shirts?|hemd(?:en)?|overhemd(?:en)?|chemises?|hemdbluse|blouses?|camici[ae]|camisas?", "Shirts"],
+    ["shirts?|hemd(?:en)?|overhemd(?:en)?|jeanshemd(?:en)?|chemises?|hemdbluse|blouses?|camici[ae]|camisas?", "Shirts"],
   ];
   return rules.find(([expression]) => matches(text, expression))?.[1];
+}
+
+// Refine a broad retailer colour only within the same colour family, and never
+// override a selected variant or an explicitly specific colour.
+function refineColors(explicit: string[], title: string[], retailer?: string): string[] {
+  if (retailer !== "brooklyn" || explicit.length !== 1 || title.length !== 1) return explicit;
+  const families: Record<string, string[]> = {
+    "#416A9B": ["#A9C9E9","#172D50","#285E6B","#608DBF"],
+    "#79573E": ["#AD8664","#4D372A"],
+    "#8B8D91": ["#C7C9CC","#45474D"],
+    "#477653": ["#244A36","#687348"],
+  };
+  return families[explicit[0]]?.includes(title[0]) ? title : explicit;
+}
+function isNonClothing(name: string, category?: string): boolean {
+  return !category && matches(normalize(name), "gift[- ]?cards?|gift vouchers?|cadeaubon(?:nen)?|cadeaukaart(?:en)?|geschenkgutschein(?:e)?|gutscheinkarte|carte cadeau|buono regalo|cupcakes?|chocolates?|chocolade|chocolat|parfum|perfume|eau de toilette|eau de parfum");
 }
 
 // Conservative fallback for specific, known product-detail URL shapes.
@@ -372,7 +388,16 @@ export function parseProduct(html: string, page: URL) {
   const patternText = clean(product?.pattern ?? micro.get("pattern") ?? property(/^(pattern|patroon|print|motif|muster|fantasia)$/));
   const explicitColors = inferColors(colorText);
   const selectedColors = inferColors(uniqloVariantColour(page, html));
-  const colors = selectedColors.length ? selectedColors : explicitColors.length ? explicitColors : inferColors(fullName);
+  const shopId = retailerUrl(page.href)?.retailer;
+  const titleColors = inferColors(fullName);
+  // A product-specific URL can carry a colour omitted from the metadata, e.g.
+  // PME Legend's descriptive slug. Do not guess from generic listing URLs.
+  const slugColors = productDetailPath(page) && !variants.length && !groups.length
+    ? inferColors(page.pathname.split("/").pop()!.replace(/-/g," ")) : [];
+  const colors = selectedColors.length ? selectedColors : explicitColors.length
+    ? refineColors(explicitColors, titleColors, shopId) : titleColors.length ? titleColors : slugColors;
+  const category = inferCategory(fullName) ?? inferCategory(categoryText);
+  if (isNonClothing(fullName, category)) return null;
   const imageValues = list(product?.image).map((image) => {
     const entry = record(image);
     return clean(entry?.contentUrl ?? entry?.url ?? image, 2048);
@@ -398,7 +423,7 @@ export function parseProduct(html: string, page: URL) {
   const rawImages = ambiguousGroup ? [] : matchedVariant ? imageValues :
     [...imageValues, ...(skuFallback?.images ?? []), ...gallery, ...microImages, ...images];
   const imageUrls = rankProductImages(rawImages, page);
-  return { name, brand, colors, category: inferCategory(fullName) ?? inferCategory(categoryText), pattern: inferPattern(patternText + " " + fullName), imageUrls };
+  return { name, brand, colors, category, pattern: inferPattern(patternText + " " + fullName), imageUrls };
 }
 
 // Shopify's documented, public storefront Product Ajax API. Only known Shopify
@@ -417,6 +442,8 @@ export function parseShopifyProduct(value: unknown, page: URL) {
   const title = clean(product.title, 300);
   if (!title) return null;
   const type = clean(product.type);
+  const category = inferCategory(type) ?? inferCategory(title);
+  if (isNonClothing(title, category)) return null;
   const variants = list(product.variants).slice(0, 250).map(record).filter((entry): entry is RecordValue => !!entry);
   const variantId = page.searchParams.get("variant");
   const variant = variantId ? variants.find(entry => String(entry.id) === variantId) : undefined;
@@ -437,7 +464,7 @@ export function parseShopifyProduct(value: unknown, page: URL) {
   const imageUrls = rankProductImages(rawImages, page);
   return {
     name: title.slice(0, 70), brand: clean(product.vendor, 50) || (shops[retailerUrl(page.href)?.retailer ?? ""]?.ownBrand ? shops[retailerUrl(page.href)!.retailer].name : ""), colors,
-    category: inferCategory(type) ?? inferCategory(title),
+    category,
     pattern: inferPattern(title + " " + type), imageUrls,
   };
 }

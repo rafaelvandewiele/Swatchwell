@@ -103,6 +103,29 @@ describe("product metadata", () => {
     expect(inferCategory("maglione blu")).toBe("Sweaters");
     expect(inferColors("blu navy / bianco")).toEqual(["#172D50","#FFFFFF"]);
   });
+  it("recognises newly verified retailer photo hosts only as images", () => {
+    for (const [shop, host] of [["jackjones","images.jackjones.com"],["brooklyn","brooklyn.cdn.amplifydigital.be"],["pmelegend","webcdn.justbrands.nl"],["hema","static.hema.com"],["replay","replayjeans.kleecks-cdn.com"]]) {
+      const photo = "https://" + host + "/shirt.jpg";
+      expect(retailerUrl(photo,shop,true)?.retailer).toBe(shop);
+      expect(retailerUrl(photo,shop)).toBeNull();
+      expect(retailerUrl(photo,"tyrwhitt",true)).toBeNull();
+    }
+  });
+  it("refines Brooklyn's broad colour and imports the verified garment CDN", () => {
+    const page = new URL("https://www.brooklyn.be/nl/twelve-ounce-lichtblauw-the-oxford-hemd-blauw-201887186-1264");
+    const html = '<script type="application/ld+json">' + JSON.stringify({"@type":"Product",name:"Twelve Ounce - Lichtblauw The Oxford hemd",color:"Blauw",image:"https://brooklyn.cdn.amplifydigital.be/product.jpg"}) + '</script>';
+    expect(parseProduct(html,page)).toMatchObject({colors:["#A9C9E9"],category:"Shirts",imageUrls:["https://brooklyn.cdn.amplifydigital.be/product.jpg"]});
+  });
+  it("uses colour in a PME Legend product slug if structured colour is absent", () => {
+    const html = '<script type="application/ld+json">{"@type":"Product","name":"Overhemd met garment-dye wassing","image":"https://webcdn.justbrands.nl/shirt.jpg"}</script>';
+    expect(parseProduct(html,new URL("https://www.pme-legend.com/be/nl/overhemd-obsidian-bruin-psi2606204-9140"))).toMatchObject({colors:["#79573E"],category:"Shirts",imageUrls:["https://webcdn.justbrands.nl/shirt.jpg"]});
+  });
+  it("recognises compound Dutch garment names and excludes obvious non-clothing products", () => {
+    expect(inferCategory("Bruin jeanshemd met strik en studs")).toBe("Shirts");
+    expect(inferCategory("babytrui Noors")).toBe("Sweaters");
+    expect(parseProduct('<script type="application/ld+json">{"@type":"Product","name":"Gift card"}</script>',url)).toBeNull();
+    expect(parseProduct('<script type="application/ld+json">{"@type":"Product","name":"Chocolate brown shirt"}</script>',url)?.category).toBe("Shirts");
+  });
   it("recognises several languages without counting colour-name substrings", () => {
     expect(inferColors("marineblauw / gebroken wit")).toEqual(["#172D50", "#F2EBDD"]);
     expect(inferPattern("geruit overhemd")).toBe("checked");
