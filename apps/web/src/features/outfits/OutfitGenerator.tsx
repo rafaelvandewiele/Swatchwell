@@ -4,6 +4,10 @@ import { supabase } from "../../lib/supabase";
 import { loadUserStyleData, saveUserStyleData } from "../../lib/user-style-data";
 import { getWardrobePhotoUrl } from "../../lib/wardrobe-photos";
 import { useI18n } from "../../lib/i18n";
+import ProfileSelector, { ProfileMatch } from "../style-profiles/ProfileSelector";
+import { useStyleProfiles } from "../style-profiles/useStyleProfiles";
+import { prepareStyleGeneration, type StyleProfile } from "../style-profiles/profiles";
+import { profileText } from "../style-profiles/profile-copy";
 
 import {
   type ColorSeason,
@@ -75,6 +79,7 @@ function OutfitCard({
   onToggleSave,
   onMarkWorn,
   isPremium,
+  profile,
 }: {
   outfit: OutfitRecommendation;
   index: number;
@@ -83,6 +88,7 @@ function OutfitCard({
   onToggleSave: () => void;
   onMarkWorn: () => void;
   isPremium: boolean;
+  profile?: StyleProfile | null;
 }) {
   const { t } = useI18n();
 
@@ -151,6 +157,7 @@ function OutfitCard({
         ))}
       </div>
 
+      {profile && <ProfileMatch items={outfit.items} profile={profile} />}
       {isPremium && <button className="outfit-mark-worn-button" type="button" onClick={onMarkWorn}>{t("Mark as worn")}</button>}
 
       <button
@@ -166,8 +173,30 @@ function OutfitCard({
   );
 }
 
+function generateForStyle(
+  wardrobe: StoredWardrobeItem[],
+  season: ColorSeason | undefined,
+  statuses: GarmentStatusRecord[],
+  includeUnavailable: boolean,
+  history: OutfitWearRecord[],
+  repeatDays: number,
+  profile: StyleProfile | null,
+) {
+  const available = toGeneratorWardrobe(wardrobe).filter(item =>
+    isGarmentAvailable(statuses.find(status => status.item_id === item.id)?.status, includeUnavailable && !profile));
+  const prepared = prepareStyleGeneration(available, profile);
+  const generated = generateOutfits(prepared.wardrobe, {
+    limit: 50, requireCompleteLayers: true, ...prepared.options, ...(season ? { season } : {}),
+  });
+  const today = new Date().toISOString().slice(0, 10);
+  const recent = filterRecentOutfits(history, today, repeatDays);
+  const signatures = new Set(recent.map(entry => outfitSignature(entry.item_ids)));
+  return generated.filter(outfit => !signatures.has(outfitSignature(outfit.items.map(item => item.id))));
+}
+
 export default function OutfitGenerator({ isPremium = false }: { isPremium?: boolean }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const m = (key: Parameters<typeof profileText>[1]) => profileText(language,key);
   const [wardrobe, setWardrobe] = useState<StoredWardrobeItem[]>([]);
   const [savedOutfits, setSavedOutfits] = useState<StoredOutfit[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
@@ -177,6 +206,11 @@ export default function OutfitGenerator({ isPremium = false }: { isPremium?: boo
   const [wearHistory, setWearHistory] = useState<OutfitWearRecord[]>([]);
   const [repeatDays, setRepeatDays] = useState(7);
   const [includeUnavailable, setIncludeUnavailable] = useState(false);
+  const styleState = useStyleProfiles(userId, isPremium);
+  const styleProfile = styleState.profile;
+  const [previewSelection, setPreviewSelection] = useState("");
+  const [previewRequest, setPreviewRequest] = useState<string|null>(null);
+  const previewProfile = styleState.profiles.find(p => p.id === previewRequest) ?? null;
 
   const [photoUrls, setPhotoUrls] = useState<Record<string, string>>(
     {},
@@ -247,19 +281,21 @@ export default function OutfitGenerator({ isPremium = false }: { isPremium?: boo
       }
     }
 
+    let scheduled: number | undefined;
+    let requestedAccount: string | null | undefined;
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-      void loadForUser(session?.user.id ?? null);
+      const id = session?.user.email_confirmed_at ? session.user.id : null;
+      if (id === requestedAccount) return;
+      requestedAccount = id;
+      if (scheduled !== undefined) window.clearTimeout(scheduled);
+      // Do not call another Supabase auth operation inside its callback lock.
+      scheduled = window.setTimeout(() => { if (active) void loadForUser(id); }, 0);
     });
 
-    void supabase.auth.getSession().then(({ data }) => {
-      if (active) void loadForUser(data.session?.user.id ?? null);
-    });
-
-
-
-  return () => {
+    return () => {
       active = false;
       generation++;
+      if (scheduled !== undefined) window.clearTimeout(scheduled);
       data.subscription.unsubscribe();
     };
   }, []);
@@ -294,31 +330,21 @@ export default function OutfitGenerator({ isPremium = false }: { isPremium?: boo
     };
   }, [wardrobe, userId, loading]);
 
-  // Generate outfit recommendations.
+  // Generate outfit recommendations with the same core rules for every profile.
   const result = useMemo(() => {
+    if (loading || styleState.loading || (userId && loadedUserId!==userId)) return { outfits: [] as OutfitRecommendation[], error: "" };
     try {
-      const generatorItems = toGeneratorWardrobe(wardrobe).filter((item) => isGarmentAvailable(garmentStatuses.find((status) => status.item_id === item.id)?.status, includeUnavailable));
-
-      const generated = generateOutfits(generatorItems, {
-        limit: 50,
-        requireCompleteLayers: true,
-        ...(season ? { season } : {}),
-      });
-      const today = new Date().toISOString().slice(0, 10);
-      const recent = filterRecentOutfits(wearHistory, today, repeatDays);
-      const recentSignatures = new Set(recent.map((entry) => outfitSignature(entry.item_ids)));
-      return {
-        outfits: generated.filter((outfit) => !recentSignatures.has(outfitSignature(outfit.items.map((item) => item.id)))),
-        error: "",
-      };
+      return {outfits: generateForStyle(wardrobe, season, garmentStatuses, isPremium && includeUnavailable, wearHistory, repeatDays, styleProfile), error: ""};
     } catch {
-      return {
-        outfits: [] as OutfitRecommendation[],
-        error:
-          t("Some wardrobe items have invalid data. Please review your wardrobe."),
-      };
+      return {outfits: [] as OutfitRecommendation[], error: t("Some wardrobe items have invalid data. Please review your wardrobe.")};
     }
-  }, [wardrobe, season, garmentStatuses, includeUnavailable, wearHistory, repeatDays]);
+  }, [wardrobe, season, garmentStatuses, isPremium, includeUnavailable, wearHistory, repeatDays, styleProfile, styleState.loading, loading, userId, loadedUserId, t]);
+  const preview = useMemo(() => {
+    if (!isPremium || styleState.loading || styleState.error || loading || !userId || loadedUserId!==userId || previewRequest === null || (previewRequest !== "" && !previewProfile)) return null;
+    try {
+      return generateForStyle(wardrobe, season, garmentStatuses, false, wearHistory, repeatDays, previewProfile)[0] ?? null;
+    } catch { return null; }
+  }, [isPremium, styleState.loading, styleState.error, loading, previewRequest, previewProfile, wardrobe, season, garmentStatuses, wearHistory, repeatDays, userId, loadedUserId]);
 
     // Reconcile saved outfits with the current wardrobe.
     const reconciledSavedOutfits = useMemo(
@@ -440,7 +466,24 @@ export default function OutfitGenerator({ isPremium = false }: { isPremium?: boo
         </p>
       </section>
 
-      {isPremium && <section className="outfit-rotation-controls"><label><input type="checkbox" checked={includeUnavailable} onChange={(event) => setIncludeUnavailable(event.target.checked)} /> {t("Include unavailable garments")}</label><label>{t("Avoid recent repeats")} <select value={repeatDays} onChange={async (event) => { const value=Number(event.target.value); setRepeatDays(value); if(userId&&supabase){const {error}=await supabase.from("user_outfit_rotation_settings").upsert({user_id:userId,repeat_days:value,updated_at:new Date().toISOString()},{onConflict:"user_id"});if(error)setSaveError(error.message);} }}><option value={0}>{t("Off")}</option><option value={7}>{t("7 days")}</option><option value={14}>{t("14 days")}</option><option value={30}>{t("30 days")}</option></select></label></section>}
+      {isPremium && <section className="outfit-rotation-controls"><label><input type="checkbox" checked={includeUnavailable && !styleProfile} disabled={Boolean(styleProfile)||styleState.loading} onChange={(event) => setIncludeUnavailable(event.target.checked)} /> {t("Include unavailable garments")}</label><label>{t("Avoid recent repeats")} <select value={repeatDays} onChange={async (event) => { const value=Number(event.target.value); setRepeatDays(value); if(userId&&supabase){const {error}=await supabase.from("user_outfit_rotation_settings").upsert({user_id:userId,repeat_days:value,updated_at:new Date().toISOString()},{onConflict:"user_id"});if(error)setSaveError(error.message);} }}><option value={0}>{t("Off")}</option><option value={7}>{t("7 days")}</option><option value={14}>{t("14 days")}</option><option value={30}>{t("30 days")}</option></select></label></section>}
+
+      {isPremium && userId && <>
+        <ProfileSelector state={styleState} disabled={loading}/>
+        {styleProfile && <p className="style-available-note">{m("availableOnly")}</p>}
+        {!styleState.loading && !styleState.error && styleState.profiles.length > 0 && <section className="style-one-off">
+          <h2>{m("oneOff")}</h2><p>{m("oneOffNote")}</p>
+          <div className="style-one-off-controls">
+            <label>{m("active")}<select value={previewSelection} disabled={loading} onChange={event=>{setPreviewSelection(event.target.value);setPreviewRequest(null);}}>
+              <option value="">{m("noProfile")}</option>
+              {styleState.profiles.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+              {previewSelection && !styleState.profiles.some(p=>p.id===previewSelection) && <option value={previewSelection}>{m("missing")}</option>}
+            </select></label>
+            <button type="button" className="primary-button" disabled={loading||Boolean(previewSelection&&!styleState.profiles.some(p=>p.id===previewSelection))} onClick={()=>setPreviewRequest(previewSelection)}>{m("preview")}</button>
+          </div>
+          {previewRequest!==null && (preview?<OutfitCard outfit={preview} index={0} photoUrls={photoUrls} isSaved={isOutfitSaved(preview.id)} onToggleSave={()=>void toggleSavedOutfit(preview)} onMarkWorn={()=>void markOutfitWorn(preview)} isPremium={isPremium} profile={previewProfile}/>:<p role="status">{m("noPreview")}</p>)}
+        </section>}
+      </>}
 
       <section className="outfit-overview">
         <div>
@@ -513,7 +556,7 @@ export default function OutfitGenerator({ isPremium = false }: { isPremium?: boo
         </section>
       )}
 
-      {!result.error && wardrobe.length === 0 && (
+      {!loading && !styleState.loading && !result.error && wardrobe.length === 0 && (
         <div className="outfit-empty">
           <span className="outfit-empty-icon">◇</span>
 
@@ -525,7 +568,7 @@ export default function OutfitGenerator({ isPremium = false }: { isPremium?: boo
         </div>
       )}
 
-      {!result.error &&
+      {!loading && !styleState.loading && !result.error &&
         wardrobe.length > 0 &&
         result.outfits.length === 0 && (
           <div className="outfit-empty">
@@ -534,7 +577,7 @@ export default function OutfitGenerator({ isPremium = false }: { isPremium?: boo
             <h2>{t("A few more essentials.")}</h2>
 
             <p>
-              {t("Add a shirt, T-shirt or polo, a sweater, trousers and shoes to build a complete outfit. Unavailable or recently worn combinations may be excluded.")}
+              {styleProfile ? m("noMatch") : t("Add a shirt, T-shirt or polo, a sweater, trousers and shoes to build a complete outfit. Unavailable or recently worn combinations may be excluded.")}
             </p>
           </div>
         )}
@@ -564,6 +607,7 @@ export default function OutfitGenerator({ isPremium = false }: { isPremium?: boo
                 onToggleSave={() => toggleSavedOutfit(outfit)}
                 onMarkWorn={() => void markOutfitWorn(outfit)}
                 isPremium={isPremium}
+                profile={styleProfile}
               />
             ))}
           </div>

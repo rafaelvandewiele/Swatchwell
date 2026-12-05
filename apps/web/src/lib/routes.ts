@@ -19,6 +19,7 @@ export const ROUTES = {
   "Wardrobe insights": "/wardrobe-insights",
   "Travel capsule": "/travel-capsule",
   "Shopping check": "/shopping-check",
+  "Style profiles": "/style-profiles",
   "Outfit history": "/outfit-history",
   "Colour combinations": "/colour-combinations",
   "Settings": "/settings",
@@ -32,7 +33,7 @@ export const PUBLIC_PAGES = ["Home","Product","Solutions","Resources","Pricing",
 export type PublicPage = typeof PUBLIC_PAGES[number];
 export const AUTH_PAGES = ["Sign in","Create account","Forgot password","Auth callback","Account"] as const;
 export type AuthPage = typeof AUTH_PAGES[number];
-export const DASHBOARD_PAGES = ["Overview","My wardrobe","Color analysis","Outfits","Weekly planner","Wardrobe insights","Travel capsule","Shopping check","Outfit history","Colour combinations","Settings"] as const;
+export const DASHBOARD_PAGES = ["Overview","My wardrobe","Color analysis","Outfits","Weekly planner","Wardrobe insights","Travel capsule","Shopping check","Style profiles","Outfit history","Colour combinations","Settings"] as const;
 export type DashboardPage = typeof DASHBOARD_PAGES[number];
 
 export function isPublicPage(page: Page): page is PublicPage {

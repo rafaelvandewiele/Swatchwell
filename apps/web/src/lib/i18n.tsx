@@ -14,6 +14,8 @@ type Dictionary = Record<string, string>
 
 const translations: Record<Language, Dictionary> = {
   en: {
+    "Style profiles": "Style profiles",
+    "Save reusable occasion preferences for your outfit suggestions and weekly planning.": "Save reusable occasion preferences for your outfit suggestions and weekly planning.",
     "Shopping check": "Shopping check",
     "Check potential purchases against the clothes you own, discover combinations and save a private shortlist.": "Check potential purchases against the clothes you own, discover combinations and save a private shortlist.",
     "Loading outfit illustration...": "Loading outfit illustration...",
@@ -139,6 +141,8 @@ const translations: Record<Language, Dictionary> = {
     "Trips can be planned for up to 31 days.": "Trips can be planned for up to 31 days.",
   },
   nl: {
+    "Style profiles": "Stijlprofielen",
+    "Save reusable occasion preferences for your outfit suggestions and weekly planning.": "Bewaar herbruikbare voorkeuren voor je outfits en weekplanning per gelegenheid.",
     "Shopping check": "Aankoopcheck",
     "Check potential purchases against the clothes you own, discover combinations and save a private shortlist.": "Vergelijk mogelijke aankopen met je eigen kleding, ontdek combinaties en bewaar een privéshortlist.",
     "Loading outfit illustration...": "Outfitillustratie laden...",
@@ -876,6 +880,8 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Wordt alleen gebruikt voor je persoonlijke inzichten over kostprijs per draagbeurt.",
   },
   fr: {
+    "Style profiles": "Profils de style",
+    "Save reusable occasion preferences for your outfit suggestions and weekly planning.": "Enregistrez vos préférences selon les occasions pour vos tenues et votre planning hebdomadaire.",
     "Shopping check": "Aide à l’achat",
     "Check potential purchases against the clothes you own, discover combinations and save a private shortlist.": "Comparez vos achats envisagés à vos vêtements, découvrez des tenues et créez une liste privée.",
     "Loading outfit illustration...": "Chargement de l’illustration de la tenue...",
@@ -1612,6 +1618,8 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Utilisé uniquement pour vos analyses privées du coût par port.",
   },
   de: {
+    "Style profiles": "Stilprofile",
+    "Save reusable occasion preferences for your outfit suggestions and weekly planning.": "Speichere wiederverwendbare Vorlieben für Anlässe, Outfitvorschläge und Wochenplanung.",
     "Shopping check": "Kaufcheck",
     "Check potential purchases against the clothes you own, discover combinations and save a private shortlist.": "Vergleiche mögliche Käufe mit deiner Kleidung, entdecke Kombinationen und speichere eine private Merkliste.",
     "Loading outfit illustration...": "Outfit-Illustration wird geladen...",

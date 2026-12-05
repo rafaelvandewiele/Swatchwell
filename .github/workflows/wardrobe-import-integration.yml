@@ -41,11 +41,11 @@ jobs:
           cd "$RUNNER_TEMP/swatchwell-import"
           supabase init
           mkdir -p supabase/migrations
-          for migration in 20261104000100_user_profiles_and_admin.sql 20261105000100_user_style_data.sql 20261106000100_shared_wardrobe_storage.sql 20261106000200_color_profile_storage.sql 20261205123102_wardrobe_import_daily_quota.sql 20261205141946_premium_shopping_shortlist.sql; do
+          for migration in 20261104000100_user_profiles_and_admin.sql 20261105000100_user_style_data.sql 20261106000100_shared_wardrobe_storage.sql 20261106000200_color_profile_storage.sql 20261205123102_wardrobe_import_daily_quota.sql 20261205141946_premium_shopping_shortlist.sql 20261205143213_premium_style_profiles_atomic.sql 20261205143505_bind_style_profile_save_to_account.sql; do
             cp "$GITHUB_WORKSPACE/supabase/migrations/$migration" supabase/migrations/
           done
           supabase start
-      - name: Test actual local authentication, quota, private storage and shortlist persistence
+      - name: Test local Auth, storage, shortlist and style profile ownership
         shell: bash
         run: |
           cd "$RUNNER_TEMP/swatchwell-import"
@@ -54,7 +54,7 @@ jobs:
           source "$RUNNER_TEMP/swatchwell-local.env"
           set +a
           cd "$GITHUB_WORKSPACE"
-          SWATCHWELL_LOCAL_INTEGRATION=1 SWATCHWELL_LOCAL_URL="$API_URL" SWATCHWELL_LOCAL_ANON_KEY="$ANON_KEY" SWATCHWELL_LOCAL_SERVICE_KEY="$SERVICE_ROLE_KEY" npm test -- supabase/functions/import-wardrobe-product/local-integration.test.ts supabase/tests/shopping-local-integration.test.ts
+          SWATCHWELL_LOCAL_INTEGRATION=1 SWATCHWELL_LOCAL_URL="$API_URL" SWATCHWELL_LOCAL_ANON_KEY="$ANON_KEY" SWATCHWELL_LOCAL_SERVICE_KEY="$SERVICE_ROLE_KEY" npm test -- supabase/functions/import-wardrobe-product/local-integration.test.ts supabase/tests/shopping-local-integration.test.ts supabase/tests/style-profiles-local-integration.test.ts
       - name: Stop disposable stack
         if: always()
         shell: bash

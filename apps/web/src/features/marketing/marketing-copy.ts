@@ -1,6 +1,7 @@
 import type { Language } from "../../lib/i18n";
 type Row = readonly [string,string,string,string];
 const rows = {
+  profiles: ["Save reusable occasion preferences for your outfit suggestions and weekly planning.","Bewaar herbruikbare voorkeuren voor je outfits en weekplanning per gelegenheid.","Enregistrez vos préférences selon les occasions pour vos tenues et votre planning hebdomadaire.","Speichere wiederverwendbare Vorlieben für Anlässe, Outfitvorschläge und Wochenplanung."],
   shopping: ["Check potential purchases against the clothes you own, discover combinations and save a private shortlist.","Vergelijk mogelijke aankopen met je eigen kleding, ontdek combinaties en bewaar een privéshortlist.","Comparez vos achats envisagés à vos vêtements, découvrez des tenues et créez une liste privée.","Vergleiche mögliche Käufe mit deiner Kleidung, entdecke Kombinationen und speichere eine private Merkliste."],
   home: ["Home","Home","Accueil","Startseite"],
   product: ["Product","Product","Produit","Produkt"],
