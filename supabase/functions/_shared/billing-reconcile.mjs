@@ -1,0 +1,77 @@
+// Provider objects are untrusted: verify identities, price and complete lists before projecting access.
+export function record(value){return value!==null&&typeof value==="object"&&!Array.isArray(value)?value:null;}
+
+export function stripeId(value,prefix){const id=typeof value==="string"?value:record(value)?.id;return typeof id==="string"&&id.startsWith(prefix)&&id.length>prefix.length&&/^[A-Za-z0-9_]+$/.test(id)?id:null;}
+
+export function eventTarget(event){
+  const o=record(event?.data?.object);
+  if(!o||typeof event?.type!=="string")throw new Error("invalid_event");
+  let subscription;
+  if(event.type==="checkout.session.completed"){
+    if(o.mode!=="subscription")return null;
+    subscription=stripeId(o.subscription,"sub_");
+  }else if(["invoice.paid","invoice.payment_succeeded","invoice.payment_failed"].includes(event.type)){
+    const legacy=o.subscription;
+    const modern=record(record(o.parent)?.subscription_details)?.subscription;
+    if(legacy==null&&modern==null)return null;
+    subscription=stripeId(legacy??modern,"sub_");
+    if(legacy!=null&&modern!=null&&stripeId(modern,"sub_")!==subscription)throw new Error("conflicting_invoice_subscription");
+  }else if(event.type.startsWith("customer.subscription.")){
+    subscription=stripeId(o.id,"sub_");
+  }else return null;
+  const customerId=stripeId(o.customer,"cus_");
+  if(!subscription||!customerId)throw new Error("missing_billing_identity");
+  return {customerId,subscriptionId:subscription,checkoutAccount:event.type==="checkout.session.completed"?(o.client_reference_id??record(o.metadata)?.user_id??null):null};
+}
+
+export function stripeKeyMode(key){return /^(sk|rk)_live_/.test(key)?true:/^(sk|rk)_test_/.test(key)?false:null;}
+
+export function chooseCurrentSubscription(value,userId,customerId,eventSubscriptionId,previousSubscriptionId=null){
+  const page=record(value);
+  if(!page||page.has_more!==false||!Array.isArray(page.data)||page.data.length===0||page.data.length>100)throw new Error("incomplete_subscription_list");
+  const terminal=new Set(["canceled","incomplete_expired"]);
+  const known=new Set(["active","trialing","past_due","unpaid","incomplete","paused","canceled","incomplete_expired"]);
+  const seen=new Set(),rows=[];
+  for(const candidate of page.data){
+    const row=record(candidate),id=stripeId(row?.id,"sub_");
+    if(!row||!id||seen.has(id)||stripeId(row.customer,"cus_")!==customerId||!known.has(row.status)||!Number.isSafeInteger(row.created)||row.created<=0)throw new Error("invalid_subscription");
+    const owner=record(row.metadata)?.user_id;
+    if(owner!==userId&&!(owner==null&&id===previousSubscriptionId))throw new Error("subscription_owner_mismatch");
+    seen.add(id);rows.push(row);
+  }
+  if(!seen.has(eventSubscriptionId))throw new Error("event_subscription_not_visible");
+  const live=rows.filter(row=>!terminal.has(row.status));
+  if(live.length>1)throw new Error("ambiguous_live_subscriptions");
+  if(live.length===1)return live[0];
+  const newest=Math.max(...rows.map(row=>row.created));
+  const latest=rows.filter(row=>row.created===newest);
+  if(latest.length===1)return latest[0];
+  const existing=latest.find(row=>row.id===previousSubscriptionId);
+  if(existing)return existing;
+  throw new Error("ambiguous_terminal_subscriptions");
+}
+
+export function subscriptionProjection(row,previous,nowMs=Date.now(),configuredPriceId=null){
+  if(!Number.isFinite(nowMs)||nowMs<=0)throw new Error("invalid_clock");
+  const items=record(row.items);
+  if(!items||items.has_more!==false||!Array.isArray(items.data)||items.data.length!==1)throw new Error("unexpected_subscription_items");
+  const item=record(items.data[0]),price=record(item?.price),recurring=record(price?.recurring);
+  const priceId=stripeId(price?.id,"price_");
+  if(!item||!priceId||price.currency!=="eur"||price.unit_amount!==299||recurring?.interval!=="month"||recurring.interval_count!==1||item.quantity!==1||(configuredPriceId!==null&&configuredPriceId!==priceId))throw new Error("unexpected_premium_price");
+  const start=item.current_period_start??row.current_period_start??null;
+  const end=item.current_period_end??row.current_period_end??null;
+  const validTime=n=>Number.isSafeInteger(n)&&n>0&&n<=253402300799;
+  if((start!==null&&!validTime(start))||(end!==null&&!validTime(end))||(start!==null&&end!==null&&end<=start))throw new Error("invalid_billing_period");
+  if(["active","trialing","past_due","unpaid"].includes(row.status)&&(start===null||end===null))throw new Error("missing_billing_period");
+  if(typeof row.cancel_at_period_end!=="boolean")throw new Error("invalid_cancel_state");
+  const previousSame=previous?.stripe_subscription_id===row.id?previous:null;
+  const overdue=["past_due","unpaid"].includes(row.status);
+  const priorFailure=previousSame?.failed_at??null;
+  const priorFailureMs=priorFailure===null?null:Date.parse(priorFailure);
+  if(priorFailure!==null&&(!Number.isFinite(priorFailureMs)||priorFailureMs>nowMs))throw new Error("invalid_failure_date");
+  const canceledAfterFailure=row.status==="canceled"&&priorFailure!==null&&["past_due","unpaid","canceled"].includes(previousSame?.status);
+  const failedAt=overdue?(priorFailure??new Date(nowMs).toISOString()):canceledAfterFailure?priorFailure:null;
+  const lastReminder=overdue?(previousSame?.last_dunning_email_at??null):canceledAfterFailure&&previousSame?.status==="canceled"?(previousSame.last_dunning_email_at??null):null;
+  const entitled=["active","trialing"].includes(row.status)||(overdue&&nowMs-Date.parse(failedAt)<5*86400000);
+  return {stripe_subscription_id:row.id,stripe_price_id:priceId,status:row.status,current_period_start:start===null?null:new Date(start*1000).toISOString(),current_period_end:end===null?null:new Date(end*1000).toISOString(),cancel_at_period_end:row.cancel_at_period_end,failed_at:failedAt,last_dunning_email_at:lastReminder,entitled};
+}
