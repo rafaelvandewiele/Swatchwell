@@ -42,8 +42,9 @@ try{
  const snapshot=async(sql)=> (await db.query(sql)).rows;
  const before=await snapshot(`select (select jsonb_agg(to_jsonb(g)) from public.user_garment_wear_events g where user_id='${id}') as garments,(select jsonb_agg(to_jsonb(o)) from public.user_outfit_wear_events o where user_id='${id}') as outfits,(select jsonb_agg(to_jsonb(p)) from public.user_weekly_plans p where user_id='${id}') as plans`);
  const review=read("supabase/review/atomic-wear-history.sql");
- assert.ok(!/ as \$|^\$;$/m.test(review),"unbalanced SQL body delimiter");
- assert.equal((review.match(/ as \$\$/gm)||[]).length,(review.match(/^\$\$;$/gm)||[]).length);
+ const delimiter="$".repeat(2),lines=review.split("\n");
+ assert.ok(!lines.some(line=>line.endsWith(" as $")||line==="$;"),"unbalanced SQL body delimiter");
+ assert.equal(lines.filter(line=>line.endsWith(" as "+delimiter)).length,lines.filter(line=>line===delimiter+";").length);
  await db.exec(review);
  const after=await snapshot(`select (select jsonb_agg(to_jsonb(g)-'legacy_unknown'-'manual_support') from public.user_garment_wear_events g where user_id='${id}') as garments,(select jsonb_agg(to_jsonb(o)-'legacy_unknown') from public.user_outfit_wear_events o where user_id='${id}') as outfits,(select jsonb_agg(to_jsonb(p)-'plan_revision') from public.user_weekly_plans p where user_id='${id}') as plans`);
  assert.deepEqual(after,before);
