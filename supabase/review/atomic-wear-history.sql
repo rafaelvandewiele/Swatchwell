@@ -2,7 +2,7 @@
 -- Run in an isolated database with the existing schema, then generate a migration
 -- through the Supabase CLI. No historical garment/outfit relationship is inferred.
 begin;
-lock table public.user_outfit_wear_events, public.user_garment_wear_events in access exclusive mode;
+lock table public.user_weekly_plans,public.user_outfit_wear_events,public.user_garment_wear_events in access exclusive mode;
 
 alter table public.user_garment_wear_events
   add column legacy_unknown boolean not null default true,
@@ -53,6 +53,7 @@ alter table public.weekly_plan_wear_links enable row level security;
 revoke all on public.weekly_plan_wear_links from public,anon,authenticated;
 grant select,insert,update,delete on public.weekly_plan_wear_links to service_role;
 grant select,insert,update,delete on public.user_weekly_plans to service_role;
+revoke truncate,references,trigger on public.user_weekly_plans from public,anon,authenticated;
 
 -- These helpers are internal, with no RPC permission for public clients.
 -- Match both persisted snake-case and historical camel-case representations.

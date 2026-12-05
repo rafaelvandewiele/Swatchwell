@@ -244,3 +244,25 @@ describe("weekly outfit selection", () => {
     expect(result.days.every((day) => day.itemIds === null)).toBe(true);
   });
 });
+
+
+describe("confirmed weekly wear is historical, not a wardrobe reference",()=>{
+  it("preserves worn days when garments have been removed or are no longer available",()=>{
+    const plan=createEmptyWeeklyPlan("2026-11-16");
+    plan.days[0].itemIds=["removed-garment","other"];
+    plan.days[0].wornAt="2026-11-16T08:00:00.000Z";
+    plan.days[1].wornAt="2026-11-17T08:00:00.000Z";
+    const sanitized=sanitizeWeeklyPlanForWardrobe(plan,new Set(wardrobe.map(item=>item.id)),wardrobe);
+    expect(sanitized.days[0]).toEqual(plan.days[0]);
+    expect(sanitized.days[1]).toEqual(plan.days[1]);
+    const regenerated=generateWeeklyOutfits(wardrobe,undefined,sanitized.days);
+    expect(regenerated.days[0]).toEqual(plan.days[0]);
+    expect(regenerated.days[1]).toEqual(plan.days[1]);
+  });
+  it("requires undo before replacing a worn outfit",()=>{
+    const plan=createEmptyWeeklyPlan("2026-11-16");
+    plan.days[0].itemIds=["shirt-1","pants-1"];
+    plan.days[0].wornAt="2026-11-16T08:00:00.000Z";
+    expect(()=>assignOutfitToDay(plan.days,0,["tee-1","sweater-1","pants-1","shoes-1"])).toThrow();
+  });
+});

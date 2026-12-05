@@ -130,7 +130,8 @@ export default function WeeklyPlanner({ isPremium, onSignIn, onOpenWardrobe, acc
       const styleData = await loadUserStyleData();
       if (!isActive() || request !== loadGeneration.current) return;
       const { data: currentAuth } = await supabase.auth.getUser();
-      if (!isActive() || request !== loadGeneration.current || currentAuth.user?.id !== id) return;
+      if (!isActive() || request !== loadGeneration.current) return;
+      if(currentAuth.user?.id!==id||!currentAuth.user.email_confirmed_at)throw new Error(t("The weekly plan could not be loaded."));
       if (styleData?.userId !== id) throw new Error(t("Your wardrobe could not be loaded. Please refresh."));
       setWardrobe(styleData.wardrobe as StoredWardrobeItem[]);
       const { data: statusRows, error: statusError } = await supabase.from("user_garment_statuses").select("item_id,status").eq("user_id", id);
@@ -213,56 +214,29 @@ export default function WeeklyPlanner({ isPremium, onSignIn, onOpenWardrobe, acc
       return false;
     }finally{
       writeBusy.current=false;
-      if(current()){
-       setSaving(false);
-       if(pendingPlanRefresh.current){pendingPlanRefresh.current=false;void loadWeek(userId,weekStart,()=>mounted.current);}
-      }
+      if(mounted.current)setSaving(false);
+      const pending=pendingPlanRefresh.current;pendingPlanRefresh.current=false;
+      if(current()&&pending)void loadWeek(userId,weekStart,()=>mounted.current);
     }
   },[userId,accountId,isPremium,planLoaded,loading,planStamp,weekStart,repeatAvoidanceWeeks,language,loadWeek]);
 
   useEffect(() => {
-    if (!isPremium || !supabase) {
-      setLoading(false);
-      return;
+    if(!isPremium||!supabase||!accountId){
+      setUserId(null);setPlanLoaded(false);setPlanStamp(null);setLoading(false);return;
     }
-    let active = true;
-    let generation = 0;
-    const isActive = () => active;
-    const loadForSession = async () => {
-      const current = ++generation;
-      const { data, error: authError } = await supabase.auth.getUser();
-      if (!active || current !== generation) return;
-      if (authError || !data.user?.email_confirmed_at || data.user.id!==accountId) {
-        setUserId(null);
-        setLoading(false);
-        return;
-      }
-      setUserId(data.user.id);
-      await loadWeek(data.user.id, weekStart, isActive);
-    };
-    void loadForSession();
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      window.setTimeout(() => {
-        if (!active) return;
-        const id = session?.user.email_confirmed_at && session.user.id===accountId ? session.user.id : null;
-        setUserId(id);
-        if (id) void loadWeek(id, weekStart, isActive);
-        else {
-          loadGeneration.current++;
-          setPlanLoaded(false);setPlanStamp(null);
-          setDays(createEmptyWeeklyPlan(weekStart).days);
-          setWardrobe([]);
-          setLoading(false);
-        }
-      }, 0);
+    const client=supabase;let active=true;
+    setUserId(accountId);
+    void loadWeek(accountId,weekStart,()=>active&&mounted.current);
+    const {data:authListener}=client.auth.onAuthStateChange((_event,session)=>{
+      if(!active)return;
+      // Same-account token refreshes must not invalidate an in-flight save.
+      if(session?.user.id===accountId&&session.user.email_confirmed_at)return;
+      active=false;loadGeneration.current++;
+      setUserId(null);setPlanLoaded(false);setPlanStamp(null);setHasSavedPlan(false);
+      setDays(createEmptyWeeklyPlan(weekStart).days);setWardrobe([]);setRecentHistory([]);setPhotoUrls({});setLoading(false);
     });
-    return () => {
-      active = false;
-      generation++;
-      loadGeneration.current++;
-      authListener.subscription.unsubscribe();
-    };
-  }, [isPremium, accountId, weekStart, loadWeek]);
+    return()=>{active=false;loadGeneration.current++;authListener.subscription.unsubscribe();};
+  },[isPremium,accountId,weekStart,loadWeek]);
 
   useEffect(() => {
     if (!userId || loading || !supabase) {
@@ -286,6 +260,7 @@ export default function WeeklyPlanner({ isPremium, onSignIn, onOpenWardrobe, acc
 
   useEffect(() => {
     if (!isPremium || !userId || !supabase) return;
+    let active=true;
     const channel = supabase
       .channel(`weekly-plan-${userId}-${weekStart}`)
       .on("postgres_changes", {
@@ -294,6 +269,7 @@ export default function WeeklyPlanner({ isPremium, onSignIn, onOpenWardrobe, acc
         table: "user_weekly_plans",
         filter: `user_id=eq.${userId}`,
       }, (payload) => {
+        if(!active)return;
         const row = payload.new as {week_start?:string};
         const previous=payload.old as {week_start?:string};
         if(row.week_start&&row.week_start!==weekStart&&previous.week_start!==weekStart)return;
@@ -302,7 +278,7 @@ export default function WeeklyPlanner({ isPremium, onSignIn, onOpenWardrobe, acc
         void loadWeek(userId,weekStart,()=>mounted.current);
       })
       .subscribe();
-    return () => { void supabase.removeChannel(channel); };
+    return () => {active=false;void supabase.removeChannel(channel);};
   }, [isPremium, userId, weekStart,loadWeek]);
 
   const changeDay = async (index: number, patch: Partial<PlannedDay>) => {
@@ -404,14 +380,11 @@ export default function WeeklyPlanner({ isPremium, onSignIn, onOpenWardrobe, acc
         name:day.itemIds!.map(id=>wardrobe.find(item=>item.id===id)?.name).filter(Boolean).join(" + ")});
       // No optimistic worn marker: always reload the committed plan after
       // success, conflict or an uncertain response. Never replay a command.
-      if(current()){
-       pendingPlanRefresh.current=false;
-       await loadWeek(userId,weekStart,()=>mounted.current);
-      }
     }finally{
-      writeBusy.current=false;
+      const reload=current();
+      writeBusy.current=false;pendingPlanRefresh.current=false;
       if(mounted.current)setSaving(false);
-      if(pendingPlanRefresh.current&&mounted.current){pendingPlanRefresh.current=false;void loadWeek(userId,weekStart,()=>mounted.current);}
+      if(reload)await loadWeek(userId,weekStart,()=>mounted.current);
     }
   };
 

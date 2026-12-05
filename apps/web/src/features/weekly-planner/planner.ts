@@ -228,8 +228,8 @@ export function generateWeeklyOutfits(
     const ownedIds = new Set(wardrobe.map((item) => item.id));
     const pinnedItems = day.itemIds.map((itemId) => wardrobe.find((item) => item.id === itemId)).filter((item): item is ClothingItem => Boolean(item));
     if (!day.itemIds.every((itemId) => ownedIds.has(itemId)) || !isCompleteLayeredOutfit(pinnedItems)) {
+      if(day.wornAt)continue; // preserve confirmed wear despite later wardrobe removal
       day.pinned = false;
-      day.wornAt = null;
       day.itemIds = null;
       continue;
     }
@@ -238,7 +238,7 @@ export function generateWeeklyOutfits(
   }
 
   for (const day of days) {
-    if ((day.pinned || day.wornAt) && day.itemIds) continue;
+    if (day.wornAt || (day.pinned && day.itemIds)) continue;
 
     const unassigned = validCandidates.filter((candidate) => !usedOutfits.has(getOutfitCoreKey(candidate.items)));
     const noRecentRepeat = unassigned.filter((candidate) => !recentOutfits.has(getOutfitCoreKey(candidate.items)));
