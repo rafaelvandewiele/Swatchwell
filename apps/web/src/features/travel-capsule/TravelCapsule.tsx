@@ -9,11 +9,11 @@ import { toGeneratorWardrobe,sortOutfitLayers,type WardrobeGarment } from "../wa
 import { createTravelPlan,validateTrip,reconcilePacking,type ManualEssential,type PackingEntry,type TripInput,type TravelPlan,type TripType } from "./travel";
 import "./travel-capsule.css";
 
-interface Props {isPremium:boolean;isAuthenticated:boolean;onSignIn:()=>void;}
+interface Props {isPremium:boolean;}
 const initial:TripInput={destination:"",startDate:"",endDate:"",tripType:"city",activities:["Sightseeing"],dressCode:"Smart casual",weather:""};
 const activityOptions=["Sightseeing","Dining","Business meetings","Beach","Hiking","Events","Travel days"];
 const basicEssentials=["Underwear","Socks","Sleepwear","Toiletries","Phone charger","Travel documents"];
-export default function TravelCapsule({isPremium,isAuthenticated,onSignIn}:Props){
+export default function TravelCapsule({isPremium}:Props){
  const {t,language}=useI18n();const [userId,setUserId]=useState<string|null>(null);const [wardrobe,setWardrobe]=useState<WardrobeGarment[]>([]);const [season,setSeason]=useState<ColorSeason|undefined>(undefined);const [photos,setPhotos]=useState<Record<string,string>>({});
  const [input,setInput]=useState<TripInput>(initial);const [plans,setPlans]=useState<TravelPlan[]>([]);const [activeId,setActiveId]=useState<string|null>(null);const [loading,setLoading]=useState(true);const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [newEssential,setNewEssential]=useState("");const [selectedWardrobeItem,setSelectedWardrobeItem]=useState("");
  const activePlan=plans.find(plan=>plan.id===activeId)??null;
@@ -33,8 +33,6 @@ export default function TravelCapsule({isPremium,isAuthenticated,onSignIn}:Props
  const removePlan=async(id:string)=>{if(!supabase||!userId)return;setBusy(true);const {error:e}=await supabase.from("user_travel_plans").delete().eq("id",id).eq("user_id",userId);if(e)setError(e.message);else{const remaining=plans.filter(p=>p.id!==id);setPlans(remaining);if(activeId===id){setActiveId(remaining[0]?.id??null);if(remaining[0])setInput(remaining[0].input)}}setBusy(false)};
  const regenerate=async()=>{if(!activePlan)return;setBusy(true);try{const next=createTravelPlan(activePlan.input,toGeneratorWardrobe(wardrobe),season);next.id=activePlan.id;next.createdAt=activePlan.createdAt;next.essentials=activePlan.essentials;const packed=new Set(activePlan.entries.filter(x=>x.packed).map(x=>x.itemId));next.entries=next.entries.map(x=>({...x,packed:packed.has(x.itemId)}));await updateActive(next)}catch(e){setError(e instanceof Error?e.message:t("The packing list could not be regenerated."))}finally{setBusy(false)}};
  const addActivity=(value:string)=>updateInput({activities:input.activities.includes(value)?input.activities.filter(x=>x!==value):[...input.activities,value]});
- const checkout=async()=>{if(!supabase)return;const {data,error:e}=await supabase.functions.invoke("create-checkout-session",{body:{}});if(e||!data?.url){setError(t("Premium checkout could not be started."));return;}window.location.assign(data.url)};
- if(!isPremium)return <main className="page-content travel-page"><section className="travel-gate"><span className="eyebrow">SWATCHWELL PREMIUM</span><h1>{t("Travel, thoughtfully packed.")}</h1><p>{t("Build a considered capsule wardrobe and packing list from clothes you already own.")}</p>{isAuthenticated?<button className="primary-button" onClick={()=>void checkout()}>{t("Subscribe to Premium")}</button>:<button className="primary-button" onClick={onSignIn}>{t("Sign in")}</button>}</section></main>;
  const locale=language==="nl"?"nl-BE":language==="fr"?"fr-BE":language==="de"?"de-DE":"en-GB";
  const allPacked=(activePlan?.entries.filter(x=>x.packed).length??0)+(activePlan?.essentials.filter(x=>x.packed).length??0);const total=(activePlan?.entries.length??0)+(activePlan?.essentials.length??0);
  return <main className="page-content travel-page"><header className="travel-intro"><span className="eyebrow">SWATCHWELL PREMIUM · TRAVEL</span><h1>{t("Travel,")} <em>{t("thoughtfully packed.")}</em></h1><p>{t("A compact travel wardrobe, built around the pieces you already own.")}</p></header>

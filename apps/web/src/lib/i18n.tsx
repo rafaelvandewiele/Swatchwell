@@ -14,6 +14,12 @@ type Dictionary = Record<string, string>
 
 const translations: Record<Language, Dictionary> = {
   en: {
+    "Explore curated colour combinations and see how your selected pieces work together.": "Explore curated colour combinations and see how your selected pieces work together.",
+    "Keep track of outfits you have worn, manage garment availability and avoid unnecessary repeats.": "Keep track of outfits you have worn, manage garment availability and avoid unnecessary repeats.",
+    "Checking your Premium access...": "Checking your Premium access...",
+    "Your Premium access could not be verified. Please try again.": "Your Premium access could not be verified. Please try again.",
+    "Retry access check": "Retry access check",
+    "Opening secure checkout...": "Opening secure checkout...",
     "Add at least one shirt, T-shirt or polo, a sweater, trousers and shoes to generate complete outfits.": "Add at least one shirt, T-shirt or polo, a sweater, trousers and shoes to generate complete outfits.",
     "The planner needs a shirt, T-shirt or polo, a sweater, trousers and shoes. Add the missing pieces to your wardrobe.": "The planner needs a shirt, T-shirt or polo, a sweater, trousers and shoes. Add the missing pieces to your wardrobe.",
     "Add a shirt, T-shirt or polo, a sweater, trousers and shoes. Swatchwell needs all four pieces to build a complete outfit.": "Add a shirt, T-shirt or polo, a sweater, trousers and shoes. Swatchwell needs all four pieces to build a complete outfit.",
@@ -126,6 +132,12 @@ const translations: Record<Language, Dictionary> = {
     "Trips can be planned for up to 31 days.": "Trips can be planned for up to 31 days.",
   },
   nl: {
+    "Explore curated colour combinations and see how your selected pieces work together.": "Ontdek zorgvuldig gekozen kleurencombinaties en zie hoe je geselecteerde kledingstukken samengaan.",
+    "Keep track of outfits you have worn, manage garment availability and avoid unnecessary repeats.": "Hou bij welke outfits je draagt, beheer de beschikbaarheid van je kleding en vermijd onnodige herhaling.",
+    "Checking your Premium access...": "Je Premium-toegang controleren...",
+    "Your Premium access could not be verified. Please try again.": "Je Premium-toegang kon niet worden gecontroleerd. Probeer het opnieuw.",
+    "Retry access check": "Toegang opnieuw controleren",
+    "Opening secure checkout...": "Beveiligde betaalpagina openen...",
     "Add at least one shirt, T-shirt or polo, a sweater, trousers and shoes to generate complete outfits.": "Voeg minstens één hemd, T-shirt of polo, een trui, broek en paar schoenen toe om volledige outfits te genereren.",
     "The planner needs a shirt, T-shirt or polo, a sweater, trousers and shoes. Add the missing pieces to your wardrobe.": "De planner heeft een hemd, T-shirt of polo, een trui, broek en paar schoenen nodig. Voeg de ontbrekende kledingstukken toe aan je garderobe.",
     "Add a shirt, T-shirt or polo, a sweater, trousers and shoes. Swatchwell needs all four pieces to build a complete outfit.": "Voeg een hemd, T-shirt of polo, een trui, broek en paar schoenen toe. Swatchwell heeft alle vier nodig voor een volledige outfit.",
@@ -850,6 +862,12 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Wordt alleen gebruikt voor je persoonlijke inzichten over kostprijs per draagbeurt.",
   },
   fr: {
+    "Explore curated colour combinations and see how your selected pieces work together.": "Découvrez des combinaisons de couleurs soignées et voyez comment les pièces choisies s’accordent.",
+    "Keep track of outfits you have worn, manage garment availability and avoid unnecessary repeats.": "Suivez vos tenues portées, gérez la disponibilité de vos vêtements et évitez les répétitions inutiles.",
+    "Checking your Premium access...": "Vérification de votre accès Premium...",
+    "Your Premium access could not be verified. Please try again.": "Impossible de vérifier votre accès Premium. Veuillez réessayer.",
+    "Retry access check": "Vérifier à nouveau l’accès",
+    "Opening secure checkout...": "Ouverture du paiement sécurisé...",
     "Add at least one shirt, T-shirt or polo, a sweater, trousers and shoes to generate complete outfits.": "Ajoutez au moins une chemise, un T-shirt ou un polo, un pull, un pantalon et des chaussures pour créer des tenues complètes.",
     "The planner needs a shirt, T-shirt or polo, a sweater, trousers and shoes. Add the missing pieces to your wardrobe.": "Le planificateur nécessite une chemise, un T-shirt ou un polo, un pull, un pantalon et des chaussures. Ajoutez les pièces manquantes à votre garde-robe.",
     "Add a shirt, T-shirt or polo, a sweater, trousers and shoes. Swatchwell needs all four pieces to build a complete outfit.": "Ajoutez une chemise, un T-shirt ou un polo, un pull, un pantalon et des chaussures. Swatchwell a besoin de ces quatre pièces pour composer une tenue complète.",
@@ -1573,6 +1591,12 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Utilisé uniquement pour vos analyses privées du coût par port.",
   },
   de: {
+    "Explore curated colour combinations and see how your selected pieces work together.": "Entdecke abgestimmte Farbkombinationen und sieh, wie deine ausgewählten Stücke zusammenpassen.",
+    "Keep track of outfits you have worn, manage garment availability and avoid unnecessary repeats.": "Verfolge getragene Outfits, verwalte die Verfügbarkeit deiner Kleidung und vermeide unnötige Wiederholungen.",
+    "Checking your Premium access...": "Dein Premium-Zugang wird geprüft...",
+    "Your Premium access could not be verified. Please try again.": "Dein Premium-Zugang konnte nicht geprüft werden. Bitte versuche es erneut.",
+    "Retry access check": "Zugang erneut prüfen",
+    "Opening secure checkout...": "Sichere Zahlungsseite wird geöffnet...",
     "Add at least one shirt, T-shirt or polo, a sweater, trousers and shoes to generate complete outfits.": "Füge mindestens ein Hemd, T-Shirt oder Poloshirt, einen Pullover, eine Hose und Schuhe hinzu, um vollständige Outfits zu erstellen.",
     "The planner needs a shirt, T-shirt or polo, a sweater, trousers and shoes. Add the missing pieces to your wardrobe.": "Der Planer benötigt ein Hemd, T-Shirt oder Poloshirt, einen Pullover, eine Hose und Schuhe. Ergänze die fehlenden Kleidungsstücke.",
     "Add a shirt, T-shirt or polo, a sweater, trousers and shoes. Swatchwell needs all four pieces to build a complete outfit.": "Füge ein Hemd, T-Shirt oder Poloshirt, einen Pullover, eine Hose und Schuhe hinzu. Swatchwell benötigt alle vier Teile für ein vollständiges Outfit.",

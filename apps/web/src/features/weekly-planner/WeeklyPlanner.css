@@ -420,23 +420,6 @@
 .weekly-planner-day-actions button:last-child:hover:not(:disabled) {
   background: #eee8dd;
 }
-.weekly-planner-premium-card {
-  width: min(100%, 650px);
-  min-height: 430px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  margin: 36px auto;
-  padding: 54px 56px;
-  box-shadow: 0 10px 36px rgba(38, 36, 30, .035);
-}
-.weekly-planner-premium-card h1 {
-  max-width: 520px;
-}
-.weekly-planner-premium-card p {
-  max-width: 470px;
-}
 .weekly-planner-error {
   background: #fbf7f2;
   line-height: 1.65;
@@ -461,5 +444,4 @@
   .weekly-planner-toolbar { gap: 14px; }
   .weekly-planner-actions { width: 100%; }
   .weekly-planner-day { padding: 18px; }
-  .weekly-planner-premium-card { min-height: 0; margin: 22px auto; padding: 34px 22px; }
 }

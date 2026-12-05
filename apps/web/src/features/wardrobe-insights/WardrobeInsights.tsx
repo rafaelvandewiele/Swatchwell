@@ -22,7 +22,6 @@ interface StoredGarment extends WardrobeGarment {
 
 interface Props {
   isPremium: boolean;
-  isAuthenticated: boolean;
   onSignIn: () => void;
 }
 
@@ -31,7 +30,7 @@ function todayKey() {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
-export default function WardrobeInsights({ isPremium, isAuthenticated, onSignIn }: Props) {
+export default function WardrobeInsights({ isPremium, onSignIn }: Props) {
   const { t, language } = useI18n();
   const [userId, setUserId] = useState<string | null>(null);
   const [wardrobe, setWardrobe] = useState<StoredGarment[]>([]);
@@ -199,33 +198,6 @@ export default function WardrobeInsights({ isPremium, isAuthenticated, onSignIn 
       setBusyItem(null);
     }
   };
-
-  const checkout = async () => {
-    if (!supabase) return;
-    const { data, error: checkoutError } = await supabase.functions.invoke("create-checkout-session", { body: {} });
-    if (checkoutError || !data?.url) {
-      setError(t("Premium checkout could not be started. Please try again."));
-      return;
-    }
-    window.location.assign(data.url);
-  };
-
-  if (!isPremium) {
-    return (
-      <main className="page-content wardrobe-insights-page premium-required">
-        <section className="premium-required-card">
-          <span className="premium-required-lock" aria-hidden="true">🔒</span>
-          <span className="eyebrow">SWATCHWELL PREMIUM</span>
-          <h1>{t("Swatchwell Premium")}</h1>
-          <p>{t("Understand what you wear, rediscover underused pieces and see the value of your wardrobe over time.")}</p>
-          <strong>{language === "nl" ? "€2,99 per maand" : language === "fr" || language === "de" ? "2,99 € per month" : "€2.99 per month"}</strong>
-          {isAuthenticated
-            ? <button type="button" className="primary-button" onClick={() => void checkout()}>{t("Subscribe to Premium")} <span>→</span></button>
-            : <button type="button" className="primary-button" onClick={onSignIn}>{t("Sign in")}</button>}
-        </section>
-      </main>
-    );
-  }
 
   if (!userId && !loading) {
     return <main className="page-content subpage wardrobe-insights-page"><section className="insights-gate"><h1>{t("Your wardrobe")} <em>{t("insights.")}</em></h1><p>{t("Sign in to view private insights for your wardrobe.")}</p><button className="primary-button" onClick={onSignIn}>{t("Sign in")}</button></section></main>;
