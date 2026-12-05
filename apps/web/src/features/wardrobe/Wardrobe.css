@@ -547,3 +547,8 @@
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+.wardrobe-import { display: grid; gap: 10px; padding: 16px; border: 1px solid var(--border, #dedbd4); border-radius: 12px; }
+.wardrobe-import .primary-button { justify-self: start; }
+.wardrobe-import-source { overflow-wrap: anywhere; }
+.photo-upload .wardrobe-import-preview { width: 100%; max-height: 160px; object-fit: contain; border-radius: 6px; }
