@@ -10,7 +10,7 @@ export default function ProfileSelector({state,disabled=false}:{state:ReturnType
  const {language}=useI18n(),m=(key:Parameters<typeof profileText>[1])=>profileText(language,key);
  if(state.loading)return <p className="style-selector" role="status">{m("loading")}</p>;
  return <section className="style-selector">
-  {state.error?<p role="alert">{m("loadError")} <button type="button" onClick={state.reload}>{m("loading").replace("…","")} ↻</button></p>:<label>{m("active")}<select disabled={disabled} value={state.selection===null?"default":state.selection} onChange={event=>state.select(event.target.value==="default"?null:event.target.value)}>
+  {state.error?<p role="alert">{m("loadError")} <button type="button" onClick={state.reload}>{m("retry")} ↻</button></p>:<label>{m("active")}<select disabled={disabled} value={state.selection===null?"default":state.selection} onChange={event=>state.select(event.target.value==="default"?null:event.target.value)}>
     <option value="default">{m("savedDefault")}{state.profiles.find(p=>p.is_default)?" · "+state.profiles.find(p=>p.is_default)?.name:""}</option>
     <option value="">{m("noProfile")}</option>
     {state.profiles.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}

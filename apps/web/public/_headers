@@ -68,3 +68,7 @@
 /shopping-check
   X-Robots-Tag: noindex, nofollow
   Referrer-Policy: no-referrer
+
+/style-profiles
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer

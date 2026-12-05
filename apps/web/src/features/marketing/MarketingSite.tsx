@@ -19,6 +19,7 @@ const paidFeatureCopy: Record<PremiumFeature,{icon:string;copy:MarketingKey}> = 
   "Wardrobe insights":{icon:"chart",copy:"insights"},
   "Travel capsule":{icon:"travel",copy:"travel"},
   "Shopping check":{icon:"wardrobe",copy:"shopping"},
+  "Style profiles":{icon:"outfit",copy:"profiles"},
   "Outfit history":{icon:"history",copy:"history"},
 };
 // Pricing and product navigation follow the same list as the Premium gate.

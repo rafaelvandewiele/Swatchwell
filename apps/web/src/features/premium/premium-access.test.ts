@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { accessFromProfile, isPremiumFeature, PREMIUM_FEATURES, premiumCheckoutUrl, resolvePremiumAccess } from "./premium-access";
 describe("shared Premium entitlement", () => {
-  it("uses the same six paid features for navigation and gating, not free pages", () => {
-    expect(Object.keys(PREMIUM_FEATURES).sort()).toEqual(["Colour combinations","Outfit history","Shopping check","Travel capsule","Wardrobe insights","Weekly planner"]);
+  it("uses the same seven paid features for navigation and gating, not free pages", () => {
+    expect(Object.keys(PREMIUM_FEATURES).sort()).toEqual(["Colour combinations","Outfit history","Shopping check","Style profiles","Travel capsule","Wardrobe insights","Weekly planner"]);
     for (const page of ["Overview","My wardrobe","Color analysis","Outfits","Settings","toString","constructor"]) expect(isPremiumFeature(page)).toBe(false);
   });
   it("allows administrators and verified paid access without treating a missing profile as free", () => {

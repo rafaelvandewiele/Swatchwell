@@ -9,6 +9,7 @@ import WardrobeInsights from "./features/wardrobe-insights/WardrobeInsights";
 import OutfitHistory from "./features/outfit-history/OutfitHistory";
 import TravelCapsule from "./features/travel-capsule/TravelCapsule";
 import ShoppingCheck from "./features/shopping-check/ShoppingCheck";
+import StyleProfilesPage from "./features/style-profiles/StyleProfilesPage";
 import ColorCombinations from "./features/color-combinations/ColorCombinations";
 import PremiumFeatureGate from "./features/premium/PremiumFeatureGate";
 import { isPremiumFeature } from "./features/premium/premium-access";
@@ -43,6 +44,7 @@ const navigation: { name: Page; icon: string }[] = [
   { name: "Wardrobe insights", icon: "▥" },
   { name: "Travel capsule", icon: "✈" },
   { name: "Shopping check", icon: "◇" },
+  { name: "Style profiles", icon: "≋" },
   { name: "Outfit history", icon: "◷" },
   { name: "Colour combinations", icon: "◈" },
 ];
@@ -726,6 +728,7 @@ function App() {
             {page === "Outfit history" && <OutfitHistory isPremium={isPremium} onSignIn={openAccount} />}
             {page === "Travel capsule" && <TravelCapsule isPremium={isPremium} />}
             {page === "Shopping check" && authenticatedUserId && <ShoppingCheck accountId={authenticatedUserId} />}
+            {page === "Style profiles" && authenticatedUserId && <StyleProfilesPage accountId={authenticatedUserId} />}
             {page === "Wardrobe insights" && <WardrobeInsights isPremium={isPremium} onSignIn={openAccount} />}
             {page === "Weekly planner" && <WeeklyPlanner isPremium={isPremium} onSignIn={openAccount} onOpenWardrobe={() => navigate("My wardrobe")} />}
             {page === "Colour combinations" && <ColorCombinations />}

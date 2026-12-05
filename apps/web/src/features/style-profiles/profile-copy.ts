@@ -1,5 +1,6 @@
 import type { Language } from "../../lib/i18n";
 const rows={
+ retry:["Retry","Opnieuw proberen","Réessayer","Erneut versuchen"],
  title:["Dress for the occasion.","Kleed je voor de gelegenheid.","Habillez-vous pour l’occasion.","Kleide dich für den Anlass."],
  intro:["Create reusable preferences for different occasions. Swatchwell ranks your own clothes using your preferred categories, colours and formality.","Maak herbruikbare voorkeuren voor verschillende gelegenheden. Swatchwell rangschikt je eigen kleding op basis van categorieën, kleuren en formaliteit.","Créez des préférences réutilisables pour différentes occasions. Swatchwell classe vos vêtements selon les catégories, couleurs et le degré de formalité souhaités.","Erstelle wiederverwendbare Vorlieben für verschiedene Anlässe. Swatchwell ordnet deine Kleidung nach Kategorien, Farben und Formalität."],
  profiles:["Your style profiles","Je stijlprofielen","Vos profils de style","Deine Stilprofile"],
