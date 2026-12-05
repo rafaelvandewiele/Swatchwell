@@ -1,5 +1,6 @@
 import { PATTERN_LABELS } from "@swatchwell/shared";
 import { useEffect, useMemo, useState } from "react";
+import { useWearHistory, localWearDate, wearMessage } from "../outfit-history/useWearHistory";
 import { supabase } from "../../lib/supabase";
 import { loadUserStyleData, saveUserStyleData } from "../../lib/user-style-data";
 import { getWardrobePhotoUrl } from "../../lib/wardrobe-photos";
@@ -78,6 +79,7 @@ function OutfitCard({
   isSaved,
   onToggleSave,
   onMarkWorn,
+  wearReady,
   isPremium,
   profile,
 }: {
@@ -87,6 +89,7 @@ function OutfitCard({
   isSaved: boolean;
   onToggleSave: () => void;
   onMarkWorn: () => void;
+  wearReady: boolean;
   isPremium: boolean;
   profile?: StyleProfile | null;
 }) {
@@ -158,7 +161,7 @@ function OutfitCard({
       </div>
 
       {profile && <ProfileMatch items={outfit.items} profile={profile} />}
-      {isPremium && <button className="outfit-mark-worn-button" type="button" onClick={onMarkWorn}>{t("Mark as worn")}</button>}
+      {isPremium && <button className="outfit-mark-worn-button" type="button" disabled={!wearReady} onClick={onMarkWorn}>{t("Mark as worn")}</button>}
 
       <button
         className={`outfit-save-button ${isSaved ? "is-saved" : ""}`}
@@ -188,13 +191,13 @@ function generateForStyle(
   const generated = generateOutfits(prepared.wardrobe, {
     limit: 50, requireCompleteLayers: true, ...prepared.options, ...(season ? { season } : {}),
   });
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localWearDate();
   const recent = filterRecentOutfits(history, today, repeatDays);
   const signatures = new Set(recent.map(entry => outfitSignature(entry.item_ids)));
   return generated.filter(outfit => !signatures.has(outfitSignature(outfit.items.map(item => item.id))));
 }
 
-export default function OutfitGenerator({ isPremium = false }: { isPremium?: boolean }) {
+export default function OutfitGenerator({ isPremium = false, accountId }: { isPremium?: boolean; accountId:string|null }) {
   const { t, language } = useI18n();
   const m = (key: Parameters<typeof profileText>[1]) => profileText(language,key);
   const [wardrobe, setWardrobe] = useState<StoredWardrobeItem[]>([]);
@@ -203,7 +206,8 @@ export default function OutfitGenerator({ isPremium = false }: { isPremium?: boo
   const [loading, setLoading] = useState(true);
   const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
   const [garmentStatuses, setGarmentStatuses] = useState<GarmentStatusRecord[]>([]);
-  const [wearHistory, setWearHistory] = useState<OutfitWearRecord[]>([]);
+  const wear = useWearHistory<OutfitWearRecord>(accountId,isPremium,"outfit");
+  const wearHistory=wear.rows;
   const [repeatDays, setRepeatDays] = useState(7);
   const [includeUnavailable, setIncludeUnavailable] = useState(false);
   const styleState = useStyleProfiles(userId, isPremium);
@@ -238,7 +242,6 @@ export default function OutfitGenerator({ isPremium = false }: { isPremium?: boo
       setSavedOutfits([]);
       setSeason(undefined);
       setGarmentStatuses([]);
-      setWearHistory([]);
       setRepeatDays(7);
       setSaveError("");
       setLoading(Boolean(id));
@@ -259,17 +262,14 @@ export default function OutfitGenerator({ isPremium = false }: { isPremium?: boo
           ),
         );
         setSeason(data.colorProfile?.analysis?.season);
-        const [statusResult, historyResult, profileResult] = await Promise.all([
+        const [statusResult, profileResult] = await Promise.all([
           supabase.from("user_garment_statuses").select("item_id,status").eq("user_id", id),
-          supabase.from("user_outfit_wear_events").select("id,item_ids,outfit_name,worn_on").eq("user_id", id).order("worn_on", { ascending: false }),
           supabase.from("user_outfit_rotation_settings").select("repeat_days").eq("user_id", id).maybeSingle(),
         ]);
         if (!active || current !== generation) return;
         if (statusResult.error && !isMissingRotationMigration(statusResult.error.message)) throw statusResult.error;
-        if (historyResult.error && !isMissingRotationMigration(historyResult.error.message)) throw historyResult.error;
         if (profileResult.error && !isMissingRotationMigration(profileResult.error.message)) throw profileResult.error;
         setGarmentStatuses((statusResult.data ?? []) as GarmentStatusRecord[]);
-        setWearHistory((historyResult.data ?? []) as OutfitWearRecord[]);
         setRepeatDays([0,7,14,30].includes(profileResult.data?.repeat_days) ? profileResult.data!.repeat_days : 7);
         setLoadedUserId(id);
       } catch {
@@ -370,15 +370,8 @@ export default function OutfitGenerator({ isPremium = false }: { isPremium?: boo
   ).length;
 
     async function markOutfitWorn(outfit: OutfitRecommendation) {
-      if (!userId || !supabase) return;
-      const date = new Date().toISOString().slice(0,10);
-      const itemIds = outfit.items.map((item) => item.id);
-      const { error } = await supabase.from("user_outfit_wear_events").insert({ user_id: userId, item_ids: itemIds, outfit_name: outfit.items.map((item) => item.name).join(" + "), worn_on: date });
-      if (error) { setSaveError(error.message); return; }
-      const { error: garmentError } = await supabase.from("user_garment_wear_events").upsert(itemIds.map((item_id) => ({ user_id: userId, item_id, worn_on: date })), { onConflict: "user_id,item_id,worn_on", ignoreDuplicates: true });
-      if (garmentError) { setSaveError(garmentError.message); return; }
-      setWearHistory((current) => [{ id: crypto.randomUUID(), item_ids: itemIds, outfit_name: outfit.items.map((item) => item.name).join(" + "), worn_on: date }, ...current]);
-      setSaveError("");
+      if (!userId || userId!==accountId || loadedUserId!==accountId || loading || !isPremium || !wear.ready) return;
+      await wear.mutate({action:"outfit_add",entryId:crypto.randomUUID(),itemIds:[...new Set(outfit.items.map(item=>item.id))],name:outfit.items.map(item=>item.name).join(" + "),wornOn:localWearDate()});
     }
 
     async function toggleSavedOutfit(outfit: OutfitRecommendation) {
@@ -481,7 +474,7 @@ export default function OutfitGenerator({ isPremium = false }: { isPremium?: boo
             </select></label>
             <button type="button" className="primary-button" disabled={loading||Boolean(previewSelection&&!styleState.profiles.some(p=>p.id===previewSelection))} onClick={()=>setPreviewRequest(previewSelection)}>{m("preview")}</button>
           </div>
-          {previewRequest!==null && (preview?<OutfitCard outfit={preview} index={0} photoUrls={photoUrls} isSaved={isOutfitSaved(preview.id)} onToggleSave={()=>void toggleSavedOutfit(preview)} onMarkWorn={()=>void markOutfitWorn(preview)} isPremium={isPremium} profile={previewProfile}/>:<p role="status">{m("noPreview")}</p>)}
+          {previewRequest!==null && (preview?<OutfitCard outfit={preview} index={0} photoUrls={photoUrls} isSaved={isOutfitSaved(preview.id)} onToggleSave={()=>void toggleSavedOutfit(preview)} onMarkWorn={()=>void markOutfitWorn(preview)} wearReady={wear.ready&&!loading&&loadedUserId===accountId} isPremium={isPremium} profile={previewProfile}/>:<p role="status">{m("noPreview")}</p>)}
         </section>}
       </>}
 
@@ -511,6 +504,7 @@ export default function OutfitGenerator({ isPremium = false }: { isPremium?: boo
         </div>
       </section>
 
+      {isPremium&&wear.problem&&<p role="alert">{wearMessage(language,wear.problem)} <button type="button" onClick={wear.reload} disabled={wear.busy}>{wearMessage(language,"reload")}</button></p>}
       {saveError && (
         <div className="outfit-message outfit-error">
           {saveError}
@@ -549,6 +543,7 @@ export default function OutfitGenerator({ isPremium = false }: { isPremium?: boo
                   toggleSavedOutfit(saved.outfit)
                 }
                 onMarkWorn={() => void markOutfitWorn(saved.outfit)}
+                wearReady={wear.ready&&!loading&&loadedUserId===accountId}
                 isPremium={isPremium}
               />
             ))}
@@ -606,6 +601,7 @@ export default function OutfitGenerator({ isPremium = false }: { isPremium?: boo
                 isSaved={isOutfitSaved(outfit.id)}
                 onToggleSave={() => toggleSavedOutfit(outfit)}
                 onMarkWorn={() => void markOutfitWorn(outfit)}
+                wearReady={wear.ready&&!loading&&loadedUserId===accountId}
                 isPremium={isPremium}
                 profile={styleProfile}
               />
