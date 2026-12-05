@@ -3,7 +3,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { findReusableSubscriptionCheckoutUrl } from "../_shared/checkout-session.ts";
 import { isBlockingSubscriptionStatus } from "../_shared/billing-subscription.ts";
-import { inspectOpenCheckouts, inspectSubscriptionList } from "../_shared/checkout-safety.ts";
+import { checkoutIdempotencyKey, inspectCheckoutHistory, inspectSubscriptionList } from "../_shared/checkout-safety.ts";
 
 const originAllowed = (origin: string) =>
   origin === "https://swatchwell.veyca.dev" ||
@@ -69,37 +69,40 @@ Deno.serve(async (req) => {
   }
   if (!customerId) return json({ error: "Could not resolve the billing customer." }, 500, origin);
 
-  // The local webhook projection can briefly lag behind Stripe. Check Stripe
-  // directly as well so a delayed webhook cannot open a duplicate subscription.
+  // Inspect a single Checkout history snapshot, including expired and completed
+  // sessions. The latest session anchors a stable retry key.
+  const historyResponse = await fetch(
+    "https://api.stripe.com/v1/checkout/sessions?customer=" + encodeURIComponent(customerId) + "&limit=100",
+    { headers: { Authorization: "Bearer " + stripeKey } },
+  );
+  const history = await historyResponse.json();
+  const checkoutDecision = inspectCheckoutHistory(history, user.id, customerId);
+  if (!historyResponse.ok || checkoutDecision.kind === "unverified") {
+    return json({ error: "Could not verify checkout history." }, 502, origin);
+  }
+  if (checkoutDecision.kind === "blocked") {
+    return json({ error: "An existing checkout could not be verified. Please retry after it expires or contact support." }, 409, origin);
+  }
+
+  // Verify Stripe subscriptions after reading session history to reduce the
+  // window in which a completed checkout is not yet reflected in local data.
   const subscriptionsResponse = await fetch(
     "https://api.stripe.com/v1/subscriptions?customer=" + encodeURIComponent(customerId) + "&status=all&limit=100",
     { headers: { Authorization: "Bearer " + stripeKey } },
   );
   const subscriptionsResult = await subscriptionsResponse.json();
-  const subscriptionDecision = inspectSubscriptionList(subscriptionsResult);
+  const subscriptionDecision = inspectSubscriptionList(
+    subscriptionsResult,
+    checkoutDecision.kind === "create" ? checkoutDecision.completedSubscriptionId : null,
+  );
   if (!subscriptionsResponse.ok || subscriptionDecision === "unverified") {
     return json({ error: "Could not verify existing Stripe subscriptions." }, 502, origin);
   }
   if (subscriptionDecision === "blocked") {
     return json({ error: "A subscription already exists for this account. Manage it in billing settings." }, 409, origin);
   }
-
-  // Reuse an existing in-progress subscription checkout even when the
-  // customer returns after the short Stripe idempotency-key window.
-  const openSessionsResponse = await fetch(
-    "https://api.stripe.com/v1/checkout/sessions?customer=" +
-      encodeURIComponent(customerId) + "&status=open&limit=100",
-    { headers: { Authorization: "Bearer " + stripeKey } },
-  );
-  const openSessionsResult = await openSessionsResponse.json();
-  const checkoutDecision = inspectOpenCheckouts(openSessionsResult, user.id, customerId);
-  if (!openSessionsResponse.ok || checkoutDecision.kind === "unverified") {
-    return json({ error: "Could not verify open checkout sessions." }, 502, origin);
-  }
   if (checkoutDecision.kind === "reuse") return json({ url: checkoutDecision.url }, 200, origin);
-  if (checkoutDecision.kind === "blocked") {
-    return json({ error: "An existing checkout could not be verified. Please retry after it expires or contact support." }, 409, origin);
-  }
+  if (checkoutDecision.kind !== "create") return json({ error: "Could not verify checkout history." }, 502, origin);
 
   const form = new URLSearchParams();
   form.set("mode", "subscription");
@@ -118,14 +121,14 @@ Deno.serve(async (req) => {
   form.set("billing_address_collection", "auto");
   form.set("allow_promotion_codes", "true");
 
-  // Repeated clicks or network retries in the same short window must
-  // resolve to one Checkout Session rather than create parallel sessions.
-  const checkoutAttempt = Math.floor(Date.now() / (10 * 60 * 1000));
+  // Requests seeing the same history share a key even at a clock boundary.
+  // Stripe can return a cached error; never bypass it by minting a random key.
+  const checkoutAttempt = checkoutIdempotencyKey(customerId, checkoutDecision.previousSessionId);
   const response = await fetch("https://api.stripe.com/v1/checkout/sessions", {
     method: "POST",
     headers: {
       ...stripeHeaders,
-      "Idempotency-Key": "swatchwell-checkout-" + user.id + "-" + checkoutAttempt,
+      "Idempotency-Key": checkoutAttempt,
     },
     body: form,
   });
