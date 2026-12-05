@@ -73,9 +73,14 @@ function matches(text: string, expression: string) {
 }
 const colourNames: [string, string][] = [
   ["navy(?: blue)?|marine(?:blauw|blau)?|bleu marine|donkerblauw|dunkelblau|midnight blue", "#172D50"],
-  ["light blue|sky blue|lichtblauw|hellblau|bleu clair|bleu ciel", "#A9C9E9"],
+  ["light blue|sky blue|lichtblauw|hemelsblauw|hellblau|bleu clair|bleu ciel", "#A9C9E9"],
+  ["petroleumblauw|eendenblauw|petrol(?: blue)?|bleu petrole|petrolblau", "#285E6B"],
+  ["mid blue|medium blue|middenblauw|mittelblau", "#608DBF"],
   ["dark green|donkergroen|dunkelgrun|vert fonce|forest green", "#244A36"],
-  ["olive(?: green)?|olijf(?:groen)?|oliv(?:grun)?|vert olive", "#687348"],
+  ["olive(?: green)?|olijf(?:groen)?|oliv(?:grun)?|vert olive|khaki|kaki", "#687348"],
+  ["light brown|lichtbruin|hellbraun|marron clair", "#AD8664"],
+  ["dark brown|donkerbruin|dunkelbraun|marron fonce", "#4D372A"],
+  ["ochre|oker|ocker|ocre", "#C19A35"],
   ["light grey|light gray|lichtgrijs|hellgrau|gris clair", "#C7C9CC"],
   ["dark grey|dark gray|charcoal|donkergrijs|dunkelgrau|gris fonce|anthracite|antraciet", "#45474D"],
   ["off[- ]white|ecru|ivory|ivoor|el fenbein|elfenbein|cream|creme|broken white|gebroken wit", "#F2EBDD"],
@@ -115,7 +120,7 @@ export function inferPattern(value: string) {
   if (matches(text, "houndstooth|pied[- ]de[- ]poule|pepita|hahnentritt")) return "houndstooth";
   if (matches(text, "herringbone|visgraat|chevrons?|fischgrat")) return "herringbone";
   if (matches(text, "paisley|cachemire print")) return "paisley";
-  if (matches(text, "strip(?:e[sd]?|ing)|pinstripes?|strepen|gestreept(?:e)?|ray(?:e|ee|es|ees|ures?)|streifen|gestreift(?:e[rsn]?)?")) return "striped";
+  if (matches(text, "strip(?:e[sd]?|ing)|pinstripes?|strepen(?:print)?|streepdessin|gestreept(?:e)?|ray(?:e|ee|es|ees|ures?)|streifen|gestreift(?:e[rsn]?)?")) return "striped";
   if (matches(text, "check(?:ed|s)?|plaid|tartan|gingham|windowpane|ruit(?:en|jes)?|geruit(?:e)?|carreaux|vichy|kariert(?:e[rsn]?)?|karo")) return "checked";
   if (matches(text, "polka[ -]dots?|dotted|stippen|gestipt|pois|gepunktet")) return "dotted";
   if (matches(text, "floral|flower(?:ed|s)?|bloemen|fleuri(?:e)?|blumen")) return "floral";
@@ -129,7 +134,7 @@ export function inferCategory(value: string) {
   const rules: [string, string][] = [
     ["polo(?: shirt)?|poloshirt|polohemd", "Polo shirts"],
     ["t[- ]?shirts?|tee(?: shirt)?|tshirts?", "T-shirts"],
-    ["sweater|sweatshirt|hoodie|pullover|jumper|cardigan|knitwear|rollneck|turtleneck|trui|vest|pull|strick|strickjacke|gilet", "Sweaters"],
+    ["sweater|sweatshirt|hoodie|pullover|jumper|cardigan|knitwear|rollneck|turtleneck|trui(?:en)?|vest|pull|strick|strickjacke|gilet", "Sweaters"],
     ["trousers?|pants|chinos?|jeans|shorts|broeken?|pantalons?|hose[n]?", "Trousers"],
     ["blazer|jacket|coat|overcoat|parka|jas|mantel|veste|manteau|jacke|sakko|surchemise", "Outerwear"],
     ["sneakers?|shoes?|loafers?|boots?|trainers?|schoenen|chaussures|schuhe|stiefel", "Shoes"],

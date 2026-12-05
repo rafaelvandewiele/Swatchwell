@@ -9,3 +9,9 @@ Initial retailer allowlist: Suitsupply, Charles Tyrwhitt, Massimo Dutti, Zara, R
 Deployment: deploy `supabase/functions/import-wardrobe-product` to the **Swatchwell** Supabase project (never a different project), with JWT verification enabled. The function validates the signed-in, email-confirmed user again before fetching. No database migration or secret is required beyond built-in Supabase URL and anon key. Review retailer terms and set production invocation/bandwidth abuse controls before enabling public use.
 
 Smoke test: sign in, import a specific product URL, verify name, photo, colour(s), category and pattern; correct guesses, save, reload, edit, and confirm the same garment in the other client. Test unsupported hosts, redirects, unavailable images, failed imports, account switch during import and manual entry. Do not mark the issue complete until tested against real retailer pages.
+
+## Verification and limits
+
+The unit suite covers URL allowlists, variant selection, redirects, maximum response size, image signature checks and in-isolate throttling. The live retailer diagnostic runs only on importer changes in pull requests and is non-blocking because retailer availability can change. Run locally with `SWATCHWELL_LIVE_IMPORT=1 npm test -- supabase/functions/import-wardrobe-product/live-smoke.test.ts`.
+
+The Edge Function includes a best-effort per-isolate limit of 10 imports per verified user per minute, one concurrent request per user, and four per isolate. This is not a global quota and must not be represented as one. Before production, verify live smoke tests and configure durable quota/rate and cost controls appropriate to the Swatchwell project.

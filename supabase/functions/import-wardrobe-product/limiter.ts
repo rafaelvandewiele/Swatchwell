@@ -15,8 +15,10 @@ export function createImportLimiter(now: () => number = Date.now) {
     entry.active = true;
     entry.count++;
     active++;
+    let released = false;
     return () => {
-      if (!entry.active) return;
+      if (released) return;
+      released = true;
       entry.active = false;
       active--;
     };

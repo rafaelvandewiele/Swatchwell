@@ -44,6 +44,9 @@ describe("product metadata", () => {
   it("recognises several languages without counting colour-name substrings", () => {
     expect(inferColors("marineblauw / gebroken wit")).toEqual(["#172D50", "#F2EBDD"]);
     expect(inferPattern("geruit overhemd")).toBe("checked");
+    expect(inferPattern("overhemd met fijne strepenprint")).toBe("striped");
+    expect(inferColors("Hemelsblauw")).toEqual(["#A9C9E9"]);
+    expect(inferColors("Petroleumblauw")).toEqual(["#285E6B"]);
     expect(inferPattern("chemise rayée")).toBe("striped");
     expect(inferCategory("navy polo shirt")).toBe("Polo shirts");
     expect(inferCategory("white T-shirt")).toBe("T-shirts");
