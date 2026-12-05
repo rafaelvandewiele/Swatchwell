@@ -4,6 +4,7 @@ import { ROUTES, authHref, type PublicPage } from "../../lib/routes";
 import { PREMIUM_FEATURES, type PremiumFeature } from "../premium/premium-access";
 import { marketingText, type MarketingKey } from "./marketing-copy";
 import { LegalLinks } from "../legal/LegalPage";
+import { WithdrawalLink } from "../legal/WithdrawalPage";
 import "./MarketingSite.css";
 
 const nav = [
@@ -45,7 +46,7 @@ export function SiteHeader({page,signedIn,onLanguage}:{page?:PublicPage;signedIn
   const {t}=useI18n(),m=useMarketingText();
   return <header className="site-header"><div className="site-container site-header-inner"><BrandLink/>
     <nav className="site-nav" aria-label={m("menu")}>{nav.map(([target,key])=><a key={target} href={ROUTES[target]} aria-current={page===target?"page":undefined}>{m(key)}</a>)}</nav>
-    <div className="site-header-actions"><LanguageSelect onChange={onLanguage}/>{signedIn?<a className="site-button" href="/dashboard">{m("dashboard")} <span aria-hidden="true">↗</span></a>:<><a className="site-login" href="/login">{t("Sign in")}</a><a className="site-button" href="/register">{t("Create account")} <span aria-hidden="true">↗</span></a></>}</div>
+    <div className="site-header-actions"><WithdrawalLink className="site-login"/><LanguageSelect onChange={onLanguage}/>{signedIn?<a className="site-button" href="/dashboard">{m("dashboard")} <span aria-hidden="true">↗</span></a>:<><a className="site-login" href="/login">{t("Sign in")}</a><a className="site-button" href="/register">{t("Create account")} <span aria-hidden="true">↗</span></a></>}</div>
   </div></header>;
 }
 function StartLink({signedIn}:{signedIn:boolean}){

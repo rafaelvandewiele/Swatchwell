@@ -1,0 +1,84 @@
+-- REVIEW SQL ONLY. Generate a timestamped migration after isolated validation.
+-- No public table access. A submission does not cancel an account or issue a refund.
+create table public.withdrawal_requests (
+  id uuid primary key,
+  submitted_at timestamptz not null default clock_timestamp(),
+  language text not null check(language in ('en','nl','fr','de')),
+  consumer_name text not null check(length(consumer_name) between 1 and 120),
+  contract_reference text not null check(length(contract_reference) between 2 and 200),
+  acknowledgement_email text not null check(length(acknowledgement_email) between 3 and 254),
+  receipt_status text not null default 'pending' check(receipt_status in ('pending','accepted')),
+  receipt_claimed_at timestamptz,
+  first_receipt_attempt_at timestamptz,
+  receipt_attempts integer not null default 0 check(receipt_attempts between 0 and 5),
+  receipt_provider_id text,
+  review_status text not null default 'pending' check(review_status in ('pending','reviewed','resolved')),
+  reviewed_at timestamptz
+);
+alter table public.withdrawal_requests enable row level security;
+revoke all on public.withdrawal_requests from public, anon, authenticated;
+grant select,insert,update on public.withdrawal_requests to service_role;
+create index withdrawal_receipt_email_idx on public.withdrawal_requests(acknowledgement_email,receipt_claimed_at);
+create index withdrawal_receipt_claimed_idx on public.withdrawal_requests(receipt_claimed_at);
+create index withdrawal_pending_review_idx on public.withdrawal_requests(submitted_at) where review_status='pending';
+
+-- The UUID is a client-generated idempotency key, not an account credential.
+-- A collision with different fields never reveals the original declaration.
+create function public.record_withdrawal_request(p_id uuid,p_language text,p_name text,p_contract text,p_email text)
+returns jsonb language plpgsql security invoker set search_path='' as $$
+declare row_record public.withdrawal_requests%rowtype;
+begin
+  if current_user<>'service_role' then raise exception 'service role required' using errcode='42501';end if;
+  insert into public.withdrawal_requests(id,language,consumer_name,contract_reference,acknowledgement_email)
+  values(p_id,p_language,p_name,p_contract,p_email) on conflict(id) do nothing;
+  select * into row_record from public.withdrawal_requests where id=p_id;
+  if row_record.id is null or row_record.language is distinct from p_language or row_record.consumer_name is distinct from p_name
+    or row_record.contract_reference is distinct from p_contract or row_record.acknowledgement_email is distinct from p_email then
+    return jsonb_build_object('status','conflict');
+  end if;
+  return jsonb_build_object('status','recorded','id',row_record.id,'submitted_at',row_record.submitted_at,'receipt_status',row_record.receipt_status);
+end;$$;
+revoke all on function public.record_withdrawal_request(uuid,text,text,text,text) from public,anon,authenticated;
+grant execute on function public.record_withdrawal_request(uuid,text,text,text,text) to service_role;
+
+-- Serialize email-slot allocation across all requests. Submission is recorded
+-- even if the bounded acknowledgement budget is exhausted. Pending receipts
+-- must be monitored and promptly handled by the operator.
+create function public.claim_withdrawal_receipt(p_id uuid,p_language text,p_name text,p_contract text,p_email text)
+returns jsonb language plpgsql security invoker set search_path='' as $$
+declare r public.withdrawal_requests%rowtype; stamp timestamptz:=clock_timestamp();
+begin
+  if current_user<>'service_role' then raise exception 'service role required' using errcode='42501';end if;
+  perform pg_advisory_xact_lock(821463,1);
+  select * into r from public.withdrawal_requests where id=p_id for update;
+  if r.id is null or r.language is distinct from p_language or r.consumer_name is distinct from p_name
+    or r.contract_reference is distinct from p_contract or r.acknowledgement_email is distinct from p_email then
+    return jsonb_build_object('status','conflict');
+  end if;
+  if r.receipt_status='accepted' then return jsonb_build_object('status','accepted');end if;
+  -- Resend idempotency expires after 24 hours; do not retry an uncertain
+  -- provider call beyond a conservative 23-hour window automatically.
+  if r.receipt_attempts>=5 or r.receipt_claimed_at>stamp-interval '60 seconds'
+     or r.first_receipt_attempt_at<stamp-interval '23 hours' then return jsonb_build_object('status','pending');end if;
+  if (select count(*) from public.withdrawal_requests where acknowledgement_email=p_email and receipt_claimed_at>stamp-interval '24 hours' and id<>p_id)>=3
+    or (select count(*) from public.withdrawal_requests where receipt_claimed_at>stamp-interval '24 hours' and id<>p_id)>=30 then
+    return jsonb_build_object('status','pending');
+  end if;
+  update public.withdrawal_requests set receipt_claimed_at=stamp,first_receipt_attempt_at=coalesce(first_receipt_attempt_at,stamp),
+    receipt_attempts=receipt_attempts+1 where id=p_id;
+  return jsonb_build_object('status','claimed','claim',stamp);
+end;$$;
+revoke all on function public.claim_withdrawal_receipt(uuid,text,text,text,text) from public,anon,authenticated;
+grant execute on function public.claim_withdrawal_receipt(uuid,text,text,text,text) to service_role;
+
+create function public.finish_withdrawal_receipt(p_id uuid,p_claim timestamptz,p_provider_id text)
+returns boolean language plpgsql security invoker set search_path='' as $$
+begin
+  if current_user<>'service_role' then raise exception 'service role required' using errcode='42501';end if;
+  if p_provider_id is null or length(p_provider_id)>150 or length(p_provider_id)<1 then return false;end if;
+  update public.withdrawal_requests set receipt_status='accepted',receipt_provider_id=p_provider_id
+  where id=p_id and receipt_claimed_at=p_claim and receipt_status='pending';
+  return found;
+end;$$;
+revoke all on function public.finish_withdrawal_receipt(uuid,timestamptz,text) from public,anon,authenticated;
+grant execute on function public.finish_withdrawal_receipt(uuid,timestamptz,text) to service_role;

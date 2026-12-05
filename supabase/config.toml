@@ -9,3 +9,7 @@ verify_jwt = false
 
 [functions.import-wardrobe-product]
 verify_jwt = true
+
+# Public consumer withdrawal endpoint; feature remains disabled until release checks pass.
+[functions.submit-withdrawal]
+verify_jwt = false
