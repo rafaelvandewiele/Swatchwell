@@ -12,6 +12,9 @@ create table public.withdrawal_requests (
   first_receipt_attempt_at timestamptz,
   receipt_attempts integer not null default 0 check(receipt_attempts between 0 and 5),
   receipt_provider_id text,
+  -- Exact provider request bytes, frozen by the first successful lease.
+  -- Keep this snapshot with the declaration; never regenerate it on retry.
+  receipt_body text check(receipt_body is null or octet_length(receipt_body)<=8192),
   review_status text not null default 'pending' check(review_status in ('pending','reviewed','resolved')),
   reviewed_at timestamptz
 );
@@ -44,12 +47,13 @@ grant execute on function public.record_withdrawal_request(uuid,text,text,text,t
 -- Serialize email-slot allocation across all requests. Submission is recorded
 -- even if the bounded acknowledgement budget is exhausted. Pending receipts
 -- must be monitored and promptly handled by the operator.
-create function public.claim_withdrawal_receipt(p_id uuid,p_language text,p_name text,p_contract text,p_email text)
+create function public.claim_withdrawal_receipt(p_id uuid,p_language text,p_name text,p_contract text,p_email text,p_receipt_body text)
 returns jsonb language plpgsql security invoker set search_path='' as $$
-declare r public.withdrawal_requests%rowtype; stamp timestamptz:=clock_timestamp();
+declare r public.withdrawal_requests%rowtype; stamp timestamptz; proposed jsonb; frozen_body text;
 begin
   if current_user<>'service_role' then raise exception 'service role required' using errcode='42501';end if;
   perform pg_advisory_xact_lock(821463,1);
+  stamp:=clock_timestamp();
   select * into r from public.withdrawal_requests where id=p_id for update;
   if r.id is null or r.language is distinct from p_language or r.consumer_name is distinct from p_name
     or r.contract_reference is distinct from p_contract or r.acknowledgement_email is distinct from p_email then
@@ -64,12 +68,29 @@ begin
     or (select count(*) from public.withdrawal_requests where receipt_claimed_at>stamp-interval '24 hours' and id<>p_id)>=30 then
     return jsonb_build_object('status','pending');
   end if;
+  frozen_body:=r.receipt_body;
+  if frozen_body is null then
+    if p_receipt_body is null or octet_length(p_receipt_body)>8192 then return jsonb_build_object('status','pending');end if;
+    begin
+      proposed:=p_receipt_body::jsonb;
+    exception when invalid_text_representation then return jsonb_build_object('status','pending');end;
+    if jsonb_typeof(proposed) is distinct from 'object' then return jsonb_build_object('status','pending');end if;
+    if proposed-array['from','to','subject','text'] is distinct from '{}'::jsonb
+      or proposed->>'from' is distinct from 'Swatchwell <swatchwell@veyca.dev>'
+      or proposed->'to' is distinct from jsonb_build_array(r.acknowledgement_email)
+      or jsonb_typeof(proposed->'subject') is distinct from 'string' or length(proposed->>'subject') not between 1 and 200
+      or proposed->>'subject' ~ E'[\r\n]'
+      or jsonb_typeof(proposed->'text') is distinct from 'string' or length(proposed->>'text') not between 1 and 6000 then
+      return jsonb_build_object('status','pending');
+    end if;
+    frozen_body:=p_receipt_body;
+  end if;
   update public.withdrawal_requests set receipt_claimed_at=stamp,first_receipt_attempt_at=coalesce(first_receipt_attempt_at,stamp),
-    receipt_attempts=receipt_attempts+1 where id=p_id;
-  return jsonb_build_object('status','claimed','claim',stamp);
+    receipt_attempts=receipt_attempts+1,receipt_body=frozen_body where id=p_id;
+  return jsonb_build_object('status','claimed','claim',stamp,'receipt_body',frozen_body);
 end;$$;
-revoke all on function public.claim_withdrawal_receipt(uuid,text,text,text,text) from public,anon,authenticated;
-grant execute on function public.claim_withdrawal_receipt(uuid,text,text,text,text) to service_role;
+revoke all on function public.claim_withdrawal_receipt(uuid,text,text,text,text,text) from public,anon,authenticated;
+grant execute on function public.claim_withdrawal_receipt(uuid,text,text,text,text,text) to service_role;
 
 create function public.finish_withdrawal_receipt(p_id uuid,p_claim timestamptz,p_provider_id text)
 returns boolean language plpgsql security invoker set search_path='' as $$
