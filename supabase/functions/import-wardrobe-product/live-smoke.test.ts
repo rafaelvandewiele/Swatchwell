@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fetchRetailerProduct, readBounded } from "./fetch-product";
-import { retailerUrl } from "./product";
+import { parseProduct, retailerUrl } from "./product";
 
 // Public product URLs. No user credentials, tracking parameters, or private data.
 // Intentionally opt-in: retailer network/stock changes are not unit-test failures.
@@ -17,6 +17,7 @@ describe.skipIf(process.env.SWATCHWELL_LIVE_IMPORT !== "1")("live retailer produ
   ])("imports %s", async (retailer, link) => {
     const target = retailerUrl(link);
     expect(target).not.toBeNull();
+    const successfulImageRequests: string[] = [];
     const diagnosticFetch: typeof fetch = async (input, init) => {
       const response = await fetch(input, init);
       const contentType = response.headers.get("content-type") ?? "";
@@ -38,8 +39,12 @@ describe.skipIf(process.env.SWATCHWELL_LIVE_IMPORT !== "1")("live retailer produ
           productScopeCount: (html.match(/schema\.org\/Product/gi) ?? []).length,
           challenge: /access denied|verify you are human|captcha|pardon our interruption|just a moment|enable javascript and cookies/i.test(title + " " + html.slice(0, 3000)),
         }));
+        if (retailer === "Uniqlo" || retailer === "Charles Tyrwhitt") {
+          console.info(retailer, "ranked gallery files:", JSON.stringify(parseProduct(html,new URL(String(input)))?.imageUrls.map(url => new URL(url).pathname.split("/").pop()) ?? []));
+        }
         return new Response(bytes, { status: response.status, headers: response.headers });
       }
+      if (response.ok && contentType.startsWith("image/")) successfulImageRequests.push(new URL(String(input)).pathname.split("/").pop() ?? "");
       console.info(retailer, JSON.stringify({ status: response.status, contentType }));
       return response;
     };
@@ -54,5 +59,14 @@ describe.skipIf(process.env.SWATCHWELL_LIVE_IMPORT !== "1")("live retailer produ
     expect(result.colors.length).toBeGreaterThan(0);
     if (retailer !== "Colorful Standard") expect(["striped", "herringbone"]).toContain(result.pattern);
     expect(result.image).not.toBeNull();
+    console.info(retailer, "selected image candidate:", successfulImageRequests[0] ?? "none");
+    if (retailer === "Uniqlo") {
+      expect(successfulImageRequests[0]).not.toMatch(/chip|swatch|detail|feature/i);
+      expect(successfulImageRequests[0]).toMatch(/goods_65_486578/i);
+    }
+    if (retailer === "Charles Tyrwhitt") {
+      expect(successfulImageRequests[0]).toMatch(/FOH0004LBU_(?:MODEL_FRONT|FRONT|FLAT|PACKSHOT|FOLDED)/i);
+      expect(successfulImageRequests[0]).not.toMatch(/DETAIL|SWATCH|CUFF/i);
+    }
   }, 20_000);
 });

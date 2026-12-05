@@ -17,3 +17,7 @@ The unit suite covers URL allowlists, variant selection, redirects, maximum resp
 The Edge Function includes a best-effort per-isolate limit of 10 imports per verified user per minute, one concurrent request per user, and four per isolate. A separate atomic Postgres reservation limits external import attempts to 15 per user and 40 globally per UTC day. Failed retailer attempts also consume a reservation; database errors fail closed. These conservative initial limits can be adjusted by a reviewed migration. They are not a guarantee of zero provider charges.
 
 Shopify stores with explicitly allowlisted hosts (Colorful Standard and Portuguese Flannel) use the documented [Shopify Product Ajax API](https://shopify.dev/docs/api/ajax/reference/product) rather than parsing HTML. The importer honours a selected variant and avoids mixing photos from ambiguous colour variants. This uses public product data only, no access tokens or paid API.
+
+## Product photo selection
+
+Rank full garment views (flat/packshot/front) above model front, folded and other views. Do not select known detail, swatch, logo or styled suit/tie images. For retailer URLs with an exact article SKU, require that SKU in the image filename and prefer the gallery over a misleading structured metadata image. UNIQLO colour-specific CDN assets are checked against the selected colour code when identifiable. Ambiguous parent product images are not used in place of selected variants. Existing saved photos are not rewritten; the user can replace them manually.

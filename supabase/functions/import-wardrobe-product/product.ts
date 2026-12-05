@@ -160,6 +160,106 @@ function productDetailPath(page: URL): boolean {
   return false;
 }
 
+// Compare the image's filename, not the surrounding product/CDN directory.
+// A path containing "product" must never make a collar/detail photo rank higher.
+function imageFilename(url: URL): string {
+  const name = url.pathname.split("/").pop() ?? "";
+  try { return decodeURIComponent(name).toLowerCase(); } catch { return name.toLowerCase(); }
+}
+function imageViewScore(url: URL, sku?: string): number {
+  const filename = imageFilename(url);
+  const stem = filename.replace(/\.[a-z0-9]+$/i, "");
+  const tokens = (sku ? stem.slice(sku.length) : stem).split(/[^a-z0-9]+/);
+  const has = (...words: string[]) => words.some(word => tokens.includes(word));
+  if (has("swatch", "chip", "placeholder", "icon", "banner", "spinner", "loading", "sizeguide", "thumbnail", "thumb")) return -100;
+  if (has("detail", "details", "closeup", "macro", "feature", "features", "zoom")) return -100;
+  if (sku && has("collar", "cuff", "fabric", "texture", "logo")) return -100;
+  if (!sku && /(?:^|[_-])(?:logo|swatch|collar|cuff|fabric|texture)(?:[_-]\d+)?$/.test(stem)) return -100;
+  // A shirt styled under a jacket or with a tie isn't a clear wardrobe photo.
+  if (has("model") && has("suit", "tie", "styled", "lifestyle")) return -100;
+  if (has("flat", "flatlay", "packshot", "ghost", "cutout", "isolated", "laydown")) return 60;
+  if (has("front", "face")) return has("model") ? 25 : 45;
+  if (has("folded")) return 12;
+  if (has("back", "rear", "side")) return -10;
+  if (has("model", "lifestyle")) return -5;
+  return 0;
+}
+function imageResolution(url: URL): number {
+  const width = Number(url.searchParams.get("sw") ?? url.searchParams.get("width") ?? url.searchParams.get("w") ?? 0);
+  const height = Number(url.searchParams.get("sh") ?? url.searchParams.get("height") ?? url.searchParams.get("h") ?? 0);
+  return Math.max(Number.isFinite(width) ? width : 0, Number.isFinite(height) ? height : 0);
+}
+function exactSku(page: URL): string | undefined {
+  const retailer = retailerUrl(page.href)?.retailer;
+  return (retailer === "tyrwhitt" || retailer === "suitsupply") && productDetailPath(page)
+    ? page.pathname.match(/\/([a-z][a-z0-9]{3,15})\.html$/i)?.[1]?.toLowerCase() : undefined;
+}
+function skuMatchesImage(url: URL, sku: string): boolean {
+  const name = imageFilename(url);
+  return name === sku || name.startsWith(sku + "_") || name.startsWith(sku + "-") || name.startsWith(sku + ".");
+}
+
+function rankProductImages(raw: string[], page: URL): string[] {
+  const retailer = retailerUrl(page.href)?.retailer;
+  if (!retailer) return [];
+  const sku = exactSku(page);
+  const uniqloId = retailer === "uniqlo" ? page.pathname.match(/\/products\/E(\d{5,})/i)?.[1] : undefined;
+  const requestedCode = uniqloId ? page.searchParams.get("colorDisplayCode") : null;
+  const uniqloCode = requestedCode && /^\d{2}$/.test(requestedCode) ? requestedCode : null;
+  const candidates: { url: URL; score: number; resolution: number; index: number }[] = [];
+  for (const [index, value] of raw.entries()) {
+    if (!value) continue;
+    try {
+      const url = new URL(value, page);
+      const allowed = retailerUrl(url.href, retailer, true);
+      if (!allowed) continue;
+      if (sku && !skuMatchesImage(allowed.url, sku)) continue;
+      const score = imageViewScore(allowed.url, sku);
+      if (score <= -100) continue;
+      // On UNIQLO's public image CDN, colour-specific "goods_XX" assets
+      // must match the selected colour, rather than a default variant.
+      const filename = imageFilename(allowed.url);
+      const colour = retailer === "uniqlo" && allowed.url.hostname === "image.uniqlo.com"
+        ? filename.match(/(?:^|[a-z])goods_(\d{2})(?=[_.-]|$)/i)?.[1] : undefined;
+      const assetId = retailer === "uniqlo" ? allowed.url.pathname.match(/\/imagesgoods\/(\d{5,})\//i)?.[1] : undefined;
+      if (uniqloId && assetId && uniqloId !== assetId) continue;
+      if (uniqloCode && colour && colour !== uniqloCode) continue;
+      // The product-specific CDN image "goods_CC_ID.jpg" is the primary
+      // full garment view. Colour chips and gallery detail assets are not.
+      const primaryUniqlo = retailer === "uniqlo" && !!colour && /goods_\d{2}_\d{5,}\.(?:jpg|jpeg|png|webp)$/i.test(filename);
+      candidates.push({url: allowed.url, score: score + (uniqloCode && colour === uniqloCode ? 80 : 0) + (primaryUniqlo ? 50 : 0), resolution: imageResolution(allowed.url), index});
+    } catch { /* Invalid image URL. */ }
+  }
+  // Prefer proven colour-specific photos to generic OG/model photos.
+  const ranked = candidates.sort((a,b) => b.score - a.score || a.index - b.index);
+  const unique = new Map<string, typeof ranked[number]>();
+  for (const entry of ranked) {
+    // SKU galleries can publish the same file with several sizing URLs.
+    const key = sku ? imageFilename(entry.url) : entry.url.origin + entry.url.pathname;
+    const previous = unique.get(key);
+    if (!previous) unique.set(key, entry);
+    else if (entry.resolution > previous.resolution && entry.resolution <= 1600) unique.set(key, entry);
+  }
+  return [...unique.values()].slice(0, 8).map(entry => entry.url.href);
+}
+
+function galleryImageValues(html: string): string[] {
+  const values: string[] = [];
+  for (const match of html.matchAll(/<(?:img|source|meta|link|a)\b[^>]*>/gi)) {
+    const attr = attributes(match[0]);
+    for (const key of ["src","data-src","data-lazy-src","data-original","data-zoom-image","data-large-image","data-hires","href","content"]) {
+      if (attr[key]) values.push(attr[key]);
+    }
+    for (const key of ["srcset","data-srcset"]) {
+      if (attr[key]) for (const entry of attr[key].split(",")) {
+        const value = entry.trim().split(/\s+/)[0];
+        if (value) values.push(value);
+      }
+    }
+  }
+  return values;
+}
+
 // Some retailer pages publish the visible product title and SKU-specific image
 // tags, but no usable OG product metadata. Only use this evidence when the
 // product URL itself has a known SKU and the image path includes that exact SKU.
@@ -170,25 +270,12 @@ function skuProductFallback(html: string, page: URL) {
   if (!sku || !productDetailPath(page)) return null;
   const title = clean(html.match(/<title\b[^>]*>([\s\S]{1,400}?)<\/title>/i)?.[1], 300).split("|")[0].trim();
   if (!title || !inferCategory(title)) return null;
-  const skuPath = new RegExp("(?:^|[/_.-])" + sku + "(?:[/_.-]|$)", "i");
-  const candidates: string[] = [];
-  for (const match of html.matchAll(/<(?:img|source|meta|link)\b[^>]*>/gi)) {
-    const attr = attributes(match[0]);
-    const values = [attr.src, attr["data-src"], attr["data-lazy-src"], attr["data-original"], attr.href, attr.content];
-    for (const source of [attr.srcset, attr["data-srcset"]]) {
-      if (source) for (const entry of source.split(",")) values.push(entry.trim().split(/\s+/)[0]);
-    }
-    for (const value of values) {
-      if (!value) continue;
-      try {
-        const image = new URL(value, page);
-        if (!retailerUrl(image.href, retailer, true) || !skuPath.test(image.pathname) || !/\.(?:jpe?g|png|webp)$/i.test(image.pathname)) continue;
-        candidates.push(image.href);
-      } catch { /* Invalid image URL. */ }
-    }
-  }
-  const score = (url: string) => /(?:front|flat|packshot|product)/i.test(url) ? 2 : /(?:collar|detail|swatch|thumb)/i.test(url) ? -1 : 0;
-  const images = [...new Set(candidates)].sort((a, b) => score(b) - score(a)).slice(0, 8);
+  const images = rankProductImages(galleryImageValues(html).filter(value => {
+    try {
+      const url = new URL(value, page);
+      return /\.(?:jpe?g|png|webp)$/i.test(url.pathname);
+    } catch { return false; }
+  }), page);
   if (!images.length) return null;
   return { title, images, brand: retailer === "tyrwhitt" ? "Charles Tyrwhitt" : "Suitsupply" };
 }
@@ -298,9 +385,27 @@ export function parseProduct(html: string, page: URL) {
     const entry = record(image);
     return clean(entry?.contentUrl ?? entry?.url ?? image, 2048);
   });
-  const imageUrls = [...new Set([...imageValues, ...(skuFallback?.images ?? []), ...microImages, ...images].filter(Boolean).flatMap((value) => {
-    try { return [new URL(value, page).href]; } catch { return []; }
-  }))].slice(0, 8);
+  // A selected structured variant may not use a parent product's OG image.
+  const matchedVariant = !!product && variants.includes(product);
+  const ambiguousGroup = !!product && hasType(product, "ProductGroup") && list(product.hasVariant).length > 1;
+  const gallery = exactSku(page) || uniqlo ? galleryImageValues(html).filter(value => {
+    try {
+      const link = new URL(value, page);
+      // Do not collect arbitrary unrelated page images. For UNIQLO the
+      // gallery must be a CDN asset of the exact product on the pasted URL.
+      if (uniqlo) {
+        const id = page.pathname.match(/\/products\/E(\d{5,})/i)?.[1];
+        const code = page.searchParams.get("colorDisplayCode");
+        return !!id && !!code && /^\d{2}$/.test(code) && link.hostname === "image.uniqlo.com" &&
+          link.pathname.includes("/imagesgoods/" + id + "/") &&
+          new RegExp("(?:^|[a-z])goods_" + code + "(?:[_.-]|$)", "i").test(imageFilename(link));
+      }
+      return /\.(?:jpe?g|png|webp)$/i.test(link.pathname);
+    } catch { return false; }
+  }) : [];
+  const rawImages = ambiguousGroup ? [] : matchedVariant ? imageValues :
+    [...imageValues, ...(skuFallback?.images ?? []), ...gallery, ...microImages, ...images];
+  const imageUrls = rankProductImages(rawImages, page);
   return { name, brand, colors, category: inferCategory(fullName) ?? inferCategory(categoryText), pattern: inferPattern(patternText + " " + fullName), imageUrls };
 }
 
@@ -334,10 +439,9 @@ export function parseShopifyProduct(value: unknown, page: URL) {
   const variantImage = clean(featured?.src ?? featured?.url ?? variant?.featured_image, 2048);
   const primary = clean(product.featured_image, 2048);
   const ambiguous = colorValues.length > 1 || (variantId !== null && !variant);
-  const rawImages = variantImage ? [variantImage] : ambiguous ? [] : [primary, ...list(product.images).map(image => clean(record(image)?.src ?? image, 2048))];
-  const imageUrls = [...new Set(rawImages.filter(Boolean).flatMap(url => {
-    try { return [new URL(url, page).href]; } catch { return []; }
-  }))].slice(0, 8);
+  const productImages = [primary, ...list(product.images).map(image => clean(record(image)?.src ?? image, 2048))];
+  const rawImages = ambiguous ? (variantImage ? [variantImage] : []) : [variantImage, ...productImages];
+  const imageUrls = rankProductImages(rawImages, page);
   return {
     name: title.slice(0, 70), brand: clean(product.vendor, 50), colors,
     category: inferCategory(type) ?? inferCategory(title),

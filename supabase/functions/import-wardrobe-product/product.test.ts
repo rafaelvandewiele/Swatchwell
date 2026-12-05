@@ -50,8 +50,34 @@ describe("product metadata", () => {
     const html = '<title>Non-Iron Herringbone Stripe Shirt – Light Blue | Charles Tyrwhitt EU</title><img src="/images/FOH0004LBU/FOH0004LBU_COLLAR_DETAIL.jpg"><img data-src="/images/FOH0004LBU/FOH0004LBU_FRONT.jpg"><img src="/images/FOH0001RED_FRONT.jpg">';
     const product = parseProduct(html, page);
     expect(product).toMatchObject({ name: "Non-Iron Herringbone Stripe Shirt – Light Blue", brand: "Charles Tyrwhitt", category: "Shirts", colors: ["#A9C9E9"], pattern: "herringbone" });
-    expect(product?.imageUrls).toEqual(["https://www.charlestyrwhitt.com/images/FOH0004LBU/FOH0004LBU_FRONT.jpg", "https://www.charlestyrwhitt.com/images/FOH0004LBU/FOH0004LBU_COLLAR_DETAIL.jpg"]);
+    expect(product?.imageUrls).toEqual(["https://www.charlestyrwhitt.com/images/FOH0004LBU/FOH0004LBU_FRONT.jpg"]);
     expect(parseProduct('<title>Blue shirt</title><img src="/images/FOH0001RED_FRONT.jpg">', page)).toBeNull();
+  });
+  it("uses the full garment from the same article instead of the retailer's collar-detail metadata", () => {
+    const page = new URL("https://www.charlestyrwhitt.com/eu/en_IE/shirt/FOH0004LBU.html");
+    const collar = "/on/demandware.static/-/Sites-ctshirts-master/default/dw81239d17/FOH/FOH0004LBU/FOH0004LBU_COLLAR_DETAIL_01.jpg";
+    const front = "/dw/image/v2/AAWJ_PRD/on/demandware.static/-/Sites-ctshirts-master/default/dwd891b9bf/FOH/FOH0004LBU/FOH0004LBU_MODEL_FRONT_02.jpg?sh=1200&sw=960";
+    const folded = "/FOH/FOH0004LBU/FOH0004LBU_FOLDED_04.jpg";
+    const html = '<script type="application/ld+json">' + JSON.stringify({"@type":"Product",name:"Non-Iron Herringbone Stripe Shirt – Light Blue",image:collar}) + '</script><img src="'+collar+'"><img src="'+folded+'"><img data-src="'+front+'"><img src="/FOH/FOH0004RED/FOH0004RED_FRONT.jpg"><img src="/FOH/FOH0004LBU/FOH0004LBU_SWATCH.jpg"><meta property="og:image" content="/images/3-line-logo.png">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([new URL(front,page).href,new URL(folded,page).href]);
+    expect(parseProduct('<script type="application/ld+json">{"@type":"Product","name":"Blue shirt","image":"'+collar+'"}</script>',page)?.imageUrls).toEqual([]);
+  });
+  it("prefers an explicitly matching UNIQLO colour asset to a default variant photo", () => {
+    const page = new URL("https://www.uniqlo.com/be/en/products/E486578-000/00?colorDisplayCode=65");
+    const imageRoot = "https://image.uniqlo.com/UQ/ST3/eu/imagesgoods/486578/item/";
+    const html = '<meta property="og:type" content="product"><meta property="og:title" content="Oxford Shirt (Striped)"><meta property="og:image" content="'+imageRoot+'eugoods_01_486578.jpg"><img src="'+imageRoot+'goods_65_486578_chip.jpg"><img src="'+imageRoot+'eugoods_65_486578.jpg"><img src="'+imageRoot+'eugoods_65_486578_detail.jpg">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([imageRoot+"eugoods_65_486578.jpg"]);
+    page.searchParams.set("colorDisplayCode", "[");
+    expect(() => parseProduct(html,page)).not.toThrow();
+  });
+  it("does not use a parent page's default image for a specifically selected structured variant", () => {
+    const group = {"@type":"ProductGroup",name:"Oxford shirt",hasVariant:[
+      {"@type":"Product",name:"Red shirt",url:"/eu/shirt.html?color=red",image:"/red.jpg"},
+      {"@type":"Product",name:"Blue shirt",url:"/eu/shirt.html?color=blue",image:"/blue.jpg"},
+    ]};
+    const html = '<meta property="og:image" content="/red.jpg"><script type="application/ld+json">' + JSON.stringify(group) + '</script>';
+    expect(parseProduct(html,new URL(url.href+"?color=blue"))?.imageUrls).toEqual([new URL("/blue.jpg",url).href]);
+    expect(parseProduct(html,url)?.imageUrls).toEqual([]);
   });
   it("parses linked data with optional charset and JSON entity encoding without evaluating scripts", () => {
     const html = '<script type="application/ld+json; charset=UTF-8"><!--{&quot;@type&quot;:&quot;schema:Product&quot;,&quot;name&quot;:&quot;White shirt&quot;}--></script>';
