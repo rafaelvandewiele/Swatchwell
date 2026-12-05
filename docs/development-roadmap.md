@@ -2,7 +2,14 @@
 
 Last updated: 2026-12-05. This is a working tracker reconstructed from the open GitHub issues and the current implementation; it is not a replacement for any separate original development plan. Review the issue acceptance criteria before implementation. The current [development and CI budget](development-budget.md) applies to every batch.
 
-## Current batch: public launch experience (#31)
+## Current batch: Smart shopping check (#22)
+
+- Wardrobe-only candidate analysis; bounded outfit search requires the exact proposed item, with colour and pattern comparisons, category gaps, and optional price/brand.
+- Private shortlist CRUD, owner and Premium RLS, column-level mutation privileges and typed database constraints. Migration 20261205141946 is applied on the Swatchwell project. Optional image is an in-tab preview, not persisted or analysed.
+- Register the sixth Premium destination across the shared paywall, navigation, product and pricing pages, and all four languages.
+- Release only after standard CI and the disposable local Supabase ownership test succeed. Real signed-in browser behaviour remains a separate verification step.
+
+## Previous batch: public launch experience (#31) — deployed in #39
 
 - Public homepage and distinct Product, Solutions, Resources and Pricing pages on the existing Swatchwell origin.
 - Dedicated login, register, forgot-password, callback and account pages; no authentication popup. Safe internal deep-link return destinations. Preserve Supabase PKCE, email confirmation, recovery and existing Stripe/deletion URLs.
@@ -12,7 +19,7 @@ Last updated: 2026-12-05. This is a working tracker reconstructed from the open 
 
 ## Release verification
 
-- The public-site batch adds route, render and authentication-page regression coverage. Run the existing Sengi Basic 2 CI exactly once before merging the reviewed tree. Signed-in browser behaviour and actual verification/reset email delivery still require a functional check; the legal draft and final domain remain separate launch prerequisites.
+- The public-site batch adds route, render and authentication-page regression coverage. Sengi Basic 2 CI passed (364 tests, 106 skipped), the reviewed tree was merged, and Cloudflare production deployment succeeded. Signed-in browser behaviour and actual verification/reset email delivery still require a functional check; the legal draft and final domain remain separate launch prerequisites.
 
 ## Previous batch: consistent Premium and practical planning
 

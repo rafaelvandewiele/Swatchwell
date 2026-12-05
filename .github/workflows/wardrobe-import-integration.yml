@@ -1,7 +1,9 @@
-name: Wardrobe import integration
-# Expensive opt-in check. Never run this automatically on a PR or push.
+name: Local Supabase integration
+# Expensive opt-in check. Explicit dispatch or a deliberate label only.
 on:
   workflow_dispatch:
+  pull_request:
+    types: [labeled]
 permissions:
   contents: read
 concurrency:
@@ -9,6 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   local-supabase:
+    if: github.event_name == 'workflow_dispatch' || (github.event.label.name == 'run-local-supabase' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: sengi-basic-4-ubuntu-2404
     timeout-minutes: 12
     steps:
@@ -38,11 +41,11 @@ jobs:
           cd "$RUNNER_TEMP/swatchwell-import"
           supabase init
           mkdir -p supabase/migrations
-          for migration in 20261105000100_user_style_data.sql 20261106000100_shared_wardrobe_storage.sql 20261106000200_color_profile_storage.sql 20261205123102_wardrobe_import_daily_quota.sql; do
+          for migration in 20261104000100_user_profiles_and_admin.sql 20261105000100_user_style_data.sql 20261106000100_shared_wardrobe_storage.sql 20261106000200_color_profile_storage.sql 20261205123102_wardrobe_import_daily_quota.sql 20261205141946_premium_shopping_shortlist.sql; do
             cp "$GITHUB_WORKSPACE/supabase/migrations/$migration" supabase/migrations/
           done
           supabase start
-      - name: Test actual local authentication, quota, private storage and persistence
+      - name: Test actual local authentication, quota, private storage and shortlist persistence
         shell: bash
         run: |
           cd "$RUNNER_TEMP/swatchwell-import"
@@ -51,7 +54,7 @@ jobs:
           source "$RUNNER_TEMP/swatchwell-local.env"
           set +a
           cd "$GITHUB_WORKSPACE"
-          SWATCHWELL_LOCAL_INTEGRATION=1 SWATCHWELL_LOCAL_URL="$API_URL" SWATCHWELL_LOCAL_ANON_KEY="$ANON_KEY" SWATCHWELL_LOCAL_SERVICE_KEY="$SERVICE_ROLE_KEY" npm test -- supabase/functions/import-wardrobe-product/local-integration.test.ts
+          SWATCHWELL_LOCAL_INTEGRATION=1 SWATCHWELL_LOCAL_URL="$API_URL" SWATCHWELL_LOCAL_ANON_KEY="$ANON_KEY" SWATCHWELL_LOCAL_SERVICE_KEY="$SERVICE_ROLE_KEY" npm test -- supabase/functions/import-wardrobe-product/local-integration.test.ts supabase/tests/shopping-local-integration.test.ts
       - name: Stop disposable stack
         if: always()
         shell: bash

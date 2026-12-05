@@ -14,6 +14,8 @@ type Dictionary = Record<string, string>
 
 const translations: Record<Language, Dictionary> = {
   en: {
+    "Shopping check": "Shopping check",
+    "Check potential purchases against the clothes you own, discover combinations and save a private shortlist.": "Check potential purchases against the clothes you own, discover combinations and save a private shortlist.",
     "Loading outfit illustration...": "Loading outfit illustration...",
     "Illustration unavailable. Your selected colours are shown below.": "Illustration unavailable. Your selected colours are shown below.",
     "Shirts, T-shirts or polo shirts": "Shirts, T-shirts or polo shirts",
@@ -137,6 +139,8 @@ const translations: Record<Language, Dictionary> = {
     "Trips can be planned for up to 31 days.": "Trips can be planned for up to 31 days.",
   },
   nl: {
+    "Shopping check": "Aankoopcheck",
+    "Check potential purchases against the clothes you own, discover combinations and save a private shortlist.": "Vergelijk mogelijke aankopen met je eigen kleding, ontdek combinaties en bewaar een privéshortlist.",
     "Loading outfit illustration...": "Outfitillustratie laden...",
     "Illustration unavailable. Your selected colours are shown below.": "Illustratie niet beschikbaar. Je gekozen kleuren staan hieronder.",
     "Shirts, T-shirts or polo shirts": "Hemden, T-shirts of polo’s",
@@ -872,6 +876,8 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Wordt alleen gebruikt voor je persoonlijke inzichten over kostprijs per draagbeurt.",
   },
   fr: {
+    "Shopping check": "Aide à l’achat",
+    "Check potential purchases against the clothes you own, discover combinations and save a private shortlist.": "Comparez vos achats envisagés à vos vêtements, découvrez des tenues et créez une liste privée.",
     "Loading outfit illustration...": "Chargement de l’illustration de la tenue...",
     "Illustration unavailable. Your selected colours are shown below.": "Illustration indisponible. Vos couleurs sélectionnées sont affichées ci-dessous.",
     "Shirts, T-shirts or polo shirts": "Chemises, T-shirts ou polos",
@@ -1606,6 +1612,8 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Utilisé uniquement pour vos analyses privées du coût par port.",
   },
   de: {
+    "Shopping check": "Kaufcheck",
+    "Check potential purchases against the clothes you own, discover combinations and save a private shortlist.": "Vergleiche mögliche Käufe mit deiner Kleidung, entdecke Kombinationen und speichere eine private Merkliste.",
     "Loading outfit illustration...": "Outfit-Illustration wird geladen...",
     "Illustration unavailable. Your selected colours are shown below.": "Illustration nicht verfügbar. Deine ausgewählten Farben werden unten angezeigt.",
     "Shirts, T-shirts or polo shirts": "Hemden, T-Shirts oder Poloshirts",
