@@ -10,6 +10,10 @@ Last updated: 2026-12-05. This is a working tracker reconstructed from the open 
 - Pricing presents the existing individual Free and €2.99/month Premium plans. Team plans are explicitly unavailable. No new Stripe products, custom domain, database migration or paid service is introduced.
 - Keep #31 open until authenticated flows, recovery links, pricing, actual responsive UI and final operator/legal information have been reviewed. The requested dashboard.swatchwell.app domain is not configured in this batch.
 
+## Release verification
+
+- The public-site batch adds route, render and authentication-page regression coverage. Run the existing Sengi Basic 2 CI exactly once before merging the reviewed tree. Signed-in browser behaviour and actual verification/reset email delivery still require a functional check; the legal draft and final domain remain separate launch prerequisites.
+
 ## Previous batch: consistent Premium and practical planning
 
 - Shared paywall for the five existing Premium destinations: colour combinations, weekly planner, wardrobe insights, travel capsule and outfit history. New Premium tools should register in the same access layer.

@@ -105,3 +105,7 @@
   .site-header-actions .site-button { margin-left:auto; }
   .site-nav a { min-height:36px; display:flex; align-items:center; }
 }
+
+.site-price-card { display:flex; flex-direction:column; align-items:stretch; }
+.site-price-card .site-price { margin-top:auto; padding-top:12px; }
+.site-price-card>p:not(.site-billing-note) { min-height:58px; }
