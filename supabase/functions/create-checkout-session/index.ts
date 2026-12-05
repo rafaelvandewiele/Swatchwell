@@ -4,6 +4,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { findReusableSubscriptionCheckoutUrl } from "../_shared/checkout-session.ts";
 import { isBlockingSubscriptionStatus } from "../_shared/billing-subscription.ts";
 import { checkoutIdempotencyKey, inspectCheckoutHistory, inspectSubscriptionList } from "../_shared/checkout-safety.ts";
+import { stripeModeFromSecret, verifiedCheckoutCustomer, stableCustomerMapping } from "../_shared/checkout-customer.mjs";
 
 const originAllowed = (origin: string) =>
   origin === "https://swatchwell.veyca.dev" ||
@@ -16,7 +17,7 @@ const cors = (origin: string) => ({
   "Vary": "Origin",
 });
 const json = (body: unknown, status = 200, origin = "") =>
-  new Response(JSON.stringify(body), { status, headers: { ...cors(origin), "Content-Type": "application/json" } });
+  new Response(JSON.stringify(body), { status, headers: { ...cors(origin), "Content-Type": "application/json", "Cache-Control": "no-store" } });
 
 Deno.serve(async (req) => {
   const origin = req.headers.get("Origin") ?? "";
@@ -27,14 +28,15 @@ Deno.serve(async (req) => {
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const stripeKey = Deno.env.get("STRIPE_SECRET_KEY");
-  if (!url || !anonKey || !serviceKey || !stripeKey) return json({ error: "Billing is not configured." }, 503, origin);
+  const stripeMode = stripeModeFromSecret(stripeKey);
+  if (!url || !anonKey || !serviceKey || !stripeKey || stripeMode === null) return json({ error: "Billing is not configured." }, 503, origin);
 
   const authorization = req.headers.get("Authorization") ?? "";
-  const userClient = createClient(url, anonKey, { global: { headers: { Authorization: authorization } } });
+  const userClient = createClient(url, anonKey, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false, autoRefreshToken: false } });
   const { data: { user }, error: authError } = await userClient.auth.getUser();
   if (authError || !user || !user.email_confirmed_at) return json({ error: "Authentication required." }, 401, origin);
 
-  const admin = createClient(url, serviceKey);
+  const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: profile, error: profileError } = await admin.from("profiles").select("role, language, premium_source").eq("id", user.id).maybeSingle();
   if (profileError) return json({ error: "Could not verify the account profile." }, 500, origin);
   if (!profile) return json({ error: "Account profile not found." }, 404, origin);
@@ -54,86 +56,108 @@ Deno.serve(async (req) => {
   if (customerError) return json({ error: "Could not load the billing customer." }, 500, origin);
   let customerId = existing?.stripe_customer_id as string | undefined;
   const stripeHeaders = { Authorization: "Bearer " + stripeKey, "Content-Type": "application/x-www-form-urlencoded" };
+  const stripeFetch = (path: string, init?: RequestInit) => fetch("https://api.stripe.com/v1/" + path, { ...init, signal: AbortSignal.timeout(12000) });
 
-  if (!customerId) {
-    const customerBody = new URLSearchParams();
-    customerBody.set("email", user.email ?? "");
-    customerBody.set("metadata[user_id]", user.id);
-    customerBody.set("preferred_locales[0]", profile.language === "nl" ? "nl" : profile.language === "fr" ? "fr" : profile.language === "de" ? "de" : "en");
-    const customerResponse = await fetch("https://api.stripe.com/v1/customers", { method: "POST", headers: { ...stripeHeaders, "Idempotency-Key": "swatchwell-customer-" + user.id }, body: customerBody });
+  // An existing subscription must never be attached to a newly created
+  // customer just because its historical local mapping is absent.
+  if (!customerId && currentSubscription) return json({ error: "Existing billing history could not be verified. Contact support." }, 409, origin);
+  try {
+    if (!customerId) {
+      const customerBody = new URLSearchParams();
+      customerBody.set("email", user.email ?? "");
+      customerBody.set("metadata[user_id]", user.id);
+      customerBody.set("preferred_locales[0]", profile.language === "nl" ? "nl" : profile.language === "fr" ? "fr" : profile.language === "de" ? "de" : "en");
+      const customerResponse = await stripeFetch("customers", { method: "POST", headers: { ...stripeHeaders, "Idempotency-Key": "swatchwell-customer-" + user.id }, body: customerBody });
+      const customer = await customerResponse.json();
+      const verified = verifiedCheckoutCustomer(customer, user.id, stripeMode);
+      if (!customerResponse.ok || !verified) return json({ error: "Could not verify the billing customer." }, 502, origin);
+      // A retry can hit the unique user_id constraint. Never replace an
+      // established mapping; proceed only if the other writer saved this ID.
+      const { error: saveError } = await admin.from("billing_customers").insert({ user_id: user.id, stripe_customer_id: verified });
+      if (saveError) {
+        if (saveError.code !== "23505") return json({ error: "Could not save the billing customer." }, 500, origin);
+        const { data: saved, error: savedError } = await admin.from("billing_customers").select("stripe_customer_id").eq("user_id", user.id).maybeSingle();
+        if (savedError || !stableCustomerMapping(saved?.stripe_customer_id, verified)) return json({ error: "Billing customer mapping changed. Contact support." }, 409, origin);
+      }
+      customerId = verified;
+    }
+    if (!/^cus_[A-Za-z0-9_]+$/.test(customerId)) return json({ error: "Invalid billing customer." }, 409, origin);
+    const customerResponse = await stripeFetch("customers/" + encodeURIComponent(customerId), { headers: { Authorization: "Bearer " + stripeKey } });
     const customer = await customerResponse.json();
-    if (!customerResponse.ok) return json({ error: "Could not create the billing customer." }, 502, origin);
-    customerId = customer.id;
-    const { error: saveError } = await admin.from("billing_customers").upsert({ user_id: user.id, stripe_customer_id: customerId }, { onConflict: "user_id" });
-    if (saveError) return json({ error: "Could not save the billing customer." }, 500, origin);
+    if (!customerResponse.ok || !verifiedCheckoutCustomer(customer, user.id, stripeMode, customerId)) return json({ error: "Billing customer ownership could not be verified. Contact support." }, 409, origin);
+  } catch {
+    return json({ error: "Billing customer could not be verified." }, 502, origin);
   }
-  if (!customerId) return json({ error: "Could not resolve the billing customer." }, 500, origin);
 
   // Inspect a single Checkout history snapshot, including expired and completed
   // sessions. The latest session anchors a stable retry key.
-  const historyResponse = await fetch(
-    "https://api.stripe.com/v1/checkout/sessions?customer=" + encodeURIComponent(customerId) + "&limit=100",
-    { headers: { Authorization: "Bearer " + stripeKey } },
-  );
-  const history = await historyResponse.json();
-  const checkoutDecision = inspectCheckoutHistory(history, user.id, customerId);
-  if (!historyResponse.ok || checkoutDecision.kind === "unverified") {
-    return json({ error: "Could not verify checkout history." }, 502, origin);
-  }
-  if (checkoutDecision.kind === "blocked") {
-    return json({ error: "An existing checkout could not be verified. Please retry after it expires or contact support." }, 409, origin);
-  }
+  try {
+    const historyResponse = await stripeFetch(
+      "checkout/sessions?customer=" + encodeURIComponent(customerId) + "&limit=100",
+      { headers: { Authorization: "Bearer " + stripeKey } },
+    );
+    const history = await historyResponse.json();
+    const checkoutDecision = inspectCheckoutHistory(history, user.id, customerId);
+    if (!historyResponse.ok || checkoutDecision.kind === "unverified") {
+      return json({ error: "Could not verify checkout history." }, 502, origin);
+    }
+    if (checkoutDecision.kind === "blocked") {
+      return json({ error: "An existing checkout could not be verified. Please retry after it expires or contact support." }, 409, origin);
+    }
 
-  // Verify Stripe subscriptions after reading session history to reduce the
-  // window in which a completed checkout is not yet reflected in local data.
-  const subscriptionsResponse = await fetch(
-    "https://api.stripe.com/v1/subscriptions?customer=" + encodeURIComponent(customerId) + "&status=all&limit=100",
-    { headers: { Authorization: "Bearer " + stripeKey } },
-  );
-  const subscriptionsResult = await subscriptionsResponse.json();
-  const subscriptionDecision = inspectSubscriptionList(
-    subscriptionsResult,
-    checkoutDecision.kind === "create" ? checkoutDecision.completedSubscriptionId : null,
-  );
-  if (!subscriptionsResponse.ok || subscriptionDecision === "unverified") {
-    return json({ error: "Could not verify existing Stripe subscriptions." }, 502, origin);
-  }
-  if (subscriptionDecision === "blocked") {
-    return json({ error: "A subscription already exists for this account. Manage it in billing settings." }, 409, origin);
-  }
-  if (checkoutDecision.kind === "reuse") return json({ url: checkoutDecision.url }, 200, origin);
-  if (checkoutDecision.kind !== "create") return json({ error: "Could not verify checkout history." }, 502, origin);
+    // Verify Stripe subscriptions after reading session history to reduce the
+    // window in which a completed checkout is not yet reflected in local data.
+    const subscriptionsResponse = await stripeFetch(
+      "subscriptions?customer=" + encodeURIComponent(customerId) + "&status=all&limit=100",
+      { headers: { Authorization: "Bearer " + stripeKey } },
+    );
+    const subscriptionsResult = await subscriptionsResponse.json();
+    const subscriptionDecision = inspectSubscriptionList(
+      subscriptionsResult,
+      checkoutDecision.kind === "create" ? checkoutDecision.completedSubscriptionId : null,
+    );
+    if (!subscriptionsResponse.ok || subscriptionDecision === "unverified") {
+      return json({ error: "Could not verify existing Stripe subscriptions." }, 502, origin);
+    }
+    if (subscriptionDecision === "blocked") {
+      return json({ error: "A subscription already exists for this account. Manage it in billing settings." }, 409, origin);
+    }
+    if (checkoutDecision.kind === "reuse") return json({ url: checkoutDecision.url }, 200, origin);
+    if (checkoutDecision.kind !== "create") return json({ error: "Could not verify checkout history." }, 502, origin);
 
-  const form = new URLSearchParams();
-  form.set("mode", "subscription");
-  form.set("customer", customerId);
-  form.set("client_reference_id", user.id);
-  form.set("metadata[user_id]", user.id);
-  form.set("line_items[0][price_data][currency]", "eur");
-  form.set("line_items[0][price_data][unit_amount]", "299");
-  form.set("line_items[0][price_data][recurring][interval]", "month");
-  form.set("line_items[0][price_data][product_data][name]", "Swatchwell Premium");
-  form.set("line_items[0][price_data][product_data][description]", "Access to premium colour combinations and upcoming premium features.");
-  form.set("line_items[0][quantity]", "1");
-  form.set("subscription_data[metadata][user_id]", user.id);
-  form.set("success_url", "https://swatchwell.veyca.dev/settings?billing=success");
-  form.set("cancel_url", "https://swatchwell.veyca.dev/settings?billing=cancelled");
-  form.set("billing_address_collection", "auto");
-  form.set("allow_promotion_codes", "true");
+    const form = new URLSearchParams();
+    form.set("mode", "subscription");
+    form.set("customer", customerId);
+    form.set("client_reference_id", user.id);
+    form.set("metadata[user_id]", user.id);
+    form.set("line_items[0][price_data][currency]", "eur");
+    form.set("line_items[0][price_data][unit_amount]", "299");
+    form.set("line_items[0][price_data][recurring][interval]", "month");
+    form.set("line_items[0][price_data][product_data][name]", "Swatchwell Premium");
+    form.set("line_items[0][price_data][product_data][description]", "Access to premium colour combinations and upcoming premium features.");
+    form.set("line_items[0][quantity]", "1");
+    form.set("subscription_data[metadata][user_id]", user.id);
+    form.set("success_url", "https://swatchwell.veyca.dev/settings?billing=success");
+    form.set("cancel_url", "https://swatchwell.veyca.dev/settings?billing=cancelled");
+    form.set("billing_address_collection", "auto");
+    form.set("allow_promotion_codes", "true");
 
-  // Requests seeing the same history share a key even at a clock boundary.
-  // Stripe can return a cached error; never bypass it by minting a random key.
-  const checkoutAttempt = checkoutIdempotencyKey(customerId, checkoutDecision.previousSessionId);
-  const response = await fetch("https://api.stripe.com/v1/checkout/sessions", {
-    method: "POST",
-    headers: {
-      ...stripeHeaders,
-      "Idempotency-Key": checkoutAttempt,
-    },
-    body: form,
-  });
-  const session = await response.json();
-  const checkoutUrl = findReusableSubscriptionCheckoutUrl([session], user.id, customerId);
-  if (!response.ok || !checkoutUrl) return json({ error: "Could not start checkout." }, 502, origin);
-  return json({ url: checkoutUrl }, 200, origin);
+    // Requests seeing the same history share a key even at a clock boundary.
+    // Stripe can return a cached error; never bypass it by minting a random key.
+    const checkoutAttempt = checkoutIdempotencyKey(customerId, checkoutDecision.previousSessionId);
+    const response = await stripeFetch("checkout/sessions", {
+      method: "POST",
+      headers: {
+        ...stripeHeaders,
+        "Idempotency-Key": checkoutAttempt,
+      },
+      body: form,
+    });
+    const session = await response.json();
+    const checkoutUrl = findReusableSubscriptionCheckoutUrl([session], user.id, customerId);
+    if (!response.ok || session.livemode !== stripeMode || !checkoutUrl) return json({ error: "Could not start checkout." }, 502, origin);
+    return json({ url: checkoutUrl }, 200, origin);
+  } catch {
+    return json({ error: "Could not safely verify or start checkout." }, 502, origin);
+  }
 });
