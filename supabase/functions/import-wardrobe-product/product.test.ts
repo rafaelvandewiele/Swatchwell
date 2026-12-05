@@ -61,7 +61,9 @@ describe("product metadata", () => {
     const page = new URL("https://www.uniqlo.com/be/en/products/E486578-000/00?colorDisplayCode=65");
     const html = '<meta property="og:type" content="website"><meta property="og:title" content="Oxford Shirt (Striped) | UNIQLO BE"><meta property="og:image" content="https://image.uniqlo.com/example.jpg">';
     expect(parseProduct(html, page)).toMatchObject({name: "Oxford Shirt (Striped)", brand: "UNIQLO", category: "Shirts", colors: ["#416A9B"], pattern: "striped"});
-    expect(parseProduct(html, new URL(page.href.replace("65","99")))?.colors).toEqual([]);
+    const unknownVariant = new URL(page.href);
+    unknownVariant.searchParams.set("colorDisplayCode", "99");
+    expect(parseProduct(html, unknownVariant)?.colors).toEqual([]);
   });
   it("supports product Open Graph metadata and decodes entities", () => {
     expect(parseProduct('<meta content="product" property="og:type"><meta property="og:title" content="White &amp; navy striped shirt"><meta property="og:image" content="/a.jpg">', url)).toMatchObject({name: "White & navy striped shirt", colors: ["#FFFFFF", "#172D50"], pattern: "striped"});
