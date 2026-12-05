@@ -216,7 +216,7 @@ export default function Wardrobe() {
   }
 
   async function handleImport() {
-    if (!userId || !productLink.trim() || importing || saving) return
+    if (!userId || loading || !productLink.trim() || importing || saving) return
     const generation = ++importGeneration.current
     const owner = userId
     const current = () => generation === importGeneration.current && ownerRef.current === owner
@@ -236,10 +236,15 @@ export default function Wardrobe() {
         extraColors: colors.slice(1, 6),
         pattern: normalizeGarmentPattern(result.pattern) ?? '',
         sourceUrl: result.sourceUrl,
-        image: result.image ?? previous.image,
+        image: result.image,
+        purchasePrice: '',
+        notes: '',
       }))
-      setImportNotice(t('Review the imported details before adding this piece. Colours and patterns are estimates.'))
-      if (!result.image) setImportNotice(t('Product details imported, but no photo was available. You can upload one manually.'))
+      const notices = [t('Review the imported details before adding this piece. Colours and patterns are estimates.')]
+      if (!colors.length) notices.push(t('No reliable colour was found. Choose the correct colour manually.'))
+      if (!result.category) notices.push(t('The garment category could not be detected. Select the correct category.'))
+      if (!result.image) notices.push(t('Product details imported, but no photo was available. You can upload one manually.'))
+      setImportNotice(notices.join(' '))
     } catch (error) {
       if (!current()) return
       setError(t(error instanceof Error && error.message === 'unsupported_retailer'
@@ -341,22 +346,22 @@ export default function Wardrobe() {
   }
 
   async function handleDelete(item: ClothingItem) {
+    if (!userId || ownerRef.current !== userId || loading) return
     if (!window.confirm(t("Remove item confirmation").replace("{name}", item.name))) return
 
     try {
       const next = items.filter((entry) => entry.id !== item.id)
       await persist(next)
+      if (ownerRef.current !== userId) return
       await deleteWardrobePhoto(userId, item.id)
-
-
-
+      if (ownerRef.current !== userId) return
       setPhotos((current) => {
         const nextPhotos = { ...current }
         delete nextPhotos[item.id]
         return nextPhotos
       })
     } catch {
-      setError(t('Could not remove this piece. Please try again.'))
+      if (ownerRef.current === userId) setError(t('Could not remove this piece. Please try again.'))
     }
   }
 
@@ -382,7 +387,7 @@ export default function Wardrobe() {
           </p>
         </div>
 
-        <button className="primary-button wardrobe-add" onClick={openNew}>
+        <button className="primary-button wardrobe-add" disabled={loading || !userId} onClick={openNew}>
           <span className="add-symbol">+</span>{t('Add a piece')}
         </button>
       </div>

@@ -120,6 +120,7 @@ export function inferPattern(value: string) {
   if (matches(text, "polka[ -]dots?|dotted|stippen|gestipt|pois|gepunktet")) return "dotted";
   if (matches(text, "floral|flower(?:ed|s)?|bloemen|fleuri(?:e)?|blumen")) return "floral";
   if (matches(text, "graphic|printed|print|motif|bedrukt|imprime|bedruckt")) return "printed";
+  if (matches(text, "solid(?: colou?r)?|plain|effen|uni(?:e)?|einfarbig")) return "solid";
   return undefined;
 }
 
@@ -157,14 +158,24 @@ export function parseProduct(html: string, page: URL) {
     try {
       if (typeof value !== "string") return false;
       const link = new URL(value, page);
-      return link.hostname === page.hostname && link.pathname.replace(/\/$/, "") === page.pathname.replace(/\/$/, "") && link.search === page.search;
+      const relevant = (url: URL) => {
+        const params = new URLSearchParams(url.search);
+        for (const key of [...params.keys()]) if (/^(utm_|gclid$|fbclid$|msclkid$)/i.test(key)) params.delete(key);
+        params.sort();
+        return params.toString();
+      };
+      return link.protocol === "https:" && link.hostname === page.hostname && link.pathname.replace(/\/$/, "") === page.pathname.replace(/\/$/, "") && relevant(link) === relevant(page);
     } catch { return false; }
   }
   // Prefer an explicitly matching variant, otherwise never pick a random variant from a group.
   const variants = candidates.flatMap((candidate) => hasType(candidate, "ProductGroup") ? list(candidate.hasVariant).map(record).filter((entry): entry is RecordValue => !!entry && hasType(entry, "Product")) : []);
-  const product = [...candidates, ...variants].find((candidate) => samePage(candidate.url))
-    ?? candidates.find((candidate) => hasType(candidate, "Product"))
-    ?? candidates[0];
+  const direct = candidates.filter((candidate) => hasType(candidate, "Product"));
+  const groups = candidates.filter((candidate) => hasType(candidate, "ProductGroup"));
+  const product = [...variants, ...direct, ...groups].find((candidate) => samePage(candidate.url))
+    ?? (direct.length === 1 ? direct[0] : undefined)
+    ?? (groups.length === 1 ? groups[0] : undefined);
+  // A list of products is not a single product page.
+  if (!product && candidates.length > 1) return null;
   const isProduct = !!product || meta.get("og:type")?.toLowerCase() === "product" || meta.has("product:price:amount");
   if (!isProduct) return null;
   const name = clean(product?.name ?? meta.get("og:title"), 70);
@@ -172,10 +183,11 @@ export function parseProduct(html: string, page: URL) {
   const group = candidates.find((candidate) => hasType(candidate, "ProductGroup"));
   const brandValue = product?.brand ?? group?.brand ?? meta.get("product:brand");
   const brand = clean(record(brandValue)?.name ?? brandValue, 50);
-  const colorText = list(product?.color).map((color) => clean(record(color)?.name ?? color, 150)).filter(Boolean).join(" ");
+  const colorText = list(product?.color ?? meta.get("product:color") ?? meta.get("product:colour")).map((color) => clean(record(color)?.name ?? color, 150)).filter(Boolean).join(" ");
   const categoryText = list(product?.category ?? group?.category).map((category) => clean(category)).join(" ");
   const patternText = clean(product?.pattern);
-  const colors = inferColors(colorText || name);
+  const explicitColors = inferColors(colorText);
+  const colors = explicitColors.length ? explicitColors : inferColors(name);
   const imageValues = list(product?.image).map((image) => {
     const entry = record(image);
     return clean(entry?.contentUrl ?? entry?.url ?? image, 2048);

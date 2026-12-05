@@ -30,3 +30,6 @@ jobs:
 
       - name: Build web application
         run: npm run build:web
+
+      - name: Check mobile TypeScript
+        run: npm exec --workspace=@swatchwell/mobile -- tsc --noEmit

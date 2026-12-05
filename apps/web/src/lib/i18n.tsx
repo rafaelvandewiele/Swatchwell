@@ -14,6 +14,8 @@ type Dictionary = Record<string, string>
 
 const translations: Record<Language, Dictionary> = {
   en: {
+    "No reliable colour was found. Choose the correct colour manually.": "No reliable colour was found. Choose the correct colour manually.",
+    "The garment category could not be detected. Select the correct category.": "The garment category could not be detected. Select the correct category.",
     "IMPORT FROM A PRODUCT LINK": "IMPORT FROM A PRODUCT LINK",
     "Import product": "Import product",
     "Importing product…": "Importing product…",
@@ -106,6 +108,8 @@ const translations: Record<Language, Dictionary> = {
     "Trips can be planned for up to 31 days.": "Trips can be planned for up to 31 days.",
   },
   nl: {
+    "No reliable colour was found. Choose the correct colour manually.": "Er is geen betrouwbare kleur gevonden. Kies zelf de juiste kleur.",
+    "The garment category could not be detected. Select the correct category.": "De kledingcategorie kon niet worden herkend. Kies de juiste categorie.",
     "IMPORT FROM A PRODUCT LINK": "IMPORTEREN VIA PRODUCTLINK",
     "Import product": "Product importeren",
     "Importing product…": "Product wordt geïmporteerd…",
@@ -810,6 +814,8 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Wordt alleen gebruikt voor je persoonlijke inzichten over kostprijs per draagbeurt.",
   },
   fr: {
+    "No reliable colour was found. Choose the correct colour manually.": "Aucune couleur fiable n’a été trouvée. Choisissez la bonne couleur manuellement.",
+    "The garment category could not be detected. Select the correct category.": "La catégorie du vêtement n’a pas été détectée. Sélectionnez la catégorie correcte.",
     "IMPORT FROM A PRODUCT LINK": "IMPORTER DEPUIS UN LIEN PRODUIT",
     "Import product": "Importer le produit",
     "Importing product…": "Importation du produit…",
@@ -1513,6 +1519,8 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Utilisé uniquement pour vos analyses privées du coût par port.",
   },
   de: {
+    "No reliable colour was found. Choose the correct colour manually.": "Es wurde keine verlässliche Farbe gefunden. Wähle die richtige Farbe manuell.",
+    "The garment category could not be detected. Select the correct category.": "Die Kleidungskategorie konnte nicht erkannt werden. Wähle die richtige Kategorie.",
     "IMPORT FROM A PRODUCT LINK": "ÜBER EINEN PRODUKTLINK IMPORTIEREN",
     "Import product": "Produkt importieren",
     "Importing product…": "Produkt wird importiert…",

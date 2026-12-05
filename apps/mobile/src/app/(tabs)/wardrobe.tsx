@@ -241,6 +241,7 @@ export default function WardrobeScreen() {
       if (!isCurrent()) return;
 
       if (!user) {
+        ownerRef.current = null;
         setItems([]);
         setPhotoUrls({});
         setCurrentUserId(null);
@@ -396,7 +397,7 @@ export default function WardrobeScreen() {
   }
 
   async function importProduct() {
-    if (!supabase || !currentUserId || !productLink.trim() || importing || saving) return;
+    if (!supabase || !currentUserId || loading || !productLink.trim() || importing || saving) return;
     const owner = currentUserId;
     const generation = ++importVersion.current;
     const current = () => generation === importVersion.current && ownerRef.current === owner;
@@ -420,9 +421,12 @@ export default function WardrobeScreen() {
         sourceUrl: data.sourceUrl,
         imageUri: photo,
       }));
-      setImportNotice(photo
-        ? 'Review the imported details before saving. Colours and patterns are estimates.'
-        : 'Product details imported. No photo was available; you can choose one manually.');
+      setImportNotice([
+        'Review the imported details before saving. Colours and patterns are estimates.',
+        !colors.length ? 'No colour was detected; select it manually.' : '',
+        !data.category ? 'Select the correct category.' : '',
+        !photo ? 'No photo was available; you can choose one manually.' : '',
+      ].filter(Boolean).join(' '));
     } catch {
       if (current()) setImportNotice('Could not import this product. Try a supported shop or add it manually.');
     } finally {
@@ -674,7 +678,7 @@ export default function WardrobeScreen() {
           </View>
         </View>
 
-        <Pressable style={styles.addButton} onPress={openNewItem}>
+        <Pressable style={styles.addButton} disabled={loading || !currentUserId} onPress={openNewItem}>
           <Text style={styles.addButtonText}>＋  Add garment</Text>
         </Pressable>
 

@@ -20,10 +20,23 @@ describe("product metadata", () => {
     expect(parseProduct('<script type="application/ld+json">{"@type":"WebPage","relatedLink":{"@type":"Product","name":"Unrelated"}}</script>', url)).toBeNull();
   });
   it("prefers an explicitly matching product variant, without mixing colours", () => {
-    const group = { "@type": "ProductGroup", name: "Oxford shirt", hasVariant: [{ "@type": "Product", name: "Red shirt", color: "red", url: "/shirt.html?color=red" }, { "@type": "Product", name: "Blue shirt", color: "blue", url: "/shirt.html?color=blue" }] };
+    const group = { "@type": "ProductGroup", name: "Oxford shirt", hasVariant: [{ "@type": "Product", name: "Red shirt", color: "red", url: "/eu/shirt.html?color=red" }, { "@type": "Product", name: "Blue shirt", color: "blue", url: "/eu/shirt.html?color=blue" }] };
     const html = '<script type="application/ld+json">' + JSON.stringify(group) + "</script>";
     expect(parseProduct(html, new URL(url.href + "?color=blue"))?.colors).toEqual(["#416A9B"]);
     expect(parseProduct(html, url)?.colors).toEqual([]);
+    expect(parseProduct(html, new URL(url.href + "?utm_source=example&color=blue"))?.colors).toEqual(["#416A9B"]);
+    expect(parseProduct(html, new URL(url.href + "?color=green"))?.colors).toEqual([]);
+  });
+  it("rejects ambiguous unrelated products on a listing page", () => {
+    const html = '<script type="application/ld+json">' + JSON.stringify([
+      { "@type": "Product", name: "Red shirt", url: "/eu/red.html" },
+      { "@type": "Product", name: "Blue shirt", url: "/eu/blue.html" },
+    ]) + "</script>";
+    expect(parseProduct(html, url)).toBeNull();
+  });
+  it("uses explicit product colour metadata before title and recognises solid patterns", () => {
+    const html = '<meta property="og:type" content="product"><meta property="og:title" content="Solid white shirt"><meta property="product:color" content="navy">';
+    expect(parseProduct(html, url)).toMatchObject({ colors: ["#172D50"], pattern: "solid" });
   });
   it("supports product Open Graph metadata and decodes entities", () => {
     expect(parseProduct('<meta content="product" property="og:type"><meta property="og:title" content="White &amp; navy striped shirt"><meta property="og:image" content="/a.jpg">', url)).toMatchObject({name: "White & navy striped shirt", colors: ["#FFFFFF", "#172D50"], pattern: "striped"});
