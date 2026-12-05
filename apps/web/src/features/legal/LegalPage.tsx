@@ -2,6 +2,7 @@ import { useI18n } from "../../lib/i18n";
 import { LEGAL_LINKS, getLegalDocument, type LegalKind } from "./legal-copy";
 import { LEGAL_DETAILS, legalFieldLabel, legalReady, operatorFields, type LegalField } from "./operator-details";
 import "./LegalPage.css";
+import { WithdrawalLink } from "./WithdrawalPage";
 
 const ui={
   "en": {
@@ -71,7 +72,7 @@ const extraFields:Record<LegalKind,readonly LegalField[]>={
 };
 export function LegalLinks(){
   const {language}=useI18n();
-  return <>{LEGAL_LINKS.map(link=><a key={link.kind} href={link.href}>{getLegalDocument(link.kind,language).title}</a>)}</>;
+  return <>{LEGAL_LINKS.map(link=><a key={link.kind} href={link.href}>{getLegalDocument(link.kind,language).title}</a>)}<WithdrawalLink/></>;
 }
 export default function LegalPage({kind}:{kind:LegalKind}){
   const {language}=useI18n();
@@ -83,7 +84,7 @@ export default function LegalPage({kind}:{kind:LegalKind}){
     </header>
     <div className="legal-document-layout">
       <aside className="legal-toc"><nav aria-label={c.onThis}><h2>{c.onThis}</h2><ol>{doc.sections.map(section=><li key={section.id}><a href={"#"+section.id}>{section.title}</a></li>)}<li><a href="#operator-details">{c.details}</a></li></ol></nav></aside>
-      <div className="legal-document-content">{doc.sections.map((section,index)=><section id={section.id} key={section.id}><h2><span aria-hidden="true">{String(index+1).padStart(2,"0")}</span>{section.title}</h2>{section.body.split("\n").map((paragraph,i)=><p key={i}>{paragraph}</p>)}</section>)}
+      <div className="legal-document-content">{kind==="subscription"&&<WithdrawalLink className="site-text-link"/>}{doc.sections.map((section,index)=><section id={section.id} key={section.id}><h2><span aria-hidden="true">{String(index+1).padStart(2,"0")}</span>{section.title}</h2>{section.body.split("\n").map((paragraph,i)=><p key={i}>{paragraph}</p>)}</section>)}
         <section id="operator-details"><h2>{c.details}</h2><dl className="legal-details">{fields.map(key=><div key={key}><dt>{legalFieldLabel(key,language)}</dt><dd className={LEGAL_DETAILS[key]?"":"legal-missing"}>{LEGAL_DETAILS[key] || "["+c.missing+"]"}</dd></div>)}</dl></section>
         <div className="legal-reference-links">
           {kind==="privacy"&&<><a href="https://www.gegevensbeschermingsautoriteit.be/">{c.authority}</a><a href="https://eur-lex.europa.eu/eli/reg/2016/679/oj">{c.gdpr}</a></>}
