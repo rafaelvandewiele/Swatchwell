@@ -1,6 +1,7 @@
 import { retailerUrl } from "./product.ts";
 import { fetchRetailerProduct, ProductImportError, readBounded } from "./fetch-product.ts";
 import { createImportLimiter } from "./limiter.ts";
+import { reserveDailyQuota } from "./quota.ts";
 
 const reserveImport = createImportLimiter();
 
@@ -47,6 +48,12 @@ Deno.serve(async (req) => {
   if (!release) return json(origin, { error: "rate_limited" }, 429);
 
   try {
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!serviceKey) return json(origin, { error: "import_unavailable" }, 503);
+    let allowed: boolean;
+    try { allowed = await reserveDailyQuota(projectUrl, serviceKey, userId); }
+    catch { return json(origin, { error: "import_unavailable" }, 503); }
+    if (!allowed) return json(origin, { error: "daily_limit" }, 429);
     return json(origin, await fetchRetailerProduct(target));
   } catch (error) {
     return json(origin, { error: error instanceof ProductImportError ? error.code : "retailer_unavailable" }, 422);
