@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
+import {beginWearRead,invalidateWear,beginWearMutation,finishWearMutation,acceptWearRead,type WearScopeState} from "./wear-snapshot.mjs";
 import type { OutfitWearRecord } from "./rotation";
 import type { GarmentWearEvent } from "../wardrobe-insights/insights";
 
@@ -12,7 +13,7 @@ export type WearCommand =
 type Kind="outfit"|"garment";
 type Entry=OutfitWearRecord|GarmentWearEvent;
 type Snapshot<T>={account:string;revision:number;rows:T[]};
-type Scope<T>={snapshot:Snapshot<T>|null;busy:boolean;refresh:()=>Promise<void>};
+type Scope<T>=WearScopeState<Snapshot<T>>&{refresh:()=>Promise<void>;schedule:()=>void};
 type Problem="unavailable"|"uncertain"|"changed";
 const EMPTY:never[]=[];
 
@@ -46,11 +47,13 @@ async function readRows<T extends Entry>(account:string,kind:Kind):Promise<T[]>{
  const fields=kind==="outfit"?"id,item_ids,outfit_name,worn_on,created_at":"id,item_id,worn_on";
  const rows:T[]=[];
  // Stable ID ordering across pages; a concurrent mutation changes the revision.
- for(let offset=0;offset<100000;offset+=500){
+ for(let offset=0;offset<100000;){
   const {data,error}=await supabase.from(table).select(fields).eq("user_id",account).order("id").range(offset,offset+499);
   if(error||!data)throw error??new Error("unavailable");
   rows.push(...(data as unknown as T[]));
-  if(data.length<500)return rows.sort((a,b)=>b.worn_on.localeCompare(a.worn_on)||b.id.localeCompare(a.id));
+  if(data.length===0)return rows.sort((a,b)=>b.worn_on.localeCompare(a.worn_on)||b.id.localeCompare(a.id));
+  // The API may cap rows below the requested page size; only an empty page ends the read.
+  offset+=data.length;
  }
  throw new Error("history_limit");
 }
@@ -63,14 +66,13 @@ export function useWearHistory<T extends Entry>(account:string|null,enabled:bool
   setSnapshot(null);setBusy(false);setProblem(null);setLegacy(false);setLoading(Boolean(account&&enabled));
   if(!account||!enabled||!supabase)return;
   const client=supabase;
-  let active=true,generation=0,timer:ReturnType<typeof setTimeout>|undefined;
-  const scope:Scope<T>={snapshot:null,busy:false,refresh:async()=>{}};
+  let active=true,timer:ReturnType<typeof setTimeout>|undefined;
+  const scope:Scope<T>={snapshot:null,busy:false,pending:false,generation:0,refresh:async()=>{},schedule:()=>{}};
   scopeRef.current=scope;
-  const invalidate=()=>{scope.snapshot=null;setSnapshot(null);generation++;};
   scope.refresh=async()=>{
-   if(!active)return;
-   const version=++generation;scope.snapshot=null;setSnapshot(null);setLoading(true);
-   const current=()=>active&&version===generation&&scopeRef.current===scope;
+   if(!active||scopeRef.current!==scope)return;
+   const version=beginWearRead(scope);setSnapshot(null);setLoading(true);
+   const current=()=>active&&version===scope.generation&&scopeRef.current===scope;
    try{
     const before=await readRevision(account);
     if(!current())return;
@@ -78,24 +80,25 @@ export function useWearHistory<T extends Entry>(account:string|null,enabled:bool
     if(!current())return;
     const after=await readRevision(account);
     if(!current())return;
-    if(before!==after){setProblem("changed");return;}
     const next={account,revision:after,rows};
-    scope.snapshot=next;setSnapshot(next);
+    if(!acceptWearRead(scope,version,before,after,next)){setProblem("changed");return;}
+    setSnapshot(next);
    }catch{if(current())setProblem("unavailable");}
    finally{if(current())setLoading(false);}
   };
   const schedule=()=>{
-   if(!active)return;
-   invalidate();
+   if(!active||scopeRef.current!==scope)return;
+   if(!invalidateWear(scope))return; // preserve the notification until the write finishes
+   setSnapshot(null);setLoading(true);
    if(timer!==undefined)clearTimeout(timer);
-   // Mutations refresh explicitly on completion. Never run a read that
-   // could publish a pre-mutation snapshot while the operation is in flight.
-   if(scope.busy)return;
    timer=setTimeout(()=>{if(active&&!scope.busy)void scope.refresh();},100);
   };
+  scope.schedule=schedule;
   const {data:auth}=client.auth.onAuthStateChange((_event,session)=>{
    if(session?.user.id!==account||!session.user.email_confirmed_at){
-    invalidate();setLoading(false);
+    scope.generation++;scope.snapshot=null;
+    if(scopeRef.current===scope)scopeRef.current=null;
+    setSnapshot(null);setLoading(false);setBusy(false);
     if(timer!==undefined)clearTimeout(timer);
    }
   });
@@ -107,7 +110,7 @@ export function useWearHistory<T extends Entry>(account:string|null,enabled:bool
   window.addEventListener("focus",focus);
   void scope.refresh();
   return()=>{
-   active=false;generation++;scope.snapshot=null;
+   active=false;scope.generation++;scope.snapshot=null;
    if(scopeRef.current===scope)scopeRef.current=null;
    if(timer!==undefined)clearTimeout(timer);
    window.removeEventListener("focus",focus);
@@ -119,8 +122,8 @@ export function useWearHistory<T extends Entry>(account:string|null,enabled:bool
  async function mutate(command:WearCommand){
   const scope=scopeRef.current;
   // Compare to the exact snapshot rendered by this handler, not a newer ref.
-  if(!account||!enabled||!visible||!scope||scope.snapshot!==visible||scope.busy)return false;
-  scope.busy=true;scope.snapshot=null;setSnapshot(null);setBusy(true);setProblem(null);setLegacy(false);
+  if(!account||!enabled||!visible||!scope||!beginWearMutation(scope,visible))return false;
+  setSnapshot(null);setBusy(true);setProblem(null);setLegacy(false);
   let applied=false,legacyPreserved=false,failed:Problem|null=null;
   try{
    const {data,error}=await invoke(account,{...command,expectedRevision:visible.revision});
@@ -135,9 +138,10 @@ export function useWearHistory<T extends Entry>(account:string|null,enabled:bool
    if(scopeRef.current===scope){
     await scope.refresh();
     if(scopeRef.current===scope){
-     scope.busy=false;setBusy(false);
+     const deferred=finishWearMutation(scope);setBusy(false);
      if(failed)setProblem(failed);
      if(legacyPreserved)setLegacy(true);
+     if(deferred)scope.schedule();
     }
    }
   }
@@ -147,7 +151,7 @@ export function useWearHistory<T extends Entry>(account:string|null,enabled:bool
   const scope=scopeRef.current;
   if(scope&&!scope.busy){setProblem(null);void scope.refresh();}
  }
- return {rows:visible?.rows??(EMPTY as T[]),ready:Boolean(visible)&&!busy,loading,busy,problem,legacy,mutate,reload};
+ return {rows:visible?.rows??(EMPTY as T[]),ready:Boolean(visible)&&!busy,hasSnapshot:Boolean(visible),loading,busy,problem,legacy,mutate,reload};
 }
 
 const messages={

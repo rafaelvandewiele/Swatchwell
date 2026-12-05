@@ -156,7 +156,7 @@ export default function WardrobeInsights({ isPremium, onSignIn, accountId }: Pro
     {error && <p className="insights-message is-error" role="alert">{error}</p>}
     {notice && <p className="insights-message" role="status">{notice}</p>}
     {wear.problem&&<p role="alert">{wearMessage(language,wear.problem)} <button type="button" disabled={wear.busy} onClick={wear.reload}>{wearMessage(language,"reload")}</button></p>}
-    {(loading||wear.loading) ? <p>{t("Loading your wardrobe insights...")}</p> : <>
+    {(loading||wear.loading||wear.busy) ? <p>{t("Loading your wardrobe insights...")}</p> : !wear.hasSnapshot ? null : <>
       <div className="insights-stats">
         <article><span>{t("WARDROBE PIECES")}</span><strong>{wardrobe.length}</strong><small>{t("Items in your collection")}</small></article>
         <article><span>{t("RECORDED WEARS")}</span><strong>{totalWearEvents}</strong><small>{t("User-confirmed garment wears")}</small></article>
