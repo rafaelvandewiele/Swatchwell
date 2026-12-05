@@ -171,7 +171,7 @@ function imageViewScore(url: URL, sku?: string): number {
   const stem = filename.replace(/\.[a-z0-9]+$/i, "");
   const tokens = (sku ? stem.slice(sku.length) : stem).split(/[^a-z0-9]+/);
   const has = (...words: string[]) => words.some(word => tokens.includes(word));
-  if (has("swatch", "placeholder", "icon", "banner", "spinner", "loading", "sizeguide", "thumbnail", "thumb")) return -100;
+  if (has("swatch", "chip", "placeholder", "icon", "banner", "spinner", "loading", "sizeguide", "thumbnail", "thumb")) return -100;
   if (has("detail", "details", "closeup", "macro", "feature", "features", "zoom")) return -100;
   if (sku && has("collar", "cuff", "fabric", "texture", "logo")) return -100;
   if (!sku && /(?:^|[_-])(?:logo|swatch|collar|cuff|fabric|texture)(?:[_-]\d+)?$/.test(stem)) return -100;
@@ -224,7 +224,10 @@ function rankProductImages(raw: string[], page: URL): string[] {
       const assetId = retailer === "uniqlo" ? allowed.url.pathname.match(/\/imagesgoods\/(\d{5,})\//i)?.[1] : undefined;
       if (uniqloId && assetId && uniqloId !== assetId) continue;
       if (uniqloCode && colour && colour !== uniqloCode) continue;
-      candidates.push({url: allowed.url, score: score + (uniqloCode && colour === uniqloCode ? 80 : 0), resolution: imageResolution(allowed.url), index});
+      // The product-specific CDN image "goods_CC_ID.jpg" is the primary
+      // full garment view. Colour chips and gallery detail assets are not.
+      const primaryUniqlo = retailer === "uniqlo" && !!colour && /goods_\d{2}_\d{5,}\.(?:jpg|jpeg|png|webp)$/i.test(filename);
+      candidates.push({url: allowed.url, score: score + (uniqloCode && colour === uniqloCode ? 80 : 0) + (primaryUniqlo ? 50 : 0), resolution: imageResolution(allowed.url), index});
     } catch { /* Invalid image URL. */ }
   }
   // Prefer proven colour-specific photos to generic OG/model photos.
