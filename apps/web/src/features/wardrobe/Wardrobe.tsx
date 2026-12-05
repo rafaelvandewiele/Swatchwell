@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './Wardrobe.css'
-import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, type GarmentPattern } from '@swatchwell/shared'
+import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, PRODUCT_IMPORT_MESSAGES, productImportErrorCode, type GarmentPattern } from '@swatchwell/shared'
 import { importWardrobeProduct, estimatePhotoColours } from './product-import'
 import { combineProductColours } from './photo-colours'
 import { supabase } from '../../lib/supabase'
@@ -252,11 +252,8 @@ export default function Wardrobe() {
       setImportNotice(notices.join(' '))
     } catch (error) {
       if (!current()) return
-      const message = error instanceof Error ? error.message : ''
-      setError(t(message === 'unsupported_retailer'
-        ? 'This shop is not supported yet. You can still add the piece manually.'
-        : message === 'rate_limited' ? 'Too many import requests. Try again in a minute.'
-        : 'Could not import this product. Check the link or add the piece manually.'))
+      const code = productImportErrorCode(error instanceof Error ? error.message : '')
+      setImportNotice(t(PRODUCT_IMPORT_MESSAGES[code]))
     } finally {
       if (current()) setImporting(false)
     }
@@ -527,7 +524,8 @@ export default function Wardrobe() {
                   {t(importing ? 'Importing product…' : 'Import product')}
                 </button>
                 <p className="wardrobe-field-hint">{t('Paste a supported shop’s product link to fill in the details and photo, or enter them manually.')}</p>
-                {importNotice && <p className="wardrobe-field-hint" role="status">{importNotice}</p>}
+                <p className="wardrobe-field-hint">{t('Verified examples: Charles Tyrwhitt and Colorful Standard. Other shops may block automatic import.')}</p>
+                {importNotice && <p className="wardrobe-field-hint" role="status" aria-live="polite">{importNotice}</p>}
               </div>
             )}
             {draft.sourceUrl && <p className="wardrobe-field-hint wardrobe-import-source">{t('Imported from')}: {draft.sourceUrl}</p>}

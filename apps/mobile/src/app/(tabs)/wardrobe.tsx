@@ -1,5 +1,5 @@
 import { File } from 'expo-file-system';
-import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, type GarmentPattern, type ImportedProduct } from '@swatchwell/shared';
+import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, normalizeImportedProduct, readProductImportError, productImportErrorCode, PRODUCT_IMPORT_MESSAGES, type GarmentPattern } from '@swatchwell/shared';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -404,10 +404,12 @@ export default function WardrobeScreen() {
     setImporting(true);
     setImportNotice('');
     try {
-      const { data, error } = await supabase.functions.invoke<ImportedProduct>('import-wardrobe-product', { body: { url: productLink.trim() } });
-      if (error || !data || typeof data.name !== 'string' || !Array.isArray(data.colors)) throw new Error('Import failed');
+      const { data: raw, error } = await supabase.functions.invoke<unknown>('import-wardrobe-product', { body: { url: productLink.trim() } });
+      if (error) throw new Error(await readProductImportError(error));
+      const data = normalizeImportedProduct(raw);
+      if (!data) throw new Error('import_failed');
       if (!current()) return;
-      const colors = [...new Set(data.colors.map(normalizeHex).filter((color): color is string => Boolean(color)))].slice(0, 6);
+      const colors = data.colors;
       const photo = data.image && ['image/jpeg', 'image/png', 'image/webp'].includes(data.image.contentType) && typeof data.image.base64 === 'string' && data.image.base64.length <= 2700000
         ? 'data:' + data.image.contentType + ';base64,' + data.image.base64 : null;
       setForm((previous) => ({
@@ -427,8 +429,8 @@ export default function WardrobeScreen() {
         !data.category ? 'Select the correct category.' : '',
         !photo ? 'No photo was available; you can choose one manually.' : '',
       ].filter(Boolean).join(' '));
-    } catch {
-      if (current()) setImportNotice('Could not import this product. Try a supported shop or add it manually.');
+    } catch (error) {
+      if (current()) setImportNotice(PRODUCT_IMPORT_MESSAGES[productImportErrorCode(error instanceof Error ? error.message : '')]);
     } finally {
       if (current()) setImporting(false);
     }
@@ -821,7 +823,8 @@ export default function WardrobeScreen() {
                 <Pressable style={styles.addButton} disabled={!productLink.trim() || importing || saving} onPress={() => void importProduct()}>
                   <Text style={styles.addButtonText}>{importing ? 'Importing product…' : 'Import product'}</Text>
                 </Pressable>
-                {importNotice ? <Text style={styles.helperText}>{importNotice}</Text> : null}
+                <Text style={styles.helperText}>Verified examples: Charles Tyrwhitt and Colorful Standard. Other shops may block automatic import.</Text>
+                {importNotice ? <Text accessibilityLiveRegion="polite" style={styles.helperText}>{importNotice}</Text> : null}
               </>
             )}
             {form.sourceUrl ? <Text style={styles.helperText}>Imported from: {form.sourceUrl}</Text> : null}

@@ -10,6 +10,10 @@ describe.skipIf(process.env.SWATCHWELL_LIVE_IMPORT !== "1")("live retailer produ
     ["Massimo Dutti", "https://www.massimodutti.com/nl/regular-fit-overhemd-met-fijne-strepenprint-l02107263?pelement=65420130"],
     ["Suitsupply", "https://suitsupply.com/en-be/men/shirts/light-blue-striped-widespread-collar-shirt/H7002.html"],
     ["Colorful Standard", "https://colorfulstandard.com/products/organic-button-down-shirt-shirt-polar-blue-male"],
+    ["Ralph Lauren", "https://www.ralphlauren.be/en/classic-fit-striped-poplin-shirt-100111314.html"],
+    ["Uniqlo", "https://www.uniqlo.com/be/en/products/E486578-000/00?colorDisplayCode=65"],
+    ["Zara", "https://www.zara.com/be/nl/gestreept-overhemd-met-strik-p07079320.html"],
+    ["H&M", "https://www2.hm.com/nl_be/productpage.1269599002.html"],
   ])("imports %s", async (retailer, link) => {
     const target = retailerUrl(link);
     expect(target).not.toBeNull();

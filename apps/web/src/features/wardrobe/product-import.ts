@@ -1,19 +1,13 @@
-import type { ImportedProduct } from '@swatchwell/shared'
+import { normalizeImportedProduct, readProductImportError, type ImportedProduct } from '@swatchwell/shared'
 import { supabase } from '../../lib/supabase'
 import { photoPalette } from './photo-colours'
 
 export async function importWardrobeProduct(url: string): Promise<Omit<ImportedProduct, 'image'> & { image: File | null }> {
   if (!supabase) throw new Error('not_configured')
-  const { data, error } = await supabase.functions.invoke<ImportedProduct>('import-wardrobe-product', { body: { url } })
-  if (error) {
-    if ('context' in error && error.context instanceof Response) {
-      const failure = await error.context.json().catch(() => null)
-      if (failure?.error === 'unsupported_retailer') throw new Error('unsupported_retailer')
-      if (failure?.error === 'rate_limited') throw new Error('rate_limited')
-    }
-    throw new Error('import_failed')
-  }
-  if (!data || typeof data.name !== 'string' || !data.name.trim() || !Array.isArray(data.colors)) throw new Error('invalid_product')
+  const { data: raw, error } = await supabase.functions.invoke<unknown>('import-wardrobe-product', { body: { url } })
+  if (error) throw new Error(await readProductImportError(error))
+  const data = normalizeImportedProduct(raw)
+  if (!data) throw new Error('import_failed')
   let image: File | null = null
   if (data.image && ['image/jpeg', 'image/png', 'image/webp'].includes(data.image.contentType) && typeof data.image.base64 === 'string' && data.image.base64.length <= 2_700_000) {
     try {
@@ -21,8 +15,7 @@ export async function importWardrobeProduct(url: string): Promise<Omit<ImportedP
       if (bytes.length <= 2_000_000) image = new File([bytes], 'imported-product.' + (data.image.contentType === 'image/jpeg' ? 'jpg' : data.image.contentType.split('/')[1]), { type: data.image.contentType })
     } catch { /* The other details can still be imported. */ }
   }
-  const colors = [...new Set(data.colors.filter((color) => typeof color === 'string' && /^#[\da-f]{6}$/i.test(color)))].slice(0, 6)
-  return { ...data, colors, image }
+  return { ...data, image }
 }
 
 // Local colour fallback: not garment segmentation. Always review the estimate.
