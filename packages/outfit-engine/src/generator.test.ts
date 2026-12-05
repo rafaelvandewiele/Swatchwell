@@ -141,7 +141,7 @@ describe("Outfit generator", () => {
       expect(result).toHaveLength(1);
       expect(result[0].items).toContain(top);
       expect(isCompleteLayeredOutfit(result[0].items)).toBe(true);
-      expect(result[0].harmony.normalizedGarments.find(item => item.id === top.id)?.extraColors).toEqual(["#FFFFFF"]);
+      expect(result[0].harmony.normalizedGarments.find(item => item.id === top.id)?.extraColors).toEqual(["#ffffff"]);
     }
     expect(isCompleteLayeredOutfit([shirt,polo,...layers])).toBe(false);
   });
