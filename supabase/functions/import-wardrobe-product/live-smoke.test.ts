@@ -8,6 +8,8 @@ describe.skipIf(process.env.SWATCHWELL_LIVE_IMPORT !== "1")("live retailer produ
   it.each([
     ["Charles Tyrwhitt", "https://www.charlestyrwhitt.com/eu/en_IE/non-iron-herringbone-stripe-shirt-%E2%80%93-light-blue/FOH0004LBU.html"],
     ["Massimo Dutti", "https://www.massimodutti.com/nl/regular-fit-overhemd-met-fijne-strepenprint-l02107263?pelement=65420130"],
+    ["Suitsupply", "https://suitsupply.com/en-be/men/shirts/light-blue-striped-widespread-collar-shirt/H7002.html"],
+    ["Colorful Standard", "https://colorfulstandard.com/products/organic-button-down-shirt-shirt-polar-blue-male"],
   ])("imports %s", async (retailer, link) => {
     const target = retailerUrl(link);
     expect(target).not.toBeNull();
@@ -39,7 +41,7 @@ describe.skipIf(process.env.SWATCHWELL_LIVE_IMPORT !== "1")("live retailer produ
     expect(result.name.length).toBeGreaterThan(0);
     expect(result.category).toBe("Shirts");
     expect(result.colors.length).toBeGreaterThan(0);
-    expect(["striped", "herringbone"]).toContain(result.pattern);
+    if (retailer !== "Colorful Standard") expect(["striped", "herringbone"]).toContain(result.pattern);
     expect(result.image).not.toBeNull();
   }, 20_000);
 });

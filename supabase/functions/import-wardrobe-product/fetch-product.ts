@@ -1,4 +1,4 @@
-import { parseProduct, retailerUrl } from "./product.ts";
+import { parseProduct, parseShopifyProduct, retailerUrl, shopifyProductEndpoint } from "./product.ts";
 
 export async function readBounded(response: Response, maxBytes: number): Promise<Uint8Array> {
   if (!response.body) throw new Error("Missing body");
@@ -26,13 +26,13 @@ export async function readBounded(response: Response, maxBytes: number): Promise
 
 // Fixed HTTPS retailer/CDN allowlists and checked redirect hops prevent arbitrary URL fetching.
 // No cookies, user tokens or API keys are forwarded to external sites.
-async function getRetailerResponse(url: URL, retailer: string, image: boolean, signal: AbortSignal, fetcher: typeof fetch) {
+async function getRetailerResponse(url: URL, retailer: string, image: boolean, signal: AbortSignal, fetcher: typeof fetch, accept?: string) {
   let next = url;
   for (let hop = 0; hop <= 3; hop++) {
     if (!retailerUrl(next.href, retailer, image)) throw new Error("Unsupported host");
     const response = await fetcher(next.href, {
       redirect: "manual", signal,
-      headers: { Accept: image ? "image/jpeg,image/png,image/webp" : "text/html,application/xhtml+xml" },
+      headers: { Accept: accept ?? (image ? "image/jpeg,image/png,image/webp" : "text/html,application/xhtml+xml") },
     });
     if ([301, 302, 303, 307, 308].includes(response.status)) {
       const location = response.headers.get("location");
@@ -70,15 +70,30 @@ export class ProductImportError extends Error {
 
 export async function fetchRetailerProduct(target: { url: URL; retailer: string }, fetcher: typeof fetch = fetch) {
   const signal = AbortSignal.timeout(14000);
+  let pageUrl = target.url;
+  let product: ReturnType<typeof parseProduct> = null;
+  const endpoint = shopifyProductEndpoint(target.url, target.retailer);
+  if (endpoint) {
+    const data = await getRetailerResponse(endpoint, target.retailer, false, signal, fetcher, "application/json");
+    const contentType = data.response.headers.get("content-type") ?? "";
+    if (!/^application\/json(?:;|$)/i.test(contentType)) {
+      await data.response.body?.cancel();
+      throw new ProductImportError("not_a_product");
+    }
+    const value = JSON.parse(new TextDecoder().decode(await readBounded(data.response, 1_500_000)));
+    product = parseShopifyProduct(value, target.url);
+  } else {
     const page = await getRetailerResponse(target.url, target.retailer, false, signal, fetcher);
+    pageUrl = page.url;
     const type = page.response.headers.get("content-type") ?? "";
     if (!/^(text\/html|application\/xhtml\+xml)(;|$)/i.test(type)) {
       await page.response.body?.cancel();
       throw new ProductImportError("not_a_product");
     }
     const html = new TextDecoder().decode(await readBounded(page.response, 2_500_000));
-    const product = parseProduct(html, page.url);
-    if (!product) throw new ProductImportError("not_a_product");
+    product = parseProduct(html, page.url);
+  }
+  if (!product) throw new ProductImportError("not_a_product");
     const { imageUrls, ...details } = product;
     const images: { contentType: string; base64: string }[] = [];
     // Try at most three distinct candidates; keep one verified, bounded image.
@@ -94,7 +109,7 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
       } catch { /* metadata is still useful if a shop blocks its images */ }
     }
     // Store a shareable product path, not tracking parameters or tokens from the pasted link.
-    const source = new URL(page.url.href);
+    const source = new URL(pageUrl.href);
     for (const key of [...source.searchParams.keys()]) if (!/^(color|colour|colorid|colourid|variant|sku|pid|pelement|selectedcolor)$/i.test(key)) source.searchParams.delete(key);
     source.hash = "";
     return { ...details, sourceUrl: source.href, image: images[0] ?? null };

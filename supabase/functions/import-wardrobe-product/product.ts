@@ -13,6 +13,8 @@ const shops: Record<string, { pages: string[]; images: string[] }> = {
   arket: { pages: ["arket.com", "www.arket.com"], images: ["media.arket.com", "image.hm.com"] },
   as: { pages: ["asos.com", "www.asos.com"], images: ["images.asos-media.com"] },
   dickies: { pages: ["dickieslife.com", "www.dickieslife.com", "dickies.com", "www.dickies.com"], images: ["images.dickies.com", "dickieslife.com", "www.dickieslife.com"] },
+  colorfulstandard: { pages: ["colorfulstandard.com", "www.colorfulstandard.com"], images: ["cdn.shopify.com"] },
+  portugueseflannel: { pages: ["portugueseflannel.com", "www.portugueseflannel.com"], images: ["cdn.shopify.com"] },
 };
 
 export function retailerUrl(value: string, retailer?: string, image = false): { url: URL; retailer: string } | null {
@@ -73,7 +75,7 @@ function matches(text: string, expression: string) {
 }
 const colourNames: [string, string][] = [
   ["navy(?: blue)?|marine(?:blauw|blau)?|bleu marine|donkerblauw|dunkelblau|midnight blue", "#172D50"],
-  ["light blue|sky blue|lichtblauw|hemelsblauw|hellblau|bleu clair|bleu ciel", "#A9C9E9"],
+  ["light blue|sky blue|polar blue|lichtblauw|hemelsblauw|hellblau|bleu clair|bleu ciel", "#A9C9E9"],
   ["petroleumblauw|eendenblauw|petrol(?: blue)?|bleu petrole|petrolblau", "#285E6B"],
   ["mid blue|medium blue|middenblauw|mittelblau", "#608DBF"],
   ["dark green|donkergroen|dunkelgrun|vert fonce|forest green", "#244A36"],
@@ -232,4 +234,44 @@ export function parseProduct(html: string, page: URL) {
     try { return [new URL(value, page).href]; } catch { return []; }
   }))].slice(0, 8);
   return { name, brand, colors, category: inferCategory(fullName) ?? inferCategory(categoryText), pattern: inferPattern(patternText + " " + fullName), imageUrls };
+}
+
+// Shopify's documented, public storefront Product Ajax API. Only known Shopify
+// retailer domains are enabled; never construct requests to arbitrary shops.
+export function shopifyProductEndpoint(page: URL, retailer: string): URL | null {
+  if (!["colorfulstandard", "portugueseflannel"].includes(retailer) || !retailerUrl(page.href, retailer)) return null;
+  const match = page.pathname.match(/^\/(?:([a-z]{2}(?:-[a-z]{2})?)\/)?(?:collections\/[a-z0-9-]+\/)?products\/([a-z0-9][a-z0-9-]{0,180})\/?$/i);
+  if (!match) return null;
+  return new URL((match[1] ? "/" + match[1] : "") + "/products/" + match[2] + ".js", page.origin);
+}
+
+export function parseShopifyProduct(value: unknown, page: URL) {
+  const product = record(value);
+  if (!product || !/^\d+$/.test(String(product.id ?? "")) || typeof product.handle !== "string" ||
+    !page.pathname.replace(/\/$/, "").endsWith("/products/" + product.handle)) return null;
+  const title = clean(product.title, 300);
+  if (!title) return null;
+  const type = clean(product.type);
+  const variants = list(product.variants).slice(0, 250).map(record).filter((entry): entry is RecordValue => !!entry);
+  const variantId = page.searchParams.get("variant");
+  const variant = variantId ? variants.find(entry => String(entry.id) === variantId) : undefined;
+  const options = list(product.options).map(record).filter((entry): entry is RecordValue => !!entry);
+  const colorOption = options.find(option => /^(?:colou?r|kleur|couleur|farbe)$/i.test(clean(option.name)));
+  const index = Number(colorOption?.position ?? (colorOption ? options.indexOf(colorOption) + 1 : 0));
+  const colorValues = colorOption ? [...new Set(list(colorOption.values).map(value => clean(value)).filter(Boolean))] : [];
+  const selectedColor = variant && index >= 1 && index <= 3 ? clean(list(variant.options)[index - 1] ?? variant["option" + index]) : "";
+  const colors = inferColors(selectedColor || (colorValues.length === 1 ? colorValues[0] : title));
+  const featured = record(variant?.featured_image);
+  const variantImage = clean(featured?.src ?? featured?.url ?? variant?.featured_image, 2048);
+  const primary = clean(product.featured_image, 2048);
+  const ambiguous = colorValues.length > 1 || (variantId !== null && !variant);
+  const rawImages = variantImage ? [variantImage] : ambiguous ? [] : [primary, ...list(product.images).map(image => clean(record(image)?.src ?? image, 2048))];
+  const imageUrls = [...new Set(rawImages.filter(Boolean).flatMap(url => {
+    try { return [new URL(url, page).href]; } catch { return []; }
+  }))].slice(0, 8);
+  return {
+    name: title.slice(0, 70), brand: clean(product.vendor, 50), colors,
+    category: inferCategory(type) ?? inferCategory(title),
+    pattern: inferPattern(title + " " + type), imageUrls,
+  };
 }
