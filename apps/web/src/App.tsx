@@ -14,9 +14,13 @@ import { isPremiumFeature } from "./features/premium/premium-access";
 import { usePremiumAccess } from "./features/premium/usePremiumAccess";
 import ColorProfile from "./features/color-profile/ColorProfile";
 import AuthPanel from "./features/auth/AuthPanel";
+import MarketingSite from "./features/marketing/MarketingSite";
+import { marketingText } from "./features/marketing/marketing-copy";
+import DashboardStart from "./features/dashboard/DashboardStart";
+import { ROUTES, authHref, isPublicPage, isAuthPage, isDashboardPage, pageFromPath, postAuthDestination, readAuthLink, returnPathFromSearch, type Page } from "./lib/routes";
 import SettingsPage from "./features/settings/SettingsPage";
 import LegalPage from "./features/legal/LegalPage";
-import { supabase } from "./lib/supabase";
+import { supabase, initialAuthLink } from "./lib/supabase";
 import { loadUserStyleData } from "./lib/user-style-data";
 import type { StoredColorProfile } from "./features/color-profile/color-profile";
 import { getWardrobePhotoUrl } from "./lib/wardrobe-photos";
@@ -28,22 +32,6 @@ import {
 
 import { getSeasonLabel } from "./features/color-profile/color-profile";
 import { useI18n, translateCategory, type Language } from "./lib/i18n";
-
-type Page =
-  | "Overview"
-  | "My wardrobe"
-  | "Color analysis"
-  | "Outfits"
-  | "Weekly planner"
-  | "Wardrobe insights"
-  | "Travel capsule"
-  | "Outfit history"
-  | "Colour combinations"
-  | "Settings"
-  | "Privacy policy"
-  | "Terms and conditions"
-  | "Cookie policy"
-  | "Confirm account deletion";
 
 const navigation: { name: Page; icon: string }[] = [
   { name: "Overview", icon: "◫" },
@@ -79,18 +67,11 @@ interface DashboardWardrobeItem {
 
 function App() {
   const { t, language, setLanguage } = useI18n();
-  const pageFromPath = (): Page => {
-    const routes: Record<string, Page> = { "/":"Overview", "/wardrobe":"My wardrobe", "/color-analysis":"Color analysis", "/outfits":"Outfits", "/weekly-planner":"Weekly planner", "/wardrobe-insights":"Wardrobe insights", "/travel-capsule":"Travel capsule", "/outfit-history":"Outfit history", "/colour-combinations":"Colour combinations", "/settings":"Settings", "/privacy":"Privacy policy", "/terms":"Terms and conditions", "/cookies":"Cookie policy", "/account-deletion/confirm":"Confirm account deletion" };
-    return routes[window.location.pathname.replace(/\/$/, "") || "/"] ?? "Overview";
-  };
-  const [page, setPage] = useState<Page>(pageFromPath);
-  const [activeNav, setActiveNav] = useState<Page>(pageFromPath());
-  const [recoveryMode, setRecoveryMode] = useState(
-    () => new URLSearchParams(window.location.search).get("type") === "recovery",
-  );
-  const [showProfile, setShowProfile] = useState(
-    () => new URLSearchParams(window.location.search).get("type") === "recovery",
-  );
+  const [page, setPage] = useState<Page>(() => initialAuthLink.callback ? "Auth callback" : pageFromPath(window.location.pathname));
+  const activeNav = navigation.some(item => item.name === page) ? page : "Overview";
+  const [recoveryMode, setRecoveryMode] = useState(initialAuthLink.recovery);
+  const [callbackReady, setCallbackReady] = useState(!initialAuthLink.callback || !supabase);
+  const [callbackError, setCallbackError] = useState(initialAuthLink.error);
   const [profileInitial, setProfileInitial] = useState("S");
 
   const [authReady, setAuthReady] = useState(!supabase);
@@ -98,7 +79,7 @@ function App() {
   const authenticatedUserIdRef = useRef<string | null>(null);
   const [accountViewVersion, setAccountViewVersion] = useState(0);
   const accountViewVersionRef = useRef(0);
-  const { access: premiumAccess, refresh: refreshPremiumAccess } = usePremiumAccess(authReady, authenticatedUserId, accountViewVersion, page);
+  const { access: premiumAccess, refresh: refreshPremiumAccess } = usePremiumAccess(authReady, isDashboardPage(page) ? authenticatedUserId : null, accountViewVersion, page);
   const isPremium = premiumAccess === "allowed";
 
   const [dashboardItems, setDashboardItems] = useState<
@@ -118,6 +99,8 @@ function App() {
     }
 
     let active = true;
+    let eventVersion = 0;
+    const client = supabase;
 
     const updateProfileInitial = (
       session: import('@supabase/supabase-js').Session | null,
@@ -155,12 +138,11 @@ function App() {
       if (session && !session.user.email_confirmed_at) {
         setProfileInitial('S');
         setRecoveryMode(false);
-        setShowProfile(false);
         setAuthReady(false);
 
         window.setTimeout(() => {
           if (active) {
-            void supabase.auth.signOut({ scope: 'local' });
+            void client.auth.signOut({ scope: 'local' }).then(({error}) => { if (active && error) setAuthReady(true); }).catch(() => { if (active) setAuthReady(true); });
           }
         }, 0);
 
@@ -170,27 +152,46 @@ function App() {
       updateProfileInitial(session);
       setAuthReady(true);
 
-      if (event === 'PASSWORD_RECOVERY') {
+      if (event === 'PASSWORD_RECOVERY' && nextUserId) {
         setRecoveryMode(true);
-        setShowProfile(true);
+        setPage("Auth callback");
+      } else if (event === 'SIGNED_OUT') {
+        setRecoveryMode(false);
       }
     };
 
-    const { data } = supabase.auth.onAuthStateChange(
-      (event, session) => handleSession(session, event),
-    );
-
-    void supabase.auth.getSession().then(({ data: sessionData, error }) => {
-      if (!active) return;
-
-      if (error) {
-        console.error('Unable to restore authentication session:', error);
-        setAuthReady(true);
-        return;
-      }
-
-      handleSession(sessionData.session, 'INITIAL_SESSION');
+    const { data } = client.auth.onAuthStateChange((event, session) => {
+      eventVersion++;
+      handleSession(session, event);
     });
+
+    // The SDK already performs URL initialization; awaiting its initialization
+    // result on a callback also detects a failed code exchange when an earlier
+    // session happens to exist. Do not manually exchange the same code again.
+    void (async () => {
+      try {
+        if (initialAuthLink.callback) {
+          const { error } = await client.auth.initialize();
+          if (active && error) setCallbackError(true);
+        }
+        const requestedAt = eventVersion;
+        const { data: sessionData, error } = await client.auth.getSession();
+        if (!active || requestedAt !== eventVersion) return;
+        if (error) {
+          if (initialAuthLink.callback) setCallbackError(true);
+          setAuthReady(true);
+          return;
+        }
+        handleSession(sessionData.session, 'INITIAL_SESSION');
+      } catch {
+        if (active) {
+          if (initialAuthLink.callback) setCallbackError(true);
+          setAuthReady(true);
+        }
+      } finally {
+        if (active) setCallbackReady(true);
+      }
+    })();
 
     return () => {
       active = false;
@@ -200,109 +201,119 @@ function App() {
 
 
 
-  function navigate(name: Page) {
-    const paths: Record<Page, string> = { "Overview":"/", "My wardrobe":"/wardrobe", "Color analysis":"/color-analysis", "Outfits":"/outfits", "Weekly planner":"/weekly-planner", "Wardrobe insights":"/wardrobe-insights", "Travel capsule":"/travel-capsule", "Outfit history":"/outfit-history", "Colour combinations":"/colour-combinations", "Settings":"/settings", "Privacy policy":"/privacy", "Terms and conditions":"/terms", "Cookie policy":"/cookies", "Confirm account deletion":"/account-deletion/confirm" };
-    window.history.pushState({}, "", paths[name]);
+  function navigate(name: Page, returnPath?: string) {
+    const path = name === "Sign in" || name === "Create account" || name === "Forgot password" ? authHref(name, returnPath) : ROUTES[name];
+    window.history.pushState({}, "", path);
     setPage(name);
-    setActiveNav(navigation.some(item => item.name === name) ? name : "Overview");
-    setShowProfile(false);
+    setRecoveryMode(false);
+    setCallbackError(false);
+    window.scrollTo(0, 0);
+  }
+
+  function openAccount() {
+    navigate(authenticatedUserId ? "Account" : "Sign in", ROUTES[page]);
   }
 
   useEffect(() => {
-    const onPopState = () => { const next = pageFromPath(); setPage(next); setActiveNav(navigation.some(item => item.name === next) ? next : "Overview"); setShowProfile(false); };
+    const onPopState = () => {
+      const link = readAuthLink(window.location);
+      setPage(link.callback ? "Auth callback" : pageFromPath(window.location.pathname));
+      // Never restore a consumed recovery link from browser history.
+      setRecoveryMode(false);
+      setCallbackError(link.callback);
+    };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
+  const destination = authReady && callbackReady
+    ? postAuthDestination(page, Boolean(authenticatedUserId), recoveryMode, callbackError, window.location.search)
+    : null;
+  useEffect(() => {
+    if (!destination) return;
+    window.history.replaceState({}, "", destination);
+    setPage(pageFromPath(destination));
+    setRecoveryMode(false);
+    window.scrollTo(0, 0);
+  }, [destination]);
+
+  useEffect(() => {
+    const publicPage = isPublicPage(page);
+    const title = page === "Home" ? "Swatchwell — Personal style, considered."
+      : (page === "Overview" ? marketingText(language,"dashboard") : t(page)) + " — Swatchwell";
+    document.title = title;
+    document.documentElement.lang = language;
+    let robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
+    if (!robots) { robots = document.createElement("meta"); robots.name = "robots"; document.head.appendChild(robots); }
+    robots.content = publicPage ? "index,follow" : "noindex,nofollow";
+    let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (publicPage) {
+      if (!canonical) { canonical = document.createElement("link"); canonical.rel = "canonical"; document.head.appendChild(canonical); }
+      canonical.href = "https://swatchwell.veyca.dev" + ROUTES[page];
+    } else canonical?.remove();
+  }, [page,language,t]);
+
   async function changeLanguage(next: Language) {
-    if (supabase) {
-      const { data: userData } = await supabase.auth.getUser();
-      if (userData.user) {
-        const { data: profile } = await supabase.from("profiles").select("first_name,last_name").eq("id", userData.user.id).maybeSingle();
-        const { error } = await supabase.rpc("update_my_profile", { p_first_name: profile?.first_name ?? "", p_last_name: profile?.last_name ?? "", p_language: next });
-        if (error) return;
-      }
-    }
+    // Public language selection should not depend on a working profile API.
+    // The preference is immediate; authenticated profiles are synced only
+    // when the same verified account is still active.
     setLanguage(next);
+    const client = supabase;
+    const accountId = authenticatedUserId;
+    if (!client || !accountId) return;
+    try {
+      const { data: userData, error: authError } = await client.auth.getUser();
+      if (authError || userData.user?.id !== accountId || !userData.user.email_confirmed_at || authenticatedUserIdRef.current !== accountId) return;
+      const { data: profile, error: profileError } = await client.from("profiles").select("first_name,last_name").eq("id", accountId).maybeSingle();
+      if (profileError || !profile || authenticatedUserIdRef.current !== accountId) return;
+      await client.rpc("update_my_profile", { p_first_name: profile.first_name ?? "", p_last_name: profile.last_name ?? "", p_language: next });
+    } catch { /* A temporary profile error should not block reading the website. */ }
   }
 
   useEffect(() => {
-    if (page !== "Overview" || !authReady) return;
-
+    if (page !== "Overview" || !authReady || recoveryMode) return;
     let active = true;
-    let generation = 0;
-    let objectUrls: string[] = [];
+    const userId = authenticatedUserId;
 
-    async function loadDashboard(userId: string | null) {
-      const current = ++generation;
-      objectUrls.forEach(URL.revokeObjectURL);
-      objectUrls = [];
-      setDashboardItems([]);
-      setDashboardPhotos({});
-      setSavedOutfitCount(0);
-      setColorProfile(null);
+    setDashboardItems([]);
+    setDashboardPhotos({});
+    setSavedOutfitCount(0);
+    setColorProfile(null);
 
-      if (!userId) return;
+    if (userId) {
+      // This effect runs outside the SDK auth-state callback. Do not start
+      // another getUser/session lookup from within that callback's lock.
+      void (async () => {
+        try {
+          const data = await loadUserStyleData();
+          if (!active || data?.userId !== userId) return;
+          const items = data.wardrobe as DashboardWardrobeItem[];
+          setDashboardItems(items);
+          setSavedOutfitCount(data.savedOutfits.length);
+          setColorProfile(data.colorProfile);
 
-      try {
-        const data = await loadUserStyleData();
-        if (!active || current !== generation || data?.userId !== userId) return;
-
-        const items = data.wardrobe as DashboardWardrobeItem[];
-        setDashboardItems(items);
-        setSavedOutfitCount(data.savedOutfits.length);
-        setColorProfile(data.colorProfile);
-
-        const photos: Record<string, string> = {};
-        for (const item of items) {
-          if (!item.imageKey) continue;
-          try {
-            const url = await getWardrobePhotoUrl(userId, item.id, item.imageKey);
-            if (!active || current !== generation) return;
-            if (url) photos[item.id] = url;
-          } catch {
-            // Ontbrekende foto's blokkeren het dashboard niet.
+          const photos: Record<string, string> = {};
+          // Only the three visible dashboard cards need signed image URLs.
+          await Promise.all(items.slice(0,3).map(async item => {
+            if (!item.imageKey) return;
+            try {
+              const url = await getWardrobePhotoUrl(userId, item.id, item.imageKey);
+              if (url && active) photos[item.id] = url;
+            } catch { /* Missing photos do not block the dashboard. */ }
+          }));
+          if (active) setDashboardPhotos(photos);
+        } catch {
+          if (active) {
+            setDashboardItems([]);
+            setDashboardPhotos({});
+            setSavedOutfitCount(0);
+            setColorProfile(null);
           }
         }
-        if (active && current === generation) setDashboardPhotos(photos);
-      } catch {
-        if (active && current === generation) {
-          setDashboardItems([]);
-          setDashboardPhotos({});
-          setSavedOutfitCount(0);
-          setColorProfile(null);
-        }
-      }
+      })();
     }
-
-    if (!supabase) {
-      setDashboardItems([]);
-      setDashboardPhotos({});
-      setSavedOutfitCount(0);
-      setColorProfile(null);
-      return () => {
-        active = false;
-        objectUrls.forEach(URL.revokeObjectURL);
-      };
-    }
-
-    const { data: authListener } = supabase.auth.onAuthStateChange(
-      (_event, session) => {
-        void loadDashboard(session?.user.email_confirmed_at ? session.user.id : null);
-      },
-    );
-
-    void supabase.auth.getSession().then(({ data }) => {
-      if (active) void loadDashboard(data.session?.user.email_confirmed_at ? data.session.user.id : null);
-    });
-
-    return () => {
-      active = false;
-      generation++;
-      authListener.subscription.unsubscribe();
-      objectUrls.forEach(URL.revokeObjectURL);
-    };
-  }, [page, authReady]);
+    return () => { active = false; };
+  }, [page, authReady, recoveryMode, authenticatedUserId, accountViewVersion]);
 
   const season = colorProfile?.analysis.season;
 
@@ -319,21 +330,46 @@ function App() {
         )
         .slice(0, 6);
 
-  if (!authReady) {
+  if (!authReady || (page === "Auth callback" && !callbackReady) || destination) {
     return (
       <div className="app-shell">
-        <div className="loading-state">{t("Checking your session...")}</div>
+        <div className="loading-state" role="status">{marketingText(language,"authCheck")}</div>
       </div>
     );
   }
 
+  if (recoveryMode && authenticatedUserId && !callbackError) {
+    return <AuthPanel key={"recovery:" + accountViewVersion} mode="update" accountId={authenticatedUserId} onLanguage={next=>void changeLanguage(next)} onRecoveryComplete={() => {
+      setRecoveryMode(false);
+      setCallbackError(false);
+      window.history.replaceState({}, "", ROUTES.Overview);
+      setPage("Overview");
+    }}/>;
+  }
+
+  if (isPublicPage(page)) {
+    return <MarketingSite page={page} signedIn={Boolean(authenticatedUserId)} onLanguage={next=>void changeLanguage(next)}>
+      {page === "Privacy policy" && <LegalPage kind="privacy"/>}
+      {page === "Terms and conditions" && <LegalPage kind="terms"/>}
+      {page === "Cookie policy" && <LegalPage kind="cookies"/>}
+    </MarketingSite>;
+  }
+
+  if (isAuthPage(page)) {
+    const mode = page === "Auth callback" ? "callback" : page === "Create account" ? "register" : page === "Forgot password" ? "forgot" : page === "Account" && authenticatedUserId ? "account" : "login";
+    return <AuthPanel key={mode + ":" + accountViewVersion} mode={mode} accountId={authenticatedUserId}
+      returnPath={returnPathFromSearch(window.location.search)} onLanguage={next=>void changeLanguage(next)}
+      onSignOut={() => { window.history.replaceState({}, "", ROUTES.Home); setPage("Home"); }}/>;
+  }
+
   return (
-    <div className="app-shell" key={(authenticatedUserId ?? 'signed-out') + ':' + accountViewVersion}>
+    <div className="app-shell" key={page === "Confirm account deletion" ? "deletion-confirmation" : (authenticatedUserId ?? 'signed-out') + ':' + accountViewVersion}>
       <aside className="sidebar">
         <a
           className="brand"
-          href="#"
+          href="/dashboard"
           onClick={(event) => {
+            if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
             event.preventDefault();
             navigate("Overview");
           }}
@@ -351,6 +387,7 @@ function App() {
           {navigation.map((item) => (
             <button
               key={item.name}
+              aria-current={page === item.name ? "page" : undefined}
               className={`nav-item ${
                 activeNav === item.name ? "active" : ""
               }`}
@@ -381,9 +418,8 @@ function App() {
 
           <button
             className="profile-button"
-            onClick={() => setShowProfile((current) => !current)}
+            onClick={openAccount}
             type="button"
-            aria-expanded={showProfile}
           >
             <span className="avatar">{profileInitial}</span>
 
@@ -413,14 +449,15 @@ function App() {
                 <option value="nl">NL</option><option value="en">EN</option><option value="fr">FR</option><option value="de">DE</option>
               </select>
             </label>
-            <button className="top-avatar" onClick={() => setShowProfile((current) => !current)} type="button" aria-label={t("Open profile")} aria-expanded={showProfile}>
-              {profileInitial}
+            <a className="dashboard-website" href="/">{marketingText(language,"website")} <span aria-hidden="true">↗</span></a>
+            <button className={authenticatedUserId ? "top-avatar" : "dashboard-sign-in"} onClick={openAccount} type="button" aria-label={authenticatedUserId ? t("Open profile") : t("Sign in")}>
+              {authenticatedUserId ? profileInitial : t("Sign in")}
             </button>
           </div>
         </header>
 
         {page === "Overview" && (
-          <div className="page-content">
+          <div className="page-content dashboard-page">
             <section className="welcome-section">
               <div>
                 <div className="eyebrow">
@@ -468,6 +505,7 @@ function App() {
               </div>
             </section>
 
+            <DashboardStart signedIn={Boolean(authenticatedUserId)} wardrobeReady={wardrobeCount > 0} colourReady={Boolean(season)} outfitReady={savedOutfitCount > 0} navigate={navigate}/>
             <section className="stats-grid">
               <div className="stat-card">
                 <span className="stat-label">{t("WARDROBE PIECES")}</span>
@@ -682,22 +720,18 @@ function App() {
         {page === "My wardrobe" && <Wardrobe />}
         {page === "Outfits" && <OutfitGenerator isPremium={isPremium} />}
         {isPremiumFeature(page) && (
-          <PremiumFeatureGate key={page + ":" + premiumAccess + ":" + accountViewVersion} feature={page} access={premiumAccess} accountId={authenticatedUserId} onSignIn={() => setShowProfile(true)} onRetry={refreshPremiumAccess}>
-            {page === "Outfit history" && <OutfitHistory isPremium={isPremium} onSignIn={() => setShowProfile(true)} />}
+          <PremiumFeatureGate key={page + ":" + premiumAccess + ":" + accountViewVersion} feature={page} access={premiumAccess} accountId={authenticatedUserId} onSignIn={openAccount} onRetry={refreshPremiumAccess}>
+            {page === "Outfit history" && <OutfitHistory isPremium={isPremium} onSignIn={openAccount} />}
             {page === "Travel capsule" && <TravelCapsule isPremium={isPremium} />}
-            {page === "Wardrobe insights" && <WardrobeInsights isPremium={isPremium} onSignIn={() => setShowProfile(true)} />}
-            {page === "Weekly planner" && <WeeklyPlanner isPremium={isPremium} onSignIn={() => setShowProfile(true)} onOpenWardrobe={() => navigate("My wardrobe")} />}
+            {page === "Wardrobe insights" && <WardrobeInsights isPremium={isPremium} onSignIn={openAccount} />}
+            {page === "Weekly planner" && <WeeklyPlanner isPremium={isPremium} onSignIn={openAccount} onOpenWardrobe={() => navigate("My wardrobe")} />}
             {page === "Colour combinations" && <ColorCombinations />}
           </PremiumFeatureGate>
         )}
         {page === "Color analysis" && <ColorProfile />}
         {page === "Settings" && <SettingsPage /> }
-        {page === "Privacy policy" && <LegalPage kind="privacy" /> }
-        {page === "Terms and conditions" && <LegalPage kind="terms" /> }
-        {page === "Cookie policy" && <LegalPage kind="cookies" /> }
         {page === "Confirm account deletion" && <SettingsPage confirmDeletion /> }
 
-        {showProfile && <AuthPanel initialMode={recoveryMode ? "update" : undefined} onClose={() => setShowProfile(false)} onRecoveryComplete={() => setRecoveryMode(false)} /> }
 
         <footer className="footer">
           <span>

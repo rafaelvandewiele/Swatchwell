@@ -1,0 +1,66 @@
+/*
+  Referrer-Policy: same-origin
+
+/dashboard
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer
+
+/wardrobe
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer
+
+/color-analysis
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer
+
+/outfits
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer
+
+/weekly-planner
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer
+
+/wardrobe-insights
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer
+
+/travel-capsule
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer
+
+/outfit-history
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer
+
+/colour-combinations
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer
+
+/settings
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer
+
+/login
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer
+
+/register
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer
+
+/forgot-password
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer
+
+/account
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer
+
+/auth/*
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer
+
+/account-deletion/*
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer

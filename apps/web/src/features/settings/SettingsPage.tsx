@@ -21,6 +21,7 @@ export default function SettingsPage({ confirmDeletion = false }: { confirmDelet
   const [message,setMessage] = useState('')
   const [error,setError] = useState('')
   const [signedIn,setSignedIn] = useState(false)
+  const [deleted,setDeleted] = useState(false)
 
   useEffect(() => {
     if (!supabase) return
@@ -64,7 +65,7 @@ export default function SettingsPage({ confirmDeletion = false }: { confirmDelet
     setBusy(true); setError(''); setMessage('')
     const {data,error: invokeError} = await supabase.functions.invoke('account-deletion', {body:{action:'confirm',token}})
     if (invokeError || !data?.success) setError(c.error)
-    else { setMessage(c.done); await supabase.auth.signOut({scope:'local'}); window.history.replaceState({},'', '/') }
+    else { setDeleted(true); setMessage(c.done); window.history.replaceState({},'', '/account-deletion/confirm'); await supabase.auth.signOut({scope:'local'}) }
     setBusy(false)
   }
 
@@ -72,7 +73,7 @@ export default function SettingsPage({ confirmDeletion = false }: { confirmDelet
     <div className="eyebrow">SWATCHWELL</div>
     <h1>{confirmDeletion ? c.confirmTitle : c.title}</h1>
     <p className="settings-intro">{confirmDeletion ? c.confirmText : c.intro}</p>
-    {!signedIn && !confirmDeletion ? <p>{c.signIn}</p> : confirmDeletion ? <section className="settings-card settings-danger"><p>{email}</p><button className="settings-danger-button" disabled={busy} onClick={confirm}>{busy ? '…' : c.confirmButton}</button></section> : <>
+    {!signedIn && !confirmDeletion ? <p>{c.signIn}</p> : confirmDeletion ? <section className="settings-card settings-danger">{deleted ? <a href="/" className="settings-secondary">Swatchwell</a> : <button className="settings-danger-button" disabled={busy} onClick={confirm}>{busy ? '…' : c.confirmButton}</button>}</section> : <>
       <form className="settings-card" onSubmit={save}>
         <h2>{c.profile}</h2>
         <label>{c.first}<input value={firstName} maxLength={80} required onChange={e=>setFirstName(e.target.value)} /></label>
