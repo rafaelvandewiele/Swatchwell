@@ -2379,30 +2379,27 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         return
       }
 
-      const { data, error } = await supabase!
-        .from('profiles')
-        .select('language')
-        .eq('id', userId)
-        .maybeSingle()
+      try {
+        const { data, error } = await supabase!
+          .from('profiles')
+          .select('language')
+          .eq('id', userId)
+          .maybeSingle()
 
-      if (!active || currentRequest !== requestId) return
-
-      if (error || !data || !isLanguage(data.language)) {
-        setLanguageState('en')
-        return
+        if (!active || currentRequest !== requestId) return
+        setLanguageState(error || !data || !isLanguage(data.language) ? guestLanguage() : data.language)
+      } catch {
+        if (active && currentRequest === requestId) setLanguageState(guestLanguage())
       }
-
-      setLanguageState(data.language)
     }
 
-    void supabase.auth.getSession().then(({ data }) => {
-      if (active) void loadLanguage(data.session?.user.id ?? null)
-    })
-
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-      queueMicrotask(() => {
-        if (active) void loadLanguage(session?.user.id ?? null)
-      })
+      // Supabase auth subscribers must not start another auth-dependent
+      // operation while the session lock is held. Defer until the next task.
+      const userId = session?.user.email_confirmed_at ? session.user.id : null
+      window.setTimeout(() => {
+        if (active) void loadLanguage(userId)
+      }, 0)
     })
 
     return () => {

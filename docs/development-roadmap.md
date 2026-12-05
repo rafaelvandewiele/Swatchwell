@@ -2,7 +2,15 @@
 
 Last updated: 2026-12-05. This is a working tracker reconstructed from the open GitHub issues and the current implementation; it is not a replacement for any separate original development plan. Review the issue acceptance criteria before implementation. The current [development and CI budget](development-budget.md) applies to every batch.
 
-## Current batch: consistent Premium and practical planning
+## Current batch: public launch experience (#31)
+
+- Public homepage and distinct Product, Solutions, Resources and Pricing pages on the existing Swatchwell origin.
+- Dedicated login, register, forgot-password, callback and account pages; no authentication popup. Safe internal deep-link return destinations. Preserve Supabase PKCE, email confirmation, recovery and existing Stripe/deletion URLs.
+- Dashboard at /dashboard, with the original feature paths, wider overview, quick-start steps and improved small-screen navigation.
+- Pricing presents the existing individual Free and €2.99/month Premium plans. Team plans are explicitly unavailable. No new Stripe products, custom domain, database migration or paid service is introduced.
+- Keep #31 open until authenticated flows, recovery links, pricing, actual responsive UI and final operator/legal information have been reviewed. The requested dashboard.swatchwell.app domain is not configured in this batch.
+
+## Previous batch: consistent Premium and practical planning
 
 - Shared paywall for the five existing Premium destinations: colour combinations, weekly planner, wardrobe insights, travel capsule and outfit history. New Premium tools should register in the same access layer.
 - Keep sign-in, free-account upgrade, checking and failed-access states distinct. Do not mount private Premium tools before access is confirmed. The server-side profile, RLS and billing checks remain authoritative.

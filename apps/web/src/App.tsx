@@ -254,94 +254,66 @@ function App() {
   }, [page,language,t]);
 
   async function changeLanguage(next: Language) {
-    if (supabase) {
-      const { data: userData } = await supabase.auth.getUser();
-      if (userData.user) {
-        const { data: profile } = await supabase.from("profiles").select("first_name,last_name").eq("id", userData.user.id).maybeSingle();
-        const { error } = await supabase.rpc("update_my_profile", { p_first_name: profile?.first_name ?? "", p_last_name: profile?.last_name ?? "", p_language: next });
-        if (error) return;
-      }
-    }
+    // Public language selection should not depend on a working profile API.
+    // The preference is immediate; authenticated profiles are synced only
+    // when the same verified account is still active.
     setLanguage(next);
+    const client = supabase;
+    const accountId = authenticatedUserId;
+    if (!client || !accountId) return;
+    try {
+      const { data: userData, error: authError } = await client.auth.getUser();
+      if (authError || userData.user?.id !== accountId || !userData.user.email_confirmed_at || authenticatedUserIdRef.current !== accountId) return;
+      const { data: profile, error: profileError } = await client.from("profiles").select("first_name,last_name").eq("id", accountId).maybeSingle();
+      if (profileError || !profile || authenticatedUserIdRef.current !== accountId) return;
+      await client.rpc("update_my_profile", { p_first_name: profile.first_name ?? "", p_last_name: profile.last_name ?? "", p_language: next });
+    } catch { /* A temporary profile error should not block reading the website. */ }
   }
 
   useEffect(() => {
     if (page !== "Overview" || !authReady || recoveryMode) return;
-
     let active = true;
-    let generation = 0;
-    let objectUrls: string[] = [];
+    const userId = authenticatedUserId;
 
-    async function loadDashboard(userId: string | null) {
-      const current = ++generation;
-      objectUrls.forEach(URL.revokeObjectURL);
-      objectUrls = [];
-      setDashboardItems([]);
-      setDashboardPhotos({});
-      setSavedOutfitCount(0);
-      setColorProfile(null);
+    setDashboardItems([]);
+    setDashboardPhotos({});
+    setSavedOutfitCount(0);
+    setColorProfile(null);
 
-      if (!userId) return;
+    if (userId) {
+      // This effect runs outside the SDK auth-state callback. Do not start
+      // another getUser/session lookup from within that callback's lock.
+      void (async () => {
+        try {
+          const data = await loadUserStyleData();
+          if (!active || data?.userId !== userId) return;
+          const items = data.wardrobe as DashboardWardrobeItem[];
+          setDashboardItems(items);
+          setSavedOutfitCount(data.savedOutfits.length);
+          setColorProfile(data.colorProfile);
 
-      try {
-        const data = await loadUserStyleData();
-        if (!active || current !== generation || data?.userId !== userId) return;
-
-        const items = data.wardrobe as DashboardWardrobeItem[];
-        setDashboardItems(items);
-        setSavedOutfitCount(data.savedOutfits.length);
-        setColorProfile(data.colorProfile);
-
-        const photos: Record<string, string> = {};
-        for (const item of items) {
-          if (!item.imageKey) continue;
-          try {
-            const url = await getWardrobePhotoUrl(userId, item.id, item.imageKey);
-            if (!active || current !== generation) return;
-            if (url) photos[item.id] = url;
-          } catch {
-            // Ontbrekende foto's blokkeren het dashboard niet.
+          const photos: Record<string, string> = {};
+          // Only the three visible dashboard cards need signed image URLs.
+          await Promise.all(items.slice(0,3).map(async item => {
+            if (!item.imageKey) return;
+            try {
+              const url = await getWardrobePhotoUrl(userId, item.id, item.imageKey);
+              if (url && active) photos[item.id] = url;
+            } catch { /* Missing photos do not block the dashboard. */ }
+          }));
+          if (active) setDashboardPhotos(photos);
+        } catch {
+          if (active) {
+            setDashboardItems([]);
+            setDashboardPhotos({});
+            setSavedOutfitCount(0);
+            setColorProfile(null);
           }
         }
-        if (active && current === generation) setDashboardPhotos(photos);
-      } catch {
-        if (active && current === generation) {
-          setDashboardItems([]);
-          setDashboardPhotos({});
-          setSavedOutfitCount(0);
-          setColorProfile(null);
-        }
-      }
+      })();
     }
-
-    if (!supabase) {
-      setDashboardItems([]);
-      setDashboardPhotos({});
-      setSavedOutfitCount(0);
-      setColorProfile(null);
-      return () => {
-        active = false;
-        objectUrls.forEach(URL.revokeObjectURL);
-      };
-    }
-
-    const { data: authListener } = supabase.auth.onAuthStateChange(
-      (_event, session) => {
-        void loadDashboard(session?.user.email_confirmed_at ? session.user.id : null);
-      },
-    );
-
-    void supabase.auth.getSession().then(({ data }) => {
-      if (active) void loadDashboard(data.session?.user.email_confirmed_at ? data.session.user.id : null);
-    });
-
-    return () => {
-      active = false;
-      generation++;
-      authListener.subscription.unsubscribe();
-      objectUrls.forEach(URL.revokeObjectURL);
-    };
-  }, [page, authReady, recoveryMode]);
+    return () => { active = false; };
+  }, [page, authReady, recoveryMode, authenticatedUserId, accountViewVersion]);
 
   const season = colorProfile?.analysis.season;
 
@@ -397,6 +369,7 @@ function App() {
           className="brand"
           href="/dashboard"
           onClick={(event) => {
+            if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
             event.preventDefault();
             navigate("Overview");
           }}
@@ -414,6 +387,7 @@ function App() {
           {navigation.map((item) => (
             <button
               key={item.name}
+              aria-current={page === item.name ? "page" : undefined}
               className={`nav-item ${
                 activeNav === item.name ? "active" : ""
               }`}

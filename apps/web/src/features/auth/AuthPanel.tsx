@@ -126,7 +126,7 @@ export default function AuthPanel({mode,accountId,returnPath,onLanguage,onRecove
             <a className="auth-primary auth-link-button" href="/settings">{m("accountSettings")}</a>
             <a className="auth-secondary auth-link-button" href="/dashboard">{m("openDashboard")}</a>
             <button type="button" className="auth-secondary" disabled={busy||!supabase} onClick={()=>void signOut()}>{t("Sign out")}</button>
-            {error&&<p className="auth-error" role="alert">{error}</p>}
+            {error&&<p className="auth-error" role="alert">{t(error)}</p>}
           </div>:<>
             {!supabase&&<p className="auth-message" role="status">{t("Authentication is not configured yet.")}</p>}
             <form onSubmit={submit}>

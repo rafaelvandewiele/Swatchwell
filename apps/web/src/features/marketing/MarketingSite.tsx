@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useI18n, type Language } from "../../lib/i18n";
 import { ROUTES, authHref, type PublicPage } from "../../lib/routes";
+import { PREMIUM_FEATURES, type PremiumFeature } from "../premium/premium-access";
 import { marketingText, type MarketingKey } from "./marketing-copy";
 import "./MarketingSite.css";
 
@@ -12,13 +13,15 @@ const freeFeatures = [
   {page:"Color analysis",icon:"palette",copy:"colours"},
   {page:"Outfits",icon:"outfit",copy:"outfits"},
 ] as const;
-const paidFeatures = [
-  {page:"Colour combinations",icon:"palette",copy:"combinations"},
-  {page:"Weekly planner",icon:"calendar",copy:"planner"},
-  {page:"Wardrobe insights",icon:"chart",copy:"insights"},
-  {page:"Travel capsule",icon:"travel",copy:"travel"},
-  {page:"Outfit history",icon:"history",copy:"history"},
-] as const;
+const paidFeatureCopy: Record<PremiumFeature,{icon:string;copy:MarketingKey}> = {
+  "Colour combinations":{icon:"palette",copy:"combinations"},
+  "Weekly planner":{icon:"calendar",copy:"planner"},
+  "Wardrobe insights":{icon:"chart",copy:"insights"},
+  "Travel capsule":{icon:"travel",copy:"travel"},
+  "Outfit history":{icon:"history",copy:"history"},
+};
+// Pricing and product navigation follow the same list as the Premium gate.
+export const paidFeatures = (Object.keys(PREMIUM_FEATURES) as PremiumFeature[]).map(page=>({page,...paidFeatureCopy[page]}));
 
 export function useMarketingText(){
   const {language}=useI18n();
