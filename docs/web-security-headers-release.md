@@ -1,0 +1,17 @@
+# Web response security — phased rollout
+
+Status: draft independent of billing, homepage/legal and withdrawal PRs. Cloudflare Pages production was verified at commit 7d1071c, serving swatchwell.veyca.dev, with static Vite build output and no configured Pages Functions bindings. No production settings or deployment changed in preparing this patch.
+
+## Changes
+- All static responses: deny embedding, block MIME sniffing, global no-referrer, deny unneeded geolocation/microphone/USB/document-domain permissions, enforce base-uri/object-src/frame-ancestors/form-action. The HTML referrer meta agrees with the HTTP policy. External links and the existing Stripe-hosted top-level redirect are not blocked by these CSP navigation directives.
+- Private application/auth routes, their slash variants, and legacy root/HTML shell: no-store where specified; private routes noindex/nofollow. Pages.dev canonical and branch preview hosts noindex/nofollow. Public routes on custom production domain remain indexable.
+- Full candidate CSP in report-only mode: same-origin scripts and no inline handlers, existing Google Fonts, HTTPS images, blob/data images, existing Supabase origin and realtime websocket. Inline styles retained because the React UI uses dynamic colour styles. No remote report collector, no data is sent to a new third party. The report-only policy does not stop scripts; browser console verification is required before enforcement.
+- Kept the existing SPA rewrite and existing public legal policy routes unchanged. No global domain-wide HSTS/preload, COOP/COEP, camera restrictions, cache changes for fingerprinted assets, or paid services; these would require compatibility or domain-owner verification.
+- Existing PRs #44/#45 add further legal and withdrawal routes; rebase/merge their header blocks carefully so the global baseline remains intact and each draft remains noindex. Do not reintroduce the old same-origin HTML meta or redundant route-level Referrer-Policy values. Cloudflare joins matching header values.
+
+## Verification
+`node --test scripts/check-web-security.mjs` checks the local policy and the route inventory without dependencies or GitHub Actions. Its URL matcher is deliberately a restricted test model, not Cloudflare's engine. The exact proposed content passed 65 static checks and 6 invalid-input checks at creation time.
+
+Before release, build the Pages preview and verify real HTTP responses (GET, not only HEAD) on /, /pricing, /dashboard, /dashboard/, /auth/callback, /account-deletion/confirm, assets and the preview domain. The existing catch-all 200 rewrite must not bypass route-specific headers. Check browser console for candidate CSP violations, wardrobe photos, product import, colours, session refresh, signup/password recovery, settings and a sandbox Stripe redirect. No live charge or production credential changes. Verify whether Cloudflare automatically injects analytics or other scripts before enforcing script-src. Verify actual TLS and HSTS configuration independently; do not modify settings for the parent veyca.dev zone. No claim of live header enforcement is made until the response and browser checks pass.
+
+References: https://developers.cloudflare.com/pages/configuration/headers/ ; https://developers.cloudflare.com/pages/configuration/serving-pages/ ; https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy ; https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html
