@@ -1,1 +1,3 @@
-/* /index.html 200
+# Cloudflare Pages supplies the SPA fallback to /index.html when there is no
+# top-level 404.html. A catch-all rewrite to /index.html is rejected as a loop.
+# Keep client-side routes on that built-in fallback; add only specific redirects.
