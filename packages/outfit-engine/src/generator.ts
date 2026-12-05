@@ -18,6 +18,8 @@ export interface OutfitGeneratorOptions {
   requireCompleteLayers?: boolean;
   /** Restrict generation to outfits containing this exact item before applying the candidate cap. */
   requiredItemId?: string;
+  /** Optional preference affects selection, not the displayed harmony score. */
+  rankingBonus?: (outfit: OutfitRecommendation) => number;
 }
 
 export interface OutfitRecommendation {
@@ -221,12 +223,14 @@ export function generateOutfits(
     }
   }
 
-  return recommendations
-    .sort(
-      (first, second) =>
-        getOutfitRankingScore(second) - getOutfitRankingScore(first) ||
-        second.score - first.score ||
-        first.id.localeCompare(second.id),
-    )
-    .slice(0, limit);
+  const ranked = recommendations.map(outfit => {
+    const bonus = options.rankingBonus?.(outfit) ?? 0;
+    return { outfit, rank: getOutfitRankingScore(outfit) + (Number.isFinite(bonus) ? bonus : 0) };
+  });
+  return ranked
+    .sort((first, second) => second.rank - first.rank ||
+      second.outfit.score - first.outfit.score ||
+      first.outfit.id.localeCompare(second.outfit.id))
+    .slice(0, limit)
+    .map(entry => entry.outfit);
 }

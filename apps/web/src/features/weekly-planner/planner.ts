@@ -1,4 +1,5 @@
 import type { ClothingItem } from "@swatchwell/shared";
+import { prepareStyleGeneration, type ProfileInput } from "../style-profiles/profiles";
 import type { ColorSeason } from "@swatchwell/color-engine";
 import { generateOutfits, isBaseTop, isCompleteLayeredOutfit, getOutfitRankingScore, type OutfitRecommendation } from "@swatchwell/outfit-engine";
 
@@ -168,10 +169,11 @@ function selectCandidate(
   pool: OutfitRecommendation[],
   usage: Map<string, number>,
   day: PlannedDay,
+  bonus: (outfit: OutfitRecommendation) => number = () => 0,
 ): OutfitRecommendation | undefined {
   return [...pool].sort((first, second) => {
     const value = (candidate: OutfitRecommendation) =>
-      getOutfitRankingScore(candidate)
+      getOutfitRankingScore(candidate) + bonus(candidate)
       + getOccasionFit(candidate, day.occasion) * 5
       + getWeatherFit(candidate, day.weather) * 4
       - candidate.items.reduce((sum, item) => sum + (usage.get(item.id) ?? 0) * 5, 0);
@@ -184,10 +186,13 @@ export function generateWeeklyOutfits(
   season: ColorSeason | undefined,
   currentDays: PlannedDay[],
   recentHistory: PlannedDay[] = [],
+  profile?: ProfileInput | null,
 ): { days: PlannedDay[]; candidates: OutfitRecommendation[]; repeatConflicts: string[] } {
-  const rawCandidates = generateOutfits(wardrobe, {
+  const prepared = prepareStyleGeneration(wardrobe, profile);
+  const rawCandidates = generateOutfits(prepared.wardrobe, {
     limit: 50,
     requireCompleteLayers: true,
+    ...prepared.options,
     ...(season ? { season } : {}),
   });
   // A different pair of shoes does not make an otherwise identical outfit new.
@@ -243,7 +248,7 @@ export function generateWeeklyOutfits(
       continue;
     }
 
-    const selected = selectCandidate(pool, usage, day);
+    const selected = selectCandidate(pool, usage, day, prepared.bonus);
     if (!selected) {
       day.itemIds = null;
       continue;
@@ -291,6 +296,7 @@ export function regenerateDayOutfit(
   currentDays: PlannedDay[],
   targetIndex: number,
   recentHistory: PlannedDay[] = [],
+  profile?: ProfileInput | null,
 ): { days: PlannedDay[]; candidates: OutfitRecommendation[]; repeatConflict: boolean } {
   if (!Number.isInteger(targetIndex) || targetIndex < 0 || targetIndex >= currentDays.length) {
     throw new RangeError("The target day is outside the weekly plan.");
@@ -298,9 +304,11 @@ export function regenerateDayOutfit(
   if (currentDays[targetIndex].wornAt) {
     return { days: currentDays.map((day) => ({ ...day, itemIds: day.itemIds ? [...day.itemIds] : null })), candidates: [], repeatConflict: false };
   }
-  const rawCandidates = generateOutfits(wardrobe, {
+  const prepared = prepareStyleGeneration(wardrobe, profile);
+  const rawCandidates = generateOutfits(prepared.wardrobe, {
     limit: 50,
     requireCompleteLayers: true,
+    ...prepared.options,
     ...(season ? { season } : {}),
   });
   const seenCoreOutfits = new Set<string>();
@@ -328,7 +336,7 @@ export function regenerateDayOutfit(
     const coreKey = getOutfitCoreKey(candidate.items);
     return coreKey !== currentCoreKey && !recentOutfits.has(coreKey);
   });
-  const selected = selectCandidate(pool, usage, currentDays[targetIndex]);
+  const selected = selectCandidate(pool, usage, currentDays[targetIndex], prepared.bonus);
 
   const days = currentDays.map((day, index) => index === targetIndex
     ? selected
