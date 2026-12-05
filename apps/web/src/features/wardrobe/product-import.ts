@@ -1,5 +1,6 @@
 import type { ImportedProduct } from '@swatchwell/shared'
 import { supabase } from '../../lib/supabase'
+import { photoPalette } from './photo-colours'
 
 export async function importWardrobeProduct(url: string): Promise<Omit<ImportedProduct, 'image'> & { image: File | null }> {
   if (!supabase) throw new Error('not_configured')
@@ -8,6 +9,7 @@ export async function importWardrobeProduct(url: string): Promise<Omit<ImportedP
     if ('context' in error && error.context instanceof Response) {
       const failure = await error.context.json().catch(() => null)
       if (failure?.error === 'unsupported_retailer') throw new Error('unsupported_retailer')
+      if (failure?.error === 'rate_limited') throw new Error('rate_limited')
     }
     throw new Error('import_failed')
   }
@@ -34,20 +36,7 @@ export async function estimatePhotoColours(file: File): Promise<string[]> {
       if (!context) return []
       context.drawImage(bitmap, 0, 0, 64, 64)
       const pixels = context.getImageData(16, 16, 32, 32).data
-      const bins = new Map<string, { count: number; sum: number[] }>()
-      for (let i = 0; i < pixels.length; i += 4) {
-        if (pixels[i + 3] < 200) continue
-        const rgb = [pixels[i], pixels[i + 1], pixels[i + 2]]
-        const key = rgb.map((value) => Math.min(7, Math.floor(value / 32))).join(',')
-        const bin = bins.get(key) ?? { count: 0, sum: [0, 0, 0] }
-        bin.count++
-        rgb.forEach((value, index) => { bin.sum[index] += value })
-        bins.set(key, bin)
-      }
-      const ranked = [...bins.values()].sort((a, b) => b.count - a.count)
-      const first = ranked[0]
-      if (!first || first.count < 64) return []
-      return ['#' + first.sum.map((value) => Math.round(value / first.count).toString(16).padStart(2, '0')).join('').toUpperCase()]
+      return photoPalette(pixels)
     } finally { bitmap.close() }
   } catch { return [] }
 }

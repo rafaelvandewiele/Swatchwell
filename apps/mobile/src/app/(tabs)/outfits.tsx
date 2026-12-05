@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
-import { normalizeGarmentPattern, type ClothingCategory, type ClothingItem } from '@swatchwell/shared';
+import { normalizeGarmentPattern, PATTERN_LABELS, type ClothingCategory, type ClothingItem } from '@swatchwell/shared';
 import { generateOutfits, type OutfitRecommendation } from '@swatchwell/outfit-engine';
 import Screen, { styles } from '../../components/Screen';
 import { supabase } from '../../lib/supabase';
@@ -235,7 +235,7 @@ export default function OutfitsScreen() {
     return (
       <View key={outfit.id} style={styles.card}>
         <Text style={styles.cardTitle}>
-          {outfit.items.map((item) => item.name).join(' · ')}
+          {outfit.items.map((item) => item.name + (item.pattern && PATTERN_LABELS[item.pattern] ? ' (' + PATTERN_LABELS[item.pattern] + ')' : '')).join(' · ')}
         </Text>
         <Text style={styles.body}>
           {outfit.rating.toUpperCase()} · {outfit.score}/100

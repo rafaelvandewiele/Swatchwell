@@ -1,3 +1,4 @@
+import { PATTERN_LABELS } from "@swatchwell/shared";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import { loadUserStyleData, saveUserStyleData } from "../../lib/user-style-data";
@@ -196,7 +197,7 @@ function OutfitCard({
 
             <div className="outfit-item-details">
               <strong>{item.name}</strong>
-              <span>{t(item.category)}</span>
+              <span>{t(item.category)}{item.pattern && PATTERN_LABELS[item.pattern] ? ' · ' + t(PATTERN_LABELS[item.pattern]) : ''}</span>
             </div>
           </div>
         ))}

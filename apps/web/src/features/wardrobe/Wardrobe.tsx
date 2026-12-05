@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import './Wardrobe.css'
 import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, type GarmentPattern } from '@swatchwell/shared'
 import { importWardrobeProduct, estimatePhotoColours } from './product-import'
+import { combineProductColours } from './photo-colours'
 import { supabase } from '../../lib/supabase'
 import { useI18n, translateCategory } from '../../lib/i18n'
 import { loadUserStyleData, saveUserStyleData } from '../../lib/user-style-data'
@@ -225,7 +226,11 @@ export default function Wardrobe() {
     setError('')
     try {
       const result = await importWardrobeProduct(productLink.trim())
-      const colors = result.colors.length ? result.colors : result.image ? await estimatePhotoColours(result.image) : []
+      const pattern = normalizeGarmentPattern(result.pattern)
+      const patterned = !!pattern && pattern !== 'solid'
+      const photoColors = result.image && (!result.colors.length || (patterned && result.colors.length === 1))
+        ? await estimatePhotoColours(result.image) : []
+      const colors = combineProductColours(result.colors, photoColors, patterned)
       if (!current()) return
       setDraft((previous) => ({
         ...previous,
@@ -247,8 +252,10 @@ export default function Wardrobe() {
       setImportNotice(notices.join(' '))
     } catch (error) {
       if (!current()) return
-      setError(t(error instanceof Error && error.message === 'unsupported_retailer'
+      const message = error instanceof Error ? error.message : ''
+      setError(t(message === 'unsupported_retailer'
         ? 'This shop is not supported yet. You can still add the piece manually.'
+        : message === 'rate_limited' ? 'Too many import requests. Try again in a minute.'
         : 'Could not import this product. Check the link or add the piece manually.'))
     } finally {
       if (current()) setImporting(false)
