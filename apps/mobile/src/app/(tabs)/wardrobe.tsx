@@ -1,5 +1,5 @@
 import { File } from 'expo-file-system';
-import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, normalizeImportedProduct, readProductImportError, productImportErrorCode, PRODUCT_IMPORT_MESSAGES, type GarmentPattern } from '@swatchwell/shared';
+import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, normalizeImportedProduct, readProductImportError, productImportErrorCode, PRODUCT_IMPORT_MESSAGES, normalizeProductSourceUrl, IMPORT_RETAILER_NAMES, type GarmentPattern } from '@swatchwell/shared';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -136,6 +136,8 @@ export default function WardrobeScreen() {
   const [productLink, setProductLink] = useState('');
   const [importing, setImporting] = useState(false);
   const [importNotice, setImportNotice] = useState('');
+  const [showRetailers, setShowRetailers] = useState(false);
+  const manualProductSource = normalizeProductSourceUrl(productLink);
   const [saving, setSaving] = useState(false);
   const [items, setItems] = useState<Garment[]>([]);
   const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
@@ -410,6 +412,7 @@ export default function WardrobeScreen() {
     setImporting(false);
     setImportNotice('');
     setProductLink('');
+    setShowRetailers(false);
   }
 
   function closeModal() {
@@ -419,8 +422,20 @@ export default function WardrobeScreen() {
     setEditingId(null);
   }
 
+  function keepProductLink() {
+    if (!currentUserId || ownerRef.current !== currentUserId || !readyRef.current || loading || importing || saving) return;
+    const source = normalizeProductSourceUrl(productLink);
+    if (!source || (form.sourceUrl && form.sourceUrl !== source)) return;
+    setForm(previous => ({ ...previous, sourceUrl: source }));
+    setImportNotice('Product link saved. Enter the garment details manually.');
+  }
+
   async function importProduct() {
-    if (!supabase || !currentUserId || !readyRef.current || loading || !productLink.trim() || importing || saving) return;
+    if (!supabase || !currentUserId || ownerRef.current !== currentUserId || !readyRef.current || loading || !productLink.trim() || importing || saving) return;
+    if (!normalizeProductSourceUrl(productLink)) {
+      setImportNotice(PRODUCT_IMPORT_MESSAGES.invalid_url);
+      return;
+    }
     const owner = currentUserId;
     const generation = ++importVersion.current;
     const current = () => generation === importVersion.current && ownerRef.current === owner;
@@ -444,7 +459,7 @@ export default function WardrobeScreen() {
         extraColors: colors.slice(1, 6),
         pattern: normalizeGarmentPattern(data.pattern) ?? '',
         sourceUrl: data.sourceUrl,
-        imageUri: photo,
+        imageUri: photo ?? (previous.sourceUrl && previous.sourceUrl !== data.sourceUrl ? null : previous.imageUri),
       }));
       setImportNotice([
         'Review the imported details before saving. Colours and patterns are estimates.',
@@ -851,16 +866,30 @@ export default function WardrobeScreen() {
             {!editingId && (
               <>
                 <Text style={styles.fieldLabel}>IMPORT FROM A PRODUCT LINK</Text>
-                <TextInput style={styles.input} value={productLink} onChangeText={setProductLink}
+                <TextInput style={styles.input} value={productLink} onChangeText={(value) => { setProductLink(value); setImportNotice(''); }}
                   keyboardType="url" autoCapitalize="none" autoCorrect={false} editable={!importing && !saving} placeholder="https://…" />
                 <Pressable style={styles.addButton} disabled={!productLink.trim() || importing || saving || loading || !wardrobeReady} onPress={() => void importProduct()}>
                   <Text style={styles.addButtonText}>{importing ? 'Importing product…' : 'Import product'}</Text>
                 </Pressable>
-                <Text style={styles.helperText}>Try a product link from Zalando, Jack & Jones, Charles Tyrwhitt or another listed shop. Some shops block automatic import; manual entry is always available.</Text>
+                <Pressable accessibilityRole="button" disabled={!manualProductSource || importing || saving || loading || !wardrobeReady || (!!form.sourceUrl && form.sourceUrl !== manualProductSource)} onPress={keepProductLink}>
+                  <Text style={[styles.importSecondaryText, (!manualProductSource || importing || saving || loading || !wardrobeReady || (!!form.sourceUrl && form.sourceUrl !== manualProductSource)) && styles.importSecondaryDisabled]}>Keep link for manual entry</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" accessibilityState={{expanded: showRetailers}} onPress={() => setShowRetailers(value => !value)}>
+                  <Text style={styles.importSecondaryText}>Recognised shops ({IMPORT_RETAILER_NAMES.length}) {showRetailers ? '−' : '+'}</Text>
+                </Pressable>
+                {showRetailers && <View style={styles.retailerDirectory}>
+                  <Text style={styles.helperText}>Some recognised shops block automatic import. You can always add the item manually.</Text>
+                  <Text style={styles.retailerDirectoryText}>{IMPORT_RETAILER_NAMES.join(' · ')}</Text>
+                </View>}
                 {importNotice ? <Text accessibilityLiveRegion="polite" style={styles.helperText}>{importNotice}</Text> : null}
               </>
             )}
-            {form.sourceUrl ? <Text style={styles.helperText}>Imported from: {form.sourceUrl}</Text> : null}
+            {form.sourceUrl ? <View>
+              <Text style={styles.helperText}>Product link: {form.sourceUrl}</Text>
+              <Pressable accessibilityRole="button" disabled={importing || saving} onPress={() => { setForm(previous => ({ ...previous, sourceUrl: '' })); setImportNotice(''); }}>
+                <Text style={[styles.importSecondaryText, (importing || saving) && styles.importSecondaryDisabled]}>Remove product link</Text>
+              </Pressable>
+            </View> : null}
 
             <Text style={styles.fieldLabel}>GARMENT NAME *</Text>
             <TextInput
@@ -1252,6 +1281,17 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
+  importSecondaryText: {
+    color: '#474236',
+    fontSize: 12,
+    fontWeight: '600',
+    textAlign: 'center',
+    textDecorationLine: 'underline',
+    paddingVertical: 5,
+  },
+  importSecondaryDisabled: { opacity: 0.45 },
+  retailerDirectory: { padding: 12, borderWidth: 1, borderColor: '#dedbd4', borderRadius: 8, gap: 8 },
+  retailerDirectoryText: { color: '#777165', fontSize: 11, lineHeight: 17 },
   helperText: {
     color: '#969184',
     fontSize: 10,

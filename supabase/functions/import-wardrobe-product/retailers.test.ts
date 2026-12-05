@@ -1,9 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { retailers } from "./retailers";
+import { IMPORT_RETAILER_NAMES, normalizeProductSourceUrl } from "@swatchwell/shared";
+import { productSourceUrl } from "./product-evidence";
 import { parseProduct, retailerUrl, shopifyProductEndpoint } from "./product";
 
 const requested = ["zalando","ralph","massimo","boggi","suitsupply","jackjones","ami","dickies","carharttwip","brooklyn","danjohn","pmelegend","zara","hm"];
 describe("Belgian retailer catalog", () => {
+  it("keeps the web and mobile retailer directory in sync with the authoritative server catalog", () => {
+    expect([...IMPORT_RETAILER_NAMES].sort()).toEqual(Object.values(retailers).map(shop => shop.name).sort());
+    expect(new Set(IMPORT_RETAILER_NAMES).size).toBe(IMPORT_RETAILER_NAMES.length);
+  });
+  it("uses the same source-link privacy policy in the clients and importer", () => {
+    for (const link of [
+      "https://example.com/product?color=blue&variant=3&token=secret&utm_source=test#detail",
+      "https://example.com/product?dwvar_BO25A0416_color=LTBL",
+      "https://user:password@example.com/product",
+      "http://example.com/product",
+    ]) expect(normalizeProductSourceUrl(link)).toBe(productSourceUrl(link));
+  });
   it("contains every requested store plus at least 50 others", () => {
     expect(Object.keys(retailers).length).toBeGreaterThanOrEqual(64);
     expect(Object.keys(retailers)).toEqual(expect.arrayContaining(requested));

@@ -552,3 +552,9 @@
 .wardrobe-import .primary-button { justify-self: start; }
 .wardrobe-import-source { overflow-wrap: anywhere; }
 .photo-upload .wardrobe-import-preview { width: 100%; max-height: 160px; object-fit: contain; border-radius: 6px; }
+
+.wardrobe-import-secondary { justify-self: start; border: 0; background: transparent; padding: 5px 0; color: var(--text-primary, #39372f); font: inherit; font-size: 12px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.wardrobe-import-secondary:disabled { opacity: .45; cursor: not-allowed; }
+.wardrobe-retailer-details { border-top: 1px solid var(--border, #dedbd4); padding-top: 9px; }
+.wardrobe-retailer-details summary { font-size: 12px; font-weight: 600; cursor: pointer; }
+.wardrobe-retailer-list { max-height: 145px; overflow-y: auto; font-size: 11px; line-height: 1.65; color: #777165; }
