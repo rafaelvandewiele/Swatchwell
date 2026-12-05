@@ -5,6 +5,7 @@ import { findReusableSubscriptionCheckoutUrl } from "../_shared/checkout-session
 import { isBlockingSubscriptionStatus } from "../_shared/billing-subscription.ts";
 import { checkoutIdempotencyKey, inspectCheckoutHistory, inspectSubscriptionList } from "../_shared/checkout-safety.ts";
 import { stripeModeFromSecret, verifiedCheckoutCustomer, stableCustomerMapping } from "../_shared/checkout-customer.mjs";
+import { selectedCheckoutPrice, verifiedCheckoutPrice } from "../_shared/checkout-price.mjs";
 
 const originAllowed = (origin: string) =>
   origin === "https://swatchwell.veyca.dev" ||
@@ -125,16 +126,24 @@ Deno.serve(async (req) => {
     if (checkoutDecision.kind === "reuse") return json({ url: checkoutDecision.url }, 200, origin);
     if (checkoutDecision.kind !== "create") return json({ error: "Could not verify checkout history." }, 502, origin);
 
+    // Do not create a new inline product/price on every checkout. Verify the
+    // current catalog object before creating a session; existing subscriptions
+    // and still-valid legacy sessions are not migrated.
+    const priceId = selectedCheckoutPrice(stripeMode, Deno.env.get("STRIPE_CHECKOUT_PRICE_ID"));
+    if (!priceId) return json({ error: "The billing price is not configured." }, 503, origin);
+    const priceResponse = await stripeFetch("prices/" + encodeURIComponent(priceId) + "?expand%5B%5D=product",
+      { headers: { Authorization: "Bearer " + stripeKey } });
+    const price = await priceResponse.json();
+    if (!priceResponse.ok || !verifiedCheckoutPrice(price, priceId, stripeMode)) {
+      return json({ error: "The billing price could not be verified." }, 503, origin);
+    }
+
     const form = new URLSearchParams();
     form.set("mode", "subscription");
     form.set("customer", customerId);
     form.set("client_reference_id", user.id);
     form.set("metadata[user_id]", user.id);
-    form.set("line_items[0][price_data][currency]", "eur");
-    form.set("line_items[0][price_data][unit_amount]", "299");
-    form.set("line_items[0][price_data][recurring][interval]", "month");
-    form.set("line_items[0][price_data][product_data][name]", "Swatchwell Premium");
-    form.set("line_items[0][price_data][product_data][description]", "Access to premium colour combinations and upcoming premium features.");
+    form.set("line_items[0][price]", priceId);
     form.set("line_items[0][quantity]", "1");
     form.set("subscription_data[metadata][user_id]", user.id);
     form.set("success_url", "https://swatchwell.veyca.dev/settings?billing=success");
