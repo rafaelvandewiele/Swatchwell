@@ -45,6 +45,18 @@ describe("product metadata", () => {
     expect(parseProduct(og, new URL("https://www.massimodutti.com/nl/overhemd-l02107263"))).toMatchObject({ category: "Shirts", colors: ["#A9C9E9"], pattern: "striped" });
     expect(parseProduct(og, new URL("https://www.massimodutti.com/nl/overhemden"))).toBeNull();
   });
+  it("uses a product title and SKU-specific retailer photo when structured metadata is missing", () => {
+    const page = new URL("https://www.charlestyrwhitt.com/eu/en_IE/shirt/FOH0004LBU.html");
+    const html = '<title>Non-Iron Herringbone Stripe Shirt – Light Blue | Charles Tyrwhitt EU</title><img src="/images/FOH0004LBU/FOH0004LBU_COLLAR_DETAIL.jpg"><img data-src="/images/FOH0004LBU/FOH0004LBU_FRONT.jpg"><img src="/images/FOH0001RED_FRONT.jpg">';
+    const product = parseProduct(html, page);
+    expect(product).toMatchObject({ name: "Non-Iron Herringbone Stripe Shirt – Light Blue", brand: "Charles Tyrwhitt", category: "Shirts", colors: ["#A9C9E9"], pattern: "herringbone" });
+    expect(product?.imageUrls).toEqual(["https://www.charlestyrwhitt.com/images/FOH0004LBU/FOH0004LBU_FRONT.jpg", "https://www.charlestyrwhitt.com/images/FOH0004LBU/FOH0004LBU_COLLAR_DETAIL.jpg"]);
+    expect(parseProduct('<title>Blue shirt</title><img src="/images/FOH0001RED_FRONT.jpg">', page)).toBeNull();
+  });
+  it("parses linked data with optional charset and JSON entity encoding without evaluating scripts", () => {
+    const html = '<script type="application/ld+json; charset=UTF-8"><!--{&quot;@type&quot;:&quot;schema:Product&quot;,&quot;name&quot;:&quot;White shirt&quot;}--></script>';
+    expect(parseProduct(html, url)).toMatchObject({ name: "White shirt", colors: ["#FFFFFF"] });
+  });
   it("supports product Open Graph metadata and decodes entities", () => {
     expect(parseProduct('<meta content="product" property="og:type"><meta property="og:title" content="White &amp; navy striped shirt"><meta property="og:image" content="/a.jpg">', url)).toMatchObject({name: "White & navy striped shirt", colors: ["#FFFFFF", "#172D50"], pattern: "striped"});
   });

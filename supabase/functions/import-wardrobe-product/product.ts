@@ -52,7 +52,7 @@ function attributes(tag: string): Record<string, string> {
   return values;
 }
 function hasType(entry: RecordValue, type: string) {
-  return list(entry["@type"]).some((value) => typeof value === "string" && value.split(/[/#]/).pop() === type);
+  return list(entry["@type"]).some((value) => typeof value === "string" && value.split(/[/#:]/).pop() === type);
 }
 function products(value: unknown): RecordValue[] {
   const result: RecordValue[] = [];
@@ -160,6 +160,48 @@ function productDetailPath(page: URL): boolean {
   return false;
 }
 
+// Some retailer pages publish the visible product title and SKU-specific image
+// tags, but no usable OG product metadata. Only use this evidence when the
+// product URL itself has a known SKU and the image path includes that exact SKU.
+function skuProductFallback(html: string, page: URL) {
+  const retailer = retailerUrl(page.href)?.retailer;
+  const sku = retailer === "tyrwhitt" || retailer === "suitsupply"
+    ? page.pathname.match(/\/([a-z][a-z0-9]{3,15})\.html$/i)?.[1] : undefined;
+  if (!sku || !productDetailPath(page)) return null;
+  const title = clean(html.match(/<title\b[^>]*>([\s\S]{1,400}?)<\/title>/i)?.[1], 300).split("|")[0].trim();
+  if (!title || !inferCategory(title)) return null;
+  const skuPath = new RegExp("(?:^|[/_.-])" + sku + "(?:[/_.-]|$)", "i");
+  const candidates: string[] = [];
+  for (const match of html.matchAll(/<(?:img|source|meta|link)\b[^>]*>/gi)) {
+    const attr = attributes(match[0]);
+    const values = [attr.src, attr["data-src"], attr["data-lazy-src"], attr["data-original"], attr.href, attr.content];
+    for (const source of [attr.srcset, attr["data-srcset"]]) {
+      if (source) for (const entry of source.split(",")) values.push(entry.trim().split(/\s+/)[0]);
+    }
+    for (const value of values) {
+      if (!value) continue;
+      try {
+        const image = new URL(value, page);
+        if (!retailerUrl(image.href, retailer, true) || !skuPath.test(image.pathname) || !/\.(?:jpe?g|png|webp)$/i.test(image.pathname)) continue;
+        candidates.push(image.href);
+      } catch { /* Invalid image URL. */ }
+    }
+  }
+  const score = (url: string) => /(?:front|flat|packshot|product)/i.test(url) ? 2 : /(?:collar|detail|swatch|thumb)/i.test(url) ? -1 : 0;
+  const images = [...new Set(candidates)].sort((a, b) => score(b) - score(a)).slice(0, 8);
+  if (!images.length) return null;
+  return { title, images, brand: retailer === "tyrwhitt" ? "Charles Tyrwhitt" : "Suitsupply" };
+}
+
+function parseLinkedData(raw: string): unknown {
+  const text = raw.trim().replace(/^\uFEFF/, "").replace(/^<!--\s*|\s*-->$/g, "").trim();
+  try { return JSON.parse(text); } catch { /* Some templates encode JSON entities. */ }
+  if (/&(?:quot|#34|#x22);/i.test(text)) {
+    try { return JSON.parse(decode(text)); } catch { /* Do not evaluate non-JSON data. */ }
+  }
+  return undefined;
+}
+
 export function parseProduct(html: string, page: URL) {
   const candidates: RecordValue[] = [];
   const meta = new Map<string, string>();
@@ -185,8 +227,8 @@ export function parseProduct(html: string, page: URL) {
   }
   for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
     const attr = attributes(match[1]);
-    if (attr.type?.toLowerCase() !== "application/ld+json" || match[2].length > 500_000) continue;
-    try { candidates.push(...products(JSON.parse(match[2]))); } catch { /* malformed structured data */ }
+    if (attr.type?.split(";")[0].trim().toLowerCase() !== "application/ld+json" || match[2].length > 500_000) continue;
+    candidates.push(...products(parseLinkedData(match[2])));
   }
   function samePage(value: unknown) {
     try {
@@ -194,7 +236,10 @@ export function parseProduct(html: string, page: URL) {
       const link = new URL(value, page);
       const relevant = (url: URL) => {
         const params = new URLSearchParams(url.search);
-        for (const key of [...params.keys()]) if (/^(utm_|gclid$|fbclid$|msclkid$)/i.test(key)) params.delete(key);
+        for (const key of [...params.keys()]) {
+          if (/^(utm_|gclid$|fbclid$|msclkid$)/i.test(key)) params.delete(key);
+          else if (retailerUrl(page.href)?.retailer === "tyrwhitt" && /^(?:sourceCode|pf|dwvar_[a-z0-9]+_(?:collarSize|cuffType|sleeveLength|variation-fit))$/i.test(key)) params.delete(key);
+        }
         params.sort();
         return params.toString();
       };
@@ -209,17 +254,18 @@ export function parseProduct(html: string, page: URL) {
     ?? (direct.length === 1 ? direct[0] : undefined)
     ?? (groups.length === 1 ? groups[0] : undefined);
   // A list of products is not a single product page.
-  if (!product && candidates.length > 1) return null;
+  const skuFallback = skuProductFallback(html, page);
+  if (!product && candidates.length > 1 && !skuFallback) return null;
   const ogTitle = clean(meta.get("og:title"), 300);
   const ogProduct = /^product(?:[.:][a-z]+)?$/i.test(meta.get("og:type") ?? "") || meta.has("product:price:amount") || meta.has("product:retailer_item_id");
   const pathProduct = productDetailPath(page) && !!inferCategory(ogTitle) && images.some(Boolean);
-  const isProduct = !!product || ogProduct || (productScopes === 1 && (micro.has("name") || !!ogTitle)) || pathProduct;
+  const isProduct = !!product || ogProduct || (productScopes === 1 && (micro.has("name") || !!ogTitle)) || pathProduct || !!skuFallback;
   if (!isProduct) return null;
-  const fullName = clean(product?.name ?? micro.get("name") ?? ogTitle, 300);
+  const fullName = clean(product?.name ?? micro.get("name") ?? (ogTitle || skuFallback?.title), 300);
   const name = fullName.slice(0, 70);
   if (!name) return null;
   const group = candidates.find((candidate) => hasType(candidate, "ProductGroup"));
-  const brandValue = product?.brand ?? group?.brand ?? micro.get("brand") ?? meta.get("product:brand");
+  const brandValue = product?.brand ?? group?.brand ?? micro.get("brand") ?? meta.get("product:brand") ?? skuFallback?.brand;
   const brand = clean(record(brandValue)?.name ?? brandValue, 50);
   const colorText = list(product?.color ?? micro.get("color") ?? meta.get("product:color") ?? meta.get("product:colour")).map((color) => clean(record(color)?.name ?? color, 150)).filter(Boolean).join(" ");
   const categoryText = list(product?.category ?? group?.category ?? micro.get("category")).map((category) => clean(category)).join(" ");
@@ -230,7 +276,7 @@ export function parseProduct(html: string, page: URL) {
     const entry = record(image);
     return clean(entry?.contentUrl ?? entry?.url ?? image, 2048);
   });
-  const imageUrls = [...new Set([...imageValues, ...microImages, ...images].filter(Boolean).flatMap((value) => {
+  const imageUrls = [...new Set([...imageValues, ...(skuFallback?.images ?? []), ...microImages, ...images].filter(Boolean).flatMap((value) => {
     try { return [new URL(value, page).href]; } catch { return []; }
   }))].slice(0, 8);
   return { name, brand, colors, category: inferCategory(fullName) ?? inferCategory(categoryText), pattern: inferPattern(patternText + " " + fullName), imageUrls };

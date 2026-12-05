@@ -21,8 +21,15 @@ describe.skipIf(process.env.SWATCHWELL_LIVE_IMPORT !== "1")("live retailer produ
         const html = new TextDecoder().decode(bytes);
         const title = html.match(/<title[^>]*>([\s\S]{0,250}?)<\/title>/i)?.[1]?.replace(/\s+/g, " ").trim() ?? "";
         const metaKeys = [...html.matchAll(/<meta\b[^>]*(?:property|name)\s*=\s*["']([^"']+)["'][^>]*>/gi)].map(match => match[1]).slice(0, 40);
+        const linkedData = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)].filter(match => /application\/ld\+json/i.test(match[1])).slice(0, 8).map(match => {
+          try {
+            const value = JSON.parse(match[2].trim());
+            const nodes = Array.isArray(value) ? value : [value];
+            return { length: match[2].length, types: nodes.slice(0, 10).map(node => node?.["@type"] ?? null), keys: Object.keys(nodes[0] ?? {}).slice(0, 20) };
+          } catch { return { length: match[2].length, parsed: false, prefix: match[2].trim().slice(0, 90).replace(/\s+/g, " ") }; }
+        });
         console.info(retailer, JSON.stringify({
-          status: response.status, contentType, bytes: bytes.length, title,
+          status: response.status, contentType, bytes: bytes.length, title, linkedData,
           metaKeys, jsonLdCount: (html.match(/application\/ld\+json/gi) ?? []).length,
           productScopeCount: (html.match(/schema\.org\/Product/gi) ?? []).length,
           challenge: /access denied|verify you are human|captcha|pardon our interruption|just a moment|enable javascript and cookies/i.test(title + " " + html.slice(0, 3000)),
