@@ -1,0 +1,26 @@
+# Working development roadmap
+
+Last updated: 2026-12-05. This is a working tracker reconstructed from the open GitHub issues and the current implementation; it is not a replacement for any separate original development plan. Review the issue acceptance criteria before implementation. The current [development and CI budget](development-budget.md) applies to every batch.
+
+## Current batch: consistent Premium and practical planning
+
+- Shared paywall for the five existing Premium destinations: colour combinations, weekly planner, wardrobe insights, travel capsule and outfit history. New Premium tools should register in the same access layer.
+- Keep sign-in, free-account upgrade, checking and failed-access states distinct. Do not mount private Premium tools before access is confirmed. The server-side profile, RLS and billing checks remain authoritative.
+- #19: improve compact travel packing, manual extras, weather classification, owned-item references and saved-plan handling. Keep open until the complete signed-in workflow and account isolation have been checked.
+- #28: layer the original garment illustrations into one dressed outfit and keep an accessible three-colour legend. The older CSS-only PR conflicts with main; use the updated implementation and verify the actual Premium screen before closing it.
+
+## Next implementation priorities
+
+1. #31 — public launch experience. Separate the marketing homepage, product/solutions and pricing content from the app. Add dedicated sign-in/register routes and route signed-in visitors to their dashboard. Preserve existing links and authentication redirects. Use the existing deployment and URL structure until the owner confirms the final domain; do not purchase a domain or invent team subscriptions/pricing. Add an optional onboarding tour after the navigation is stable.
+2. #22 — Smart shopping check. Use owned garments and existing outfit/colour logic for a proposed item, understandable duplicate warnings, potential outfit combinations, and a private shortlist. Manual entry is the baseline; no paid AI or search API. Register the tool in the shared Premium gate. Test ownership and persistence before release.
+3. #32 — product import reliability. Keep the 105 recognised store domains distinct from stores whose live product import is verified. Collect concrete failing product URLs, use bounded fixtures and local checks first, then run only targeted live coverage when necessary. Do not imply every domain works.
+4. #23 — occasion-based style profiles and preferences. Review the existing draft against the latest outfit engine, Premium gate, data model and translation requirements before rebasing.
+5. #30 and #29 — separate launch-readiness and legal review. Do not merge old CI workflows with GitHub-hosted runners or stale billing jobs. Verify the legal operator details and release prerequisites with the owner before publishing. Audit database migrations and privacy boundaries separately.
+
+## Release checklist
+
+- Batch compatible changes; keep interim checkpoints out of CI and Cloudflare builds.
+- Use local deterministic/visual checks where possible.
+- Run a single ordinary Sengi Basic 2 PR check for the release batch, with costly integration and retailer workflows only when their scope is affected.
+- Merge only the tested tree; verify the production deployment independently.
+- Record what was actually tested; signed-in UI, real checkout, mobile installation and live retailer coverage are not implied by unit tests or a successful build.

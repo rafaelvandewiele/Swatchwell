@@ -9,6 +9,9 @@ import WardrobeInsights from "./features/wardrobe-insights/WardrobeInsights";
 import OutfitHistory from "./features/outfit-history/OutfitHistory";
 import TravelCapsule from "./features/travel-capsule/TravelCapsule";
 import ColorCombinations from "./features/color-combinations/ColorCombinations";
+import PremiumFeatureGate from "./features/premium/PremiumFeatureGate";
+import { isPremiumFeature } from "./features/premium/premium-access";
+import { usePremiumAccess } from "./features/premium/usePremiumAccess";
 import ColorProfile from "./features/color-profile/ColorProfile";
 import AuthPanel from "./features/auth/AuthPanel";
 import SettingsPage from "./features/settings/SettingsPage";
@@ -89,13 +92,14 @@ function App() {
     () => new URLSearchParams(window.location.search).get("type") === "recovery",
   );
   const [profileInitial, setProfileInitial] = useState("S");
-  const [isPremium, setIsPremium] = useState(false);
 
   const [authReady, setAuthReady] = useState(!supabase);
   const [authenticatedUserId, setAuthenticatedUserId] = useState<string | null>(null);
   const authenticatedUserIdRef = useRef<string | null>(null);
   const [accountViewVersion, setAccountViewVersion] = useState(0);
   const accountViewVersionRef = useRef(0);
+  const { access: premiumAccess, refresh: refreshPremiumAccess } = usePremiumAccess(authReady, authenticatedUserId, accountViewVersion, page);
+  const isPremium = premiumAccess === "allowed";
 
   const [dashboardItems, setDashboardItems] = useState<
     DashboardWardrobeItem[]
@@ -106,30 +110,6 @@ function App() {
   >({});
   const [savedOutfitCount, setSavedOutfitCount] = useState(0);
   const [colorProfile, setColorProfile] = useState<StoredColorProfile | null>(null);
-
-  useEffect(() => {
-    if (!supabase || !authenticatedUserId) {
-      setIsPremium(false);
-      return;
-    }
-
-    let active = true;
-    const accountId = authenticatedUserId;
-
-    void supabase
-      .from('profiles')
-      .select('role,is_premium')
-      .eq('id', accountId)
-      .maybeSingle()
-      .then(({ data, error }) => {
-        if (!active) return;
-        setIsPremium(!error && (data?.role === 'admin' || Boolean(data?.is_premium)));
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [authenticatedUserId]);
 
   useEffect(() => {
     if (!supabase) {
@@ -166,7 +146,6 @@ function App() {
         accountViewVersionRef.current += 1;
         setAccountViewVersion(accountViewVersionRef.current);
         setAuthenticatedUserId(nextUserId);
-        setIsPremium(false);
         setDashboardItems([]);
         setDashboardPhotos({});
         setSavedOutfitCount(0);
@@ -225,12 +204,12 @@ function App() {
     const paths: Record<Page, string> = { "Overview":"/", "My wardrobe":"/wardrobe", "Color analysis":"/color-analysis", "Outfits":"/outfits", "Weekly planner":"/weekly-planner", "Wardrobe insights":"/wardrobe-insights", "Travel capsule":"/travel-capsule", "Outfit history":"/outfit-history", "Colour combinations":"/colour-combinations", "Settings":"/settings", "Privacy policy":"/privacy", "Terms and conditions":"/terms", "Cookie policy":"/cookies", "Confirm account deletion":"/account-deletion/confirm" };
     window.history.pushState({}, "", paths[name]);
     setPage(name);
-    setActiveNav(["Overview", "My wardrobe", "Color analysis", "Outfits", "Weekly planner", "Wardrobe insights", "Colour combinations", "Travel capsule"].includes(name) ? name : "Overview");
+    setActiveNav(navigation.some(item => item.name === name) ? name : "Overview");
     setShowProfile(false);
   }
 
   useEffect(() => {
-    const onPopState = () => { const next = pageFromPath(); setPage(next); setActiveNav(["Overview", "My wardrobe", "Color analysis", "Outfits", "Weekly planner", "Wardrobe insights", "Colour combinations"].includes(next) ? next : "Overview"); setShowProfile(false); };
+    const onPopState = () => { const next = pageFromPath(); setPage(next); setActiveNav(navigation.some(item => item.name === next) ? next : "Overview"); setShowProfile(false); };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
@@ -380,7 +359,7 @@ function App() {
             >
               <span className="nav-icon">{item.icon}</span>
               <span className="nav-label">{t(item.name)}</span>
-              {["Colour combinations", "Weekly planner", "Wardrobe insights", "Travel capsule", "Outfit history"].includes(item.name) && !isPremium ? <span className="nav-lock" aria-label={t("Premium subscription required")}>🔒</span> : null}
+              {isPremiumFeature(item.name) && !isPremium && premiumAccess !== "checking" ? <span className="nav-lock" aria-label={t("Premium subscription required")}>🔒</span> : null}
             </button>
           ))}
         </nav>
@@ -702,11 +681,15 @@ function App() {
 
         {page === "My wardrobe" && <Wardrobe />}
         {page === "Outfits" && <OutfitGenerator isPremium={isPremium} />}
-        {page === "Outfit history" && <OutfitHistory isPremium={isPremium} isAuthenticated={Boolean(authenticatedUserId)} onSignIn={() => setShowProfile(true)} />}
-        {page === "Travel capsule" && <TravelCapsule isPremium={isPremium} isAuthenticated={Boolean(authenticatedUserId)} onSignIn={() => setShowProfile(true)} />}
-        {page === "Wardrobe insights" && <WardrobeInsights isPremium={isPremium} isAuthenticated={Boolean(authenticatedUserId)} onSignIn={() => setShowProfile(true)} />}
-        {page === "Weekly planner" && <WeeklyPlanner isPremium={isPremium} isAuthenticated={Boolean(authenticatedUserId)} onSignIn={() => setShowProfile(true)} onOpenWardrobe={() => navigate("My wardrobe")} />}
-        {page === "Colour combinations" && <ColorCombinations onSignIn={() => setShowProfile(true)} />}
+        {isPremiumFeature(page) && (
+          <PremiumFeatureGate key={page + ":" + premiumAccess + ":" + accountViewVersion} feature={page} access={premiumAccess} accountId={authenticatedUserId} onSignIn={() => setShowProfile(true)} onRetry={refreshPremiumAccess}>
+            {page === "Outfit history" && <OutfitHistory isPremium={isPremium} onSignIn={() => setShowProfile(true)} />}
+            {page === "Travel capsule" && <TravelCapsule isPremium={isPremium} />}
+            {page === "Wardrobe insights" && <WardrobeInsights isPremium={isPremium} onSignIn={() => setShowProfile(true)} />}
+            {page === "Weekly planner" && <WeeklyPlanner isPremium={isPremium} onSignIn={() => setShowProfile(true)} onOpenWardrobe={() => navigate("My wardrobe")} />}
+            {page === "Colour combinations" && <ColorCombinations />}
+          </PremiumFeatureGate>
+        )}
         {page === "Color analysis" && <ColorProfile />}
         {page === "Settings" && <SettingsPage /> }
         {page === "Privacy policy" && <LegalPage kind="privacy" /> }

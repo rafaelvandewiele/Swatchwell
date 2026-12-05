@@ -15,7 +15,6 @@ import {
   parseLocalDate,
   regenerateDayOutfit,
   sanitizeWeeklyPlanForWardrobe,
-  canAccessPremiumPlanner,
   assignOutfitToDay,
   PLANNER_OCCASIONS,
   PLANNER_WEATHER,
@@ -34,7 +33,6 @@ interface StoredWardrobeItem extends WardrobeGarment {
 
 interface WeeklyPlannerProps {
   isPremium: boolean;
-  isAuthenticated: boolean;
   onSignIn: () => void;
   onOpenWardrobe: () => void;
 }
@@ -69,7 +67,7 @@ function toDbDays(days: PlannedDay[]) {
   }));
 }
 
-export default function WeeklyPlanner({ isPremium, isAuthenticated, onSignIn, onOpenWardrobe }: WeeklyPlannerProps) {
+export default function WeeklyPlanner({ isPremium, onSignIn, onOpenWardrobe }: WeeklyPlannerProps) {
   const { t, language } = useI18n();
   const [userId, setUserId] = useState<string | null>(null);
   const [weekStart, setWeekStart] = useState(() => getWeekStartKey(new Date()));
@@ -415,37 +413,6 @@ export default function WeeklyPlanner({ isPremium, isAuthenticated, onSignIn, on
   };
 
   const hasAnyOutfit = days.some((day) => day.itemIds?.length);
-
-  const subscribeToPremium = async () => {
-    if (!supabase) {
-      setError(t("Premium checkout is currently unavailable. Please try again later."));
-      return;
-    }
-    try {
-      const { data, error: checkoutError } = await supabase.functions.invoke("create-checkout-session", { body: {} });
-      if (checkoutError || !data?.url) throw checkoutError ?? new Error("Checkout URL was not returned.");
-      window.location.assign(data.url);
-    } catch {
-      setError(t("Premium checkout could not be started. Please try again."));
-    }
-  };
-
-  if (!canAccessPremiumPlanner(isAuthenticated, isPremium)) {
-    return (
-      <div className="page-content weekly-planner-page premium-required">
-        <section className="premium-required-card weekly-planner-premium-card">
-          <span className="premium-required-lock">🔒</span>
-          <div className="eyebrow">{t("PREMIUM MEMBERSHIP")}</div>
-          <h1>{t("Swatchwell Premium")}</h1>
-          <p>{t("Plan seven days of complete layered outfits from your own wardrobe. Keep favourite looks in place and avoid repeating the same combination.")}</p>
-          <strong>{t("€2.99 per month")}</strong>
-          {isAuthenticated
-            ? <button className="primary-button" type="button" onClick={() => void subscribeToPremium()}>{t("Subscribe to Premium")} <span>→</span></button>
-            : <button className="primary-button" type="button" onClick={onSignIn}>{t("Sign in")}</button>}
-        </section>
-      </div>
-    );
-  }
 
   if (!supabase) {
     return <div className="page-content weekly-planner-page"><div className="weekly-planner-error">{t("Account storage is not configured.")}</div></div>;

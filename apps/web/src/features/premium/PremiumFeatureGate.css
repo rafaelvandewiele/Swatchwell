@@ -1,0 +1,19 @@
+/* Single visual system for every locked Premium feature. */
+.premium-feature-page { display: grid; place-items: center; min-height: min(70vh, 760px); padding-top: 32px; padding-bottom: 32px; }
+.premium-feature-card { width: min(100%, 650px); min-height: 430px; box-sizing: border-box; padding: 48px 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--paper); border: 1px solid var(--line); box-shadow: 0 10px 36px rgba(38, 36, 30, .035); text-align: center; }
+.premium-feature-lock { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; margin-bottom: 20px; background: #eeece6; color: var(--navy); }
+.premium-feature-card h1 { margin: 12px 0 9px; color: var(--navy); font: 400 clamp(32px, 4vw, 42px)/1.16 var(--serif); letter-spacing: -1px; }
+.premium-feature-card h2 { margin: 0 0 7px; color: var(--navy); font-size: 13px; font-weight: 600; }
+.premium-feature-description { max-width: 470px; min-height: 44px; margin: 5px 0 0; color: var(--muted); font-size: 13px; line-height: 1.7; text-wrap: pretty; }
+.premium-feature-price { margin: 20px 0; color: var(--navy); font-size: 17px; }
+.premium-feature-action { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; }
+.premium-feature-action .primary-button { min-width: min(190px, 100%); max-width: 100%; margin: 0 auto; }
+.premium-feature-action .primary-button:disabled { opacity: .55; cursor: not-allowed; }
+.premium-feature-action .primary-button:focus-visible { outline: 2px solid #9b8061; outline-offset: 3px; }
+.premium-feature-action p { margin: 0; max-width: 420px; font-size: 12px; line-height: 1.6; color: var(--muted); }
+.premium-feature-action p[role="alert"] { color: #854436; }
+@media (max-width: 600px) {
+  .premium-feature-page { min-height: 60vh; padding: 24px 16px; }
+  .premium-feature-card { min-height: 0; padding: 34px 20px; }
+  .premium-feature-description { min-height: 0; }
+}
