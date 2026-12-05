@@ -17,6 +17,7 @@ describe.skipIf(process.env.SWATCHWELL_LIVE_IMPORT !== "1")("live retailer produ
   ])("imports %s", async (retailer, link) => {
     const target = retailerUrl(link);
     expect(target).not.toBeNull();
+    const successfulImageRequests: string[] = [];
     const diagnosticFetch: typeof fetch = async (input, init) => {
       const response = await fetch(input, init);
       const contentType = response.headers.get("content-type") ?? "";
@@ -40,6 +41,7 @@ describe.skipIf(process.env.SWATCHWELL_LIVE_IMPORT !== "1")("live retailer produ
         }));
         return new Response(bytes, { status: response.status, headers: response.headers });
       }
+      if (response.ok && contentType.startsWith("image/")) successfulImageRequests.push(new URL(String(input)).pathname.split("/").pop() ?? "");
       console.info(retailer, JSON.stringify({ status: response.status, contentType }));
       return response;
     };
@@ -54,5 +56,10 @@ describe.skipIf(process.env.SWATCHWELL_LIVE_IMPORT !== "1")("live retailer produ
     expect(result.colors.length).toBeGreaterThan(0);
     if (retailer !== "Colorful Standard") expect(["striped", "herringbone"]).toContain(result.pattern);
     expect(result.image).not.toBeNull();
+    console.info(retailer, "selected image candidate:", successfulImageRequests[0] ?? "none");
+    if (retailer === "Charles Tyrwhitt") {
+      expect(successfulImageRequests[0]).toMatch(/FOH0004LBU_(?:MODEL_FRONT|FRONT|FLAT|PACKSHOT|FOLDED)/i);
+      expect(successfulImageRequests[0]).not.toMatch(/DETAIL|SWATCH|CUFF/i);
+    }
   }, 20_000);
 });

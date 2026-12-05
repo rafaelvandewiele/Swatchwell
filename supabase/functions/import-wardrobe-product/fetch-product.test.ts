@@ -24,6 +24,15 @@ describe("product fetch", () => {
       expect(new Headers(init?.headers).get("Authorization")).toBeNull();
     }
   });
+  it("downloads a full garment before any folded photo, not the close-up in the structured metadata", async () => {
+    const exact = retailerUrl("https://www.charlestyrwhitt.com/eu/shirt/FOH0004LBU.html")!;
+    const markup = '<script type="application/ld+json">{"@type":"Product","name":"Blue shirt","image":"/FOH0004LBU_COLLAR_DETAIL_01.jpg"}</script><img src="/FOH0004LBU_FOLDED_04.jpg"><img src="/FOH0004LBU_MODEL_FRONT_02.jpg">';
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(markup,{headers:{"content-type":"text/html"}}))
+      .mockResolvedValueOnce(new Response(Uint8Array.from([255,216,255,1,2]),{headers:{"content-type":"image/jpeg"}}));
+    expect((await fetchRetailerProduct(exact,fetcher)).image?.contentType).toBe("image/jpeg");
+    expect(fetcher.mock.calls[1][0]).toBe("https://www.charlestyrwhitt.com/FOH0004LBU_MODEL_FRONT_02.jpg");
+  });
   it("never follows a redirect to a disallowed hostname", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: "https://127.0.0.1/" } }));
     await expect(fetchRetailerProduct(target, fetcher)).rejects.toThrow("Unsupported host");
