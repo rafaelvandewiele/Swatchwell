@@ -29,6 +29,7 @@ async function loadVector(path: string): Promise<string> {
 }
 
 function GarmentPreview({ garment, colour, vectors }: { garment: Garment; colour: string; vectors: GarmentSvgs }) {
+  const { t } = useI18n();
   const svg = vectors[garment];
   // Render each supplied vector as its own image document. This isolates its
   // viewBox and intrinsic dimensions from the other garment previews.
@@ -47,10 +48,10 @@ function GarmentPreview({ garment, colour, vectors }: { garment: Garment; colour
     <div className={`colour-combination-garment colour-combination-garment--${garment}`}>
       {imageSource ? (
         <div className="colour-combination-vector">
-          <img src={imageSource} alt={garment === 'upper' ? 'Upper layer' : garment === 'shirt' ? 'Shirt' : 'Trousers'} />
+          <img src={imageSource} alt={t(garment === 'upper' ? 'Upper layer' : garment === 'shirt' ? 'Shirt' : 'Trousers')} />
         </div>
       ) : (
-        <div className="colour-combination-vector-loading" aria-label="Loading garment illustration" />
+        <div className="colour-combination-vector-loading" style={{ backgroundColor: colour }} aria-hidden="true" />
       )}
     </div>
   );
@@ -73,6 +74,7 @@ export default function ColorCombinations() {
   const [shirtColour, setShirtColour] = useState<GarmentColour | null>(null);
   const [thirdColour, setThirdColour] = useState<GarmentColour | null>(null);
   const [vectors, setVectors] = useState<GarmentSvgs>({});
+  const [illustrationsLoading, setIllustrationsLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
@@ -83,7 +85,7 @@ export default function ColorCombinations() {
       } catch (error) {
         console.error(error);
       }
-    }));
+    })).then(() => { if (active) setIllustrationsLoading(false); });
     return () => { active = false; };
   }, []);
 
@@ -261,20 +263,31 @@ export default function ColorCombinations() {
               <p>{t('Choose your first garment to begin.')}</p>
             </div>
           ) : step === 4 && completeOutfit ? (
-            <div className="complete-outfit-preview">
-              <div className="complete-outfit-layer">
-                <GarmentPreview garment="upper" colour={completeOutfit.upper.hex} vectors={vectors} />
-                <span>{t('Upper layer')}</span>
-              </div>
-              <div className="complete-outfit-layer">
-                <GarmentPreview garment="shirt" colour={completeOutfit.shirt.hex} vectors={vectors} />
-                <span>{t('Shirt')}</span>
-              </div>
-              <div className="complete-outfit-layer">
-                <GarmentPreview garment="trousers" colour={completeOutfit.trousers.hex} vectors={vectors} />
-                <span>{t('Trousers')}</span>
-              </div>
-            </div>
+            <figure className="complete-outfit-preview" aria-label={t('Your complete combination')}>
+              {vectors.upper && vectors.shirt && vectors.trousers ? (
+                <div className="complete-outfit-stage" aria-hidden="true">
+                  <div className="complete-outfit-layer complete-outfit-layer--trousers">
+                    <GarmentPreview garment="trousers" colour={completeOutfit.trousers.hex} vectors={vectors} />
+                  </div>
+                  <div className="complete-outfit-layer complete-outfit-layer--upper">
+                    <GarmentPreview garment="upper" colour={completeOutfit.upper.hex} vectors={vectors} />
+                  </div>
+                  <div className="complete-outfit-layer complete-outfit-layer--shirt">
+                    <GarmentPreview garment="shirt" colour={completeOutfit.shirt.hex} vectors={vectors} />
+                  </div>
+                </div>
+              ) : (
+                <p className="complete-outfit-status" role="status">{t(illustrationsLoading ? 'Loading outfit illustration...' : 'Illustration unavailable. Your selected colours are shown below.')}</p>
+              )}
+              <figcaption className="complete-outfit-palette">
+                {([['Upper layer', completeOutfit.upper], ['Shirt', completeOutfit.shirt], ['Trousers', completeOutfit.trousers]] as const).map(([label, colour]) => (
+                  <div key={label}>
+                    <span className="complete-outfit-swatch" style={{ backgroundColor: colour.hex }} aria-hidden="true" />
+                    <span><strong>{t(label)}</strong><small>{t(colour.name)}</small></span>
+                  </div>
+                ))}
+              </figcaption>
+            </figure>
           ) : currentGarment && currentSelection ? (
             <div className="single-garment-preview">
               <GarmentPreview garment={currentGarment} colour={currentSelection.hex} vectors={vectors} />
@@ -289,7 +302,7 @@ export default function ColorCombinations() {
               <p>{t('Select a colour to preview this garment.')}</p>
             </div>
           )}
-          {step > 0 && firstColour ? (
+          {step > 0 && step < 4 && firstColour ? (
             <div className="colour-combinations-selection-summary">
               <span>{t('FIRST CHOICE')}</span><strong>{firstLabel}: {t(firstColour.name)}</strong>
               {shirtColour ? <><span>{t('SHIRT')}</span><strong>{t(shirtColour.name)}</strong></> : null}

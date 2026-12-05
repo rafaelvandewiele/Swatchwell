@@ -30,7 +30,6 @@
 .colour-combinations-actions .secondary-button { border:1px solid var(--line); background:transparent; color:var(--navy); padding:11px 17px; cursor:pointer; }
 .colour-combinations-actions .primary-button { margin:0; }
 .colour-combinations-actions .primary-button:disabled { opacity:.45; cursor:not-allowed; }
-.colour-combinations-actions .primary-button:disabled { opacity:.45; cursor:not-allowed; }
 .approved-combination-note { margin-top:20px; padding:15px; background:#f2efe8; border-left:2px solid #9b8061; }
 .approved-combination-note strong { color:var(--navy); font-size:11px; }
 .approved-combination-note p { margin:6px 0 0; color:var(--muted); font-size:11px; line-height:1.6; }
@@ -49,11 +48,24 @@
 .colour-combination-vector { display:flex; width:100%; height:100%; min-width:0; min-height:0; align-items:center; justify-content:center; }
 .colour-combination-vector img { display:block; width:100%; height:100%; max-width:100%; max-height:100%; object-fit:contain; object-position:center; }
 .colour-combination-vector-loading { width:90px; height:110px; background:var(--garment-colour); opacity:.35; clip-path:polygon(25% 0,75% 0,100% 25%,82% 100%,18% 100%,0 25%); }
-.complete-outfit-preview { flex:1; display:grid; grid-template-rows:1.2fr 1fr 1.35fr; align-items:center; min-height:350px; padding:10px 0; }
-.complete-outfit-layer { display:flex; align-items:center; justify-content:center; gap:12px; min-height:0; }
-.complete-outfit-layer .colour-combination-garment { width:56%; min-height:0; height:100%; }
-.complete-outfit-layer .colour-combination-vector img { display:block; width:100%; height:100%; max-width:100%; max-height:100%; object-fit:contain; object-position:center; }
-.complete-outfit-layer > span { min-width:72px; color:var(--muted); font-size:10px; }
+/* The supplied SVGs all use a square 2000 x 2000 viewBox with different
+   internal padding. These positions are calibrated against their actual
+   artwork, not the outer image box. The opaque blazer needs the shirt
+   clipped to its lapel opening; otherwise it would cover the entire shirt. */
+.complete-outfit-preview { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; margin:0; padding:16px 0 0; min-width:0; }
+.complete-outfit-stage { position:relative; isolation:isolate; overflow:hidden; width:min(100%, 220px); aspect-ratio:240 / 635; flex-shrink:0; }
+.complete-outfit-layer { position:absolute; width:166.6667%; aspect-ratio:1; left:-33.3333%; }
+.complete-outfit-layer .colour-combination-garment { width:100%; height:100%; min-height:0; }
+.complete-outfit-layer--trousers { top:38.6%; z-index:1; }
+.complete-outfit-layer--upper { top:-7.55%; z-index:2; }
+.complete-outfit-layer--shirt { top:-10.55%; z-index:3; clip-path:polygon(45.65% 19.2%,56.2% 19.2%,57.3% 22%,50.4% 55%,45.4% 22%); }
+.complete-outfit-status { color:var(--muted); font-size:12px; line-height:1.6; text-align:center; }
+.complete-outfit-palette { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; width:100%; border-top:1px solid #ded9cf; padding-top:14px; }
+.complete-outfit-palette > div { min-width:0; display:flex; flex-direction:column; align-items:center; text-align:center; gap:6px; }
+.complete-outfit-palette > div > span:last-child { display:grid; gap:3px; overflow-wrap:anywhere; }
+.complete-outfit-swatch { display:block; width:24px; height:24px; border:1px solid rgba(0,0,0,.12); }
+.complete-outfit-palette strong { color:var(--navy); font-size:10px; font-weight:600; }
+.complete-outfit-palette small { color:var(--muted); font-size:10px; line-height:1.4; }
 .colour-combinations-selection-summary { display:grid; grid-template-columns:1fr auto; gap:7px 12px; border-top:1px solid #ded9cf; padding-top:15px; }
 .colour-combinations-selection-summary strong { color:var(--navy); font-size:10px; text-align:right; }
 .colour-combinations-disclaimer { max-width:800px; margin:18px 0 0; color:var(--muted); font-size:10px; line-height:1.7; }

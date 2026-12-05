@@ -14,6 +14,8 @@ type Dictionary = Record<string, string>
 
 const translations: Record<Language, Dictionary> = {
   en: {
+    "Loading outfit illustration...": "Loading outfit illustration...",
+    "Illustration unavailable. Your selected colours are shown below.": "Illustration unavailable. Your selected colours are shown below.",
     "Shirts, T-shirts or polo shirts": "Shirts, T-shirts or polo shirts",
     "Extra packed piece": "Extra packed piece",
     "No compatible outfit is available for this day.": "No compatible outfit is available for this day.",
@@ -135,6 +137,8 @@ const translations: Record<Language, Dictionary> = {
     "Trips can be planned for up to 31 days.": "Trips can be planned for up to 31 days.",
   },
   nl: {
+    "Loading outfit illustration...": "Outfitillustratie laden...",
+    "Illustration unavailable. Your selected colours are shown below.": "Illustratie niet beschikbaar. Je gekozen kleuren staan hieronder.",
     "Shirts, T-shirts or polo shirts": "Hemden, T-shirts of polo’s",
     "Extra packed piece": "Extra ingepakt kledingstuk",
     "No compatible outfit is available for this day.": "Er is geen passende outfit beschikbaar voor deze dag.",
@@ -868,6 +872,8 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Wordt alleen gebruikt voor je persoonlijke inzichten over kostprijs per draagbeurt.",
   },
   fr: {
+    "Loading outfit illustration...": "Chargement de l’illustration de la tenue...",
+    "Illustration unavailable. Your selected colours are shown below.": "Illustration indisponible. Vos couleurs sélectionnées sont affichées ci-dessous.",
     "Shirts, T-shirts or polo shirts": "Chemises, T-shirts ou polos",
     "Extra packed piece": "Pièce supplémentaire à emporter",
     "No compatible outfit is available for this day.": "Aucune tenue compatible n’est disponible pour cette journée.",
@@ -1600,6 +1606,8 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Utilisé uniquement pour vos analyses privées du coût par port.",
   },
   de: {
+    "Loading outfit illustration...": "Outfit-Illustration wird geladen...",
+    "Illustration unavailable. Your selected colours are shown below.": "Illustration nicht verfügbar. Deine ausgewählten Farben werden unten angezeigt.",
     "Shirts, T-shirts or polo shirts": "Hemden, T-Shirts oder Poloshirts",
     "Extra packed piece": "Zusätzlich eingepacktes Kleidungsstück",
     "No compatible outfit is available for this day.": "Für diesen Tag ist kein passendes Outfit verfügbar.",
