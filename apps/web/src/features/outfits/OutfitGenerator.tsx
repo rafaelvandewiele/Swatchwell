@@ -106,6 +106,7 @@ function reconcileSavedOutfits(
         name: item.name,
         color: item.color,
         extraColors: item.extraColors,
+        pattern: item.pattern,
       })),
       season,
     );

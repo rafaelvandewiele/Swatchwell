@@ -1,4 +1,4 @@
-import type { ClothingCategory, ClothingItem } from "@swatchwell/shared";
+import { normalizeGarmentPattern, type GarmentPattern, type ClothingCategory, type ClothingItem } from "@swatchwell/shared";
 
 export type WardrobeCategory =
   | "Shirts"
@@ -29,6 +29,7 @@ export interface WardrobeGarment {
   category: WardrobeCategory;
   color: string;
   extraColors?: string[];
+  pattern?: GarmentPattern;
 }
 
 export function toGeneratorItem(item: WardrobeGarment): ClothingItem {
@@ -37,6 +38,7 @@ export function toGeneratorItem(item: WardrobeGarment): ClothingItem {
     name: item.name,
     category: CATEGORY_MAP[item.category],
     color: item.color,
+    ...(normalizeGarmentPattern(item.pattern) ? { pattern: normalizeGarmentPattern(item.pattern) } : {}),
     ...(item.extraColors?.length
       ? { extraColors: item.extraColors }
       : {}),
