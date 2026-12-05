@@ -16,6 +16,8 @@ export interface OutfitGeneratorOptions {
   includeAccessories?: boolean;
   /** Requires a sweater, one shirt/T-shirt/polo, trousers and shoes. */
   requireCompleteLayers?: boolean;
+  /** Restrict generation to outfits containing this exact item before applying the candidate cap. */
+  requiredItemId?: string;
 }
 
 export interface OutfitRecommendation {
@@ -148,17 +150,22 @@ export function generateOutfits(
 
   const limit = validateOptions(options);
 
-  const baseTops = wardrobe.filter(isBaseTop);
+  const required = options.requiredItemId === undefined ? undefined : wardrobe.find(item => item.id === options.requiredItemId);
+  if (options.requiredItemId !== undefined && !required) return [];
+  if (required?.category === "jacket" && (options.includeJackets === false || options.requireCompleteLayers)) return [];
+  if (required?.category === "accessory" && (options.includeAccessories === false || options.requireCompleteLayers)) return [];
+  if (required && !isBaseTop(required) && !["pants","shoes","sweater","jacket","accessory"].includes(required.category)) return [];
+  const baseTops = required && isBaseTop(required) ? [required] : wardrobe.filter(isBaseTop);
 
-  const sweaters = wardrobe.filter(
+  const sweaters = required?.category === "sweater" ? [required] : wardrobe.filter(
     (item) => item.category === "sweater",
   );
 
-  const pants = wardrobe.filter(
+  const pants = required?.category === "pants" ? [required] : wardrobe.filter(
     (item) => item.category === "pants",
   );
 
-  const shoes = wardrobe.filter(
+  const shoes = required?.category === "shoes" ? [required] : wardrobe.filter(
     (item) => item.category === "shoes",
   );
 
@@ -180,13 +187,13 @@ export function generateOutfits(
     options.requireCompleteLayers ? shoes : shoes.length > 0 ? shoes : [undefined];
 
   const sweaterOptions: Array<ClothingItem | undefined> =
-    options.requireCompleteLayers ? sweaters : [undefined, ...sweaters];
+    options.requireCompleteLayers || required?.category === "sweater" ? sweaters : [undefined, ...sweaters];
 
   const jacketOptions: Array<ClothingItem | undefined> =
-    options.requireCompleteLayers ? [undefined] : [undefined, ...jackets];
+    required?.category === "jacket" ? [required] : options.requireCompleteLayers ? [undefined] : [undefined, ...jackets];
 
   const accessoryOptions: Array<ClothingItem | undefined> =
-    options.requireCompleteLayers ? [undefined] : [undefined, ...accessories];
+    required?.category === "accessory" ? [required] : options.requireCompleteLayers ? [undefined] : [undefined, ...accessories];
 
   const recommendations: OutfitRecommendation[] = [];
   const seen = new Set<string>();
