@@ -22,6 +22,12 @@ describe("Shopify public product API", () => {
     expect(parseShopifyProduct(sample, new URL("https://colorfulstandard.com/products/another-shirt"))).toBeNull();
     expect(parseShopifyProduct({ ...sample, handle: "oxford-polar-blue", options: [{name:"Size", values:["S","M"]}] }, new URL("https://colorfulstandard.com/products/oxford-polar-blue"))?.colors).toEqual(["#A9C9E9"]);
   });
+  it("leaves an unknown or unrecognised Shopify colour variant for manual review", () => {
+    const variants = [{id:101,options:["Red","S"],featured_image:{src:"//cdn.shopify.com/red.jpg"}},{id:102,options:["Mystery shade","M"],featured_image:{src:"//cdn.shopify.com/blue.jpg"}}];
+    const value = {...sample,title:"Red Oxford Shirt",options:[{name:"Color",position:1,values:["Red","Mystery shade"]}],variants};
+    expect(parseShopifyProduct(value,new URL(url.href.replace("102","999")))).toMatchObject({colors:[],imageUrls:[]});
+    expect(parseShopifyProduct(value,url)).toMatchObject({colors:[],imageUrls:["https://cdn.shopify.com/blue.jpg"]});
+  });
   it("keeps a legitimate product photo whose name contains a clothing construction term", () => {
     const product = { ...sample, title:"Open Collar Shirt", options:[{name:"Size",values:["S","M"]}],
       featured_image:"//cdn.shopify.com/Organic_Collar_Shirt_White_1.jpg",

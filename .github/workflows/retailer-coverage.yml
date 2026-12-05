@@ -1,10 +1,7 @@
 name: Retailer coverage
+# Expensive opt-in check. Never run this automatically on a PR or push.
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - 'supabase/functions/import-wardrobe-product/**'
-      - '.github/workflows/retailer-coverage.yml'
 permissions:
   contents: read
 concurrency:
@@ -21,6 +18,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Check established live examples
+        continue-on-error: true
+        env:
+          SWATCHWELL_LIVE_IMPORT: '1'
+        run: npm test -- supabase/functions/import-wardrobe-product/live-smoke.test.ts
       - name: Probe public retailer pages
         env:
           SWATCHWELL_RETAILER_COVERAGE: '1'

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fetchRetailerProduct, readBounded } from "./fetch-product";
+import { fetchRetailerProduct, readBoundedPrefix } from "./fetch-product";
 import { parseProduct, retailerUrl } from "./product";
 
 // Public product URLs. No user credentials, tracking parameters, or private data.
@@ -22,7 +22,7 @@ describe.skipIf(process.env.SWATCHWELL_LIVE_IMPORT !== "1")("live retailer produ
       const response = await fetch(input, init);
       const contentType = response.headers.get("content-type") ?? "";
       if (response.ok && /text\/html|application\/xhtml\+xml/i.test(contentType)) {
-        const bytes = await readBounded(response, 2_500_000);
+        const { bytes, truncated } = await readBoundedPrefix(response, 2_500_000);
         const html = new TextDecoder().decode(bytes);
         const title = html.match(/<title[^>]*>([\s\S]{0,250}?)<\/title>/i)?.[1]?.replace(/\s+/g, " ").trim() ?? "";
         const metaKeys = [...html.matchAll(/<meta\b[^>]*(?:property|name)\s*=\s*["']([^"']+)["'][^>]*>/gi)].map(match => match[1]).slice(0, 40);
@@ -42,7 +42,11 @@ describe.skipIf(process.env.SWATCHWELL_LIVE_IMPORT !== "1")("live retailer produ
         if (retailer === "Uniqlo" || retailer === "Charles Tyrwhitt") {
           console.info(retailer, "ranked gallery files:", JSON.stringify(parseProduct(html,new URL(String(input)))?.imageUrls.map(url => new URL(url).pathname.split("/").pop()) ?? []));
         }
-        return new Response(bytes, { status: response.status, headers: response.headers });
+        const headers = new Headers(response.headers);
+        headers.delete("content-encoding");
+        headers.set("content-length", String(bytes.byteLength));
+        if (truncated) console.info("HTML byte limit reached; exact product identity required");
+        return new Response(bytes, { status: response.status, headers });
       }
       if (response.ok && contentType.startsWith("image/")) successfulImageRequests.push(new URL(String(input)).pathname.split("/").pop() ?? "");
       console.info(retailer, JSON.stringify({ status: response.status, contentType }));

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fetchRetailerProduct, readBounded } from "./fetch-product";
+import { fetchRetailerProduct, readBounded, readBoundedPrefix } from "./fetch-product";
 import { retailerUrl } from "./product";
 import { createImportLimiter } from "./limiter";
 
@@ -60,6 +60,39 @@ describe("product fetch", () => {
       await expect(fetchRetailerProduct(shop,fetcher)).rejects.toThrow("Retailer unavailable");
       expect(fetcher).toHaveBeenCalledTimes(1);
     }
+  });
+  it("normalises the image/jpg alias only when the bytes are actually JPEG", async () => {
+    const shop = retailerUrl("https://www.e5.be/nl/blauw-hemd-8337249")!;
+    const markup = '<script type="application/ld+json">{"@type":"Product","name":"Blue shirt","image":"https://cdn.e5.be/front.jpg"}</script>';
+    for (const [body,expected] of [[Uint8Array.from([255,216,255,1,2]),"image/jpeg"],[Uint8Array.from([1,2,3,4]),null]] as const) {
+      const fetcher = vi.fn<typeof fetch>()
+        .mockResolvedValueOnce(new Response(markup,{headers:{"content-type":"text/html"}}))
+        .mockResolvedValueOnce(new Response(body,{headers:{"content-type":"image/jpg"}}));
+      const result = await fetchRetailerProduct(shop,fetcher);
+      expect(result.image?.contentType ?? null).toBe(expected);
+    }
+  });
+  it("reads only a bounded HTML prefix and cancels the rest", async () => {
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) { controller.enqueue(new TextEncoder().encode("123456789")); },
+      cancel() { cancelled = true; },
+    });
+    const result = await readBoundedPrefix(new Response(body),4);
+    expect(new TextDecoder().decode(result.bytes)).toBe("1234");
+    expect(result.truncated).toBe(true);
+    expect(cancelled).toBe(true);
+    expect((await readBoundedPrefix(new Response("abc"),4)).truncated).toBe(false);
+  });
+  it("imports a large HTML page only when the bounded prefix proves the exact product", async () => {
+    const page = retailerUrl("https://www.carhartt-wip.com/en-be/p/l-s-lucas-shirt-blue-bleached-1085")!;
+    const exact = '<script type="application/ld+json">'+JSON.stringify({"@type":"Product","name":"Blue shirt",url:page.url.href})+'</script>';
+    const unresolved = '<script type="application/ld+json">{"@type":"Product","name":"Blue shirt"}</script>';
+    const large = " ".repeat(2_500_000);
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(exact+large,{headers:{"content-type":"text/html"}}));
+    expect((await fetchRetailerProduct(page,fetcher)).name).toBe("Blue shirt");
+    const bad = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(unresolved+large,{headers:{"content-type":"text/html"}}));
+    await expect(fetchRetailerProduct(page,bad)).rejects.toThrow("not_a_product");
   });
   it("rejects oversized responses and non-product pages", async () => {
     await expect(readBounded(new Response("1234"), 3)).rejects.toThrow("Response too large");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inferCategory, inferColors, inferPattern, parseProduct, retailerUrl } from "./product";
+import { inferCategory, inferColors, inferTitleColors, inferPattern, parseProduct, retailerUrl } from "./product";
 
 const url = new URL("https://www.charlestyrwhitt.com/eu/shirt.html");
 describe("retailer import policy", () => {
@@ -125,6 +125,46 @@ describe("product metadata", () => {
     expect(inferCategory("babytrui Noors")).toBe("Sweaters");
     expect(parseProduct('<script type="application/ld+json">{"@type":"Product","name":"Gift card"}</script>',url)).toBeNull();
     expect(parseProduct('<script type="application/ld+json">{"@type":"Product","name":"Chocolate brown shirt"}</script>',url)?.category).toBe("Shirts");
+  });
+  it("uses a colour suffix instead of a colour in a collection name", () => {
+    expect(inferTitleColors("Pink Serial T-shirt - White")).toEqual(["#FFFFFF"]);
+    expect(inferTitleColors("Oxford shirt – Light blue / white | Store")).toEqual(["#A9C9E9","#FFFFFF"]);
+    expect(inferTitleColors("Blue shirt | Charles Tyrwhitt")).toEqual(["#416A9B"]);
+    expect(inferColors("witte en blauwe strepen")).toEqual(["#FFFFFF","#416A9B"]);
+  });
+  it("rejects unrelated structured data instead of importing the wrong garment", () => {
+    const markup = '<script type="application/ld+json">{"@type":"Product","url":"/different-shirt","name":"Red shirt","image":"/red.jpg"}</script>';
+    expect(parseProduct(markup,url)).toBeNull();
+  });
+  it("can match the selected variant through a canonical alias or an offer URL", () => {
+    const group = {"@type":"ProductGroup",name:"Oxford shirt",brand:{name:"Example"},url:"/shirt",hasVariant:[
+      {"@type":"Product",name:"Red shirt",url:"/shirt?color=red",color:"red",image:"/red.jpg"},
+      {"@type":"Product",name:"Oxford shirt",offers:{url:"https://charlestyrwhitt.com/shirt?color=blue"},image:"/blue.jpg"}
+    ]};
+    const markup = '<script type="application/ld+json">'+JSON.stringify(group)+'</script><meta property="product:color" content="red"><meta property="og:image" content="/red.jpg">';
+    const chosen = parseProduct(markup,new URL("https://www.charlestyrwhitt.com/shirt?color=blue"));
+    expect(chosen).toMatchObject({name:"Oxford shirt",brand:"Example",colors:[],imageUrls:["https://www.charlestyrwhitt.com/blue.jpg"]});
+  });
+  it("does not copy default colour or image when a requested variant is unresolved", () => {
+    const markup = '<script type="application/ld+json">{"@type":"Product","url":"/shirt","name":"Red shirt","color":"red","image":"/red.jpg"}</script>';
+    expect(parseProduct(markup,new URL("https://www.charlestyrwhitt.com/shirt?color=blue"))).toMatchObject({colors:[],imageUrls:[]});
+    const group = {"@type":"ProductGroup",url:"/shirt",name:"Red Oxford shirt",color:"red",image:"/red.jpg",hasVariant:[
+      {"@type":"Product",name:"Red shirt",url:"/shirt?color=red"},
+      {"@type":"Product",name:"Blue shirt",url:"/shirt?color=blue"}
+    ]};
+    expect(parseProduct('<script type="application/ld+json">'+JSON.stringify(group)+'</script>',new URL("https://www.charlestyrwhitt.com/shirt"))).toMatchObject({colors:[],imageUrls:[]});
+  });
+  it("recovers a colour from a proven product slug without treating a listing as a product", () => {
+    const page = new URL("https://www.armedangels.com/en-us/products/rib-knit-sweater-frosted-rose");
+    const markup = '<script type="application/ld+json">{"@type":"Product","name":"RIBBED KNIT SWEATER"}</script>';
+    expect(parseProduct(markup,page)?.colors).toEqual(["#F1C5D1"]);
+    expect(parseProduct('<meta property="og:title" content="Pink sweaters">',page)).toBeNull();
+  });
+  it("requires explicit identity for a truncated oversized product page", () => {
+    const markup = '<script type="application/ld+json">{"@type":"Product","name":"Blue shirt"}</script>';
+    expect(parseProduct(markup,url,{requireExplicitIdentity:true})).toBeNull();
+    const exact = '<script type="application/ld+json">{"@type":"Product","name":"Blue shirt","url":"/eu/shirt.html"}</script>';
+    expect(parseProduct(exact,url,{requireExplicitIdentity:true})?.name).toBe("Blue shirt");
   });
   it("recognises several languages without counting colour-name substrings", () => {
     expect(inferColors("marineblauw / gebroken wit")).toEqual(["#172D50", "#F2EBDD"]);
