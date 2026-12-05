@@ -16,7 +16,7 @@ export default function ProfileSelector({state,disabled=false}:{state:ReturnType
     {state.profiles.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
     {state.selection&& !state.profiles.some(p=>p.id===state.selection)&&<option value={state.selection}>{m("noProfile")}</option>}
   </select></label>}
-  <p>{m("temporary")}</p><a href="/style-profiles">{m("manage")} ↗</a>
+  <p>{m("temporary")} {state.error?m("fallback"):m("note")}</p><a href="/style-profiles">{m("manage")} ↗</a>
  </section>;
 }
 export function ProfileMatch({items,profile}:{items:readonly ClothingItem[];profile:StyleProfile}){

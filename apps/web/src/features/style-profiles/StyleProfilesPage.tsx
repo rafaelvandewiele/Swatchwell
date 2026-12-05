@@ -1,7 +1,7 @@
 import { useEffect,useRef,useState,type FormEvent } from "react";
 import { useI18n,translateCategory } from "../../lib/i18n";
 import { supabase } from "../../lib/supabase";
-import { normalizeOwnedWardrobe } from "../shopping-check/shopping";
+import { normalizeOwnedWardrobe, CATEGORY_LABELS } from "../shopping-check/shopping";
 import { PROFILE_CATEGORIES,PROFILE_FORMALITIES,PRESETS,PROFILE_LIMIT,PROFILE_COLOUR_LIMIT,PROFILE_EXCLUSION_LIMIT,normalizeProfileInput,presetInput,type ProfileInput,type StyleProfile,type Preset } from "./profiles";
 import { deleteStyleProfile,saveStyleProfile } from "./profile-store";
 import { useStyleProfiles } from "./useStyleProfiles";
@@ -68,7 +68,7 @@ export default function StyleProfilesPage({accountId}:{accountId:string}){
    }catch{if(mounted.current)setError(true)}
    finally{writing.current=false;if(mounted.current)setBusy(false)}
  };
- const categoryLabel=(category:ClothingItem["category"])=>translateCategory(category,t);
+ const categoryLabel=(category:ClothingItem["category"])=>translateCategory(CATEGORY_LABELS[category],t);
  const disabled=busy||state.loading||state.error;
  return <main className="page-content style-page">
    <header className="style-intro"><span className="eyebrow">SWATCHWELL PREMIUM</span><h1>{m("title")}</h1><p>{m("intro")}</p></header>

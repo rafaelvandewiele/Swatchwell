@@ -20,7 +20,7 @@ export async function saveStyleProfile(accountId:string,draft:ProfileInput,id:st
  if(!value)throw new Error("Invalid profile");
  const client=await verifiedClient(accountId);
  const {data,error}=await client.rpc("save_my_style_profile",{
-   p_id:id,p_name:value.name,p_is_default:value.is_default,p_preferred_categories:value.preferred_categories,
+   p_account_id:accountId,p_id:id,p_name:value.name,p_is_default:value.is_default,p_preferred_categories:value.preferred_categories,
    p_preferred_colours:value.preferred_colours,p_formality:value.formality,p_excluded_item_ids:value.excluded_item_ids,
  }).single();
  if(error)throw error;
