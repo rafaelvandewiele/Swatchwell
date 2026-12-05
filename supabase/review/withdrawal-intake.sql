@@ -82,3 +82,29 @@ begin
 end;$$;
 revoke all on function public.finish_withdrawal_receipt(uuid,timestamptz,text) from public,anon,authenticated;
 grant execute on function public.finish_withdrawal_receipt(uuid,timestamptz,text) to service_role;
+
+-- These internal RPCs use server time and return only bounded work or counts.
+create function public.list_withdrawal_receipt_candidates()
+returns setof public.withdrawal_requests language sql security invoker set search_path='' as $$
+  select r.* from public.withdrawal_requests r
+  where current_user='service_role' and r.receipt_status='pending'
+    and r.receipt_attempts<5
+    and (r.receipt_claimed_at is null or r.receipt_claimed_at<=clock_timestamp()-interval '60 seconds')
+    and (r.first_receipt_attempt_at is null or r.first_receipt_attempt_at>=clock_timestamp()-interval '23 hours')
+    and (select count(*) from public.withdrawal_requests other where other.acknowledgement_email=r.acknowledgement_email and other.id<>r.id and other.receipt_claimed_at>clock_timestamp()-interval '24 hours')<3
+    and (select count(*) from public.withdrawal_requests other where other.id<>r.id and other.receipt_claimed_at>clock_timestamp()-interval '24 hours')<30
+  order by r.receipt_claimed_at nulls first,r.submitted_at,r.id limit 10;
+$$;
+revoke all on function public.list_withdrawal_receipt_candidates() from public,anon,authenticated;
+grant execute on function public.list_withdrawal_receipt_candidates() to service_role;
+create function public.withdrawal_queue_health()
+returns jsonb language sql security invoker set search_path='' as $$
+  select jsonb_build_object(
+    'pending_receipts',count(*) filter(where receipt_status='pending'),
+    'overdue_receipts',count(*) filter(where receipt_status='pending' and submitted_at<clock_timestamp()-interval '5 minutes'),
+    'pending_review',count(*) filter(where review_status='pending'),
+    'oldest_pending_receipt',min(submitted_at) filter(where receipt_status='pending')
+  ) from public.withdrawal_requests where current_user='service_role';
+$$;
+revoke all on function public.withdrawal_queue_health() from public,anon,authenticated;
+grant execute on function public.withdrawal_queue_health() to service_role;

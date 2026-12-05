@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { validateWithdrawal, receiptText, withdrawalCopy } from "../_shared/withdrawal.mjs";
+import { validateWithdrawal } from "../_shared/withdrawal.mjs";
+import { withdrawalArgs, sendWithdrawalAcknowledgement } from "../_shared/withdrawal-outbox.mjs";
 
 const MAX_BYTES=4096;
 async function boundedBody(req:Request){
@@ -29,7 +30,7 @@ Deno.serve(async(req)=>{
   try{declaration=validateWithdrawal(await boundedBody(req));}catch{return reply({error:"invalid_declaration"},400);}
   if(!declaration)return reply({error:"invalid_declaration"},400);
   const admin=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
-  const args={p_id:declaration.id,p_language:declaration.language,p_name:declaration.name,p_contract:declaration.contract,p_email:declaration.email};
+  const args=withdrawalArgs(declaration);
   let recorded;
   try{
     const {data,error}=await admin.rpc("record_withdrawal_request",args);
@@ -39,19 +40,5 @@ Deno.serve(async(req)=>{
   }catch{return reply({error:"submission_not_confirmed"},503);}
   const receipt=(acknowledgement:"accepted"|"pending")=>reply({id:declaration.id,submittedAt:recorded.submitted_at,acknowledgement});
   if(recorded.receipt_status==="accepted")return receipt("accepted");
-  try{
-    const {data:claim,error:claimError}=await admin.rpc("claim_withdrawal_receipt",args);
-    if(claimError||!claim)return receipt("pending");
-    if(claim.status==="accepted")return receipt("accepted");
-    if(claim.status!=="claimed"||typeof claim.claim!=="string")return receipt("pending");
-    const result=await fetch("https://api.resend.com/emails",{method:"POST",
-      headers:{Authorization:"Bearer "+resend,"Content-Type":"application/json","Idempotency-Key":"swatchwell-withdrawal-"+declaration.id},
-      body:JSON.stringify({from:"Swatchwell <swatchwell@veyca.dev>",to:[declaration.email],subject:withdrawalCopy[declaration.language].subject,text:receiptText(declaration,recorded.submitted_at,withdrawalCopy)}),
-      signal:AbortSignal.timeout(12000)});
-    if(!result.ok)return receipt("pending");
-    const email=await result.json();
-    if(typeof email.id!=="string"||!email.id)return receipt("pending");
-    const {data:marked,error:markError}=await admin.rpc("finish_withdrawal_receipt",{p_id:declaration.id,p_claim:claim.claim,p_provider_id:email.id});
-    return receipt(!markError&&marked===true?"accepted":"pending");
-  }catch{return receipt("pending");}
+  return receipt(await sendWithdrawalAcknowledgement(admin,resend,declaration,recorded.submitted_at));
 });
