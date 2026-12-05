@@ -1,4 +1,5 @@
 import { File } from 'expo-file-system';
+import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, type GarmentPattern, type ImportedProduct } from '@swatchwell/shared';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -44,6 +45,9 @@ interface Garment {
   imageKey: string;
   notes: string;
   createdAt: number;
+  pattern?: GarmentPattern;
+  sourceUrl?: string;
+  purchasePrice?: number;
 }
 
 const COLOR_PALETTE: { name: string; colors: string[] }[] = [
@@ -96,6 +100,8 @@ const EMPTY_FORM = {
   color: '#34495E',
   extraColors: [] as string[],
   imageUri: null as string | null,
+  pattern: '' as GarmentPattern | '',
+  sourceUrl: '',
 };
 
 function normalizeHex(value: string): string | null {
@@ -106,8 +112,31 @@ function normalizeHex(value: string): string | null {
   return /^#[0-9A-Fa-f]{6}$/.test(hex) ? hex.toUpperCase() : null;
 }
 
+// Decode bounded server-provided image data without relying on browser-only APIs.
+function decodeImportedPhoto(base64: string): ArrayBuffer {
+  if (base64.length > 2700000 || base64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) throw new Error('Invalid imported photo.');
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  const size = base64.length / 4 * 3 - (base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0);
+  if (size > 2000000) throw new Error('Imported photo is too large.');
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (let i = 0; i < base64.length; i += 4) {
+    const n = (alphabet.indexOf(base64[i]) << 18) | (alphabet.indexOf(base64[i+1]) << 12) | (Math.max(0, alphabet.indexOf(base64[i+2])) << 6) | Math.max(0, alphabet.indexOf(base64[i+3]));
+    if (offset < size) bytes[offset++] = n >> 16;
+    if (offset < size) bytes[offset++] = n >> 8;
+    if (offset < size) bytes[offset++] = n;
+  }
+  return bytes.buffer;
+}
+
 export default function WardrobeScreen() {
   const loadVersion = useRef(0);
+  const importVersion = useRef(0);
+  const ownerRef = useRef<string | null>(null);
+  const [productLink, setProductLink] = useState('');
+  const [importing, setImporting] = useState(false);
+  const [importNotice, setImportNotice] = useState('');
+  const [saving, setSaving] = useState(false);
   const [items, setItems] = useState<Garment[]>([]);
   const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
@@ -134,6 +163,9 @@ export default function WardrobeScreen() {
       if (!active) return;
 
       if (event === 'SIGNED_OUT') {
+        ownerRef.current = null;
+        resetImport();
+        setSaving(false);
         loadVersion.current += 1;
         setItems([]);
         setPhotoUrls({});
@@ -146,6 +178,9 @@ export default function WardrobeScreen() {
       }
 
       if (event === 'SIGNED_IN') {
+        ownerRef.current = null;
+        resetImport();
+        setSaving(false);
         loadVersion.current += 1;
         setItems([]);
         setPhotoUrls({});
@@ -161,6 +196,8 @@ export default function WardrobeScreen() {
     });
     return () => {
       active = false;
+      importVersion.current += 1;
+      ownerRef.current = null;
       loadVersion.current += 1;
       authListener?.data.subscription.unsubscribe();
     };
@@ -210,6 +247,7 @@ export default function WardrobeScreen() {
         return;
       }
 
+      ownerRef.current = user.id;
       setCurrentUserId(user.id);
 
       const { data, error } = await client
@@ -231,6 +269,9 @@ export default function WardrobeScreen() {
           brand: String(entry.brand ?? ''),
           color: String(entry.color ?? '#34495E'),
           extraColors: Array.isArray(entry.extraColors) ? entry.extraColors : [],
+          pattern: normalizeGarmentPattern(entry.pattern),
+          sourceUrl: typeof entry.sourceUrl === 'string' ? entry.sourceUrl : undefined,
+          purchasePrice: typeof entry.purchasePrice === 'number' ? entry.purchasePrice : undefined,
           imageUri: null,
           imageKey: String(entry.imageKey ?? ''),
           notes: String(entry.notes ?? ''),
@@ -266,7 +307,7 @@ export default function WardrobeScreen() {
     }
   }
 
-  async function persistItems(nextItems: Garment[]) {
+  async function persistItems(nextItems: Garment[], expectedUserId = currentUserId): Promise<boolean> {
     const client = supabase;
 
     try {
@@ -274,10 +315,9 @@ export default function WardrobeScreen() {
 
       const { data: { user }, error: userError } = await client.auth.getUser();
       if (userError) throw userError;
-      if (!user) {
-        setItems([]);
+      if (!user || !expectedUserId || user.id !== expectedUserId || ownerRef.current !== expectedUserId) {
         Alert.alert('Sign in required', 'Sign in to save your wardrobe.');
-        return;
+        return false;
       }
 
       const wardrobe = nextItems.map((item) => ({
@@ -287,6 +327,9 @@ export default function WardrobeScreen() {
         brand: item.brand,
         color: item.color,
         extraColors: item.extraColors,
+        ...(item.pattern ? { pattern: item.pattern } : {}),
+        ...(item.sourceUrl ? { sourceUrl: item.sourceUrl } : {}),
+        ...(item.purchasePrice !== undefined ? { purchasePrice: item.purchasePrice } : {}),
         imageKey: item.imageKey,
         notes: item.notes,
         createdAt: item.createdAt,
@@ -312,9 +355,12 @@ export default function WardrobeScreen() {
           throw insertError;
         }
       }
+      if (ownerRef.current !== expectedUserId) return false;
       setItems(nextItems);
+      return true;
     } catch {
-      Alert.alert('Save error', 'Your cloud changes could not be saved. Please try again.');
+      if (ownerRef.current === expectedUserId) Alert.alert('Save error', 'Your cloud changes could not be saved. Please try again.');
+      return false;
     }
   }
 
@@ -328,19 +374,71 @@ export default function WardrobeScreen() {
         !query ||
         item.name.toLowerCase().includes(query) ||
         item.brand.toLowerCase().includes(query) ||
-        item.category.toLowerCase().includes(query);
+        item.category.toLowerCase().includes(query) ||
+        (item.pattern ? PATTERN_LABELS[item.pattern].toLowerCase().includes(query) : false);
 
       return matchesCategory && matchesSearch;
     });
   }, [items, selectedCategory, search]);
 
+  function resetImport() {
+    importVersion.current += 1;
+    setImporting(false);
+    setImportNotice('');
+    setProductLink('');
+  }
+
+  function closeModal() {
+    resetImport();
+    setModalVisible(false);
+    setForm(EMPTY_FORM);
+    setEditingId(null);
+  }
+
+  async function importProduct() {
+    if (!supabase || !currentUserId || !productLink.trim() || importing || saving) return;
+    const owner = currentUserId;
+    const generation = ++importVersion.current;
+    const current = () => generation === importVersion.current && ownerRef.current === owner;
+    setImporting(true);
+    setImportNotice('');
+    try {
+      const { data, error } = await supabase.functions.invoke<ImportedProduct>('import-wardrobe-product', { body: { url: productLink.trim() } });
+      if (error || !data || typeof data.name !== 'string' || !Array.isArray(data.colors)) throw new Error('Import failed');
+      if (!current()) return;
+      const colors = [...new Set(data.colors.map(normalizeHex).filter((color): color is string => Boolean(color)))].slice(0, 6);
+      const photo = data.image && ['image/jpeg', 'image/png', 'image/webp'].includes(data.image.contentType) && typeof data.image.base64 === 'string' && data.image.base64.length <= 2700000
+        ? 'data:' + data.image.contentType + ';base64,' + data.image.base64 : null;
+      setForm((previous) => ({
+        ...previous,
+        name: data.name,
+        brand: data.brand,
+        category: CATEGORIES.includes(data.category as Category) && data.category !== 'All' ? data.category as Category : previous.category,
+        color: colors[0] ?? previous.color,
+        extraColors: colors.slice(1, 6),
+        pattern: normalizeGarmentPattern(data.pattern) ?? '',
+        sourceUrl: data.sourceUrl,
+        imageUri: photo,
+      }));
+      setImportNotice(photo
+        ? 'Review the imported details before saving. Colours and patterns are estimates.'
+        : 'Product details imported. No photo was available; you can choose one manually.');
+    } catch {
+      if (current()) setImportNotice('Could not import this product. Try a supported shop or add it manually.');
+    } finally {
+      if (current()) setImporting(false);
+    }
+  }
+
   function openNewItem() {
+    resetImport();
     setEditingId(null);
     setForm(EMPTY_FORM);
     setModalVisible(true);
   }
 
   function openEditItem(item: Garment) {
+    resetImport();
     setEditingId(item.id);
     setForm({
       name: item.name,
@@ -348,6 +446,8 @@ export default function WardrobeScreen() {
       brand: item.brand,
       color: item.color,
       extraColors: [...item.extraColors],
+      pattern: item.pattern ?? '',
+      sourceUrl: item.sourceUrl ?? '',
       imageUri: photoUrls[item.id] ?? null,
     });
     setModalVisible(true);
@@ -412,6 +512,8 @@ export default function WardrobeScreen() {
   }
 
   async function saveItem() {
+    if (importing || saving || !currentUserId || ownerRef.current !== currentUserId) return;
+    const expectedUserId = currentUserId;
     const name = form.name.trim();
     const mainColor = normalizeHex(form.color);
     const extraColors = form.extraColors.map(normalizeHex);
@@ -435,14 +537,15 @@ export default function WardrobeScreen() {
     const existingItem = items.find((item) => item.id === id);
     let imageKey = existingItem?.imageKey ?? '';
 
+    setSaving(true);
     try {
       const client = supabase;
       if (!client) throw new Error('Supabase is not configured.');
 
       const { data: { user }, error: userError } = await client.auth.getUser();
       if (userError) throw userError;
-      if (!user) {
-        Alert.alert('Sign in required', 'Sign in to save your wardrobe.');
+      if (!user || user.id !== expectedUserId || ownerRef.current !== expectedUserId) {
+        setSaving(false);
         return;
       }
 
@@ -450,17 +553,23 @@ export default function WardrobeScreen() {
         Boolean(form.imageUri) && form.imageUri !== photoUrls[id];
 
       if (selectedPhotoIsNew && form.imageUri) {
-        const photoFile = new File(form.imageUri);
-        if (!photoFile.exists) {
-          throw new Error('The selected photo could not be found on this device.');
+        let fileData: ArrayBuffer;
+        let contentType: string;
+        const imported = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(form.imageUri);
+        if (imported) {
+          contentType = imported[1];
+          fileData = decodeImportedPhoto(imported[2]);
+        } else {
+          const photoFile = new File(form.imageUri);
+          if (!photoFile.exists) throw new Error('The selected photo could not be found on this device.');
+          fileData = await photoFile.arrayBuffer();
+          const extension = form.imageUri.split('?')[0].split('.').pop()?.toLowerCase();
+          contentType = extension === 'png' ? 'image/png' :
+            extension === 'webp' ? 'image/webp' :
+            extension === 'heic' ? 'image/heic' : 'image/jpeg';
         }
-
-        const fileData = await photoFile.arrayBuffer();
-        const extension = form.imageUri.split('?')[0].split('.').pop()?.toLowerCase();
-        const contentType =
-          extension === 'png' ? 'image/png' :
-          extension === 'webp' ? 'image/webp' :
-          extension === 'heic' ? 'image/heic' : 'image/jpeg';
+        if (fileData.byteLength > 10 * 1024 * 1024) throw new Error('Choose a photo under 10 MB.');
+        if (ownerRef.current !== expectedUserId) { setSaving(false); return; }
 
         const path = `${user.id}/${id}`;
         const { error: uploadError } = await client.storage
@@ -473,7 +582,10 @@ export default function WardrobeScreen() {
     } catch (error) {
       console.error('Swatchwell garment photo upload failed:', error);
       const message = error instanceof Error ? error.message : String(error);
-      Alert.alert('Photo upload failed', message);
+      if (ownerRef.current === expectedUserId) {
+        Alert.alert('Photo upload failed', message);
+        setSaving(false);
+      }
       return;
     }
 
@@ -484,7 +596,10 @@ export default function WardrobeScreen() {
       brand: form.brand.trim(),
       color: mainColor,
       extraColors: extraColors.filter((color): color is string => Boolean(color)),
-      imageUri: form.imageUri,
+      pattern: form.pattern || undefined,
+      sourceUrl: form.sourceUrl || undefined,
+      purchasePrice: existingItem?.purchasePrice,
+      imageUri: null,
       imageKey,
       notes: items.find((item) => item.id === editingId)?.notes ?? '',
       createdAt: editingId
@@ -496,10 +611,13 @@ export default function WardrobeScreen() {
       ? items.map((item) => item.id === editingId ? garment : item)
       : [garment, ...items];
 
-    await persistItems(nextItems);
-    setModalVisible(false);
-    setForm(EMPTY_FORM);
-    setEditingId(null);
+    const saved = await persistItems(nextItems, expectedUserId);
+    if (ownerRef.current !== expectedUserId) return;
+    setSaving(false);
+    if (saved) {
+      closeModal();
+      void loadItems();
+    }
   }
 
   function deleteItem(item: Garment) {
@@ -639,7 +757,7 @@ export default function WardrobeScreen() {
                   <Text style={styles.garmentName} numberOfLines={1}>
                     {item.name}
                   </Text>
-                  <Text style={styles.garmentCategory}>{item.category}</Text>
+                  <Text style={styles.garmentCategory}>{item.category}{item.pattern ? ' · ' + PATTERN_LABELS[item.pattern] : ''}</Text>
                   {item.brand ? (
                     <Text style={styles.garmentBrand} numberOfLines={1}>
                       {item.brand}
@@ -669,7 +787,7 @@ export default function WardrobeScreen() {
         visible={modalVisible}
         animationType="slide"
         presentationStyle="pageSheet"
-        onRequestClose={() => setModalVisible(false)}
+        onRequestClose={() => { if (!saving) closeModal(); }}
       >
         <KeyboardAvoidingView
           style={styles.modalBackground}
@@ -686,10 +804,23 @@ export default function WardrobeScreen() {
                   {editingId ? 'Edit garment' : 'New garment'}
                 </Text>
               </View>
-              <Pressable onPress={() => setModalVisible(false)}>
+              <Pressable disabled={saving} onPress={closeModal}>
                 <Text style={styles.closeButton}>✕</Text>
               </Pressable>
             </View>
+
+            {!editingId && (
+              <>
+                <Text style={styles.fieldLabel}>IMPORT FROM A PRODUCT LINK</Text>
+                <TextInput style={styles.input} value={productLink} onChangeText={setProductLink}
+                  keyboardType="url" autoCapitalize="none" autoCorrect={false} editable={!importing && !saving} placeholder="https://…" />
+                <Pressable style={styles.addButton} disabled={!productLink.trim() || importing || saving} onPress={() => void importProduct()}>
+                  <Text style={styles.addButtonText}>{importing ? 'Importing product…' : 'Import product'}</Text>
+                </Pressable>
+                {importNotice ? <Text style={styles.helperText}>{importNotice}</Text> : null}
+              </>
+            )}
+            {form.sourceUrl ? <Text style={styles.helperText}>Imported from: {form.sourceUrl}</Text> : null}
 
             <Text style={styles.fieldLabel}>GARMENT NAME *</Text>
             <TextInput
@@ -731,6 +862,18 @@ export default function WardrobeScreen() {
               placeholder="e.g. Ralph Lauren"
               placeholderTextColor="#99968D"
             />
+
+            <Text style={styles.fieldLabel}>PATTERN</Text>
+            <View style={styles.categoryOptions}>
+              {(['', ...GARMENT_PATTERNS] as const).map((pattern) => (
+                <Pressable key={pattern || 'unknown'} onPress={() => updateForm('pattern', pattern)}
+                  style={[styles.optionChip, form.pattern === pattern && styles.optionChipActive]}>
+                  <Text style={[styles.optionText, form.pattern === pattern && styles.optionTextActive]}>
+                    {pattern ? PATTERN_LABELS[pattern] : 'Not specified'}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
 
             <Text style={styles.fieldLabel}>MAIN COLOUR *</Text>
             <View style={styles.colorInputRow}>
@@ -857,9 +1000,9 @@ export default function WardrobeScreen() {
               )}
             </Pressable>
 
-            <Pressable style={styles.saveButton} onPress={saveItem}>
+            <Pressable style={styles.saveButton} disabled={importing || saving} onPress={saveItem}>
               <Text style={styles.saveButtonText}>
-                {editingId ? 'Save changes' : 'Add to wardrobe'}
+                {saving ? 'Saving…' : editingId ? 'Save changes' : 'Add to wardrobe'}
               </Text>
             </Pressable>
 

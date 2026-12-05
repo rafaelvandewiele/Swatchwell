@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
-import type { ClothingCategory, ClothingItem } from '@swatchwell/shared';
+import { normalizeGarmentPattern, type ClothingCategory, type ClothingItem } from '@swatchwell/shared';
 import { generateOutfits, type OutfitRecommendation } from '@swatchwell/outfit-engine';
 import Screen, { styles } from '../../components/Screen';
 import { supabase } from '../../lib/supabase';
@@ -99,6 +99,7 @@ export default function OutfitsScreen() {
           name: String(entry.name),
           category,
           color: String(entry.color),
+          pattern: normalizeGarmentPattern(entry.pattern),
           ...(Array.isArray(entry.extraColors)
             ? { extraColors: entry.extraColors }
             : {}),
