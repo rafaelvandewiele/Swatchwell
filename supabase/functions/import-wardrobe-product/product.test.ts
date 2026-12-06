@@ -275,3 +275,33 @@ describe("full-size Charles Tyrwhitt product photos",()=>{
     expect(parseProduct(productHtml,shop)?.imageUrls).toEqual([new URL("/photo-front.jpg?width=2400",shop).href]);
   });
 });
+
+
+describe("exact-SKU embedded gallery and distinct photo attempts",()=>{
+  const page=new URL("https://www.charlestyrwhitt.com/eu/KNJ0432OLV.html");
+  const prefix="/KNJ0432OLV_";
+  const ld=(image:unknown)=>'<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Olive merino jumper",url:page.href,image})+'</script>';
+  const absolute=(value:string)=>new URL(value,page).href;
+  it("finds a model-free front published in inert gallery JSON and ignores other colours, hosts and swatches",()=>{
+    const html=ld(prefix+"MODEL_FRONT.jpg")+'<script type="application/json">'+JSON.stringify({gallery:[
+      {url:prefix+"01.jpg",caption:"Product only, front view"},
+      {url:"/KNJ0432NAV_PACKSHOT_FRONT.jpg"},
+      {url:"https://evil.example/KNJ0432OLV_PACKSHOT_FRONT.jpg"},
+      {url:prefix+"SWATCH.jpg",caption:"Front view"}
+    ]})+'</script>';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([absolute(prefix+"01.jpg"),absolute(prefix+"MODEL_FRONT.jpg")]);
+  });
+  it("reads JSON data attributes and direct image data on gallery elements",()=>{
+    const data=JSON.stringify([{src:prefix+"FOLDED.jpg"}]).replaceAll('"',"&quot;");
+    const html=ld(prefix+"MODEL_FRONT.jpg")+'<div data-gallery="'+data+'"></div><button data-image="'+prefix+'02.jpg" data-image-type="packshot" data-view="front"></button>';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([absolute(prefix+"02.jpg"),absolute(prefix+"FOLDED.jpg"),absolute(prefix+"MODEL_FRONT.jpg")]);
+  });
+  it("keeps a second distinct view ahead of alternate model renditions without deleting unknown selectors",()=>{
+    const images=[prefix+"MODEL_FRONT.jpg?view=1",prefix+"MODEL_FRONT.jpg?view=2",prefix+"MODEL_BACK.jpg"];
+    expect(parseProduct(ld(images),page)?.imageUrls).toEqual([images[0],images[2],images[1]].map(absolute));
+  });
+  it("never tries explicitly blurred or tiny-quality direct assets, even at full declared dimensions",()=>{
+    const images=[prefix+"FRONT.jpg?width=1800&blur=8",prefix+"FRONT.jpg?width=1800&quality=1",prefix+"PACKSHOT.jpg?width=1800",prefix+"MODEL_FRONT.jpg"];
+    expect(parseProduct(ld(images),page)?.imageUrls).toEqual(images.slice(2).map(absolute));
+  });
+});

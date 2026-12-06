@@ -161,3 +161,22 @@ describe("real raster size before importing",()=>{
     expect(get).toHaveBeenCalledTimes(4);
   });
 });
+
+
+describe("validate the final redirected product photo",()=>{
+  it("skips a high-resolution wrong-variant or colour tile redirect and keeps the correct garment",async()=>{
+    const target=retailerUrl("https://www.charlestyrwhitt.com/eu/KNJ0432OLV.html")!;
+    const markup='<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Olive jumper",image:["/KNJ0432OLV_FRONT.jpg","/KNJ0432OLV_FOLDED.jpg","/KNJ0432OLV_MODEL_FRONT.jpg"]})+'</script>';
+    const fetcher=vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(markup,{headers:{"content-type":"text/html"}}))
+      .mockResolvedValueOnce(new Response(null,{status:302,headers:{location:"/KNJ0432NAV_FRONT.jpg"}}))
+      .mockResolvedValueOnce(new Response(jpegFixture(),{headers:{"content-type":"image/jpeg"}}))
+      .mockResolvedValueOnce(new Response(null,{status:302,headers:{location:"/KNJ0432OLV_SWATCH.jpg"}}))
+      .mockResolvedValueOnce(new Response(jpegFixture(),{headers:{"content-type":"image/jpeg"}}))
+      .mockResolvedValueOnce(new Response(jpegFixture(),{headers:{"content-type":"image/jpeg"}}));
+    expect((await fetchRetailerProduct(target,fetcher)).image?.contentType).toBe("image/jpeg");
+    expect(fetcher.mock.calls.map(call=>new URL(String(call[0])).pathname)).toEqual([
+      "/eu/KNJ0432OLV.html","/KNJ0432OLV_FRONT.jpg","/KNJ0432NAV_FRONT.jpg",
+      "/KNJ0432OLV_FOLDED.jpg","/KNJ0432OLV_SWATCH.jpg","/KNJ0432OLV_MODEL_FRONT.jpg"]);
+  });
+});

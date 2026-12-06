@@ -19,7 +19,10 @@ describe.skipIf(process.env.SWATCHWELL_VERIFY_IMPORT_PHOTO !== "1")("reported Ch
         const { bytes, truncated } = await readBoundedPrefix(response, 2_500_000);
         const html = new TextDecoder().decode(bytes);
         const parsed = parseProduct(html, new URL(String(input)), { requireExplicitIdentity: truncated });
-        console.info("Ranked product photos", JSON.stringify(parsed?.imageUrls.map(x => new URL(x).pathname.split("/").pop()) ?? []));
+        console.info("Ranked product photos", JSON.stringify(parsed?.imageUrls.map(x => {const u=new URL(x);return {filename:u.pathname.split("/").pop(),queryKeys:[...u.searchParams.keys()]};}) ?? []));
+        // Inventory exact-article names observed anywhere in the bounded HTML.
+        // Diagnostic only; not a promise that every named asset is a valid photo.
+        console.info("Published exact article filenames",JSON.stringify([...new Set(html.match(/KNJ0432OLV(?:[_-][a-z0-9_-]+)?\.(?:jpe?g|png|webp)/gi)??[])].slice(0,60)));
         const headers = new Headers(response.headers);
         headers.delete("content-encoding");
         headers.set("content-length", String(bytes.length));

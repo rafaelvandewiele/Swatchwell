@@ -1,4 +1,4 @@
-import { parseProduct, parseShopifyProduct, retailerUrl, shopifyProductEndpoint } from "./product.ts";
+import { parseProduct, parseShopifyProduct, retailerUrl, shopifyProductEndpoint, isProductPhotoResponse } from "./product.ts";
 import { productSourceUrl } from "./product-evidence.ts";
 import { inspectRasterImage, isFullSizeProductPhoto } from "./image-quality.ts";
 
@@ -138,6 +138,7 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
     for (const candidate of imageUrls.filter((url) => retailerUrl(url, target.retailer, true)).slice(0, 3)) {
       try {
         const image = await getRetailerResponse(new URL(candidate), target.retailer, true, signal, fetcher);
+        if(!isProductPhotoResponse(image.url,pageUrl)){await image.response.body?.cancel();continue;}
         const declaredMime = (image.response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
         // e5 and some CDNs use a legacy alias. The JPEG magic bytes must
         // still match; a misleading content type is never sufficient.
