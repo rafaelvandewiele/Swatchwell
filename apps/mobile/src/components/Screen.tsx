@@ -21,6 +21,8 @@ export default function Screen({
       style={styles.background}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      contentInsetAdjustmentBehavior="never"
     >
       <View style={styles.header}>
         {showBrandLogo ? (

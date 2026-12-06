@@ -30,7 +30,9 @@ export function NavigationDisclosure({label, children, className = ""}: {label: 
     };
   }, [open]);
 
-  return <div ref={root} className={("navigation-disclosure " + className).trim()}>
+  return <div ref={root} className={("navigation-disclosure " + className).trim()} onBlur={event => {
+    if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+  }}>
     <button ref={trigger} className="disclosure-trigger" type="button" aria-label={label} aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(value => !value)}>
       <Icon name={open ? "close" : "menu"}/>
     </button>

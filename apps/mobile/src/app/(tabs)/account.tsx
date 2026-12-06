@@ -3,6 +3,9 @@ import { useLocalSearchParams } from 'expo-router'
 import {
   ActivityIndicator,
   Linking,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
   Pressable,
   StyleSheet,
   Text,
@@ -195,7 +198,8 @@ export default function AccountScreen() {
   }
 
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView style={styles.background} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
       <Text style={styles.eyebrow}>SWATCHWELL ACCOUNT</Text>
       <Text style={styles.title}>{title[mode]}</Text>
       <Text style={styles.subtitle}>
@@ -349,14 +353,15 @@ export default function AccountScreen() {
           </View>
         </View>
       )}
-    </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   )
 }
 
 const styles = StyleSheet.create({
+  background: { flex: 1, backgroundColor: '#F7F6F1' },
   container: {
-    flex: 1,
-    backgroundColor: '#F7F6F1',
+    flexGrow: 1,
     paddingHorizontal: 23,
     paddingTop: 28,
     paddingBottom: 36,
@@ -370,8 +375,9 @@ const styles = StyleSheet.create({
   },
   title: {
     color: '#243B53',
-    fontSize: 34,
-    fontWeight: '600',
+    fontSize: 36,
+    fontFamily: Platform.select({ios:'Georgia',android:'serif',default:'Georgia'}),
+    fontWeight: '400',
     letterSpacing: -1.2,
   },
   subtitle: {
@@ -382,7 +388,7 @@ const styles = StyleSheet.create({
   },
   card: {
     backgroundColor: '#FFFEFA',
-    borderRadius: 18,
+    borderRadius: 10,
     padding: 20,
     borderWidth: 1,
     borderColor: '#ECE9E1',

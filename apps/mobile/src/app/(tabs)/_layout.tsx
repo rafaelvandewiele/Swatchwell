@@ -1,6 +1,6 @@
 import { Tabs, useRouter, usePathname } from 'expo-router';
-import { useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { AccessibilityInfo, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const destinations = [
@@ -13,11 +13,18 @@ const destinations = [
 
 export default function TabLayout() {
   const [open, setOpen] = useState(false);
+  const [reduceMotion, setReduceMotion] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then(value => { if (active) setReduceMotion(value); }).catch(() => {});
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
+    return () => { active = false; subscription.remove(); };
+  }, []);
   const router = useRouter();
   const pathname = usePathname();
   return (
-    <View style={styles.root}>
-      <SafeAreaView edges={['top', 'left', 'right']} style={styles.headerSafe}>
+    <SafeAreaView edges={['bottom','left','right']} style={styles.root}>
+      <SafeAreaView edges={['top']} style={styles.headerSafe}>
         <View style={styles.header}>
           <Pressable onPress={() => router.navigate('/(tabs)')} accessibilityRole="button" accessibilityLabel="Swatchwell, Home">
             <Image source={require('../../../assets/logo.png')} style={styles.logo} resizeMode="contain"/>
@@ -27,12 +34,12 @@ export default function TabLayout() {
           </Pressable>
         </View>
       </SafeAreaView>
-      <Tabs screenOptions={{ headerShown: false, tabBarStyle: { display: 'none' } }}>
+      <Tabs tabBar={() => null} screenOptions={{ headerShown: false }}>
         {['index','wardrobe','colors','outfits','account'].map((name,index) => <Tabs.Screen key={name} name={name} options={{title:destinations[index].title}}/>)}
       </Tabs>
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+      <Modal visible={open} transparent animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={() => setOpen(false)}>
         <View style={styles.overlay}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} accessibilityLabel="Close navigation"/>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} accessible={false}/>
           <SafeAreaView edges={['top','right','left','bottom']} pointerEvents="box-none" style={styles.menuSafe}>
             <View style={styles.panel} accessibilityViewIsModal>
               <View style={styles.menuHeading}><Text style={styles.menuTitle}>Menu</Text><Pressable accessibilityRole="button" accessibilityLabel="Close navigation" onPress={() => setOpen(false)} style={styles.close}><Text style={styles.closeText}>×</Text></Pressable></View>
@@ -48,7 +55,7 @@ export default function TabLayout() {
           </SafeAreaView>
         </View>
       </Modal>
-    </View>
+    </SafeAreaView>
   );
 }
 

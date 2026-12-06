@@ -4,6 +4,7 @@ import "./App.css";
 import "./responsive-polish.css";
 import { Icon, type IconName } from "./components/Icon";
 import { NavigationDisclosure } from "./components/NavigationDisclosure";
+import { GarmentSilhouette } from "./components/GarmentSilhouette";
 
 import Wardrobe from "./features/wardrobe/Wardrobe";
 import OutfitGenerator from "./features/outfits/OutfitGenerator";
@@ -382,7 +383,7 @@ function App() {
               type="button"
             >
               <span className="nav-icon"><Icon name={item.icon}/></span>
-              <span className="nav-label">{t(item.name)}</span>
+              <span className="nav-label">{item.name === "Overview" ? marketingText(language,"dashboard") : t(item.name)}</span>
               {isPremiumFeature(item.name) && !isPremium && premiumAccess !== "checking" ? <span className="nav-lock" aria-label={t("Premium subscription required")} role="img"><Icon name="lock"/></span> : null}
             </button>
           ))}
@@ -511,7 +512,7 @@ function App() {
               </div>
 
               <figure className="hero-art editorial-figure">
-                <img className="editorial-image" src="/style-editorial.svg" width="900" height="760" alt="" fetchPriority="high"/>
+                <img className="editorial-image" src="/style-editorial.jpg" width="1200" height="1200" alt="" fetchPriority="high" decoding="async"/>
                 <figcaption className="editorial-caption">
                   <div><span>{t("THE ART OF")}</span><strong>{t("PERSONAL STYLE")}</strong></div>
                   <span>{t("A MORE CONSIDERED WAY TO DRESS")}</span>
@@ -604,21 +605,13 @@ function App() {
                         {dashboardPhotos[item.id] ? (
                           <img
                             src={dashboardPhotos[item.id]}
-                            alt={item.name}
-                            style={{
-                              width: "100%",
-                              height: "100%",
-                              objectFit: "cover",
-                              display: "block",
-                            }}
+                            alt=""
+                            className="dashboard-garment-photo"
+                            loading="lazy"
+                            decoding="async"
                           />
                         ) : (
-                          <div
-                            className="garment-shape"
-                            style={{
-                              backgroundColor: item.color,
-                            }}
-                          />
+                          <GarmentSilhouette category={item.category} color={item.color}/>
                         )}
 
                         <span className="item-label">
