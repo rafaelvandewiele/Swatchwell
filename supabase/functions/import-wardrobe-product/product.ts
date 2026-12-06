@@ -372,11 +372,16 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
     // views before alternate renditions, within each presentation tier.
     // Unknown content selectors are retained as fallback, never conflated.
     const distinctFirst=(entries:typeof photos)=>{
-      const seen=new Set<string>(),first:typeof photos=[],alternate:typeof photos=[];
+      const seen=new Map<string,number>(),first:typeof photos=[],alternate:typeof photos=[];
       for(const entry of entries){
-        const name=imageFilename(entry.url);
-        if(seen.has(name))alternate.push(entry);
-        else{seen.add(name);first.push(entry);}
+        const name=imageFilename(entry.url),priorIndex=seen.get(name);
+        if(priorIndex===undefined){seen.set(name,first.length);first.push(entry);continue;}
+        const prior=first[priorIndex];
+        // Within one named studio view prefer its published original over
+        // a cropped rendition, but keep both distinct content URLs.
+        if(entry.score===prior.score&&originalStatic(entry.url)&&!originalStatic(prior.url)){
+          first[priorIndex]=entry;alternate.push(prior);
+        }else alternate.push(entry);
       }
       return [...first,...alternate];
     };

@@ -40,7 +40,12 @@ export function classifyPhoto(filename: string, sku: string | undefined, descrip
   // Conflicting labels fail conservatively: a visible-model indication wins
   // over a generic packshot label, except for explicit absence phrases above.
   const onBody = descriptionsOfPhoto.some(value => value.onBody);
-  const isolated = !onBody && (primaryUniqlo || descriptionsOfPhoto.some(value => value.isolated));
+  // Charles Tyrwhitt's exact-SKU gallery explicitly uses FULL_04 for
+  // its studio full-garment shot, separate from MODEL_* and DETAIL_* views.
+  // Limit this naming rule to the retailer's exact-article classifier.
+  // A generic filename containing "full" is not model-free evidence.
+  const tyrwhittFull = requireViewEvidence && !!sku && /^full(?: \d+)?$/.test(file);
+  const isolated = !onBody && (primaryUniqlo || tyrwhittFull || descriptionsOfPhoto.some(value => value.isolated));
   const folded = descriptionsOfPhoto.some(value => value.folded);
   if (onBody && has(/\b(?:suit|tie|styled|lifestyle)\b/) && sku && has(/\bmodel\b/)) {
     return { score: -100, onBody: true };
