@@ -32,9 +32,9 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION !== "1")("local Supabas
     }
     const [client, other] = clients;
     const url = "https://www.charlestyrwhitt.com/eu/shirt.html";
-    const imageUrl = "https://www.charlestyrwhitt.com/front.png";
+    const imageUrl = "https://www.charlestyrwhitt.com/front.jpg";
     // A valid small PNG fixture; no external retailer or personal image is accessed.
-    const png = jpegFixture();
+    const jpeg = jpegFixture();
     let retailerRequests = 0;
     const fetcher: typeof fetch = async (input, init) => {
       const target = new URL(String(input));
@@ -45,7 +45,7 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION !== "1")("local Supabas
       if (target.href === url) return new Response('<script type="application/ld+json">' + JSON.stringify({
         "@type":"Product", name:"Blue striped Oxford shirt", color:"Light blue / white", brand:"Test retailer", image:imageUrl,
       }) + "</script>", {headers:{"content-type":"text/html"}});
-      if (target.href === imageUrl) return new Response(new Uint8Array(png), {headers:{"content-type":"image/jpeg"}});
+      if (target.href === imageUrl) return new Response(new Uint8Array(jpeg), {headers:{"content-type":"image/jpeg"}});
       throw new Error("Unexpected external request");
     };
     const handler = createImportHandler({projectUrl, anonKey, serviceKey}, fetcher);
