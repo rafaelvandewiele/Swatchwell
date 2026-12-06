@@ -508,3 +508,45 @@ describe("PME Legend observed imgproxy public renditions",()=>{
     expect(parseProduct(html,page)?.imageUrls).toEqual([second,proxy(second,1900),source,proxy(source,1900)]);
   });
 });
+
+
+describe("explicit product image graph references and photo-specific metadata",()=>{
+  const page=new URL("https://www.brooklyn.be/products/shirt");
+  const ld=(value:unknown)=>'<script type="application/ld+json">'+JSON.stringify(value)+'</script>';
+  const abs=(name:string)=>new URL(name,page).href;
+  it("resolves only the selected product's explicit ImageObject references and prioritizes the packshot",()=>{
+    const product={"@type":"Product",name:"Blue shirt",url:page.href,image:[{"@id":"#model"},"#front",{"@id":"#detail"}]};
+    const graph={"@graph":[product,
+      {"@type":"ImageObject","@id":"#model",contentUrl:"/a.jpg",isOnModel:true,viewAngle:"front view"},
+      {"@type":"ImageObject","@id":page.href+"#front",contentUrl:"/b.jpg",shotType:"product only",imageView:"front view"},
+      {"@type":"ImageObject","@id":"#detail",contentUrl:"/c.jpg",caption:"close-up"},
+      {"@type":"ImageObject","@id":"#unrelated",contentUrl:"/wrong.jpg",isPackshot:true}]};
+    expect(parseProduct(ld(graph),page)?.imageUrls).toEqual([abs("/b.jpg"),abs("/a.jpg")]);
+  });
+  it("does not resolve contradictory image declarations or unresolved references",()=>{
+    const graph={"@graph":[{"@type":"Product",name:"Blue shirt",url:page.href,image:["#conflict","#unknown",{"@id":"#external"},"/safe.jpg"]},
+      {"@type":"ImageObject","@id":"#conflict",contentUrl:"/red.jpg"},
+      {"@type":"ImageObject","@id":"#conflict",contentUrl:"/blue.jpg"},
+      {"@type":"ImageObject","@id":"https://other.example/#external",contentUrl:"/wrong.jpg"}]};
+    expect(parseProduct(ld(graph),page)?.imageUrls).toEqual([abs("/safe.jpg")]);
+  });
+  it("keeps all image evidence conservative when a model label conflicts with a packshot flag",()=>{
+    const html=ld({"@type":"Product",name:"Blue shirt",url:page.href,image:[
+      {url:"/a.jpg",isPackshot:true,isMannequinVisible:true,viewAngle:"front view"},
+      {url:"/b.jpg",photoType:"article seul",imageView:"face avant"},
+      {url:"/c.jpg",caption:"Folded"}]});
+    expect(parseProduct(html,page)?.imageUrls).toEqual([abs("/b.jpg"),abs("/c.jpg"),abs("/a.jpg")]);
+  });
+  it("reads explicit shot metadata from lazy gallery elements",()=>{
+    const html=ld({"@type":"Product",name:"Blue shirt",url:page.href,image:["/ART123456_blue_model_front_1.jpg"]})+
+      '<button data-image-url="/ART123456_blue_flatshot_front_2.jpg" data-shot-type="product only" data-view-angle="front view"></button>'+
+      '<button data-image-url="/ART123456_red_flatshot_front_2.jpg" data-is-packshot="true"></button>';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([abs("/ART123456_blue_flatshot_front_2.jpg"),abs("/ART123456_blue_model_front_1.jpg")]);
+  });
+  it("preserves literal commas in responsive image URLs and chooses the larger published rendition",()=>{
+    const small="/ART123456_blue_front.jpg?auto=compress,format&width=800",large=small.replace("800","1800");
+    const html=ld({"@type":"Product",name:"Blue shirt",url:page.href,image:small})+
+      '<img srcset="'+small+' 800w, '+large+' 1800w" alt="Product only, front view">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([abs(large)]);
+  });
+});

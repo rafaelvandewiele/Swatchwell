@@ -15,8 +15,8 @@ function describe(value: string) {
   const without = absence.test(text);
   absence.lastIndex = 0;
   const remainder = text.replace(absence, " ");
-  const onBody = /\b(?:models?|modelos?|modella|modelle|modelled|modeled|modeling|modelling|mannequins?|paspop|etalagepop|schaufensterpuppe|manichino|maniqui|on ?model|on ?body|on ?figure|half ?body|upper ?body|lower ?body|full ?body|body ?shot|worn by|wearing|on a person|on a human|sur mannequin|su manichino|gedragen door|op (?:een )?(?:model|paspop)|porte par|getragen von|lifestyle|editorial|lookbook|draagfoto)\b/.test(remainder);
-  const isolated = without || /\b(?:flat ?lay|flat ?shot|flat|pack ?shot|still ?life|product ?shot|studio product|garment only|clothing only|produktfotografie|produktfotos|foto producto|producto aislado|foto prodotto|prodotto isolato|ghost|cut ?out|isolated|lay ?down|laid flat|product ?only|stand ?alone|hanger|hanging|folded|gevouwen|vrijstaand|platliggend|productfoto|freisteller|freigestellt|liegend|gefaltet|a plat|detoure|plie|steso|piegato)\b/.test(remainder);
+  const onBody = /\b(?:models?|modelos?|modella|modelle|modelled|modeled|modeling|modelling|mannequins?|paspop|etalagepop|schaufensterpuppe|manichino|maniqui|on ?model|on ?body|on ?figure|half ?body|upper ?body|lower ?body|full ?body|body ?shot|worn by|wearing|on a person|on a human|sur mannequin|su manichino|gedragen door|op (?:een )?(?:model|paspop)|model draagt|mannequin draagt|porte par|getragen von|getragen am|lifestyle|editorial|lookbook|draagfoto)\b/.test(remainder);
+  const isolated = without || /\b(?:flat ?lay|flat ?shot|flat|pack ?shot|still ?life|product ?shot|studio product|garment only|clothing only|produktfotografie|produktfotos|foto producto|producto aislado|foto prodotto|prodotto isolato|ghost|cut ?out|isolated|lay ?down|laid flat|garment alone|article seul|vetement seul|produkt allein|produkt ohne person|product ?only|stand ?alone|hanger|hanging|folded|gevouwen|vrijstaand|platliggend|productfoto|freisteller|freigestellt|liegend|gefaltet|a plat|detoure|plie|steso|piegato)\b/.test(remainder);
   const folded = /\b(?:folded|gevouwen|gefaltet|plie|piegato)\b/.test(text);
   return { onBody, isolated, folded };
 }
@@ -54,7 +54,7 @@ export function classifyPhoto(filename: string, sku: string | undefined, descrip
   const rear = has(/\b(?:back|rear|side|profile|three quarter|3 4|achterkant|zijkant|ruckansicht|seitenansicht|dos)\b/) ||
     hintWords.some(value => /\b(?:back view|rear view|side view|side profile|view from (?:the )?(?:back|side)|achteraanzicht|zijaanzicht|achterkant|zijkant|ruckansicht|seitenansicht|vue (?:de dos|de cote)|vista (?:posteriore|laterale|trasera))\b/.test(value));
   const front = !rear && (has(/\b(?:front|face|frontal|voorkant|voorzijde|vorderansicht|fronte)\b/) ||
-    hintWords.some(value => /\b(?:front view|front shot|front photo|frontal|front facing|view from (?:the )?front|vooraanzicht|voorkant|voorzijde|vue de face|vorderansicht|frontalansicht|vista frontale|vista frontal|vista de frente|vista anteriore)\b/.test(value) || /^(?:front|face|fronte)$/.test(value)));
+    hintWords.some(value => /\b(?:front view|front shot|front photo|frontal|front facing|view from (?:the )?front|vooraanzicht|voorkant|voorzijde|vue de face|vorderansicht|frontalansicht|vista frontale|vista frontal|vista de frente|vista anteriore|face avant)\b/.test(value) || /^(?:front|face|fronte)$/.test(value)));
   // A "front" label alone does not establish that the garment is unworn.
   // Prefer every explicitly standalone view over an unverified front.
   // Within standalone views, unfolded frontal and full views come first;

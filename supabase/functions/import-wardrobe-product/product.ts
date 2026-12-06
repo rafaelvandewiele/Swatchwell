@@ -216,12 +216,85 @@ function imageValue(value: unknown): string {
   const entry = record(value);
   return clean(entry?.contentUrl ?? entry?.src ?? entry?.url ?? entry?.imageUrl ?? entry?.image_url ?? entry?.originalSrc ?? value, 2048);
 }
+// Resolve only explicitly referenced ImageObject nodes in the document's
+// structured graph. Never walk related products or collect their images.
+// An ambiguous duplicate reference is unusable, and a reference alone is
+// not an image URL.
+function imageReference(value:unknown,page:URL):string|null{
+  if(typeof value!=="string"||value.length>2048)return null;
+  try{
+    const url=new URL(value,page);
+    const document=new URL(page.href);
+    if(url.protocol!=="https:"||url.origin!==page.origin||!url.hash)return null;
+    const hash=url.hash;url.hash="";document.hash="";
+    return url.href===document.href?hash:null;
+  }catch{return null;}
+}
+function graphImageNodes(value:unknown,page:URL,nodes:Map<string,RecordValue|null>){
+  const queue=list(value).slice(0,100);
+  for(let n=0;queue.length&&n<250;n++){
+    const entry=record(queue.shift());
+    if(!entry)continue;
+    if(hasType(entry,"ImageObject")){
+      const key=imageReference(entry["@id"],page);
+      const src=imageValue(entry);
+      if(key&&src&&!imageReference(src,page)){
+        if(nodes.has(key)){
+          const previous=nodes.get(key);
+          if(!previous||imageValue(previous)!==src||imageDescription(previous)!==imageDescription(entry))nodes.set(key,null);
+        }else nodes.set(key,entry);
+      }
+    }
+    queue.push(...list(entry["@graph"]).slice(0,100));
+  }
+}
+function resolveProductImage(value:unknown,page:URL,nodes:Map<string,RecordValue|null>):unknown{
+  const entry=record(value);
+  const direct=imageValue(value);
+  const ref=imageReference(entry?.["@id"]??direct,page);
+  if(!ref)return value;
+  if(entry&&direct&&!imageReference(direct,page))return value;
+  return nodes.get(ref)??null;
+}
 function imageDescription(value: unknown): string {
   const entry = record(value);
-  return entry ? [entry.alt, entry.altText, entry.caption, entry.name, entry.description, entry.alternateName, entry.view, entry.viewType, entry.imageType, entry.role]
+  return entry ? [entry.alt, entry.altText, entry.caption, entry.name, entry.description, entry.alternateName, entry.view, entry.viewType, entry.imageType, entry.role,
+    entry.imageView,entry.imageRole,entry.photoType,entry.shotType,entry.viewAngle,entry.angle,entry.presentation,
+    entry.isOnModel===true||entry.isModelImage===true||entry.isMannequinVisible===true?"on model":undefined,
+    entry.isPackshot===true||entry.isFlatLay===true?"product only":undefined]
     .map(part => clean(part, 160)).filter(Boolean).join(" ").slice(0, 400) : "";
 }
 const galleryImageAttributes = ["src","data-src","data-lazy-src","data-original","data-zoom-image","data-large-image","data-hires","data-full-image","data-full-src","data-zoom-src","data-image","data-image-url","data-image-src","data-original-src","data-zoom-url","data-image-large","data-image-full","data-src-large","data-lazy","data-lazyload","data-full","data-large","data-hi-res"] as const;
+// A srcset URL may itself contain a comma (e.g. Imgix auto=compress,format).
+// Read the URL token before its descriptors instead of splitting on every
+// comma. This follows the token boundary used by the HTML srcset algorithm.
+function srcsetUrls(value:string):string[]{
+  const urls:string[]=[];
+  let i=0;
+  while(i<value.length&&urls.length<100){
+    while(i<value.length&&/[\s,]/.test(value[i]))i++;
+    const start=i;
+    while(i<value.length&&!/\s/.test(value[i]))i++;
+    const token=value.slice(start,i);
+    if(!token)break;
+    const url=token.replace(/,+$/,"");
+    if(url&&url.length<=2048)urls.push(url);
+    if(token.endsWith(","))continue;
+    // Descriptor tokens run until the next separator.
+    while(i<value.length&&value[i]!==",")i++;
+    if(i<value.length)i++;
+  }
+  return urls;
+}
+function imageTagDescription(tag:string,attr:Record<string,string>):string{
+  const isImage=/^<img\b/i.test(tag);
+  return [isImage?attr.alt:undefined,isImage?attr.title:undefined,attr["data-alt"],attr["data-image-alt"],
+    attr["data-view"],attr["data-view-type"],attr["data-image-type"],attr["data-image-role"],attr["data-image-caption"],
+    attr["data-image-view"],attr["data-photo-type"],attr["data-shot-type"],attr["data-view-angle"],attr["data-presentation"],
+    attr["data-is-on-model"]==="true"||attr["data-is-model-image"]==="true"||attr["data-mannequin-visible"]==="true"?"on model":undefined,
+    attr["data-is-packshot"]==="true"||attr["data-is-flat-lay"]==="true"?"product only":undefined]
+    .map(value=>clean(value,120)).filter(Boolean).join(" ").slice(0,400);
+}
 // Descriptions enrich already accepted URLs, never introduce other products.
 // Do not use page titles, product descriptions, nearby images or gallery order
 // as evidence of whether a particular photo includes a model.
@@ -250,12 +323,10 @@ function collectImageHints(page: URL, candidates: string[], objects: unknown[] =
       else if (key === "og:image:alt") add(lastOgImage, clean(attr.content, 400));
       continue;
     }
-    const isImage=/^<img\b/i.test(match[0]);
-    const description = [isImage?attr.alt:undefined, isImage?attr.title:undefined, attr["data-alt"], attr["data-image-alt"], attr["data-view"], attr["data-view-type"], attr["data-image-type"], attr["data-image-role"], attr["data-image-caption"]]
-      .map(value => clean(value, 120)).filter(Boolean).join(" ").slice(0, 400);
+    const description=imageTagDescription(match[0],attr);
     if (!description) continue;
     for (const key of [...galleryImageAttributes,"href"]) add(attr[key] ?? "", description);
-    for (const key of ["srcset", "data-srcset"]) for (const item of (attr[key] ?? "").split(",")) add(item.trim().split(/\s+/)[0], description);
+    for (const key of ["srcset","data-srcset"]) for(const value of srcsetUrls(attr[key]??""))add(value,description);
   }
   return hints;
 }
@@ -556,7 +627,7 @@ function embeddedSkuGallery(html:string,page:URL,matches?: (url:URL)=>boolean):R
     for(const [key,item] of Object.entries(entry)){
       if(budget<=0)break;
       // Only a URL field directly on an image object may inherit its caption.
-      if(/^(?:url|src|contentUrl|imageUrl|image_url|large|zoom|full|original)$/i.test(key)&&typeof item==="string")accept(item,hint);
+      if(/^(?:url|src|contentUrl|imageUrl|image_url|originalSrc|large|zoom|full|original)$/i.test(key)&&typeof item==="string")accept(item,hint);
       else visit(item,depth+1);
     }
   }
@@ -574,7 +645,7 @@ function embeddedSkuGallery(html:string,page:URL,matches?: (url:URL)=>boolean):R
     for(const key of ["data-images","data-gallery","data-image-gallery","data-media"]){
       if(attr[key])json(attr[key]);
     }
-    const hint=[/^<img\b/i.test(match[0])?attr.alt:undefined,attr["data-alt"],attr["data-image-alt"],attr["data-view"],attr["data-view-type"],attr["data-image-type"],attr["data-image-role"],attr["data-image-caption"]].map(value=>clean(value,120)).filter(Boolean).join(" ");
+    const hint=imageTagDescription(match[0],attr);
     for(const key of galleryImageAttributes){
       if(attr[key])accept(attr[key],hint);
     }
@@ -600,10 +671,7 @@ function galleryImageValues(html: string): string[] {
       if (attr[key]) values.push(attr[key]);
     }
     for (const key of ["srcset","data-srcset"]) {
-      if (attr[key]) for (const entry of attr[key].split(",")) {
-        const value = entry.trim().split(/\s+/)[0];
-        if (value) values.push(value);
-      }
+      values.push(...srcsetUrls(attr[key]??""));
     }
   }
   return values;
@@ -617,7 +685,7 @@ function viewFamily(url:URL):{key:string;base:string;labelled:boolean}|null{
   try{filename=decodeURIComponent(filename);}catch{return null;}
   if(!/\.(?:jpe?g|png|webp)$/i.test(filename))return null;
   const stem=filename.replace(/\.[^.]+$/,"");
-  const base=stem.replace(/(?:[-_](?:on[-_]?model|off[-_]?model|ghost[-_]?mannequin|flat[-_]?lay|still[-_]?life|pack[-_]?shot|product[-_]?(?:only|shot)|full[-_]?view|model|mannequin|front|back|rear|side|folded|hanger|detail|swatch))+(?:[-_]\d{1,2})?$/i,"");
+  const base=stem.replace(/(?:[-_](?:on[-_]?model|off[-_]?model|on[-_]?body|off[-_]?body|half[-_]?body|full[-_]?body|upper[-_]?body|lower[-_]?body|ghost[-_]?mannequin|flat[-_]?lay|flat[-_]?shot|still[-_]?life|pack[-_]?shot|product[-_]?(?:only|shot)|full[-_]?view|model|mannequin|front|back|rear|side|folded|hanger|detail|swatch))+(?:[-_]\d{1,2})?$/i,"");
   if(base.length<8||!/\d{3,}/.test(base)||!/^[a-z0-9._-]+$/i.test(base))return null;
   const family=new URL(url.href);
   family.pathname=url.pathname.slice(0,url.pathname.lastIndexOf("/")+1)+encodeURIComponent(base);
@@ -708,6 +776,7 @@ function uniqloVariantColour(page: URL, html: string): string {
 
 export function parseProduct(html: string, page: URL, options: { requireExplicitIdentity?: boolean } = {}) {
   const candidates: RecordValue[] = [];
+  const imageNodes=new Map<string,RecordValue|null>();
   const meta = new Map<string, string>();
   const micro = new Map<string, string>();
   const microImages: string[] = [];
@@ -732,7 +801,9 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
     const attr = attributes(match[1]);
     if (attr.type?.split(";")[0].trim().toLowerCase() !== "application/ld+json" || match[2].length > 500_000) continue;
-    candidates.push(...products(parseLinkedData(match[2])));
+    const linked=parseLinkedData(match[2]);
+    candidates.push(...products(linked));
+    graphImageNodes(linked,page,imageNodes);
   }
   const shopId = retailerUrl(page.href)?.retailer;
   const ignoreParameter = (key: string) => shopId === "tyrwhitt" && /^(?:sourceCode|pf|dwvar_[a-z0-9]+_(?:collarSize|cuffType|sleeveLength|variation-fit))$/i.test(key);
@@ -791,7 +862,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
     ? refineColors(explicitColors, titleColors, shopId) : titleColors.length ? titleColors : slugColors;
   const category = inferCategory(fullName) ?? inferCategory(categoryText);
   if (isNonClothing(fullName, category)) return null;
-  const imageObjects = list(product?.image);
+  const imageObjects = list(product?.image).map(value=>resolveProductImage(value,page,imageNodes)).filter(value=>value!==null);
   const imageValues = imageObjects.map(imageValue);
   // A selected structured variant may not use a parent product's OG image.
   const matchedVariant = selection.matchedVariant;
