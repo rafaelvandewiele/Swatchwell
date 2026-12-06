@@ -1,3 +1,4 @@
+import { Icon } from "../../components/Icon";
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './Wardrobe.css'
 import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, PRODUCT_IMPORT_MESSAGES, productImportErrorCode, normalizeProductSourceUrl, IMPORT_RETAILER_NAMES, REMOVED_WARDROBE_PHOTO_KEY, isRemovedWardrobePhoto, wardrobePhotoKeyAfterEdit, type GarmentPattern } from '@swatchwell/shared'
@@ -561,7 +562,7 @@ export default function Wardrobe() {
               : t('Try another search or category, or add a new piece.')}
           </p>
           {items.length === 0 && (
-            <button className="primary-button" disabled={!wardrobeReady || loading || saving} onClick={openNew}>{t('Add your first piece')} <span>↗</span></button>
+            <button className="primary-button" disabled={!wardrobeReady || loading || saving} onClick={openNew}>{t('Add your first piece')} <span><Icon name="arrow-up-right"/></span></button>
           )}
         </div>
       ) : (

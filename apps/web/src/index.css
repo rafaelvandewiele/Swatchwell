@@ -26,3 +26,6 @@ button { cursor: pointer; }
 button:focus-visible, a:focus-visible { outline: 2px solid #9b8061; outline-offset: 3px; }
 
 ::selection { background: #d9c9b4; color: #243247; }
+
+/* Use vector artwork instead of platform-dependent emoji glyphs. */
+.ui-icon { display:inline-block; width:1.15em; height:1.15em; flex-shrink:0; vertical-align:-.18em; overflow:visible; }

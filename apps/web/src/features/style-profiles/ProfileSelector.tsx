@@ -1,3 +1,4 @@
+import { Icon } from "../../components/Icon";
 import { useI18n } from "../../lib/i18n";
 import { profileText } from "./profile-copy";
 import type { useStyleProfiles } from "./useStyleProfiles";
@@ -16,7 +17,7 @@ export default function ProfileSelector({state,disabled=false}:{state:ReturnType
     {state.profiles.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
     {state.selection&& !state.profiles.some(p=>p.id===state.selection)&&<option value={state.selection}>{m("noProfile")}</option>}
   </select></label>}
-  <p>{m("temporary")} {state.error?m("fallback"):m("note")}</p><a href="/style-profiles">{m("manage")} ↗</a>
+  <p>{m("temporary")} {state.error?m("fallback"):m("note")}</p><a href="/style-profiles">{m("manage")} <Icon name="arrow-up-right"/></a>
  </section>;
 }
 export function ProfileMatch({items,profile}:{items:readonly ClothingItem[];profile:StyleProfile}){

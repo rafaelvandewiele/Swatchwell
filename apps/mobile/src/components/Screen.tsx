@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 interface ScreenProps {
   eyebrow?: string;
@@ -21,6 +21,8 @@ export default function Screen({
       style={styles.background}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      contentInsetAdjustmentBehavior="never"
     >
       <View style={styles.header}>
         {showBrandLogo ? (
@@ -47,9 +49,9 @@ export const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: 23,
-    paddingTop: 66,
-    paddingBottom: 36,
-    gap: 24,
+    paddingTop: 28,
+    paddingBottom: 40,
+    gap: 20,
   },
   header: {
     gap: 8,
@@ -68,18 +70,19 @@ export const styles = StyleSheet.create({
   },
   title: {
     color: '#243B53',
-    fontSize: 34,
-    fontWeight: '600',
+    fontSize: 36,
+    fontFamily: Platform.select({ios:'Georgia',android:'serif',default:'Georgia'}),
+    fontWeight: '400',
     letterSpacing: -1.2,
   },
   subtitle: {
-    color: '#77776F',
+    color: '#696B64',
     fontSize: 14,
     lineHeight: 21,
   },
   card: {
     backgroundColor: '#FFFEFA',
-    borderRadius: 18,
+    borderRadius: 10,
     padding: 20,
     borderWidth: 1,
     borderColor: '#ECE9E1',
