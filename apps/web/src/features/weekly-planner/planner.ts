@@ -228,8 +228,8 @@ export function generateWeeklyOutfits(
     const ownedIds = new Set(wardrobe.map((item) => item.id));
     const pinnedItems = day.itemIds.map((itemId) => wardrobe.find((item) => item.id === itemId)).filter((item): item is ClothingItem => Boolean(item));
     if (!day.itemIds.every((itemId) => ownedIds.has(itemId)) || !isCompleteLayeredOutfit(pinnedItems)) {
+      if(day.wornAt)continue; // preserve confirmed wear despite later wardrobe removal
       day.pinned = false;
-      day.wornAt = null;
       day.itemIds = null;
       continue;
     }
@@ -238,7 +238,7 @@ export function generateWeeklyOutfits(
   }
 
   for (const day of days) {
-    if ((day.pinned || day.wornAt) && day.itemIds) continue;
+    if (day.wornAt || (day.pinned && day.itemIds)) continue;
 
     const unassigned = validCandidates.filter((candidate) => !usedOutfits.has(getOutfitCoreKey(candidate.items)));
     const noRecentRepeat = unassigned.filter((candidate) => !recentOutfits.has(getOutfitCoreKey(candidate.items)));
@@ -270,7 +270,8 @@ export function sanitizeWeeklyPlanForWardrobe(plan: WeeklyPlan, ownedItemIds: Se
   return {
     ...plan,
     days: plan.days.map((day) => {
-      if (!day.itemIds?.length) return day;
+      // A removed wardrobe item is not evidence that a historical wear did not happen.
+      if (day.wornAt || !day.itemIds?.length) return day;
       const items = day.itemIds.map((id) => wardrobeById.get(id));
       const complete = wardrobe.length === 0 || (items.every((item): item is ClothingItem => Boolean(item)) && isCompleteLayeredOutfit(items as ClothingItem[]));
       return day.itemIds.every((id) => ownedItemIds.has(id)) && complete
@@ -354,6 +355,7 @@ export function assignOutfitToDay(days: PlannedDay[], index: number, itemIds: st
   if (!Number.isInteger(index) || index < 0 || index >= days.length) {
     throw new RangeError("The target day is outside the weekly plan.");
   }
+  if(days[index].wornAt)throw new Error("Undo the wear record before replacing the outfit.");
   if (itemIds.length < 2 || new Set(itemIds).size !== itemIds.length) {
     throw new RangeError("A complete outfit must contain at least two distinct wardrobe items.");
   }
