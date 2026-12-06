@@ -93,7 +93,7 @@ export default function Wardrobe() {
   const [productLink, setProductLink] = useState('')
   const [importing, setImporting] = useState(false)
   const [importNotice, setImportNotice] = useState('')
-  const [imagePreview, setImagePreview] = useState<string | null>(null)
+  const [imagePreview, setImagePreview] = useState<{ file: File; url: string } | null>(null)
   const previewRef = useRef<HTMLImageElement>(null)
   const [manualPhoto, setManualPhoto] = useState<File | null>(null)
   const [photoReview, setPhotoReview] = useState<{ file: File; result: GarmentPhotoReview } | null>(null)
@@ -102,7 +102,7 @@ export default function Wardrobe() {
   useEffect(() => {
     if (!draft.image) { setImagePreview(null); return }
     const url = URL.createObjectURL(draft.image)
-    setImagePreview(url)
+    setImagePreview({ file: draft.image, url })
     return () => URL.revokeObjectURL(url)
   }, [draft.image])
 
@@ -290,7 +290,7 @@ export default function Wardrobe() {
   function checkManualPhoto() {
     const file = draft.image
     const preview = previewRef.current
-    if (!file || file !== manualPhoto || importing || saving || !preview || preview.getAttribute('src') !== imagePreview) return
+    if (!file || file !== manualPhoto || importing || saving || !preview || imagePreview?.file !== file || preview.getAttribute('src') !== imagePreview.url) return
     setPhotoReview({ file, result: reviewLoadedGarmentPhoto(preview) })
   }
 
@@ -585,7 +585,7 @@ export default function Wardrobe() {
             <label className="photo-upload">
               {draft.image ? (
                 <>
-                  {imagePreview && <img ref={previewRef} className="wardrobe-import-preview" src={imagePreview} alt={t('Garment photo preview')} />}
+                  {imagePreview?.file === draft.image && <img ref={previewRef} className="wardrobe-import-preview" src={imagePreview.url} alt={t('Garment photo preview')} />}
                   <span>{draft.image.name}</span>
                 </>
               ) : (
@@ -626,10 +626,10 @@ export default function Wardrobe() {
             {draft.image && draft.image === manualPhoto && (
               <div>
                 <p className="wardrobe-field-hint">{t("For your own or authorised photos. This check stays on your device and does not identify people or confirm a front view.")}</p>
-                <button type="button" className="wardrobe-import-secondary" disabled={importing || saving || !imagePreview} onClick={checkManualPhoto}>
+                <button type="button" className="wardrobe-import-secondary" disabled={importing || saving || imagePreview?.file !== draft.image} onClick={checkManualPhoto}>
                   {t("Check photo quality locally")}
                 </button>
-                {photoReview?.file === draft.image && (
+                {photoReview && photoReview.file === draft.image && (
                   <div className="wardrobe-field-hint" role="status" aria-live="polite">
                     {photoReview.result.width > 0 && photoReview.result.height > 0 && <p>{photoReview.result.width} × {photoReview.result.height} px</p>}
                     {photoReview.result.dimensionQuality === 'low-resolution' && <p>{t("This photo has a low resolution. A larger original may look clearer.")}</p>}

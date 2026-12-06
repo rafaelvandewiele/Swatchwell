@@ -19,15 +19,16 @@ export function reviewLoadedGarmentPhoto(image: HTMLImageElement): GarmentPhotoR
   const w = Math.max(1, Math.round(width * factor))
   const h = Math.max(1, Math.round(height * factor))
   if (Math.min(w, h) < 16) return { ...result, composition: 'uncertain' }
+  let canvas: HTMLCanvasElement | undefined
   try {
-    const canvas = document.createElement('canvas')
+    canvas = document.createElement('canvas')
     canvas.width = w
     canvas.height = h
     const context = canvas.getContext('2d', { willReadFrequently: true })
     if (!context) return result
     context.drawImage(image, 0, 0, w, h)
     const composition = screenPhotoComposition(context.getImageData(0, 0, w, h).data, w, h).status
-    canvas.width = canvas.height = 0
     return { ...result, composition }
   } catch { return result }
+  finally { if (canvas) canvas.width = canvas.height = 0 }
 }
