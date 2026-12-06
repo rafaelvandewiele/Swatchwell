@@ -1,3 +1,4 @@
+import { jpegFixture } from "./image-fixtures.ts";
 import { describe, expect, it, vi } from "vitest";
 import { retailerUrl, shopifyProductEndpoint, parseShopifyProduct } from "./product";
 import { fetchRetailerProduct } from "./fetch-product";
@@ -37,7 +38,7 @@ describe("Shopify public product API", () => {
   it("fetches JSON then imports only an allowlisted verified product photo", async () => {
     const request = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(JSON.stringify(sample), {headers: {"content-type": "text/javascript; charset=utf-8"}}))
-      .mockResolvedValueOnce(new Response(Uint8Array.from([255,216,255,1,2]), {headers: {"content-type": "image/jpeg"}}));
+      .mockResolvedValueOnce(new Response(jpegFixture(), {headers: {"content-type": "image/jpeg"}}));
     expect(await fetchRetailerProduct(retailerUrl(url.href)!, request)).toMatchObject({ colors: ["#A9C9E9"], image: {contentType:"image/jpeg"} });
     expect(request.mock.calls[0][0]).toBe("https://colorfulstandard.com/en-be/products/oxford-shirt.js");
     expect(request.mock.calls[1][0]).toBe("https://cdn.shopify.com/blue.jpg");

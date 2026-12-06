@@ -2,6 +2,7 @@
 import { retailers as shops } from "./retailers.ts";
 import { isProductVariantParameter, productLinkRelation, selectStructuredProduct } from "./product-evidence.ts";
 import { classifyPhoto } from "./image-view.ts";
+import { demandwareImage, imageQuality, imageResolution, prepareImageUrl } from "./image-quality.ts";
 
 export function retailerUrl(value: string, retailer?: string, image = false): { url: URL; retailer: string } | null {
   if (typeof value !== "string" || value.length > 2048) return null;
@@ -197,6 +198,8 @@ function imageIdentity(url: URL, sku?: string): string {
   for (const key of ["sw", "sh", "width", "height", "w", "h"]) {
     if (params.getAll(key).length && params.getAll(key).every(value => /^\d{1,5}$/.test(value))) params.delete(key);
   }
+  // Only DIS documents q as compression, not a content/variant selector.
+  if (demandwareImage(url) && params.getAll("q").length && params.getAll("q").every(value => /^\d{1,3}$/.test(value))) params.delete("q");
   params.sort();
   return (sku ? imageFilename(url) : url.origin + url.pathname) + "?" + params.toString();
 }
@@ -255,11 +258,6 @@ function collectImageHints(page: URL, candidates: string[], objects: unknown[] =
   return hints;
 }
 
-function imageResolution(url: URL): number {
-  const width = Number(url.searchParams.get("sw") ?? url.searchParams.get("width") ?? url.searchParams.get("w") ?? 0);
-  const height = Number(url.searchParams.get("sh") ?? url.searchParams.get("height") ?? url.searchParams.get("h") ?? 0);
-  return Math.max(Number.isFinite(width) ? width : 0, Number.isFinite(height) ? height : 0);
-}
 function exactSku(page: URL): string | undefined {
   const retailer = retailerUrl(page.href)?.retailer;
   return (retailer === "tyrwhitt" || retailer === "suitsupply") && productDetailPath(page)
@@ -277,7 +275,7 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
   const uniqloId = retailer === "uniqlo" ? page.pathname.match(/\/products\/E(\d{5,})/i)?.[1] : undefined;
   const requestedCode = uniqloId ? page.searchParams.get("colorDisplayCode") : null;
   const uniqloCode = requestedCode && /^\d{2}$/.test(requestedCode) ? requestedCode : null;
-  const candidates: { url: URL; score: number; colourProof: number; resolution: number; index: number }[] = [];
+  const candidates: { url: URL; score: number; colourProof: number; resolution: number; quality: number; index: number }[] = [];
   for (const [index, value] of raw.entries()) {
     if (!value) continue;
     try {
@@ -303,7 +301,9 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
       try { decodedFilename = decodeURIComponent(filenameWithCase); } catch { /* malformed escapes */ }
       const { score } = classifyPhoto(decodedFilename, sku, hints.get(imageIdentity(allowed.url)) ?? [], primaryUniqlo);
       if (score <= -100) continue;
-      candidates.push({url: allowed.url, score, colourProof: uniqloCode && colour === uniqloCode ? 1 : 0, resolution: imageResolution(allowed.url), index});
+      const prepared = prepareImageUrl(allowed.url);
+      if (!prepared || !retailerUrl(prepared.href, retailer, true)) continue;
+      candidates.push({url: prepared, score, colourProof: uniqloCode && colour === uniqloCode ? 1 : 0, resolution: imageResolution(prepared), quality: imageQuality(prepared), index});
     } catch { /* Invalid image URL. */ }
   }
   // Prefer proven colour-specific photos to generic OG/model photos.
@@ -314,7 +314,9 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
     const key = imageIdentity(entry.url, sku);
     const previous = unique.get(key);
     if (!previous) unique.set(key, entry);
-    else if (entry.colourProof === previous.colourProof && entry.score === previous.score && entry.resolution > previous.resolution && entry.resolution <= 1600) unique.set(key, entry);
+    else if (entry.colourProof === previous.colourProof && entry.score === previous.score &&
+      ((entry.quality > previous.quality && entry.resolution >= previous.resolution) ||
+       (entry.quality >= previous.quality && entry.resolution > previous.resolution && entry.resolution <= 1600))) unique.set(key, entry);
   }
   return [...unique.values()].slice(0, 8).map(entry => entry.url.href);
 }

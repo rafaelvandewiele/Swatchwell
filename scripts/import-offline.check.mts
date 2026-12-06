@@ -1,3 +1,4 @@
+import { jpegFixture } from "../supabase/functions/import-wardrobe-product/image-fixtures.ts";
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseProduct, parseShopifyProduct, retailerUrl, inferColors, inferTitleColors } from '../supabase/functions/import-wardrobe-product/product.ts';
@@ -78,7 +79,7 @@ test('shared and server source URL normalization preserve variant and remove tok
 const htmlResponse = (body:string) => new Response(body,{headers:{'content-type':'text/html'}});
 const target = {retailer:'e5',url:new URL('https://www.e5.be/products/shirt')};
 test('legacy image/jpg accepted only if JPEG bytes agree; no cookies or auth forwarded',async()=>{
-  const jpeg = new Uint8Array([255,216,255,1,2]);
+  const jpeg = jpegFixture();
   const urls:string[]=[];
   const mock:typeof fetch = async(input,init)=>{
     const url=String(input); urls.push(url);
