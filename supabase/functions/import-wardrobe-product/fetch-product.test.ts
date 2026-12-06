@@ -1,6 +1,6 @@
 import { jpegFixture } from "./image-fixtures";
 import { describe, expect, it, vi } from "vitest";
-import { fetchRetailerProduct, readBounded, readBoundedPrefix } from "./fetch-product";
+import { fetchRetailerProduct as importWithRights, readBounded, readBoundedPrefix } from "./fetch-product";
 import { retailerUrl } from "./product";
 import { createImportLimiter } from "./limiter";
 
@@ -274,3 +274,7 @@ describe("Scotch & Soda public gallery enrichment without metadata regression",(
     expect(fetcher.mock.calls.map(call=>call[0])).toEqual([page.url.href,abs(front),abs(model),abs(model)]);
   });
 });
+
+
+// Synthetic mocked fixtures only, never production permissions.
+function fetchRetailerProduct(target:Parameters<typeof importWithRights>[0],fetcher:typeof fetch){return importWithRights(target,fetcher,()=>true);}

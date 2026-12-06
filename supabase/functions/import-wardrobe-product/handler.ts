@@ -2,6 +2,7 @@ import { retailerUrl } from "./product.ts";
 import { fetchRetailerProduct, ProductImportError, readBounded } from "./fetch-product.ts";
 import { createImportLimiter } from "./limiter.ts";
 import { reserveDailyQuota } from "./quota.ts";
+import { reviewedRetailerAccess, RetailerRightsError, type RetailerAccess } from "./rights-policy.ts";
 
 const allowedOrigin = (origin: string) =>
   origin === "https://swatchwell.veyca.dev" ||
@@ -23,7 +24,7 @@ export interface ImportConfig {
   serviceKey?: string;
 }
 
-export function createImportHandler(config: ImportConfig, fetcher: typeof fetch = fetch) {
+export function createImportHandler(config: ImportConfig, fetcher: typeof fetch = fetch, access:RetailerAccess=reviewedRetailerAccess) {
   const reserveImport = createImportLimiter();
   return async (req: Request): Promise<Response> => {
   const origin = req.headers.get("Origin") ?? "";
@@ -53,6 +54,8 @@ export function createImportHandler(config: ImportConfig, fetcher: typeof fetch 
   catch { return json(origin, { error: "invalid_url" }, 400); }
   const target = typeof link === "string" ? retailerUrl(link.trim()) : null;
   if (!target) return json(origin, { error: "unsupported_retailer" }, 400);
+  // Refuse unreviewed sources before reserving quota or contacting the shop.
+  if(!access(target.retailer,target.url,"product-metadata"))return json(origin,{error:"rights_not_verified"},403);
   const release = reserveImport(userId);
   if (!release) return json(origin, { error: "rate_limited" }, 429);
 
@@ -62,8 +65,9 @@ export function createImportHandler(config: ImportConfig, fetcher: typeof fetch 
     try { allowed = await reserveDailyQuota(projectUrl, serviceKey, userId, fetcher); }
     catch { return json(origin, { error: "import_unavailable" }, 503); }
     if (!allowed) return json(origin, { error: "daily_limit" }, 429);
-    return json(origin, await fetchRetailerProduct(target, fetcher));
+    return json(origin, await fetchRetailerProduct(target, fetcher,access));
   } catch (error) {
+    if(error instanceof RetailerRightsError)return json(origin,{error:"rights_not_verified"},403);
     return json(origin, { error: error instanceof ProductImportError ? error.code : "retailer_unavailable" }, 422);
   } finally { release(); }
   };

@@ -46,34 +46,10 @@ jobs:
         run: npm ci
       - name: Run unit tests
         run: npm test
-      - name: Reproduce reported product photo (explicit opt-in)
-        if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'verify-import-photo')
-        env:
-          SWATCHWELL_VERIFY_IMPORT_PHOTO: '1'
-        run: npm test -- supabase/functions/import-wardrobe-product/reported-photo.live.test.ts
-      - name: Audit live retailer photos (explicit opt-in)
-        if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'verify-retailer-photos')
-        env:
-          SWATCHWELL_RETAILER_COVERAGE: '1'
-        run: npm test -- supabase/functions/import-wardrobe-product/retailer-coverage.test.ts --maxConcurrency=5
-      - name: Probe selected retailer photo failures (explicit opt-in)
-        if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'verify-retailer-photo-targets')
-        env:
-          SWATCHWELL_RETAILER_COVERAGE: '1'
-          SWATCHWELL_RETAILER_IDS: 'uniqlo,pmelegend,belbo,brooklyn,zeb,dstrezzed,scotchsoda,armedangels,noexcess'
-          SWATCHWELL_SHOPIFY_PROBE: '1'
-        run: npm test -- supabase/functions/import-wardrobe-product/retailer-coverage.test.ts supabase/functions/import-wardrobe-product/retailer-shopify-probe.live.test.ts --maxConcurrency=5
-      - name: Verify visually reviewed model-free imports (explicit opt-in)
-        if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'verify-visual-packshots')
-        env:
-          SWATCHWELL_VERIFY_VISUAL_PACKSHOTS: '1'
-        run: npm test -- supabase/functions/import-wardrobe-product/visual-packshots.live.test.ts
-      - name: Inspect public product gallery contact sheets (explicit opt-in)
-        if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'verify-retailer-photo-visuals')
-        shell: bash
-        run: |
-          python3 -m pip install --disable-pip-version-check --only-binary=:all: --no-deps --timeout 15 --retries 1 --target "$RUNNER_TEMP/swatchwell-photo-audit" Pillow==13.0.0
-          PYTHONPATH="$RUNNER_TEMP/swatchwell-photo-audit" node --experimental-transform-types scripts/audit-product-photo-views.mts
+      # External retailer image diagnostics are suspended pending a reviewed
+      # rights grant; normal CI uses only synthetic fixtures.
+      - name: Offline importer regression checks
+        run: node --experimental-transform-types scripts/import-offline.check.mts
       - name: Build web application
         run: npm run build:web
       - name: Check mobile TypeScript

@@ -2,7 +2,7 @@ import { jpegFixture } from "../supabase/functions/import-wardrobe-product/image
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseProduct, parseShopifyProduct, retailerUrl, inferColors, inferTitleColors } from '../supabase/functions/import-wardrobe-product/product.ts';
-import { fetchRetailerProduct, readBoundedPrefix } from '../supabase/functions/import-wardrobe-product/fetch-product.ts';
+import { fetchRetailerProduct as importWithRights, readBoundedPrefix } from '../supabase/functions/import-wardrobe-product/fetch-product.ts';
 import { retailers } from '../supabase/functions/import-wardrobe-product/retailers.ts';
 import { IMPORT_RETAILER_NAMES } from '../packages/shared/src/retailer-directory.ts';
 import { normalizeProductSourceUrl } from '../packages/shared/src/product-source.ts';
@@ -133,3 +133,7 @@ test("opaque image filenames use local graph references and inert gallery labels
   const gallery='<script type="application/json">'+JSON.stringify([{src:"/opaque-a.jpg",shot_type:"model front"},{src:"/opaque-b.jpg",image_type:"packshot",view_type:"front"}])+'</script>';
   assert.deepEqual(parseProduct(jsonld(data)+gallery,page)?.imageUrls,["https://www.brooklyn.be/opaque-b.jpg","https://www.brooklyn.be/opaque-a.jpg"]);
 });
+
+
+// Offline synthetic responses, not permission to contact a real retailer.
+function fetchRetailerProduct(target:Parameters<typeof importWithRights>[0],fetcher:typeof fetch){return importWithRights(target,fetcher,()=>true);}

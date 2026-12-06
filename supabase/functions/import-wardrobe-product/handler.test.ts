@@ -1,6 +1,6 @@
 import { jpegFixture } from "./image-fixtures";
 import { describe, expect, it, vi } from "vitest";
-import { createImportHandler } from "./handler";
+import { createImportHandler as createWithRights } from "./handler";
 
 const projectUrl = "https://example.supabase.co";
 const userId = "11111111-2222-4333-8444-555555555555";
@@ -79,3 +79,7 @@ describe("wardrobe product import HTTP handler", () => {
     expect(await response.json()).toEqual({error:"retailer_unavailable"});
   });
 });
+
+
+// Synthetic local fixtures only. The production index never passes this permission.
+function createImportHandler(config:Parameters<typeof createWithRights>[0],fetcher:typeof fetch){return createWithRights(config,fetcher,()=>true);}

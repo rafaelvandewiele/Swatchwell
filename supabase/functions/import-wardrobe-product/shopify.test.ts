@@ -1,7 +1,7 @@
 import { jpegFixture } from "./image-fixtures";
 import { describe, expect, it, vi } from "vitest";
 import { retailerUrl, shopifyProductEndpoint, parseShopifyProduct } from "./product";
-import { fetchRetailerProduct } from "./fetch-product";
+import { fetchRetailerProduct as importWithRights } from "./fetch-product";
 
 const url = new URL("https://colorfulstandard.com/en-be/products/oxford-shirt?variant=102");
 const sample = {
@@ -173,3 +173,7 @@ describe("human-reviewed opaque photo identities",()=>{
     expect(parseShopifyProduct({...data,featured_image:unverified[0],images:unverified},page)?.imageUrls[0]).toBe(new URL(unverified[0],page).href);
   });
 });
+
+
+// Synthetic mocked fixtures only, never production permissions.
+function fetchRetailerProduct(target:Parameters<typeof importWithRights>[0],fetcher:typeof fetch){return importWithRights(target,fetcher,()=>true);}

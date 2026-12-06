@@ -1,3 +1,5 @@
+// Suspended: live photo/metadata QA needs separately reviewed rights.
+// A workflow label or environment flag is not an authorisation.
 import { describe, expect, it } from "vitest";
 import { retailers } from "./retailers";
 import { parseProduct, parseShopifyProduct, retailerUrl } from "./product";
@@ -88,7 +90,7 @@ function replay(response:Response,bytes:Uint8Array){
   headers.set("content-length",String(bytes.length));
   return new Response(bytes,{status:response.status,headers});
 }
-describe.skipIf(process.env.SWATCHWELL_RETAILER_COVERAGE !== "1")("public retailer coverage diagnostics", () => {
+describe.skip("public retailer coverage diagnostics", () => {
   it.concurrent.each(entries)("%s", async (id, shop) => {
     let source = direct[id];
     let lastStatus: number | undefined;

@@ -1,34 +1,20 @@
-name: Retailer coverage
-# Expensive opt-in check. Never run this automatically on a PR or push.
+name: Retailer coverage (offline only)
+# No live retailer contact or photo copying until source-specific rights and
+# audit permissions are reviewed. Manual dispatch runs synthetic checks only.
 on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: retailer-coverage-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
 jobs:
-  live-coverage:
+  offline-coverage:
     runs-on: sengi-basic-2-ubuntu-2404
-    timeout-minutes: 8
+    timeout-minutes: 3
     steps:
       - name: Confirm external runner
-        shell: bash
-        run: |
-          test "$RUNNER_ENVIRONMENT" = self-hosted
-          printf 'External runner: %s (%s)\n' "$RUNNER_NAME" "$RUNNER_ENVIRONMENT"
+        run: test "$RUNNER_ENVIRONMENT" = self-hosted
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
-      - name: Check established live examples
-        continue-on-error: true
-        env:
-          SWATCHWELL_LIVE_IMPORT: '1'
-        run: npm test -- supabase/functions/import-wardrobe-product/live-smoke.test.ts
-      - name: Probe public retailer pages
-        env:
-          SWATCHWELL_RETAILER_COVERAGE: '1'
-        run: npm test -- supabase/functions/import-wardrobe-product/retailer-coverage.test.ts --maxConcurrency=5
+      - name: Offline importer regression checks
+        run: node --experimental-transform-types scripts/import-offline.check.mts

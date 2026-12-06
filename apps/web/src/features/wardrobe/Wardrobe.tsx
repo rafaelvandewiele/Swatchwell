@@ -271,6 +271,10 @@ export default function Wardrobe() {
     } catch (error) {
       if (!current()) return
       const code = productImportErrorCode(error instanceof Error ? error.message : '')
+      if (code === 'rights_not_verified') {
+        const source = normalizeProductSourceUrl(productLink)
+        if (source) setDraft(previous => ({ ...previous, sourceUrl: previous.sourceUrl || source }))
+      }
       setImportNotice(t(PRODUCT_IMPORT_MESSAGES[code]))
     } finally {
       if (current()) setImporting(false)
@@ -543,13 +547,13 @@ export default function Wardrobe() {
                 <button type="button" className="primary-button" disabled={!productLink.trim() || importing || saving || loading || !wardrobeReady} onClick={() => void handleImport()}>
                   {t(importing ? 'Importing product…' : 'Import product')}
                 </button>
-                <p className="wardrobe-field-hint">{t('Paste a supported shop’s product link to fill in the details and photo, or enter them manually.')}</p>
+                <p className="wardrobe-field-hint">{t('Automatic import is only available for sources with verified usage rights. You can keep a product link and add the garment manually.')}</p>
                 <button type="button" className="wardrobe-import-secondary" disabled={!manualProductSource || importing || saving || loading || !wardrobeReady || (!!draft.sourceUrl && draft.sourceUrl !== manualProductSource)} onClick={keepProductLink}>
                   {t('Keep link for manual entry')}
                 </button>
                 <details className="wardrobe-retailer-details">
                   <summary>{t('Recognised shops')} ({IMPORT_RETAILER_NAMES.length})</summary>
-                  <p className="wardrobe-field-hint">{t('Some recognised shops block automatic import. You can always add the item manually.')}</p>
+                  <p className="wardrobe-field-hint">{t('Recognised shops are not necessarily authorised for automatic import. You can always keep the link and add the item manually.')}</p>
                   <div className="wardrobe-retailer-list">{IMPORT_RETAILER_NAMES.join(' · ')}</div>
                 </details>
                 {importNotice && <p className="wardrobe-field-hint" role="status" aria-live="polite">{importNotice}</p>}
@@ -564,6 +568,7 @@ export default function Wardrobe() {
               </div>
             )}
 
+            <p className="wardrobe-field-hint">{t('Only upload photos you took yourself or have permission to use. Avoid identifiable people unless you have the appropriate rights.')}</p>
             <label className="photo-upload">
               {draft.image ? (
                 <>

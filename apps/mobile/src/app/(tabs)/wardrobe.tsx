@@ -468,7 +468,14 @@ export default function WardrobeScreen() {
         !photo ? 'No photo was available; you can choose one manually.' : '',
       ].filter(Boolean).join(' '));
     } catch (error) {
-      if (current()) setImportNotice(PRODUCT_IMPORT_MESSAGES[productImportErrorCode(error instanceof Error ? error.message : '')]);
+      if (current()) {
+        const code = productImportErrorCode(error instanceof Error ? error.message : '');
+        if (code === 'rights_not_verified') {
+          const source = normalizeProductSourceUrl(productLink);
+          if (source) setForm(previous => ({ ...previous, sourceUrl: previous.sourceUrl || source }));
+        }
+        setImportNotice(PRODUCT_IMPORT_MESSAGES[code]);
+      }
     } finally {
       if (current()) setImporting(false);
     }
@@ -871,6 +878,7 @@ export default function WardrobeScreen() {
                 <Pressable style={styles.addButton} disabled={!productLink.trim() || importing || saving || loading || !wardrobeReady} onPress={() => void importProduct()}>
                   <Text style={styles.addButtonText}>{importing ? 'Importing product…' : 'Import product'}</Text>
                 </Pressable>
+                <Text style={styles.helperText}>Automatic import is only available for sources with verified usage rights. You can keep a product link and add the garment manually.</Text>
                 <Pressable accessibilityRole="button" disabled={!manualProductSource || importing || saving || loading || !wardrobeReady || (!!form.sourceUrl && form.sourceUrl !== manualProductSource)} onPress={keepProductLink}>
                   <Text style={[styles.importSecondaryText, (!manualProductSource || importing || saving || loading || !wardrobeReady || (!!form.sourceUrl && form.sourceUrl !== manualProductSource)) && styles.importSecondaryDisabled]}>Keep link for manual entry</Text>
                 </Pressable>
@@ -878,7 +886,7 @@ export default function WardrobeScreen() {
                   <Text style={styles.importSecondaryText}>Recognised shops ({IMPORT_RETAILER_NAMES.length}) {showRetailers ? '−' : '+'}</Text>
                 </Pressable>
                 {showRetailers && <View style={styles.retailerDirectory}>
-                  <Text style={styles.helperText}>Some recognised shops block automatic import. You can always add the item manually.</Text>
+                  <Text style={styles.helperText}>Recognised shops are not necessarily authorised for automatic import. You can always keep the link and add the item manually.</Text>
                   <Text style={styles.retailerDirectoryText}>{IMPORT_RETAILER_NAMES.join(' · ')}</Text>
                 </View>}
                 {importNotice ? <Text accessibilityLiveRegion="polite" style={styles.helperText}>{importNotice}</Text> : null}
@@ -1061,6 +1069,7 @@ export default function WardrobeScreen() {
             )}
 
             <Text style={styles.fieldLabel}>GARMENT PHOTO</Text>
+            <Text style={styles.helperText}>Only upload photos you took yourself or have permission to use. Avoid identifiable people unless you have the appropriate rights.</Text>
             <Pressable style={styles.photoButton} onPress={choosePhoto}>
               {form.imageUri ? (
                 <Image source={{ uri: form.imageUri }} style={styles.photoPreview} />
