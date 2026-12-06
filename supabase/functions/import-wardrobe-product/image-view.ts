@@ -49,9 +49,11 @@ export function classifyPhoto(filename: string, sku: string | undefined, descrip
     hintWords.some(value => /\b(?:back view|rear view|side view|side profile|view from (?:the )?(?:back|side)|achteraanzicht|zijaanzicht|achterkant|zijkant|ruckansicht|seitenansicht|vue (?:de dos|de cote)|vista (?:posteriore|laterale|trasera))\b/.test(value));
   const front = !rear && (has(/\b(?:front|face|frontal|voorkant|voorzijde|vorderansicht|fronte)\b/) ||
     hintWords.some(value => /\b(?:front view|front shot|front photo|frontal|front facing|view from (?:the )?front|vooraanzicht|voorkant|voorzijde|vue de face|vorderansicht|frontalansicht|vista frontale|vista frontal)\b/.test(value) || /^(?:front|face|fronte)$/.test(value)));
-  // Presence is the primary ranking criterion. Even a folded, back or side
-  // packshot beats a labelled on-body front photo. Unlabelled views remain
-  // useful but are not claimed to be proven model-free.
-  const viewScore = front ? 30 : folded ? 8 : rear ? 0 : 20;
-  return { score: (isolated ? 200 : onBody ? 0 : 100) + viewScore, onBody };
+  // Prefer a clearly standalone front/full garment, then an ordinary front
+  // without any on-body indicator, before a folded or reverse packshot.
+  // Even the latter beats a labelled on-body front. Unlabelled views are
+  // useful but not claimed to be proven model-free.
+  const viewScore = front ? 30 : rear ? 0 : folded ? 8 : 20;
+  const score = onBody ? viewScore : isolated ? 200 + viewScore : front ? 210 : 100 + viewScore;
+  return { score, onBody };
 }

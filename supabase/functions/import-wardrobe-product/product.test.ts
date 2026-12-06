@@ -188,7 +188,7 @@ describe("model-free product photo preference", () => {
   it("chooses a model-free front first, then other standalone views, then on-body front", () => {
     const files = ["MODEL_FRONT.jpg","MANNEQUIN_FRONT.jpg","PACKSHOT_BACK.jpg","FOLDED.jpg","GHOST_MANNEQUIN_FRONT.jpg","FRONT.jpg","DETAIL.jpg"];
     const result = parseProduct(ld(files.map(file=>prefix+file)),page);
-    expect(result?.imageUrls).toEqual(["GHOST_MANNEQUIN_FRONT.jpg","FOLDED.jpg","PACKSHOT_BACK.jpg","FRONT.jpg","MODEL_FRONT.jpg","MANNEQUIN_FRONT.jpg"].map(file=>absolute(prefix+file)));
+    expect(result?.imageUrls).toEqual(["GHOST_MANNEQUIN_FRONT.jpg","FRONT.jpg","FOLDED.jpg","PACKSHOT_BACK.jpg","MODEL_FRONT.jpg","MANNEQUIN_FRONT.jpg"].map(file=>absolute(prefix+file)));
   });
   it("does not mistake explicit absence phrases or ghost mannequins for visible models", () => {
     const files = ["MODEL_FRONT.jpg","NO_MODEL_FRONT.jpg","WITHOUT_MANNEQUIN_FRONT.jpg","GHOST_MANNEQUIN_FRONT.jpg","MODEL_FREE_FRONT.jpg"];
