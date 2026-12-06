@@ -256,7 +256,7 @@ describe("full-size Charles Tyrwhitt product photos",()=>{
       '<img src="'+asset+'.jpg" alt="Olive colour selected">'+
       '<img src="'+asset+'_SW_01.jpg"><img src="'+asset+'_01.jpg">'+
       '<img src="'+wrapped+'_FOLDED_02.jpg?sw=80&sh=100">'+
-      '<img src="'+wrapped+'_FRONT_03.jpg?sw=120&sh=150">'+
+      '<img src="'+wrapped+'_PACKSHOT_FRONT_03.jpg?sw=120&sh=150">'+
       '<img src="'+asset+'_FABRIC_DETAIL_04.jpg">';
     expect(parseProduct(html,page)?.imageUrls).toEqual(["_PACKSHOT_FRONT_03.jpg","_FOLDED_02.jpg","_MODEL_FRONT_01.jpg"].map(s=>new URL(asset+s,page).href));
   });

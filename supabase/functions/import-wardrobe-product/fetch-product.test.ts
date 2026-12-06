@@ -144,7 +144,7 @@ describe("photo fallback preserves import limits", () => {
 
 describe("real raster size before importing",()=>{
   const exact=retailerUrl("https://www.charlestyrwhitt.com/eu/en_IE/pure-merino-zip-neck-jumper---olive-green/KNJ0432OLV.html")!;
-  const markup='<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Olive merino jumper",image:["/KNJ0432OLV_FRONT_01.jpg","/KNJ0432OLV_FOLDED_02.jpg","/KNJ0432OLV_MODEL_FRONT_03.jpg","/KNJ0432OLV_SWATCH.jpg"]})+'</script>';
+  const markup='<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Olive merino jumper",image:["/KNJ0432OLV_PACKSHOT_FRONT_01.jpg","/KNJ0432OLV_FOLDED_02.jpg","/KNJ0432OLV_MODEL_FRONT_03.jpg","/KNJ0432OLV_SWATCH.jpg"]})+'</script>';
   const response=(bytes:Uint8Array)=>new Response(bytes,{headers:{"content-type":"image/jpeg"}});
   it("skips a genuine tiny JPEG and a truncated high-resolution JPEG, then keeps the original valid bytes",async()=>{
     const valid=jpegFixture(1200,1800);
@@ -152,7 +152,7 @@ describe("real raster size before importing",()=>{
       .mockResolvedValueOnce(response(jpegFixture(40,40))).mockResolvedValueOnce(response(valid.slice(0,200))).mockResolvedValueOnce(response(valid));
     const result=await fetchRetailerProduct(exact,get);
     expect(result.image).toEqual({contentType:"image/jpeg",base64:Buffer.from(valid).toString("base64")});
-    expect(get.mock.calls.map(x=>new URL(String(x[0])).pathname).slice(1)).toEqual(["/KNJ0432OLV_FRONT_01.jpg","/KNJ0432OLV_FOLDED_02.jpg","/KNJ0432OLV_MODEL_FRONT_03.jpg"]);
+    expect(get.mock.calls.map(x=>new URL(String(x[0])).pathname).slice(1)).toEqual(["/KNJ0432OLV_PACKSHOT_FRONT_01.jpg","/KNJ0432OLV_FOLDED_02.jpg","/KNJ0432OLV_MODEL_FRONT_03.jpg"]);
   });
   it("returns metadata but no image if only tiny or invalid photos are available",async()=>{
     const get=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(markup,{headers:{"content-type":"text/html"}}))
@@ -166,7 +166,7 @@ describe("real raster size before importing",()=>{
 describe("validate the final redirected product photo",()=>{
   it("skips a high-resolution wrong-variant or colour tile redirect and keeps the correct garment",async()=>{
     const target=retailerUrl("https://www.charlestyrwhitt.com/eu/KNJ0432OLV.html")!;
-    const markup='<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Olive jumper",image:["/KNJ0432OLV_FRONT.jpg","/KNJ0432OLV_FOLDED.jpg","/KNJ0432OLV_MODEL_FRONT.jpg"]})+'</script>';
+    const markup='<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Olive jumper",image:["/KNJ0432OLV_PACKSHOT_FRONT.jpg","/KNJ0432OLV_FOLDED.jpg","/KNJ0432OLV_MODEL_FRONT.jpg"]})+'</script>';
     const fetcher=vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(markup,{headers:{"content-type":"text/html"}}))
       .mockResolvedValueOnce(new Response(null,{status:302,headers:{location:"/KNJ0432NAV_FRONT.jpg"}}))
@@ -176,7 +176,7 @@ describe("validate the final redirected product photo",()=>{
       .mockResolvedValueOnce(new Response(jpegFixture(),{headers:{"content-type":"image/jpeg"}}));
     expect((await fetchRetailerProduct(target,fetcher)).image?.contentType).toBe("image/jpeg");
     expect(fetcher.mock.calls.map(call=>new URL(String(call[0])).pathname)).toEqual([
-      "/eu/KNJ0432OLV.html","/KNJ0432OLV_FRONT.jpg","/KNJ0432NAV_FRONT.jpg",
+      "/eu/KNJ0432OLV.html","/KNJ0432OLV_PACKSHOT_FRONT.jpg","/KNJ0432NAV_FRONT.jpg",
       "/KNJ0432OLV_FOLDED.jpg","/KNJ0432OLV_SWATCH.jpg","/KNJ0432OLV_MODEL_FRONT.jpg"]);
   });
 });
@@ -184,7 +184,7 @@ describe("validate the final redirected product photo",()=>{
 
 it("does not accept a same-SKU model redirect in place of a ranked standalone photo",async()=>{
   const exact=retailerUrl("https://www.charlestyrwhitt.com/eu/KNJ0432OLV.html")!;
-  const markup='<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Olive jumper",image:["/KNJ0432OLV_FRONT.jpg","/KNJ0432OLV_FOLDED.jpg","/KNJ0432OLV_MODEL_FRONT.jpg"]})+'</script>';
+  const markup='<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Olive jumper",image:["/KNJ0432OLV_PACKSHOT_FRONT.jpg","/KNJ0432OLV_FOLDED.jpg","/KNJ0432OLV_MODEL_FRONT.jpg"]})+'</script>';
   const fetcher=vi.fn<typeof fetch>()
     .mockResolvedValueOnce(new Response(markup,{headers:{"content-type":"text/html"}}))
     .mockResolvedValueOnce(new Response(null,{status:302,headers:{location:"/KNJ0432OLV_MODEL_FRONT.jpg"}}))
@@ -192,7 +192,7 @@ it("does not accept a same-SKU model redirect in place of a ranked standalone ph
     .mockResolvedValueOnce(new Response(jpegFixture(),{headers:{"content-type":"image/jpeg"}}));
   expect((await fetchRetailerProduct(exact,fetcher)).image?.contentType).toBe("image/jpeg");
   expect(fetcher.mock.calls.map(call=>new URL(String(call[0])).pathname).slice(1)).toEqual([
-    "/KNJ0432OLV_FRONT.jpg","/KNJ0432OLV_MODEL_FRONT.jpg","/KNJ0432OLV_FOLDED.jpg"]);
+    "/KNJ0432OLV_PACKSHOT_FRONT.jpg","/KNJ0432OLV_MODEL_FRONT.jpg","/KNJ0432OLV_FOLDED.jpg"]);
 });
 
 
