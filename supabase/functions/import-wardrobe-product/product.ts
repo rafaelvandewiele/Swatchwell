@@ -219,10 +219,21 @@ function imageValue(value: unknown): string {
   if (!entry) return clean(value, 2048);
   return photoUrlFields.map(key => clean(entry[key], 2048)).find(Boolean) ?? "";
 }
+// An explicit view field has stronger semantics than the word "front" in
+// a garment name ("front pocket", for example). Preserve that distinction.
+function photoViewLabel(value:unknown):string{
+  const text=clean(value,160);
+  const direction=normalize(text).replace(/[_-]+/g," ").trim();
+  if(/^(?:front|front view|frontal|frontal view|face|voorkant|voorzijde|vooraanzicht|vorderansicht|fronte|vista frontal|vista frontale|vue de face)$/.test(direction))return "front view";
+  if(/^(?:back|rear|back view|rear view|achterkant|achteraanzicht|ruckansicht|dos|vue de dos|vista trasera|vista posteriore)$/.test(direction))return "back view";
+  if(/^(?:side|side view|profile|side profile|zijkant|zijaanzicht|seitenansicht|vue de cote|vista laterale)$/.test(direction))return "side view";
+  return text;
+}
+const explicitViewFields = new Set(["view","viewType","view_type","imageView","image_view"]);
 function imageDescription(value: unknown, includeGeneral = true): string {
   const entry = record(value);
   if (!entry) return "";
-  return [...photoLabelFields.map(key => entry[key]), ...(includeGeneral ? [entry.name, entry.description, entry.alternateName] : [])]
+  return [...photoLabelFields.map(key => explicitViewFields.has(key)?photoViewLabel(entry[key]):entry[key]), ...(includeGeneral ? [entry.name, entry.description, entry.alternateName] : [])]
     .map(part => clean(part, 160)).filter(Boolean).join(" ").slice(0, 400);
 }
 const galleryDataAttributes = ["data-images","data-gallery","data-image-gallery","data-media","data-product-gallery","data-product-media"] as const;
@@ -256,7 +267,7 @@ function collectImageHints(page: URL, candidates: string[], objects: unknown[] =
       continue;
     }
     const isImage=/^<img\b/i.test(match[0]);
-    const description = [isImage?attr.alt:undefined, isImage?attr.title:undefined, attr["data-alt"], attr["data-image-alt"], attr["data-view"], attr["data-view-type"], attr["data-image-type"], attr["data-image-role"], attr["data-image-caption"], attr["data-alt-text"], attr["data-image-view"], attr["data-shot-type"]]
+    const description = [isImage?attr.alt:undefined, isImage?attr.title:undefined, attr["data-alt"], attr["data-image-alt"], photoViewLabel(attr["data-view"]), photoViewLabel(attr["data-view-type"]), attr["data-image-type"], attr["data-image-role"], attr["data-image-caption"], attr["data-alt-text"], photoViewLabel(attr["data-image-view"]), attr["data-shot-type"]]
       .map(value => clean(value, 120)).filter(Boolean).join(" ").slice(0, 400);
     if (!description) continue;
     for (const key of [...galleryImageAttributes,"href"]) add(attr[key] ?? "", description);
@@ -612,7 +623,16 @@ function embeddedSkuGallery(html:string,page:URL,matches?: (url:URL)=>boolean):R
     if(Array.isArray(value)){for(const item of value){if(budget<=0)break;visit(item,depth+1);}return;}
     const entry=record(value);
     if(!entry)return;
-    const hint=imageDescription(entry);
+    const mediaType=clean(entry.media_type??entry.mediaType??entry.type,50).toLowerCase();
+    if(/^(?:video|external_video|model_3d|3d|model|animation)$/.test(mediaType)||hasType(entry,"VideoObject"))return;
+    const direct=[...photoUrlFields,"large","zoom","full","original"].map(key=>clean(entry[key],2048)).filter(Boolean);
+    const identities=new Set(direct.map(value=>candidateIdentity(value,page)));
+    const isProduct=hasType(entry,"Product")||hasType(entry,"ProductGroup")||/^(?:product|variant|collection)$/.test(mediaType);
+    // A gallery object with several distinct assets may not apply a shared
+    // presentation label to all of them. Individual children can still
+    // carry their own image-specific evidence.
+    const hint=direct.length&&identities.size===1&&!identities.has(null)&&!isProduct
+      ?imageDescription(entry):"";
     for(const [key,item] of Object.entries(entry)){
       if(budget<=0)break;
       // Only a URL field directly on an image object may inherit its caption.
@@ -637,7 +657,7 @@ function embeddedSkuGallery(html:string,page:URL,matches?: (url:URL)=>boolean):R
     for(const key of galleryDataAttributes){
       if(attr[key])json(attr[key]);
     }
-    const hint=[/^<img\b/i.test(match[0])?attr.alt:undefined,attr["data-alt"],attr["data-image-alt"],attr["data-view"],attr["data-view-type"],attr["data-image-type"],attr["data-image-role"],attr["data-image-caption"]].map(value=>clean(value,120)).filter(Boolean).join(" ");
+    const hint=[/^<img\b/i.test(match[0])?attr.alt:undefined,attr["data-alt"],attr["data-image-alt"],photoViewLabel(attr["data-view"]),photoViewLabel(attr["data-view-type"]),attr["data-image-type"],attr["data-image-role"],attr["data-image-caption"],attr["data-alt-text"],photoViewLabel(attr["data-image-view"]),attr["data-shot-type"]].map(value=>clean(value,120)).filter(Boolean).join(" ");
     for(const key of galleryImageAttributes){
       if(attr[key])accept(attr[key],hint);
     }

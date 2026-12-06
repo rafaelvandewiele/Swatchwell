@@ -584,3 +584,31 @@ describe("local JSON-LD ImageObject references",()=>{
     expect(parseProduct(html,chosen)?.imageUrls).toEqual([blue]);
   });
 });
+
+
+describe("explicit photo direction fields",()=>{
+  const page=new URL("https://www.brooklyn.be/products/oxford-shirt");
+  const url=(name:string)=>new URL("/gallery/"+name,page).href;
+  const ld=(images:unknown)=>'<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Blue Oxford shirt",url:page.href,image:images})+'</script>';
+  it("chooses a model-free front over back and side views with opaque filenames",()=>{
+    const back=url("opaque-a.jpg"),side=url("opaque-b.jpg"),front=url("opaque-c.jpg");
+    const gallery='<script type="application/json">'+JSON.stringify([
+      {src:back,image_type:"packshot",view_type:"back"},
+      {src:side,image_type:"packshot",view_type:"side"},
+      {src:front,image_type:"packshot",view_type:"front"}
+    ])+'</script>';
+    expect(parseProduct(ld([back,side,front])+gallery,page)?.imageUrls).toEqual([front,back,side]);
+  });
+  it("uses explicit HTML gallery view labels without treating ordinary garment names as views",()=>{
+    const back=url("opaque-a.jpg"),front=url("opaque-b.jpg");
+    const html=ld([back,front])+'<img src="'+back+'" alt="Product only" data-view="back"><img src="'+front+'" alt="Product only" data-view="front">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([front,back]);
+  });
+  it("does not label multiple different same-article assets as packshots from one gallery record",()=>{
+    const known=url("ART123456_blue_model_front_01.jpg");
+    const front=url("ART123456_blue_front_02.jpg");
+    const back=url("ART123456_blue_back_03.jpg");
+    const data='<script type="application/json">'+JSON.stringify([{src:front,original:back,shot_type:"packshot",view:"front"}])+'</script>';
+    expect(parseProduct(ld(known)+data,page)?.imageUrls).toEqual([front,back,known]);
+  });
+});

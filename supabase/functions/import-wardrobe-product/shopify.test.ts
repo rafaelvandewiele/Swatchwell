@@ -127,3 +127,16 @@ it("reads alternate image metadata fields from image-only Shopify media records"
     ]};
   expect(parseShopifyProduct(data,page)?.imageUrls).toEqual([new URL(second,page).href,new URL(first,page).href]);
 });
+
+
+it("prefers an explicitly labelled Shopify front over earlier back and side packshots",()=>{
+  const page=new URL(url.href.split("?")[0]);
+  const back="//cdn.shopify.com/opaque-a.jpg",side="//cdn.shopify.com/opaque-b.jpg",front="//cdn.shopify.com/opaque-c.jpg";
+  const data={...sample,options:[{name:"Color",position:1,values:["Polar Blue"]}],variants:[],
+    featured_image:back,images:[back,side,front],media:[
+      {media_type:"image",src:back,image_type:"packshot",view_type:"back"},
+      {media_type:"image",src:side,image_type:"packshot",view_type:"side"},
+      {media_type:"image",src:front,image_type:"packshot",view_type:"front"},
+    ]};
+  expect(parseShopifyProduct(data,page)?.imageUrls).toEqual([front,back,side].map(value=>new URL(value,page).href));
+});
