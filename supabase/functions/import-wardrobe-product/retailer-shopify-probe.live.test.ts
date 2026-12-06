@@ -1,3 +1,5 @@
+// Suspended: live photo/metadata QA needs separately reviewed rights.
+// A workflow label or environment flag is not an authorisation.
 import { describe,it } from "vitest";
 import { retailerUrl,parseShopifyProduct } from "./product";
 import { getRetailerResponse,readBounded } from "./fetch-product";
@@ -12,7 +14,7 @@ const candidates=[
   ["noexcess","https://no-excess.com/products/sedoc-travel-shirt-dark-brown"],
   ["zeb","https://www.zeb.be/products/premium-by-jack-jones-hemden-korte-mouwen-blauw-12289361-navy-blazer-aop"],
 ] as const;
-describe.skipIf(process.env.SWATCHWELL_SHOPIFY_PROBE!=="1")("explicit public gallery route diagnostics",()=>{
+describe.skip("explicit public gallery route diagnostics",()=>{
   it.concurrent.each(candidates)("%s",async(id,source)=>{
     try{
       const page=new URL(source);
