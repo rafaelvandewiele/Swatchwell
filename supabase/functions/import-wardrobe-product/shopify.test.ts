@@ -114,3 +114,29 @@ describe("verified Dstrezzed colour-specific flatshot galleries",()=>{
     expect(get.mock.calls.map(call=>call[0])).toEqual([page.href+".js",abs(flat)]);
   });
 });
+
+
+it("reads alternate image metadata fields from image-only Shopify media records",()=>{
+  const page=new URL(url.href.split("?")[0]);
+  const first="//cdn.shopify.com/opaque-a.jpg",second="//cdn.shopify.com/opaque-b.jpg";
+  const data={...sample,options:[{name:"Color",position:1,values:["Polar Blue"]}],variants:[],
+    featured_image:first,images:[first,second],media:[
+      {media_type:"image",src:first,shot_type:"on model"},
+      {media_type:"image",preview_image:{src:second,alt_text:"Product only"},view_type:"front"},
+      {media_type:"video",preview_image:{src:"//cdn.shopify.com/video.jpg",alt_text:"Packshot"}},
+    ]};
+  expect(parseShopifyProduct(data,page)?.imageUrls).toEqual([new URL(second,page).href,new URL(first,page).href]);
+});
+
+
+it("prefers an explicitly labelled Shopify front over earlier back and side packshots",()=>{
+  const page=new URL(url.href.split("?")[0]);
+  const back="//cdn.shopify.com/opaque-a.jpg",side="//cdn.shopify.com/opaque-b.jpg",front="//cdn.shopify.com/opaque-c.jpg";
+  const data={...sample,options:[{name:"Color",position:1,values:["Polar Blue"]}],variants:[],
+    featured_image:back,images:[back,side,front],media:[
+      {media_type:"image",src:back,image_type:"packshot",view_type:"back"},
+      {media_type:"image",src:side,image_type:"packshot",view_type:"side"},
+      {media_type:"image",src:front,image_type:"packshot",view_type:"front"},
+    ]};
+  expect(parseShopifyProduct(data,page)?.imageUrls).toEqual([front,back,side].map(value=>new URL(value,page).href));
+});
