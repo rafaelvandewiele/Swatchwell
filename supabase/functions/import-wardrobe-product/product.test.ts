@@ -305,3 +305,21 @@ describe("exact-SKU embedded gallery and distinct photo attempts",()=>{
     expect(parseProduct(ld(images),page)?.imageUrls).toEqual(images.slice(2).map(absolute));
   });
 });
+
+
+describe("Charles Tyrwhitt literal gallery URLs and studio labels",()=>{
+  const page=new URL("https://www.charlestyrwhitt.com/eu/KNJ0432OLV.html");
+  const path="/on/demandware.static/-/Sites-ctshirts-master/default/dw123/KNJ/KNJ0432OLV/KNJ0432OLV";
+  const model=path+"_MODEL_FRONT_01.jpg";
+  const front=path+"_STILL_LIFE_FRONT_02.jpg";
+  const ld='<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Olive merino jumper",url:page.href,image:model})+'</script>';
+  it("finds literal image URLs even in CSS and escaped gallery configuration, not other hosts or variants",()=>{
+    const markup=ld+'<div style="background-image:url(\''+front+'\')"></div>'+
+      '<script>const gallery = ["'+(path+"_FOLDED_03.jpg").replaceAll("/","\\/")+'","https://evil.example'+path+'_PACKSHOT_FRONT.jpg","'+path.replaceAll("KNJ0432OLV","KNJ0432NAV")+'_FRONT.jpg"];</script>';
+    expect(parseProduct(markup,page)?.imageUrls).toEqual([front,path+"_FOLDED_03.jpg",model].map(value=>new URL(value,page).href));
+  });
+  it("ranks a full studio garment photo ahead of an unlabelled front or a model",()=>{
+    const markup=ld+'<img src="'+path+'_FRONT.jpg"><img src="'+path+'_STILL_LIFE.jpg">';
+    expect(parseProduct(markup,page)?.imageUrls).toEqual([path+"_STILL_LIFE.jpg",path+"_FRONT.jpg",model].map(value=>new URL(value,page).href));
+  });
+});

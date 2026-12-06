@@ -303,11 +303,13 @@ function skuMatchesImage(url: URL, sku: string): boolean {
 }
 
 // Check the actual final asset after redirects, not only the requested URL.
-export function isProductPhotoResponse(url:URL,page:URL):boolean{
+export function isProductPhotoResponse(url:URL,page:URL,requested:URL):boolean{
   if(explicitThumbnail(url))return false;
   const retailer=retailerUrl(page.href)?.retailer;
   const sku=retailer==="tyrwhitt"?exactSku(page):undefined;
-  if(sku&&!skuMatchesImage(url,sku))return false;
+  // A redirect to a different file can invalidate the ranked photo's view
+  // (or a caption proving a numbered filename is a garment, not a swatch).
+  if(sku&&(!skuMatchesImage(url,sku)||imageFilename(url)!==imageFilename(requested)))return false;
   let filename=url.pathname.split("/").pop()??"";
   try{filename=decodeURIComponent(filename);}catch{/* keep original */}
   return classifyPhoto(filename,sku,[]).score>-100;
@@ -391,13 +393,15 @@ function embeddedSkuGallery(html:string,page:URL):RecordValue[]{
   const sku=exactSku(page),retailer=retailerUrl(page.href)?.retailer;
   if(!sku||!retailer)return [];
   const found:RecordValue[]=[];
+  const observed=new Set<string>();
   let budget=12000;
   function accept(value:unknown,description=""){
     if(typeof value!=="string"||value.length>2048||found.length>=100||!value.toLowerCase().includes(sku!))return;
     try{
       const url=retailerUrl(new URL(value,page).href,retailer,true)?.url;
       if(url&&/\.(?:jpe?g|png|webp)$/i.test(url.pathname)&&skuMatchesImage(url,sku!)){
-        found.push({url:url.href,description});
+        const key=url.href+"\n"+description;
+        if(!observed.has(key)){observed.add(key);found.push({url:url.href,description});}
       }
     }catch{/* malformed URL */}
   }
@@ -430,8 +434,18 @@ function embeddedSkuGallery(html:string,page:URL):RecordValue[]{
       if(attr[key])json(attr[key]);
     }
     const hint=[attr.alt,attr["data-alt"],attr["data-view"],attr["data-image-type"],attr["data-image-role"]].map(value=>clean(value,120)).filter(Boolean).join(" ");
-    for(const key of ["data-image","data-src","data-large-image","data-full-image","data-zoom-image","data-hires"]){
+    for(const key of ["data-image","data-src","data-large-image","data-full-image","data-zoom-image","data-hires","data-image-url","data-image-src","data-original-src","data-zoom-url","data-image-large","data-image-full","data-src-large"]){
       if(attr[key])accept(attr[key],hint);
+    }
+  }
+  if(retailer==="tyrwhitt"&&found.length<100){
+    // Full quoted static asset URLs can also live in CSS, inline gallery
+    // configuration or nonstandard data attributes. Read literal links only.
+    // Decode the common serialized slash/ampersand escapes, never execute JS.
+    const decoded=decode(html).replace(/\\u002f/gi,"/").replace(/\\u0026/gi,"&").replace(/\\\//g,"/");
+    for(const match of decoded.matchAll(/["']((?:(?:https:)?\/\/[a-z0-9.-]+)?\/(?:dw\/image\/v2\/[a-z0-9_]+\/)?on\/demandware\.static\/-\/Sites-ctshirts-master\/default\/[^"'<>\\\s]{1,1900})["']/gi)){
+      if(found.length>=100)break;
+      accept(match[1]);
     }
   }
   return found;

@@ -23,6 +23,14 @@ describe.skipIf(process.env.SWATCHWELL_VERIFY_IMPORT_PHOTO !== "1")("reported Ch
         // Inventory exact-article names observed anywhere in the bounded HTML.
         // Diagnostic only; not a promise that every named asset is a valid photo.
         console.info("Published exact article filenames",JSON.stringify([...new Set(html.match(/KNJ0432OLV(?:[_-][a-z0-9_-]+)?\.(?:jpe?g|png|webp)/gi)??[])].slice(0,60)));
+        console.info("HTML coverage",JSON.stringify({bytes:bytes.length,truncated}));
+        // Identify exact filenames, including those in data or scripts. Avoid
+        // logging unrelated HTML, cookies, or any request query parameter values.
+        const names=[...new Set(html.match(/KNJ0432OLV(?:[_-][a-z0-9_-]+)?\.(?:jpe?g|png|webp)/gi)??[])];
+        for(const name of names.slice(0,30)){
+          const positions=[...html.matchAll(new RegExp(name.replace(/\./g,"\\."),"gi"))].slice(0,3).map(match=>match.index??0);
+          console.info("Exact asset context",JSON.stringify({name,positions:positions.map(position=>({position,attributes:[...html.slice(Math.max(0,position-200),position).matchAll(/\b(data-[\w-]+|srcset|src|href|content|url|image|style)\s*[:=]/gi)].map(match=>match[1])}))}));
+        }
         const headers = new Headers(response.headers);
         headers.delete("content-encoding");
         headers.set("content-length", String(bytes.length));

@@ -180,3 +180,17 @@ describe("validate the final redirected product photo",()=>{
       "/KNJ0432OLV_FOLDED.jpg","/KNJ0432OLV_SWATCH.jpg","/KNJ0432OLV_MODEL_FRONT.jpg"]);
   });
 });
+
+
+it("does not accept a same-SKU model redirect in place of a ranked standalone photo",async()=>{
+  const exact=retailerUrl("https://www.charlestyrwhitt.com/eu/KNJ0432OLV.html")!;
+  const markup='<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Olive jumper",image:["/KNJ0432OLV_FRONT.jpg","/KNJ0432OLV_FOLDED.jpg","/KNJ0432OLV_MODEL_FRONT.jpg"]})+'</script>';
+  const fetcher=vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response(markup,{headers:{"content-type":"text/html"}}))
+    .mockResolvedValueOnce(new Response(null,{status:302,headers:{location:"/KNJ0432OLV_MODEL_FRONT.jpg"}}))
+    .mockResolvedValueOnce(new Response(jpegFixture(),{headers:{"content-type":"image/jpeg"}}))
+    .mockResolvedValueOnce(new Response(jpegFixture(),{headers:{"content-type":"image/jpeg"}}));
+  expect((await fetchRetailerProduct(exact,fetcher)).image?.contentType).toBe("image/jpeg");
+  expect(fetcher.mock.calls.map(call=>new URL(String(call[0])).pathname).slice(1)).toEqual([
+    "/KNJ0432OLV_FRONT.jpg","/KNJ0432OLV_MODEL_FRONT.jpg","/KNJ0432OLV_FOLDED.jpg"]);
+});
