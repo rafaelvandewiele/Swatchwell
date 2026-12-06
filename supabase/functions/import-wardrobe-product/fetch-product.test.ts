@@ -208,3 +208,30 @@ it("rejects a known model redirect for a standalone front on any supported retai
   expect((await fetchRetailerProduct(shop,fetcher)).image?.contentType).toBe("image/jpeg");
   expect(fetcher.mock.calls.map(call=>new URL(String(call[0])).pathname).slice(1)).toEqual([front,"/ART123456_model_front.jpg",fallback]);
 });
+
+
+it("tries the published high-resolution same-view PME rendition after an oversized original",async()=>{
+  const page=retailerUrl("https://www.pme-legend.com/be/nl/overhemd-obsidian-bruin-psi2606204-9140")!;
+  const original="/media/1772554684/catalog/product/upload/PSI2606204-9140_1.jpg";
+  const large="/thumbnail/1772554684/catalog/product/upload/PSI2606204-9140_1_1920x1920.jpg";
+  const html='<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Overhemd",url:page.url.href,image:original})+'</script><img src="'+large+'">';
+  const fetcher=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(html,{headers:{"content-type":"text/html"}}))
+    .mockResolvedValueOnce(new Response(jpegFixture(),{headers:{"content-type":"image/jpeg","content-length":"2000001"}}))
+    .mockResolvedValueOnce(new Response(jpegFixture(1280,1920),{headers:{"content-type":"image/jpeg"}}));
+  expect((await fetchRetailerProduct(page,fetcher)).image?.contentType).toBe("image/jpeg");
+  expect(fetcher.mock.calls.map(call=>new URL(String(call[0])).pathname).slice(1)).toEqual([original,large]);
+});
+
+
+it("falls back to PME Legend's actual published width-only CDN route after an oversized source",async()=>{
+  const page=retailerUrl("https://www.pme-legend.com/be/nl/overhemd-obsidian-bruin-psi2606204-9140")!;
+  const original=page.url.origin+"/media/1772554684/catalog/product/upload/PSI2606204-9140_1.jpg";
+  const proxy=(w:number)=>"https://webcdn.justbrands.nl/imgproxy/_/w:"+w+"/plain/"+original;
+  const html='<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Overhemd",url:page.url.href,image:original})+'</script><img srcset="'+proxy(1400)+' 1400w, '+proxy(1900)+' 1900w">';
+  const fetcher=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(html,{headers:{"content-type":"text/html"}}))
+    .mockResolvedValueOnce(new Response(jpegFixture(),{headers:{"content-type":"image/jpeg","content-length":"2000001"}}))
+    .mockResolvedValueOnce(new Response(jpegFixture(),{headers:{"content-type":"image/jpeg","content-length":"2000001"}}))
+    .mockResolvedValueOnce(new Response(jpegFixture(1400,2100),{headers:{"content-type":"image/jpeg"}}));
+  expect((await fetchRetailerProduct(page,fetcher)).image?.contentType).toBe("image/jpeg");
+  expect(fetcher.mock.calls.map(call=>String(call[0])).slice(1)).toEqual([original,proxy(1900),proxy(1400)]);
+});

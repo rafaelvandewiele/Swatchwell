@@ -2,7 +2,7 @@
 import { retailers as shops } from "./retailers.ts";
 import { isProductVariantParameter, productLinkRelation, selectStructuredProduct } from "./product-evidence.ts";
 import { classifyPhoto } from "./image-view.ts";
-import { MIN_PHOTO_SHORT_SIDE } from "./image-quality.ts";
+import { MIN_PHOTO_SHORT_SIDE, MIN_PHOTO_LONG_SIDE } from "./image-quality.ts";
 
 export function retailerUrl(value: string, retailer?: string, image = false): { url: URL; retailer: string } | null {
   if (typeof value !== "string" || value.length > 2048) return null;
@@ -207,7 +207,9 @@ function candidateIdentity(value: string, page: URL): string | null {
     const retailer = retailerUrl(page.href)?.retailer;
     if (!retailer || !value || value.length > 2048) return null;
     const allowed = retailerUrl(new URL(value, page).href, retailer, true);
-    return allowed ? imageIdentity(allowed.url) : null;
+    if(!allowed)return null;
+    return (retailer==="brooklyn"?brooklynPhotoSource(allowed.url,page)?.href:
+      retailer==="pmelegend"?pmePhotoAsset(allowed.url,page)?.key:undefined) ?? imageIdentity(allowed.url);
   } catch { return null; }
 }
 function imageValue(value: unknown): string {
@@ -296,6 +298,73 @@ function belboOriginal(url:URL):URL|null{
   if(!match)return null;
   return new URL("/media/catalog/product/"+match[1],url.origin);
 }
+// Brooklyn's published Amplify CDN URLs contain the exact Magento original
+// URL as an encoded path segment. Never alter a signature or forward an
+// arbitrary nested URL. A product-specific ID in both the PDP and the
+// source filename is required before recovering a direct source.
+function brooklynArticle(page:URL):string|undefined{
+  return retailerUrl(page.href)?.retailer==="brooklyn"&&productDetailPath(page)
+    ?page.pathname.match(/-(\d{2,8})\/?$/)?.[1]:undefined;
+}
+function brooklynPhotoSource(url:URL,page:URL):URL|null{
+  const id=brooklynArticle(page);
+  if(!id)return null;
+  let source=url;
+  if(url.hostname==="brooklyn.cdn.amplifydigital.be"){
+    try{
+      const keys=[...url.searchParams.keys()];
+      if(keys.some(key=>!["auto","fit","w","h","ixlib","s"].includes(key)||url.searchParams.getAll(key).length!==1))return null;
+      if(url.searchParams.get("fit")!=="clip"||url.searchParams.get("auto")!=="compress,format"||
+         !/^[a-f0-9]{32}$/i.test(url.searchParams.get("s")??"")||
+         !/^php-\d+\.\d+\.\d+$/.test(url.searchParams.get("ixlib")??"")||
+         !["w","h"].every(key=>/^\d{1,5}$/.test(url.searchParams.get(key)??"")))return null;
+      source=new URL(decodeURIComponent(url.pathname.slice(1)));
+    }catch{return null;}
+  }
+  if(!["www.brooklyn.be","brooklyn.be"].includes(source.hostname)||!retailerUrl(source.href,"brooklyn",true)||source.search||source.hash)return null;
+  const match=source.pathname.match(/^\/media\/catalog\/product\/([a-z0-9_])\/([a-z0-9_])\/(\d{2,8})_\d{4}_[a-f0-9]{4,16}\.(?:jpe?g|png|webp)$/i);
+  return match&&match[3]===id&&match[1]===id[0]&&match[2]===id[1]?source:null;
+}
+function brooklynProxyPath(url:URL):boolean{
+  // Reject malformed or nested external proxy destinations, including a
+  // double-encoded URL, rather than asking a third-party CDN to resolve them.
+  return url.hostname==="brooklyn.cdn.amplifydigital.be"&&
+    (/^\/https?(?:%25|%3a|:)/i.test(url.pathname)||/^\/%68/i.test(url.pathname));
+}
+
+// Shopware publishes separate /media/ originals and /thumbnail/ renditions.
+// Only accept an actual published rendition with the exact original path
+// and article-colour/view identity, not an invented thumbnail URL.
+function pmeProxyPath(url:URL):boolean{
+  return url.hostname==="webcdn.justbrands.nl"&&/^\/imgproxy\//i.test(url.pathname);
+}
+function pmePhotoAsset(url:URL,page:URL):{key:string;rendition:boolean;resolution:number}|null{
+  if(retailerUrl(page.href)?.retailer!=="pmelegend"||!productDetailPath(page)||
+    !retailerUrl(url.href,"pmelegend",true)||url.search)return null;
+  const sku=page.pathname.match(/-([a-z]{3}\d{6,9}-\d{3,6})\/?$/i)?.[1];
+  if(!sku)return null;
+  let source=url,proxyWidth:number|undefined;
+  if(pmeProxyPath(url)){
+    // Exact literal public route observed in #353. Only a width operation
+    // followed by the official retailer media URL is supported. Reject
+    // arbitrary nested hosts, crops, extra operations and content selectors.
+    const wrapped=url.pathname.match(/^\/imgproxy\/_\/w:(\d{3,4})\/plain\/(https:\/\/(?:www\.)?pme-legend\.com\/media\/\d{10}\/catalog\/product\/upload\/[a-z0-9_-]+\.(?:jpe?g|png|webp))$/i);
+    if(!wrapped)return null;
+    proxyWidth=Number(wrapped[1]);
+    if(proxyWidth<MIN_PHOTO_SHORT_SIDE)return null;
+    try{source=new URL(wrapped[2]);}catch{return null;}
+    if(!retailerUrl(source.href,"pmelegend",true)||source.search||source.hash)return null;
+  }
+  const match=source.pathname.match(/^\/(media|thumbnail)\/(\d{10})\/catalog\/product\/upload\/([a-z]{3}\d{6,9}-\d{3,6})_(\d{1,2})(?:_(\d{3,5})x(\d{3,5}))?\.(?:jpe?g|png|webp)$/i);
+  if(!match||match[3].toLowerCase()!==sku.toLowerCase())return null;
+  const thumbnail=match[1].toLowerCase()==="thumbnail";
+  if(thumbnail!==!!match[5]||proxyWidth!==undefined&&thumbnail)return null;
+  const rendition=thumbnail||proxyWidth!==undefined;
+  const resolution=proxyWidth??(thumbnail?Math.max(Number(match[5]),Number(match[6])):Number.MAX_SAFE_INTEGER);
+  if(thumbnail&&(Math.min(Number(match[5]),Number(match[6]))<MIN_PHOTO_SHORT_SIDE||resolution<MIN_PHOTO_LONG_SIDE))return null;
+  return {key:source.origin+"/media/"+match[2]+"/catalog/product/upload/"+match[3].toLowerCase()+"_"+match[4],rendition,resolution};
+}
+
 export function explicitThumbnail(url:URL):boolean{
   // A full-size but explicitly blurred or very low-quality rendition is not
   // a replacement for a real product photograph. q is meaningful only on DIS.
@@ -330,6 +399,14 @@ export function isProductPhotoResponse(url:URL,page:URL,requested:URL):boolean{
   if(explicitThumbnail(url))return false;
   const retailer=retailerUrl(page.href)?.retailer;
   const sku=retailer==="tyrwhitt"?exactSku(page):undefined;
+  if(retailer==="brooklyn"){
+    const expected=brooklynPhotoSource(requested,page),actual=brooklynPhotoSource(url,page);
+    if((expected&&expected.href!==actual?.href)||(brooklynProxyPath(url)&&!actual))return false;
+  }
+  if(retailer==="pmelegend"){
+    const expected=pmePhotoAsset(requested,page),actual=pmePhotoAsset(url,page);
+    if((expected&&expected.key!==actual?.key)||(pmeProxyPath(url)&&!actual))return false;
+  }
   // A redirect to a different file can invalidate the ranked photo's view
   // (or a caption proving a numbered filename is a garment, not a swatch).
   if(sku&&(!skuMatchesImage(url,sku)||imageFilename(url)!==imageFilename(requested)))return false;
@@ -362,7 +439,11 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
       if (sku && !skuMatchesImage(allowed.url, sku)) continue;
       // On UNIQLO's public image CDN, colour-specific "goods_XX" assets
       // must match the selected colour, rather than a default variant.
-      const filename = imageFilename(allowed.url);
+      const brooklynSource=retailer==="brooklyn"?brooklynPhotoSource(allowed.url,page):null;
+      if(retailer==="brooklyn"&&brooklynProxyPath(allowed.url)&&!brooklynSource)continue;
+      const pmeAsset=retailer==="pmelegend"?pmePhotoAsset(allowed.url,page):null;
+      if(retailer==="pmelegend"&&pmeProxyPath(allowed.url)&&!pmeAsset)continue;
+      const filename = imageFilename(brooklynSource??allowed.url);
       const colour = retailer === "uniqlo" && allowed.url.hostname === "image.uniqlo.com"
         ? filename.match(/(?:^|[a-z])goods_(\d{2})(?=[_.-]|$)/i)?.[1] : undefined;
       const assetId = retailer === "uniqlo" ? allowed.url.pathname.match(/\/imagesgoods\/(\d{5,})\//i)?.[1] : undefined;
@@ -373,21 +454,22 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
       const primaryUniqlo = retailer === "uniqlo" && !!colour && /goods_\d{2}_\d{5,}(?:_3x4)?\.(?:jpg|jpeg|png|webp)$/i.test(filename);
       // Keep variant proof ahead of all presentation preferences. A front
       // packshot from another colour is not a valid alternative.
-      const filenameWithCase = allowed.url.pathname.split("/").pop() ?? filename;
+      const filenameWithCase = (brooklynSource??allowed.url).pathname.split("/").pop() ?? filename;
       let decodedFilename = filenameWithCase;
       try { decodedFilename = decodeURIComponent(filenameWithCase); } catch { /* malformed escapes */ }
-      const { score } = classifyPhoto(decodedFilename, sku, hints.get(imageIdentity(allowed.url)) ?? [], primaryUniqlo, retailer === "tyrwhitt" && !!sku);
+      const { score } = classifyPhoto(decodedFilename, sku, hints.get(candidateIdentity(value,page)??"") ?? [], primaryUniqlo, retailer === "tyrwhitt" && !!sku);
       if (score <= -100) continue;
       const original=retailer==="tyrwhitt"&&sku?tyrwhittOriginal(allowed.url):
         retailer==="uniqlo"&&colour===uniqloCode?uniqloOriginal(allowed.url,uniqloId,colour):
-        retailer==="belbo"?belboOriginal(allowed.url):null;
+        retailer==="belbo"?belboOriginal(allowed.url):
+        retailer==="brooklyn"?brooklynSource:null;
       const candidate=original&&retailerUrl(original.href,retailer,true)?original:allowed.url;
       if(explicitThumbnail(candidate))continue;
-      candidates.push({url: candidate, score, colourProof: uniqloCode && colour === uniqloCode ? 1 : 0, resolution: originalStatic(candidate)||original&&(retailer==="uniqlo"||retailer==="belbo")?Number.MAX_SAFE_INTEGER:imageResolution(candidate), index});
+      candidates.push({url: candidate, score, colourProof: uniqloCode && colour === uniqloCode ? 1 : 0, resolution: pmeAsset?.resolution??(originalStatic(candidate)||original&&(retailer==="uniqlo"||retailer==="belbo"||retailer==="brooklyn")?Number.MAX_SAFE_INTEGER:imageResolution(candidate)), index});
       // If the original is unavailable or too large, retain the exact
       // published Magento rendition as a fallback; the resolution gate
       // still rejects its 265x265 colour tile.
-      if(retailer==="belbo"&&original&&candidate.href!==allowed.url.href&&!explicitThumbnail(allowed.url)){
+      if((retailer==="belbo"||retailer==="brooklyn")&&original&&candidate.href!==allowed.url.href&&!explicitThumbnail(allowed.url)){
         candidates.push({url:allowed.url,score,colourProof:0,resolution:imageResolution(allowed.url),index:index+0.5});
       }
     } catch { /* Invalid image URL. */ }
@@ -397,12 +479,29 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
   const unique = new Map<string, typeof ranked[number]>();
   for (const entry of ranked) {
     // SKU galleries can publish the same file with several sizing URLs.
-    const key = imageIdentity(entry.url, sku);
+    const source=retailer==="brooklyn"?brooklynPhotoSource(entry.url,page):null;
+    const pme=retailer==="pmelegend"?pmePhotoAsset(entry.url,page):null;
+    const key=source?source.href+(entry.url.hostname==="brooklyn.cdn.amplifydigital.be"?"#rendition":"#original"):
+      pme?pme.key+(pme.rendition?"#rendition:"+pme.resolution:"#original"):imageIdentity(entry.url, sku);
     const previous = unique.get(key);
     if (!previous) unique.set(key, entry);
     else if (entry.colourProof === previous.colourProof && entry.score === previous.score && entry.resolution > previous.resolution) unique.set(key, entry);
   }
-  const photos=[...unique.values()];
+  let photos=[...unique.values()];
+  if(retailer==="pmelegend"){
+    // When the original is over the byte limit, try the largest published
+    // high-resolution rendition(s) of that exact view before abandoning it.
+    // Preserve all presentation ranking tiers and the three-attempt budget.
+    const groups=new Map<string,typeof photos>();
+    for(const entry of photos){
+      const asset=pmePhotoAsset(entry.url,page);
+      const key=asset?.key??entry.url.href;
+      const groupKey=entry.score+":"+key;
+      const group=groups.get(groupKey)??[];
+      group.push(entry);groups.set(groupKey,group);
+    }
+    photos=[...groups.values()].flatMap(group=>group.sort((a,b)=>b.resolution-a.resolution));
+  }
   if(retailer==="tyrwhitt"&&sku){
     // Several CDN transformations may reference the same photo. Try distinct
     // views before alternate renditions, within each presentation tier.
@@ -722,13 +821,38 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
       return /\.(?:jpe?g|png|webp)$/i.test(link.pathname);
     } catch { return false; }
   }) : [];
+  // A verified, colour-specific product ID may establish gallery membership
+  // even when the retailer's metadata publishes only a tiny primary image.
+  // Never broaden a specifically requested or unresolved variant.
+  const safeGallery=!selection.ambiguous&&!unresolvedVariant&&!matchedVariant&&!hasVariantParameter&&(!!product||exactOgProduct);
+  const knownGallery=(link:URL)=>{
+    if(shopId==="brooklyn")return !!brooklynPhotoSource(link,page);
+    if(shopId==="pmelegend")return !!pmePhotoAsset(link,page);
+    return false;
+  };
+  const exactGalleryObjects=safeGallery&&(shopId==="brooklyn"||shopId==="pmelegend")?embeddedSkuGallery(html,page,knownGallery):[];
+  // PME Legend also publishes the literal imgproxy URLs in serialized page
+  // data. Read only the observed static route from the bounded HTML, then
+  // apply the same exact-article/colour/source validation. Never execute JS.
+  const publishedPme:string[]=[];
+  if(safeGallery&&shopId==="pmelegend"){
+    const normalized=decode(html).replace(/\\u002f/gi,"/").replace(/\\u0026/gi,"&").replace(/\\\//g,"/");
+    const seen=new Set<string>();
+    for(const match of normalized.matchAll(/["'](https:\/\/webcdn\.justbrands\.nl\/imgproxy\/_\/w:\d{3,4}\/plain\/https:\/\/(?:www\.)?pme-legend\.com\/media\/\d{10}\/catalog\/product\/upload\/[a-z0-9_-]+\.(?:jpe?g|png|webp))["']/gi)){
+      if(seen.size>=100)break;
+      try{if(knownGallery(new URL(match[1]))&&!seen.has(match[1])){seen.add(match[1]);publishedPme.push(match[1]);}}catch{/* malformed URL */}
+    }
+  }
+  const exactGallery=safeGallery&&(shopId==="brooklyn"||shopId==="pmelegend")?[...galleryImageValues(html),...exactGalleryObjects.map(imageValue),...publishedPme].filter(value=>{
+    try{return knownGallery(new URL(value,page));}catch{return false;}
+  }):[];
   const extraImageValues=extraViews.map(imageValue);
   const rawImages = selection.ambiguous ? [] : matchedVariant ? [...imageValues,...extraImageValues] : unresolvedVariant ? gallery :
-    [...imageValues, ...(skuFallback?.images ?? []), ...gallery, ...extraImageValues, ...(trustMicro ? microImages : []), ...images];
+    [...imageValues, ...(skuFallback?.images ?? []), ...gallery, ...extraImageValues, ...exactGallery, ...(trustMicro ? microImages : []), ...images];
   const acceptedIdentities=new Set(rawImages.map(value=>candidateIdentity(value,page)).filter(Boolean));
   const responsive=galleryImageValues(html).filter(value=>{const key=candidateIdentity(value,page);return !!key&&acceptedIdentities.has(key);});
   const sizedImages=[...rawImages,...responsive];
-  const imageUrls = rankProductImages(sizedImages, page, collectImageHints(page, sizedImages, [...imageObjects,...embedded,...extraViews], html));
+  const imageUrls = rankProductImages(sizedImages, page, collectImageHints(page, sizedImages, [...imageObjects,...embedded,...extraViews,...exactGalleryObjects], html));
   return { name, brand, colors, category, pattern: inferPattern(patternText + " " + fullName), imageUrls };
 }
 

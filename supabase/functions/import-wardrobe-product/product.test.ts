@@ -441,3 +441,70 @@ describe("Bel&Bo Magento source recovery",()=>{
     expect(parseProduct(ld("https://other.example"+cache),page)?.imageUrls).toEqual([]);
   });
 });
+
+
+describe("Brooklyn's published encoded Magento source",()=>{
+  const page=new URL("https://www.brooklyn.be/nl/twelve-ounce-lichtblauw-the-oxford-hemd-blauw-201887186-1264");
+  const source=(file:string)=>"https://www.brooklyn.be/media/catalog/product/1/2/"+file;
+  const original=source("1264_0001_720a.jpg");
+  const second=source("1264_0002_ad71.jpg");
+  const proxy=(value:string,size:number,signature="e87ed4522b685549f52c1b1481975b57")=>"https://brooklyn.cdn.amplifydigital.be/"+encodeURIComponent(value)+"?auto=compress%2Cformat&fit=clip&h="+size+"&ixlib=php-3.3.1&s="+signature+"&w="+size;
+  const small=proxy(original,265),large=proxy(original,1400,"36e9588d18cbb3483721b52cedb1c521");
+  const ld=(image:string)=>'<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Lichtblauw The Oxford hemd",url:page.href,image})+'</script>';
+  it("recovers the exact original and largest published signed rendition, not a thumbnail",()=>{
+    const markup=ld(small)+'<img src="'+large+'"><img src="'+proxy(second,1400)+'">';
+    expect(parseProduct(markup,page)?.imageUrls).toEqual([original,large,second,proxy(second,1400)]);
+  });
+  it("shares photo-specific evidence across different signed resolutions",()=>{
+    const markup=ld(small)+'<img src="'+large+'" alt="Front view on model"><img src="'+proxy(second,1400)+'" alt="Product only, front view">';
+    expect(parseProduct(markup,page)?.imageUrls[0]).toBe(second);
+  });
+  it("does not fetch nested external sources, another article ID or unknown crop selectors",()=>{
+    const markup=ld(proxy("https://example.com/media/catalog/product/1/2/1264_0001_720a.jpg",1400))+
+      '<img src="'+proxy(source("1265_0001_720a.jpg"),1400)+'">'+
+      '<img src="'+proxy(second,1400)+'&view=another">';
+    expect(parseProduct(markup,page)?.imageUrls).toEqual([]);
+  });
+  it("keeps an unresolved variant from inheriting the default gallery",()=>{
+    expect(parseProduct(ld(small)+'<img src="'+large+'">',new URL(page.href+"?color=red"))?.imageUrls).toEqual([]);
+  });
+});
+
+describe("PME Legend published high-resolution renditions",()=>{
+  const page=new URL("https://www.pme-legend.com/be/nl/overhemd-obsidian-bruin-psi2606204-9140");
+  const root=page.origin;
+  const source=root+"/media/1772554684/catalog/product/upload/PSI2606204-9140_1.jpg";
+  const second=root+"/media/1772554684/catalog/product/upload/PSI2606204-9140_2.jpg";
+  const large=root+"/thumbnail/1772554684/catalog/product/upload/PSI2606204-9140_1_1920x1920.webp";
+  const small=large.replace("1920x1920","400x400");
+  const ld=(image:unknown)=>'<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Overhemd obsidian bruin",url:page.href,image})+'</script>';
+  it("retains the original and the published large same-view alternative before the next view",()=>{
+    const html=ld([source,second])+'<img src="'+source+'" srcset="'+small+' 400w, '+large+' 1920w"><img src="'+large.replace("9140","9999")+'">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([source,large,second]);
+  });
+  it("does not invent a rendition or accept a different colour, host or unknown query selector",()=>{
+    const html=ld(source)+'<img src="'+large.replace("9140","9999")+'"><img src="'+large+"?view=red"+'"><img src="'+large.replace(root,"https://other.example")+'">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([source]);
+  });
+});
+
+
+describe("PME Legend observed imgproxy public renditions",()=>{
+  const page=new URL("https://www.pme-legend.com/be/nl/overhemd-obsidian-bruin-psi2606204-9140");
+  const source=page.origin+"/media/1772554684/catalog/product/upload/PSI2606204-9140_1.jpg";
+  const second=source.replace("_1.jpg","_2.jpg");
+  const proxy=(value:string,width:number)=>"https://webcdn.justbrands.nl/imgproxy/_/w:"+width+"/plain/"+value;
+  const ld=(image:unknown)=>'<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Overhemd obsidian bruin",url:page.href,image})+'</script>';
+  it("tries the published original and the two largest available same-view files before the next view",()=>{
+    const html=ld([source,second])+'<img srcset="'+proxy(source,600)+' 600w, '+proxy(source,1900)+' 1900w">'+
+      '<script type="application/json">'+JSON.stringify({zoom:proxy(source,1400),another:proxy(second,1900)})+'</script>';
+    expect(parseProduct(html,page)?.imageUrls.slice(0,4)).toEqual([source,proxy(source,1900),proxy(source,1400),proxy(source,600)]);
+  });
+  it("shares photo-specific evidence with the rendition, never guesses another source or crop",()=>{
+    const html=ld([{url:source,caption:"Model front view"},{url:second,caption:"Product only, front view"}])+
+      '<img src="'+proxy(source,1900)+'"><img src="'+proxy(second,1900)+'">'+
+      '<img src="'+proxy(source.replace("9140","9999"),1900)+'"><img src="'+proxy(source.replace(page.origin,"https://other.example"),1900)+'">'+
+      '<img src="'+proxy(source,1900).replace("/plain/","/h:1900/plain/")+'">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([second,proxy(second,1900),source,proxy(source,1900)]);
+  });
+});
