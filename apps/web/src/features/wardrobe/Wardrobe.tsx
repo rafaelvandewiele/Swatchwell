@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './Wardrobe.css'
-import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, PRODUCT_IMPORT_MESSAGES, productImportErrorCode, normalizeProductSourceUrl, IMPORT_RETAILER_NAMES, type GarmentPattern } from '@swatchwell/shared'
+import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, PRODUCT_IMPORT_MESSAGES, productImportErrorCode, normalizeProductSourceUrl, IMPORT_RETAILER_NAMES, REMOVED_WARDROBE_PHOTO_KEY, isRemovedWardrobePhoto, wardrobePhotoKeyAfterEdit, type GarmentPattern } from '@swatchwell/shared'
 import { importWardrobeProduct, estimatePhotoColours } from './product-import'
 import { reviewLoadedGarmentPhoto, type GarmentPhotoReview } from './local-photo-review'
 import { combineProductColours } from './photo-colours'
 import { supabase } from '../../lib/supabase'
 import { useI18n, translateCategory } from '../../lib/i18n'
 import { loadUserStyleData, saveUserStyleData } from '../../lib/user-style-data'
-import { getWardrobePhotoUrl, uploadWardrobePhoto, deleteWardrobePhoto, wardrobePhotoPath } from '../../lib/wardrobe-photos'
+import { getWardrobePhotoUrl, uploadWardrobePhoto, deleteWardrobePhoto } from '../../lib/wardrobe-photos'
 
 type Category =
   | 'Shirts'
@@ -98,6 +98,7 @@ export default function Wardrobe() {
   const [manualPhoto, setManualPhoto] = useState<File | null>(null)
   const [photoReview, setPhotoReview] = useState<{ file: File; result: GarmentPhotoReview } | null>(null)
   const manualProductSource = normalizeProductSourceUrl(productLink)
+  const editingItem = items.find(item => item.id === editing)
 
   useEffect(() => {
     if (!draft.image) { setImagePreview(null); return }
@@ -338,7 +339,7 @@ export default function Wardrobe() {
       const existing = items.find((item) => item.id === editing)
       const id = existing?.id ?? crypto.randomUUID()
       if (!userId) throw new Error(t('Sign in before saving wardrobe items.'))
-      const imageKey = wardrobePhotoPath(userId, id)
+      const imageKey = wardrobePhotoKeyAfterEdit(userId, id, existing?.imageKey, Boolean(draft.image))
       if (draft.image) {
         await uploadWardrobePhoto(userId, id, draft.image)
       }
@@ -386,23 +387,46 @@ export default function Wardrobe() {
     }
   }
 
+  function clearDisplayedPhoto(id: string) {
+    setPhotos(current => {
+      const next = { ...current }
+      delete next[id]
+      return next
+    })
+  }
+
+  async function handleRemoveStoredPhoto(item: ClothingItem) {
+    if (!userId || ownerRef.current !== userId || loading || saving || importing || !readyRef.current) return
+    if (!window.confirm(t('Remove the saved photo? The garment and product link will be kept.'))) return
+    setSaving(true)
+    setError('')
+    try {
+      await deleteWardrobePhoto(userId,item.id,item.imageKey)
+      if (ownerRef.current !== userId) return
+      clearDisplayedPhoto(item.id)
+      await persist(items.map(entry => entry.id === item.id ? { ...entry, imageKey: REMOVED_WARDROBE_PHOTO_KEY } : entry))
+    } catch {
+      if (ownerRef.current === userId) setError(t('Photo removal could not be completed. Please try again.'))
+    } finally {
+      if (ownerRef.current === userId) setSaving(false)
+    }
+  }
+
   async function handleDelete(item: ClothingItem) {
     if (!userId || ownerRef.current !== userId || loading || saving || !readyRef.current) return
     if (!window.confirm(t("Remove item confirmation").replace("{name}", item.name))) return
-
+    setSaving(true)
+    setError('')
     try {
-      const next = items.filter((entry) => entry.id !== item.id)
-      await persist(next)
+      // Keep the item available for retry if its photo cannot be removed.
+      await deleteWardrobePhoto(userId,item.id,item.imageKey)
       if (ownerRef.current !== userId) return
-      await deleteWardrobePhoto(userId, item.id)
-      if (ownerRef.current !== userId) return
-      setPhotos((current) => {
-        const nextPhotos = { ...current }
-        delete nextPhotos[item.id]
-        return nextPhotos
-      })
+      clearDisplayedPhoto(item.id)
+      await persist(items.filter(entry => entry.id !== item.id))
     } catch {
       if (ownerRef.current === userId) setError(t('Could not remove this piece. Please try again.'))
+    } finally {
+      if (ownerRef.current === userId) setSaving(false)
     }
   }
 
@@ -581,7 +605,16 @@ export default function Wardrobe() {
               </div>
             )}
 
-            <p className="wardrobe-field-hint">{t('Only upload photos you took yourself or have permission to use. Avoid identifiable people unless you have the appropriate rights.')}</p>
+            <p className="wardrobe-field-hint">{t('Only add photos you are legally allowed to copy and keep in your private wardrobe, such as your own photos or a permitted private copy. Avoid identifiable people unless you have the appropriate rights.')}</p>
+            {editingItem && !draft.image && !isRemovedWardrobePhoto(editingItem.imageKey) && (editingItem.imageKey || photos[editingItem.id]) && (
+              <div>
+                {photos[editingItem.id] && <img className="wardrobe-import-preview" src={photos[editingItem.id]} alt={t('Garment photo preview')} />}
+                <button type="button" className="wardrobe-import-secondary" disabled={importing || saving || loading}
+                  onClick={() => void handleRemoveStoredPhoto(editingItem)}>
+                  {t('Remove stored photo')}
+                </button>
+              </div>
+            )}
             <label className="photo-upload">
               {draft.image ? (
                 <>

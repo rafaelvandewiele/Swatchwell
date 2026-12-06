@@ -1,5 +1,5 @@
 import { File } from 'expo-file-system';
-import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, normalizeImportedProduct, readProductImportError, productImportErrorCode, PRODUCT_IMPORT_MESSAGES, normalizeProductSourceUrl, IMPORT_RETAILER_NAMES, photoDimensionQuality, type GarmentPattern } from '@swatchwell/shared';
+import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, normalizeImportedProduct, readProductImportError, productImportErrorCode, PRODUCT_IMPORT_MESSAGES, normalizeProductSourceUrl, IMPORT_RETAILER_NAMES, photoDimensionQuality, REMOVED_WARDROBE_PHOTO_KEY, isRemovedWardrobePhoto, type GarmentPattern } from '@swatchwell/shared';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -151,6 +151,7 @@ export default function WardrobeScreen() {
   const [modalVisible, setModalVisible] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
+  const editingItem = items.find(item => item.id === editingId);
   const [localPhotoInfo, setLocalPhotoInfo] = useState<{ uri: string; width: number; height: number } | null>(null);
   const [colorPickerTarget, setColorPickerTarget] = useState<'main' | number | null>(null);
 
@@ -306,6 +307,7 @@ export default function WardrobeScreen() {
 
       const urls: Record<string, string> = {};
       await Promise.all(garments.map(async (item) => {
+        if (isRemovedWardrobePhoto(item.imageKey)) return;
         const path = `${user.id}/${item.id}`;
         const { data: signed, error: photoError } = await client.storage
           .from('wardrobe-photos')
@@ -611,8 +613,9 @@ export default function WardrobeScreen() {
         return;
       }
 
-      const selectedPhotoIsNew =
-        Boolean(form.imageUri) && form.imageUri !== photoUrls[id];
+      // Never re-upload a cached signed cloud preview as a new local file.
+      const selectedPhotoIsNew = Boolean(form.imageUri) &&
+        (form.imageUri?.startsWith('data:') || localPhotoInfo?.uri === form.imageUri);
 
       if (selectedPhotoIsNew && form.imageUri) {
         let fileData: ArrayBuffer;
@@ -682,6 +685,32 @@ export default function WardrobeScreen() {
     }
   }
 
+  function removeStoredPhoto(item: Garment) {
+    if (!currentUserId || ownerRef.current !== currentUserId || !readyRef.current || loading || saving || importing) return;
+    const owner=currentUserId;
+    const generation=importVersion.current;
+    Alert.alert('Remove stored photo','Remove the saved photo? The garment and product link will be kept.',[
+      {text:'Cancel',style:'cancel'},
+      {text:'Remove photo',style:'destructive',onPress:()=>{void (async()=>{
+        const client=supabase;
+        if(!client||ownerRef.current!==owner||importVersion.current!==generation||!readyRef.current)return;
+        setSaving(true);
+        try {
+          const {error}=await client.storage.from('wardrobe-photos').remove([owner+'/'+item.id]);
+          if(error)throw error;
+          if(ownerRef.current!==owner)return;
+          setPhotoUrls(current=>{const next={...current};delete next[item.id];return next;});
+          setLocalPhotoInfo(null);
+          setForm(previous=>({...previous,imageUri:null}));
+          const saved=await persistItems(items.map(entry=>entry.id===item.id?{...entry,imageKey:REMOVED_WARDROBE_PHOTO_KEY,imageUri:null}:entry),owner);
+          if(saved&&ownerRef.current===owner)void loadItems();
+        }catch{
+          if(ownerRef.current===owner)Alert.alert('Photo removal failed','Photo removal could not be completed. Please try again.');
+        }finally{if(ownerRef.current===owner)setSaving(false);}
+      })();}}
+    ]);
+  }
+
   function deleteItem(item: Garment) {
     if (!currentUserId || !readyRef.current || loading || saving) return;
     const owner = currentUserId;
@@ -699,15 +728,18 @@ export default function WardrobeScreen() {
               if (!client || ownerRef.current !== owner || !readyRef.current) return;
               setSaving(true);
               try {
-                const saved = await persistItems(items.filter((entry) => entry.id !== item.id), owner);
-                if (!saved || ownerRef.current !== owner) return;
-                await client.storage.from('wardrobe-photos').remove([`${owner}/${item.id}`]);
+                const {error:photoError} = await client.storage.from('wardrobe-photos').remove([`${owner}/${item.id}`]);
+                if (photoError) throw photoError;
+                if (ownerRef.current !== owner) return;
                 if (ownerRef.current !== owner) return;
                 setPhotoUrls((current) => {
                   const next = { ...current };
                   delete next[item.id];
                   return next;
                 });
+                await persistItems(items.filter((entry) => entry.id !== item.id), owner);
+              } catch {
+                if(ownerRef.current===owner)Alert.alert('Delete failed','Could not remove this piece. Please try again.');
               } finally {
                 if (ownerRef.current === owner) setSaving(false);
               }
@@ -1078,7 +1110,7 @@ export default function WardrobeScreen() {
             )}
 
             <Text style={styles.fieldLabel}>GARMENT PHOTO</Text>
-            <Text style={styles.helperText}>Only upload photos you took yourself or have permission to use. Avoid identifiable people unless you have the appropriate rights.</Text>
+            <Text style={styles.helperText}>Only add photos you are legally allowed to copy and keep in your private wardrobe, such as your own photos or a permitted private copy. Avoid identifiable people unless you have the appropriate rights.</Text>
             <Pressable style={styles.photoButton} disabled={importing || saving || loading} onPress={choosePhoto}>
               {form.imageUri ? (
                 <Image source={{ uri: form.imageUri }} style={styles.photoPreview} />
@@ -1086,6 +1118,13 @@ export default function WardrobeScreen() {
                 <Text style={styles.photoButtonText}>＋  Choose a photo</Text>
               )}
             </Pressable>
+            {editingItem && !isRemovedWardrobePhoto(editingItem.imageKey) && !!(editingItem.imageKey || photoUrls[editingItem.id]) &&
+              (!localPhotoInfo || localPhotoInfo.uri !== form.imageUri) && (
+                <Pressable accessibilityRole="button" disabled={importing || saving || loading}
+                  onPress={() => removeStoredPhoto(editingItem)}>
+                  <Text style={styles.importSecondaryText}>Remove stored photo</Text>
+                </Pressable>
+              )}
             {localPhotoInfo && localPhotoInfo.uri === form.imageUri && (
               <View>
                 {photoDimensionQuality(localPhotoInfo.width, localPhotoInfo.height) !== 'unknown' && <Text style={styles.helperText}>{localPhotoInfo.width} × {localPhotoInfo.height} px</Text>}
@@ -1106,6 +1145,7 @@ export default function WardrobeScreen() {
             {editingId && (
               <Pressable
                 style={styles.deleteButton}
+                disabled={importing || saving || loading}
                 onPress={() => {
                   const item = items.find((entry) => entry.id === editingId);
                   if (item) {
