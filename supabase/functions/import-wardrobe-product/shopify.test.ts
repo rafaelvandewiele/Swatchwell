@@ -140,3 +140,16 @@ it("prefers an explicitly labelled Shopify front over earlier back and side pack
     ]};
   expect(parseShopifyProduct(data,page)?.imageUrls).toEqual([front,back,side].map(value=>new URL(value,page).href));
 });
+
+
+it("honors true model and packshot flags on Shopify media and does not infer a packshot from false model metadata",()=>{
+  const page=new URL(url.href.split("?")[0]);
+  const model="//cdn.shopify.com/opaque-a.jpg",front="//cdn.shopify.com/opaque-b.jpg",unknown="//cdn.shopify.com/opaque-c.jpg";
+  const data={...sample,options:[{name:"Color",position:1,values:["Polar Blue"]}],variants:[],featured_image:model,images:[model,front,unknown],
+    media:[
+      {media_type:"image",src:model,isModelImage:true,isPackshot:true,viewAngle:"front"},
+      {media_type:"image",src:front,isPackshot:true,viewAngle:"front"},
+      {media_type:"image",src:unknown,isOnModel:false}
+    ]};
+  expect(parseShopifyProduct(data,page)?.imageUrls).toEqual([front,unknown,model].map(value=>new URL(value,page).href));
+});
