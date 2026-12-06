@@ -11,6 +11,7 @@ function openPhotoDatabase(): Promise<IDBDatabase> {
 
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error)
+    request.onblocked = () => reject(new Error('Local photo database is blocked.'))
   })
 }
 
