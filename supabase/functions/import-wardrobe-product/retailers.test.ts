@@ -72,11 +72,15 @@ describe("model-free product gallery preference for the entire supported catalog
 it.each([
   ["zeb","https://www.zeb.be/products/premium-by-jack-jones-hemden-korte-mouwen-blauw-12289361-navy-blazer-aop"],
   ["noexcess","https://no-excess.com/products/sedoc-travel-shirt-dark-brown"],
-  ["armedangels","https://www.armedangels.com/fr-fr/products/rib-knit-sweater-frosted-rose"],
   ["dstrezzed","https://www.dstrezzed.com/products/ben-polo"],
-  ["scotchsoda","https://www.scotchandsoda.com/fr-fr/products/cotton-seersucker-check-relaxed-shirt-185088-270-eggnog-check"],
 ])("enables the verified public product gallery for %s", (id,source)=>{
   expect(shopifyProductEndpoint(new URL(source),id)?.href).toBe(source+".js");
   expect(retailerUrl("https://cdn.shopify.com/s/files/1/0123/4567/8910/files/test.jpg",id,true)?.retailer).toBe(id);
   expect(retailerUrl("https://cdn.shopify.com/s/files/1/0123/4567/8910/files/test.jpg",id)).toBeNull();
+});
+
+
+it("preserves the working HTML routes until the alternative gallery is proven non-regressive",()=>{
+  expect(shopifyProductEndpoint(new URL("https://www.armedangels.com/fr-fr/products/rib-knit-sweater-frosted-rose"),"armedangels")).toBeNull();
+  expect(shopifyProductEndpoint(new URL("https://www.scotchandsoda.com/fr-fr/products/cotton-seersucker-check-relaxed-shirt-185088-270-eggnog-check"),"scotchsoda")).toBeNull();
 });

@@ -425,3 +425,19 @@ describe("UNIQLO exact article original resolution",()=>{
     expect(parseProduct(ld([source+"?width=600&view=1"]),page)?.imageUrls).toEqual([source+"?width=600&view=1"]);
   });
 });
+
+
+describe("Bel&Bo Magento source recovery",()=>{
+  const page=new URL("https://www.bel-bo.be/nl/bruin-jeanshemd-met-strik-en-studs-1203133.html");
+  const original="/media/catalog/product/1/2/1203133-a-1795129921.jpg";
+  const cache=original.replace("/product/","/product/cache/6b78ac9ed927a3c2db42a3c84dab4ce5/");
+  const ld=(image:string)=>'<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Bruin jeanshemd",url:page.href,image})+'</script>';
+  const abs=(value:string)=>new URL(value,page).href;
+  it("tries the same full-resolution source before its observed generated thumbnail",()=>{
+    expect(parseProduct(ld(cache),page)?.imageUrls).toEqual([abs(original),abs(cache)]);
+  });
+  it("does not rewrite an unknown path or a content-selecting query",()=>{
+    expect(parseProduct(ld(cache+"?view=1"),page)?.imageUrls).toEqual([abs(cache+"?view=1")]);
+    expect(parseProduct(ld("https://other.example"+cache),page)?.imageUrls).toEqual([]);
+  });
+});

@@ -70,7 +70,7 @@ Recognized official storefronts, not a guarantee that every product can be impor
 | GANT | `gant.be`, `gant.nl`, `gant.com` | Product JSON-LD / Open Graph / microdata |
 | Lacoste | `lacoste.com` | Product JSON-LD / Open Graph / microdata |
 | Fred Perry | `fredperry.com` | Product JSON-LD / Open Graph / microdata |
-| Scotch & Soda | `scotch-soda.com`, `scotchandsoda.com` | Public Shopify Product Ajax API for recognized product paths; otherwise HTML |
+| Scotch & Soda | `scotch-soda.com`, `scotchandsoda.com` | Product JSON-LD / Open Graph / microdata |
 | Superdry | `superdry.be`, `superdry.com` | Product JSON-LD / Open Graph / microdata |
 | Marc O'Polo | `marc-o-polo.com` | Product JSON-LD / Open Graph / microdata |
 | State of Art | `stateofart.com` | Product JSON-LD / Open Graph / microdata |
@@ -84,7 +84,7 @@ Recognized official storefronts, not a guarantee that every product can be impor
 | Brooks Brothers | `brooksbrothers.com` | Product JSON-LD / Open Graph / microdata |
 | Les Deux | `lesdeux.com` | Product JSON-LD / Open Graph / microdata |
 | Dstrezzed | `dstrezzed.com` | Public Shopify Product Ajax API for recognized product paths; otherwise HTML |
-| ARMEDANGELS | `armedangels.com` | Public Shopify Product Ajax API for recognized product paths; otherwise HTML |
+| ARMEDANGELS | `armedangels.com` | Product JSON-LD / Open Graph / microdata |
 | Levi's | `levi.com` | Product JSON-LD / Open Graph / microdata |
 | G-STAR | `g-star.com` | Product JSON-LD / Open Graph / microdata |
 | Diesel | `diesel.com` | Product JSON-LD / Open Graph / microdata |

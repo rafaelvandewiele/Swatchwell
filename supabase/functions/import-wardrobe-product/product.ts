@@ -287,6 +287,15 @@ function uniqloOriginal(url:URL,article:string|undefined,colour:string|undefined
   if(keys.length!==1||keys[0]!=="width"||!/^\d{1,5}$/.test(url.searchParams.get("width")??"")||url.searchParams.getAll("width").length!==1)return null;
   const original=new URL(url.href);original.searchParams.delete("width");return original;
 }
+// Bel&Bo's observed Magento catalogue thumbnail lives in the documented
+// generated image-cache directory. Recover only the same original upload
+// path and filename on the retailer's own public host.
+function belboOriginal(url:URL):URL|null{
+  if(!["www.bel-bo.be","bel-bo.be"].includes(url.hostname)||url.search)return null;
+  const match=url.pathname.match(/^\/media\/catalog\/product\/cache\/[a-f0-9]{32}\/([a-z0-9_]\/[a-z0-9_]\/[a-z0-9_.-]+\.(?:jpe?g|png|webp))$/i);
+  if(!match)return null;
+  return new URL("/media/catalog/product/"+match[1],url.origin);
+}
 export function explicitThumbnail(url:URL):boolean{
   // A full-size but explicitly blurred or very low-quality rendition is not
   // a replacement for a real product photograph. q is meaningful only on DIS.
@@ -370,10 +379,17 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
       const { score } = classifyPhoto(decodedFilename, sku, hints.get(imageIdentity(allowed.url)) ?? [], primaryUniqlo, retailer === "tyrwhitt" && !!sku);
       if (score <= -100) continue;
       const original=retailer==="tyrwhitt"&&sku?tyrwhittOriginal(allowed.url):
-        retailer==="uniqlo"&&colour===uniqloCode?uniqloOriginal(allowed.url,uniqloId,colour):null;
+        retailer==="uniqlo"&&colour===uniqloCode?uniqloOriginal(allowed.url,uniqloId,colour):
+        retailer==="belbo"?belboOriginal(allowed.url):null;
       const candidate=original&&retailerUrl(original.href,retailer,true)?original:allowed.url;
       if(explicitThumbnail(candidate))continue;
-      candidates.push({url: candidate, score, colourProof: uniqloCode && colour === uniqloCode ? 1 : 0, resolution: originalStatic(candidate)||original&&retailer==="uniqlo"?Number.MAX_SAFE_INTEGER:imageResolution(candidate), index});
+      candidates.push({url: candidate, score, colourProof: uniqloCode && colour === uniqloCode ? 1 : 0, resolution: originalStatic(candidate)||original&&(retailer==="uniqlo"||retailer==="belbo")?Number.MAX_SAFE_INTEGER:imageResolution(candidate), index});
+      // If the original is unavailable or too large, retain the exact
+      // published Magento rendition as a fallback; the resolution gate
+      // still rejects its 265x265 colour tile.
+      if(retailer==="belbo"&&original&&candidate.href!==allowed.url.href&&!explicitThumbnail(allowed.url)){
+        candidates.push({url:allowed.url,score,colourProof:0,resolution:imageResolution(allowed.url),index:index+0.5});
+      }
     } catch { /* Invalid image URL. */ }
   }
   // Prefer proven colour-specific photos to generic OG/model photos.
