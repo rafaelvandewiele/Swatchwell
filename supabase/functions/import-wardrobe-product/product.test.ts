@@ -487,3 +487,24 @@ describe("PME Legend published high-resolution renditions",()=>{
     expect(parseProduct(html,page)?.imageUrls).toEqual([source]);
   });
 });
+
+
+describe("PME Legend observed imgproxy public renditions",()=>{
+  const page=new URL("https://www.pme-legend.com/be/nl/overhemd-obsidian-bruin-psi2606204-9140");
+  const source=page.origin+"/media/1772554684/catalog/product/upload/PSI2606204-9140_1.jpg";
+  const second=source.replace("_1.jpg","_2.jpg");
+  const proxy=(value:string,width:number)=>"https://webcdn.justbrands.nl/imgproxy/_/w:"+width+"/plain/"+value;
+  const ld=(image:unknown)=>'<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Overhemd obsidian bruin",url:page.href,image})+'</script>';
+  it("tries the published original and the two largest available same-view files before the next view",()=>{
+    const html=ld([source,second])+'<img srcset="'+proxy(source,600)+' 600w, '+proxy(source,1900)+' 1900w">'+
+      '<script type="application/json">'+JSON.stringify({zoom:proxy(source,1400),another:proxy(second,1900)})+'</script>';
+    expect(parseProduct(html,page)?.imageUrls.slice(0,4)).toEqual([source,proxy(source,1900),proxy(source,1400),proxy(source,600)]);
+  });
+  it("shares photo-specific evidence with the rendition, never guesses another source or crop",()=>{
+    const html=ld([{url:source,caption:"Model front view"},{url:second,caption:"Product only, front view"}])+
+      '<img src="'+proxy(source,1900)+'"><img src="'+proxy(second,1900)+'">'+
+      '<img src="'+proxy(source.replace("9140","9999"),1900)+'"><img src="'+proxy(source.replace(page.origin,"https://other.example"),1900)+'">'+
+      '<img src="'+proxy(source,1900).replace("/plain/","/h:1900/plain/")+'">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([second,proxy(second,1900),source,proxy(source,1900)]);
+  });
+});
