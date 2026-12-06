@@ -1,7 +1,7 @@
 import { jpegFixture } from "./image-fixtures";
 import { describe, expect, it } from "vitest";
 import { createClient } from "@supabase/supabase-js";
-import { createImportHandler } from "./handler";
+import { createImportHandler as createWithRights } from "./handler";
 import { normalizeImportedProduct } from "@swatchwell/shared";
 
 // Runs exclusively against a disposable local Supabase stack, never a cloud project.
@@ -91,3 +91,7 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION !== "1")("local Supabas
     expect(retailerRequests).toBe(2);
   }, 60_000);
 });
+
+
+// Synthetic local fixtures only. The production index never passes this permission.
+function createImportHandler(config:Parameters<typeof createWithRights>[0],fetcher:typeof fetch){return createWithRights(config,fetcher,()=>true);}
