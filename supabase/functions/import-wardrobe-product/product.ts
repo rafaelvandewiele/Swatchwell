@@ -264,7 +264,7 @@ function imageResolution(url: URL): number {
 // Reverse only the documented Charles Tyrwhitt Salesforce DIS wrapper for
 // the same observed static source path. No new filename, host, SKU or
 // content-selecting query parameters are guessed. Prefer the actual original;
-// supplied large renditions remain candidates if the source cannot be fetched.
+// other ranked product views remain candidates if the source cannot be fetched.
 function tyrwhittOriginal(url: URL): URL | null {
   const match=url.pathname.match(/^\/dw\/image\/v2\/[a-z0-9_]+(\/on\/demandware\.static\/-\/Sites-ctshirts-master\/default\/[a-z0-9/_-]+\.(?:jpe?g|png|webp))$/i);
   if(!match||![...url.searchParams.keys()].every(key=>["sw","sh","w","h","width","height","q","sm","sfrm"].includes(key)))return null;

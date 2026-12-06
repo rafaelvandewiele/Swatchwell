@@ -17,6 +17,8 @@ const get:typeof fetch=async(input,init)=>{
  return response;
 };
 const result=await fetchRetailerProduct(retailerUrl(url)!,get);
+assert.ok(new URL(result.sourceUrl).pathname.endsWith("/KNJ0432OLV.html"),"Wrong product");
+assert.equal(result.category,"Sweaters");
 assert.ok(result.image,"Retailer did not provide an eligible original/full-size photo");
 const info=inspectRasterImage(Uint8Array.from(atob(result.image.base64),c=>c.charCodeAt(0)));
 assert.ok(isFullSizeProductPhoto(info));

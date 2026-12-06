@@ -49,7 +49,7 @@ jobs:
       - name: Reproduce reported product photo (explicit opt-in)
         if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'verify-import-photo')
         continue-on-error: true
-        run: node --experimental-strip-types scripts/check-product-photo-quality.mts
+        run: node --experimental-transform-types scripts/check-product-photo-quality.mts
       - name: Build web application
         run: npm run build:web
       - name: Check mobile TypeScript

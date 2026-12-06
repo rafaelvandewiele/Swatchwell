@@ -60,7 +60,7 @@ export function inspectRasterImage(bytes:Uint8Array):RasterInfo|null{
     }
     return null;
   }
-  if(n>=30&&tag(0,"RIFF")&&tag(8,"WEBP")&&le32(4)+8===n){
+  if(n>=26&&tag(0,"RIFF")&&tag(8,"WEBP")&&le32(4)+8===n){
     let canvas:RasterInfo|null=null,size:RasterInfo|null=null,p=12;
     for(let chunk=0;chunk<256&&p+8<=n;chunk++){
       const length=le32(p+4),start=p+8,end=start+length;
