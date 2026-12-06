@@ -36,7 +36,7 @@ Deno.serve(async (req) => {
     }
     const lastSent = row.last_dunning_email_at ? new Date(row.last_dunning_email_at).getTime() : 0;
     if (lastSent && now - lastSent < 23 * 3600000) continue;
-    const response = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + resendKey, "Content-Type": "application/json" }, body: JSON.stringify({ from: "Swatchwell <swatchwell@veyca.dev>", to: [profile.email], subject: copy.reminderSubject, text: copy.reminder + "\n\nhttps://swatchwell.veyca.dev/settings" }) });
+    const response = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + resendKey, "Content-Type": "application/json" }, body: JSON.stringify({ from: "Swatchwell <swatchwell@veyca.dev>", to: [profile.email], subject: copy.reminderSubject, text: copy.reminder + "\n\nhttps://swatchwell.app/settings" }) });
     if (response.ok) {
       await admin.from("billing_subscriptions").update({ last_dunning_email_at: new Date().toISOString() }).eq("user_id", row.user_id);
       reminders++;
