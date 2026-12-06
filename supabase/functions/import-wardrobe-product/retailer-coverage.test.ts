@@ -80,7 +80,7 @@ function fileEvidence(value:string,retailer:string,page?:URL){
   const c=classifyPhoto(name,sku,[],uniqlo,retailer==="tyrwhitt"&&!!sku);
   // Filename evidence only, not a visual/pixel-level model detector.
   const label=c.score<0?"excluded":c.onBody?"model_label":c.score>=200?"standalone_label":c.score===130?"front_unverified":"unknown";
-  return {host:u.hostname,file:name.slice(0,160),label,queryKeys:[...u.searchParams.keys()].slice(0,12)};
+  return {host:u.hostname,file:name.slice(0,160),label,path:u.pathname.slice(0,500),width:u.searchParams.get("width")?.match(/^\d{1,5}$/)?.[0],queryKeys:[...u.searchParams.keys()].slice(0,12)};
 }
 function replay(response:Response,bytes:Uint8Array){
   const headers=new Headers(response.headers);

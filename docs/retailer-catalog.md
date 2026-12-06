@@ -28,7 +28,7 @@ Recognized official storefronts, not a guarantee that every product can be impor
 | PME Legend | `pme-legend.com` | Product JSON-LD / Open Graph / microdata |
 | Carhartt | `carhartt.com` | Product JSON-LD / Open Graph / microdata |
 | JBC | `jbc.be` | Product JSON-LD / Open Graph / microdata |
-| ZEB | `zeb.be` | Product JSON-LD / Open Graph / microdata |
+| ZEB | `zeb.be` | Public Shopify Product Ajax API for recognized product paths; otherwise HTML |
 | e5 | `e5.be`, `e5mode.be` | Product JSON-LD / Open Graph / microdata |
 | C&A | `c-and-a.com` | Product JSON-LD / Open Graph / microdata |
 | WE Fashion | `wefashion.com` | Product JSON-LD / Open Graph / microdata |
@@ -70,21 +70,21 @@ Recognized official storefronts, not a guarantee that every product can be impor
 | GANT | `gant.be`, `gant.nl`, `gant.com` | Product JSON-LD / Open Graph / microdata |
 | Lacoste | `lacoste.com` | Product JSON-LD / Open Graph / microdata |
 | Fred Perry | `fredperry.com` | Product JSON-LD / Open Graph / microdata |
-| Scotch & Soda | `scotch-soda.com`, `scotchandsoda.com` | Product JSON-LD / Open Graph / microdata |
+| Scotch & Soda | `scotch-soda.com`, `scotchandsoda.com` | Public Shopify Product Ajax API for recognized product paths; otherwise HTML |
 | Superdry | `superdry.be`, `superdry.com` | Product JSON-LD / Open Graph / microdata |
 | Marc O'Polo | `marc-o-polo.com` | Product JSON-LD / Open Graph / microdata |
 | State of Art | `stateofart.com` | Product JSON-LD / Open Graph / microdata |
 | Cast Iron | `castiron.com` | Product JSON-LD / Open Graph / microdata |
 | Vanguard | `vanguard-clothing.com` | Product JSON-LD / Open Graph / microdata |
-| No Excess | `no-excess.com` | Product JSON-LD / Open Graph / microdata |
+| No Excess | `no-excess.com` | Public Shopify Product Ajax API for recognized product paths; otherwise HTML |
 | OLYMP | `olymp.com` | Product JSON-LD / Open Graph / microdata |
 | ETERNA | `eterna.de` | Product JSON-LD / Open Graph / microdata |
 | Seidensticker | `seidensticker.com` | Product JSON-LD / Open Graph / microdata |
 | Hackett London | `hackett.com` | Product JSON-LD / Open Graph / microdata |
 | Brooks Brothers | `brooksbrothers.com` | Product JSON-LD / Open Graph / microdata |
 | Les Deux | `lesdeux.com` | Product JSON-LD / Open Graph / microdata |
-| Dstrezzed | `dstrezzed.com` | Product JSON-LD / Open Graph / microdata |
-| ARMEDANGELS | `armedangels.com` | Product JSON-LD / Open Graph / microdata |
+| Dstrezzed | `dstrezzed.com` | Public Shopify Product Ajax API for recognized product paths; otherwise HTML |
+| ARMEDANGELS | `armedangels.com` | Public Shopify Product Ajax API for recognized product paths; otherwise HTML |
 | Levi's | `levi.com` | Product JSON-LD / Open Graph / microdata |
 | G-STAR | `g-star.com` | Product JSON-LD / Open Graph / microdata |
 | Diesel | `diesel.com` | Product JSON-LD / Open Graph / microdata |

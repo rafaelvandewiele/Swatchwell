@@ -16,7 +16,7 @@ function describe(value: string) {
   absence.lastIndex = 0;
   const remainder = text.replace(absence, " ");
   const onBody = /\b(?:models?|modelos?|modella|modelle|modelled|modeled|modeling|modelling|mannequins?|paspop|etalagepop|schaufensterpuppe|manichino|maniqui|on ?model|on ?body|on ?figure|half ?body|upper ?body|lower ?body|full ?body|body ?shot|worn by|wearing|on a person|on a human|sur mannequin|su manichino|gedragen door|op (?:een )?(?:model|paspop)|porte par|getragen von|lifestyle|editorial|lookbook|draagfoto)\b/.test(remainder);
-  const isolated = without || /\b(?:flat ?lay|flat|pack ?shot|still ?life|product ?shot|studio product|garment only|clothing only|produktfotografie|produktfotos|foto producto|producto aislado|foto prodotto|prodotto isolato|ghost|cut ?out|isolated|lay ?down|laid flat|product ?only|stand ?alone|hanger|hanging|folded|gevouwen|vrijstaand|platliggend|productfoto|freisteller|freigestellt|liegend|gefaltet|a plat|detoure|plie|steso|piegato)\b/.test(remainder);
+  const isolated = without || /\b(?:flat ?lay|flat ?shot|flat|pack ?shot|still ?life|product ?shot|studio product|garment only|clothing only|produktfotografie|produktfotos|foto producto|producto aislado|foto prodotto|prodotto isolato|ghost|cut ?out|isolated|lay ?down|laid flat|product ?only|stand ?alone|hanger|hanging|folded|gevouwen|vrijstaand|platliggend|productfoto|freisteller|freigestellt|liegend|gefaltet|a plat|detoure|plie|steso|piegato)\b/.test(remainder);
   const folded = /\b(?:folded|gevouwen|gefaltet|plie|piegato)\b/.test(text);
   return { onBody, isolated, folded };
 }

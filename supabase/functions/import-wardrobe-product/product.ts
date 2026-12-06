@@ -275,6 +275,18 @@ function tyrwhittOriginal(url: URL): URL | null {
   if(sourceFormat&&!match[1].toLowerCase().endsWith("."+sourceFormat.toLowerCase()))return null;
   return new URL(match[1],url.origin);
 }
+// UNIQLO publishes the exact goods_<colour>_<article> asset with a width
+// rendition. Remove only that numeric width parameter, never change the
+// article, colour, aspect ratio or filename. The real downloaded dimensions
+// still have to pass the normal gate; this cannot manufacture larger pixels.
+function uniqloOriginal(url:URL,article:string|undefined,colour:string|undefined):URL|null{
+  if(!article||!colour||url.hostname!=="image.uniqlo.com"||
+     !url.pathname.includes("/imagesgoods/"+article+"/")||
+     !new RegExp("^(?:[a-z]{2})?goods_"+colour+"_"+article+"(?:_3x4)?\\.(?:jpe?g|png|webp)$","i").test(imageFilename(url)))return null;
+  const keys=[...url.searchParams.keys()];
+  if(keys.length!==1||keys[0]!=="width"||!/^\d{1,5}$/.test(url.searchParams.get("width")??"")||url.searchParams.getAll("width").length!==1)return null;
+  const original=new URL(url.href);original.searchParams.delete("width");return original;
+}
 export function explicitThumbnail(url:URL):boolean{
   // A full-size but explicitly blurred or very low-quality rendition is not
   // a replacement for a real product photograph. q is meaningful only on DIS.
@@ -349,7 +361,7 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
       if (uniqloCode && colour && colour !== uniqloCode) continue;
       // The product-specific CDN image "goods_CC_ID.jpg" is the primary
       // full garment view. Colour chips and gallery detail assets are not.
-      const primaryUniqlo = retailer === "uniqlo" && !!colour && /goods_\d{2}_\d{5,}\.(?:jpg|jpeg|png|webp)$/i.test(filename);
+      const primaryUniqlo = retailer === "uniqlo" && !!colour && /goods_\d{2}_\d{5,}(?:_3x4)?\.(?:jpg|jpeg|png|webp)$/i.test(filename);
       // Keep variant proof ahead of all presentation preferences. A front
       // packshot from another colour is not a valid alternative.
       const filenameWithCase = allowed.url.pathname.split("/").pop() ?? filename;
@@ -357,10 +369,11 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
       try { decodedFilename = decodeURIComponent(filenameWithCase); } catch { /* malformed escapes */ }
       const { score } = classifyPhoto(decodedFilename, sku, hints.get(imageIdentity(allowed.url)) ?? [], primaryUniqlo, retailer === "tyrwhitt" && !!sku);
       if (score <= -100) continue;
-      const original=retailer==="tyrwhitt"&&sku?tyrwhittOriginal(allowed.url):null;
+      const original=retailer==="tyrwhitt"&&sku?tyrwhittOriginal(allowed.url):
+        retailer==="uniqlo"&&colour===uniqloCode?uniqloOriginal(allowed.url,uniqloId,colour):null;
       const candidate=original&&retailerUrl(original.href,retailer,true)?original:allowed.url;
       if(explicitThumbnail(candidate))continue;
-      candidates.push({url: candidate, score, colourProof: uniqloCode && colour === uniqloCode ? 1 : 0, resolution: originalStatic(candidate)?Number.MAX_SAFE_INTEGER:imageResolution(candidate), index});
+      candidates.push({url: candidate, score, colourProof: uniqloCode && colour === uniqloCode ? 1 : 0, resolution: originalStatic(candidate)||original&&retailer==="uniqlo"?Number.MAX_SAFE_INTEGER:imageResolution(candidate), index});
     } catch { /* Invalid image URL. */ }
   }
   // Prefer proven colour-specific photos to generic OG/model photos.
@@ -712,6 +725,23 @@ export function shopifyProductEndpoint(page: URL, retailer: string): URL | null 
   return new URL((match[1] ? "/" + match[1] : "") + "/products/" + match[2] + ".js", page.origin);
 }
 
+// Dstrezzed's observed Product Ajax gallery uses an article/colour prefix
+// followed by a view index and explicit halfbody/fullbody/flatshot/detail
+// label. Only URLs actually published for this product enter the result.
+// Never strip the colour code, invent a filename, use a neighbouring
+// gallery directory or ignore an unknown content selector.
+function dstrezzedGalleryFamily(value:string,page:URL):string|null{
+  if(!value)return null;
+  try{
+    const u=retailerUrl(new URL(value,page).href,"dstrezzed",true)?.url;
+    if(!u||!(u.hostname==="cdn.shopify.com"&&/^\/s\/files\/\d+\/\d+\/\d+\/\d+\/(?:files|products)\//i.test(u.pathname)||
+       (u.hostname==="www.dstrezzed.com"||u.hostname==="dstrezzed.com")&&/^\/cdn\/shop\/(?:files|products)\//i.test(u.pathname)))return null;
+    if([...u.searchParams.entries()].some(([key,val])=>!["v","width","height","w","h"].includes(key)||!/^\d{1,16}$/.test(val)))return null;
+    const prefix=imageFilename(u).match(/^(\d{6,10}_[a-z0-9]{2,8})_\d{1,2}_(?:halfbody_front|fullbody_(?:front|back)|flatshot|detail)(?:_\d{1,2})?\.(?:jpe?g|png|webp)$/i)?.[1];
+    return prefix?u.origin+u.pathname.slice(0,u.pathname.lastIndexOf("/")+1)+prefix:null;
+  }catch{return null;}
+}
+
 export function parseShopifyProduct(value: unknown, page: URL) {
   const product = record(value);
   if (!product || !/^\d+$/.test(String(product.id ?? "")) || typeof product.handle !== "string" ||
@@ -723,21 +753,30 @@ export function parseShopifyProduct(value: unknown, page: URL) {
   if (isNonClothing(title, category)) return null;
   const variants = list(product.variants).slice(0, 250).map(record).filter((entry): entry is RecordValue => !!entry);
   const variantId = page.searchParams.get("variant");
-  const variant = variantId ? variants.find(entry => String(entry.id) === variantId) : undefined;
+  const explicitVariant = variantId ? variants.find(entry => String(entry.id) === variantId) : undefined;
+  const shopId=retailerUrl(page.href)?.retailer;
+  const primary = imageValue(product.featured_image);
   const options = list(product.options).map(record).filter((entry): entry is RecordValue => !!entry);
   const colorOption = options.find(option => /^(?:colou?r|kleur|couleur|farbe|colore|coloris)$/i.test(clean(option.name)));
   const index = Number(colorOption?.position ?? (colorOption ? options.indexOf(colorOption) + 1 : 0));
   const variantColor = (entry?: RecordValue) => entry && Number.isInteger(index) && index >= 1 && index <= 3
     ? clean(list(entry.options)[index - 1] ?? entry["option" + index]) : "";
   const colorValues = colorOption ? [...new Set([...list(colorOption.values).map(value => clean(value)), ...variants.map(variantColor)].filter(Boolean))] : [];
+  // A bare Dstrezzed URL displays its explicitly published primary colour.
+  // Infer metadata only when the primary photo identifies one unique named
+  // colour among the featured variant images. Other stores retain the
+  // existing ambiguous-variant behaviour.
+  const defaultFamily=shopId==="dstrezzed"&&variantId===null?dstrezzedGalleryFamily(primary,page):null;
+  const defaults=defaultFamily?variants.filter(entry=>dstrezzedGalleryFamily(imageValue(entry.featured_image),page)===defaultFamily):[];
+  const defaultColors=new Set(defaults.map(variantColor).map(normalize));
+  const variant=explicitVariant??(defaults.length&&defaultColors.size===1&&!defaultColors.has("")?defaults[0]:undefined);
   const selectedColor = variantColor(variant);
-  const unknownVariant = variantId !== null && !variant;
+  const unknownVariant = variantId !== null && !explicitVariant;
   const titleColors = inferTitleColors(title);
   const colors = unknownVariant ? [] : selectedColor ? inferColors(selectedColor) :
     colorValues.length > 1 ? [] : colorValues.length === 1 ? inferColors(colorValues[0]) :
       titleColors.length ? titleColors : inferColors(product.handle.replace(/-/g, " "));
   const variantImage = imageValue(variant?.featured_image);
-  const primary = imageValue(product.featured_image);
   const ambiguous = colorValues.length > 1 || unknownVariant || (!!colorOption && variants.some(entry => !variantColor(entry)));
   const imageObjects = [product.featured_image, ...list(product.images)];
   // Some storefronts supply additional image descriptions in media entries.
@@ -770,8 +809,20 @@ export function parseShopifyProduct(value: unknown, page: URL) {
   const otherImages=new Set(variants.filter(entry=>!allowedVariantIds.has(String(entry.id))).map(entry=>candidateIdentity(imageValue(entry.featured_image),page)).filter(Boolean));
   const associatedViews=[...associations.entries()].filter(([key,entry])=>entry.valid&&entry.ids.size>0&&!otherImages.has(key)&&[...entry.ids].every(id=>allowedVariantIds.has(id))).map(([,entry])=>entry.url);
   const productImages = [primary, ...imageObjects.map(imageValue), ...mediaObjects.map(imageValue)];
+  const selectedFamily=shopId==="dstrezzed"&&!unknownVariant?dstrezzedGalleryFamily(variantId===null?primary:variantImage,page):null;
+  // Do not admit an explicitly contradictory colour or variant association,
+  // even when a filename appears to match the selected article family.
+  const familyConflict=!!selectedFamily&&(selectedColor?
+    variants.some(entry=>variantColor(entry)&&normalize(variantColor(entry))!==normalize(selectedColor)&&dstrezzedGalleryFamily(imageValue(entry.featured_image),page)===selectedFamily):
+    defaultColors.size>1);
+  const exactFamilyViews=selectedFamily&&!familyConflict?productImages.filter(value=>{
+    if(dstrezzedGalleryFamily(value,page)!==selectedFamily)return false;
+    const key=candidateIdentity(value,page);
+    const association=key?associations.get(key):undefined;
+    return !association||(association.valid&&allowedVariantIds.size>0&&[...association.ids].every(id=>allowedVariantIds.has(id)));
+  }):[];
   const rawImages = unknownVariant ? [] : ambiguous
-    ? [variantImage, ...sameColorImages.map(imageValue),...associatedViews] : [variantImage, ...productImages];
+    ? [variantImage, ...sameColorImages.map(imageValue),...associatedViews,...exactFamilyViews] : [variantImage, ...productImages];
   const imageUrls = rankProductImages(rawImages, page, collectImageHints(page, rawImages, [
     ...imageObjects, ...mediaObjects, ...sameColorImages, variant?.featured_image,
   ]));
