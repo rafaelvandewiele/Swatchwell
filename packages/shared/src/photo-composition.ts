@@ -47,3 +47,12 @@ export function screenPhotoComposition(rgba:Uint8Array|Uint8ClampedArray,width:n
   }
   return {status:"uncertain",foregroundFraction:fraction,confidence:"insufficient"};
 }
+
+
+// Dimensions are advisory for user-owned photos. Do not reject an intentional
+// small photo or claim that dimensions alone establish full original quality.
+export type PhotoDimensionQuality = "low-resolution" | "adequate" | "unknown";
+export function photoDimensionQuality(width:number,height:number):PhotoDimensionQuality{
+  if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<1||height<1)return "unknown";
+  return Math.min(width,height)<600||Math.max(width,height)<1000?"low-resolution":"adequate";
+}

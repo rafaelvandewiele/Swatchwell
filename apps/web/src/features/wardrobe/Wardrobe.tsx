@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import './Wardrobe.css'
 import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, PRODUCT_IMPORT_MESSAGES, productImportErrorCode, normalizeProductSourceUrl, IMPORT_RETAILER_NAMES, type GarmentPattern } from '@swatchwell/shared'
 import { importWardrobeProduct, estimatePhotoColours } from './product-import'
+import { reviewLoadedGarmentPhoto, type GarmentPhotoReview } from './local-photo-review'
 import { combineProductColours } from './photo-colours'
 import { supabase } from '../../lib/supabase'
 import { useI18n, translateCategory } from '../../lib/i18n'
@@ -93,6 +94,9 @@ export default function Wardrobe() {
   const [importing, setImporting] = useState(false)
   const [importNotice, setImportNotice] = useState('')
   const [imagePreview, setImagePreview] = useState<string | null>(null)
+  const previewRef = useRef<HTMLImageElement>(null)
+  const [manualPhoto, setManualPhoto] = useState<File | null>(null)
+  const [photoReview, setPhotoReview] = useState<{ file: File; result: GarmentPhotoReview } | null>(null)
   const manualProductSource = normalizeProductSourceUrl(productLink)
 
   useEffect(() => {
@@ -214,6 +218,8 @@ export default function Wardrobe() {
     setImporting(false)
     setProductLink('')
     setImportNotice('')
+    setManualPhoto(null)
+    setPhotoReview(null)
   }
 
   function closeModal() {
@@ -279,6 +285,13 @@ export default function Wardrobe() {
     } finally {
       if (current()) setImporting(false)
     }
+  }
+
+  function checkManualPhoto() {
+    const file = draft.image
+    const preview = previewRef.current
+    if (!file || file !== manualPhoto || importing || saving || !preview || preview.getAttribute('src') !== imagePreview) return
+    setPhotoReview({ file, result: reviewLoadedGarmentPhoto(preview) })
   }
 
   function openNew() {
@@ -547,7 +560,7 @@ export default function Wardrobe() {
                 <button type="button" className="primary-button" disabled={!productLink.trim() || importing || saving || loading || !wardrobeReady} onClick={() => void handleImport()}>
                   {t(importing ? 'Importing product…' : 'Import product')}
                 </button>
-                <p className="wardrobe-field-hint">{t('Automatic import is only available for sources with verified usage rights. You can keep a product link and add the garment manually.')}</p>
+                <p className="wardrobe-field-hint">{t("Automatic shop imports are currently paused while usage rights are being reviewed. Keep the product link and add your own or authorised photo.")}</p>
                 <button type="button" className="wardrobe-import-secondary" disabled={!manualProductSource || importing || saving || loading || !wardrobeReady || (!!draft.sourceUrl && draft.sourceUrl !== manualProductSource)} onClick={keepProductLink}>
                   {t('Keep link for manual entry')}
                 </button>
@@ -572,7 +585,7 @@ export default function Wardrobe() {
             <label className="photo-upload">
               {draft.image ? (
                 <>
-                  {imagePreview && <img className="wardrobe-import-preview" src={imagePreview} alt={t('Garment photo preview')} />}
+                  {imagePreview && <img ref={previewRef} className="wardrobe-import-preview" src={imagePreview} alt={t('Garment photo preview')} />}
                   <span>{draft.image.name}</span>
                 </>
               ) : (
@@ -586,6 +599,7 @@ export default function Wardrobe() {
                 ref={fileRef}
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
+                disabled={importing || saving}
                 onChange={(event) => {
                   const file = event.target.files?.[0]
                   if (!file) return
@@ -597,10 +611,37 @@ export default function Wardrobe() {
                   }
 
                   setError('')
+                  setManualPhoto(file)
+                  setPhotoReview(null)
                   setDraft((current) => ({ ...current, image: file }))
                 }}
               />
             </label>
+            {draft.image && (
+              <button type="button" className="wardrobe-import-secondary" disabled={importing || saving}
+                onClick={() => { setManualPhoto(null); setPhotoReview(null); setDraft(previous => ({ ...previous, image: null })); if (fileRef.current) fileRef.current.value = '' }}>
+                {t("Remove selected photo")}
+              </button>
+            )}
+            {draft.image && draft.image === manualPhoto && (
+              <div>
+                <p className="wardrobe-field-hint">{t("For your own or authorised photos. This check stays on your device and does not identify people or confirm a front view.")}</p>
+                <button type="button" className="wardrobe-import-secondary" disabled={importing || saving || !imagePreview} onClick={checkManualPhoto}>
+                  {t("Check photo quality locally")}
+                </button>
+                {photoReview?.file === draft.image && (
+                  <div className="wardrobe-field-hint" role="status" aria-live="polite">
+                    {photoReview.result.width > 0 && photoReview.result.height > 0 && <p>{photoReview.result.width} × {photoReview.result.height} px</p>}
+                    {photoReview.result.dimensionQuality === 'low-resolution' && <p>{t("This photo has a low resolution. A larger original may look clearer.")}</p>}
+                    <p>{t(photoReview.result.composition === 'empty' ? "The photo may be nearly empty or have very little contrast. Check that the garment is visible." :
+                      photoReview.result.composition === 'edge-contact' ? "The garment may touch the image edges. Check that the entire piece is visible." :
+                      photoReview.result.composition === 'centred' ? "Resolution and composition checked. Confirm that the whole garment is shown from the front without a person." :
+                      photoReview.result.composition === 'unavailable' ? "This photo could not be checked locally. You can still review it yourself." :
+                      "The composition could not be assessed reliably. Check the photo yourself.")}</p>
+                  </div>
+                )}
+              </div>
+            )}
 
             <label className="wardrobe-field">
               <span>{t('NAME *')}</span>
