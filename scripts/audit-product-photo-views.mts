@@ -8,6 +8,9 @@ import { inspectRasterImage } from "../supabase/functions/import-wardrobe-produc
 
 type Photo={url:string;alt:string;rank?:number};
 const shops=[
+  ["noexcess-polo","https://no-excess.com/products/polo-pullover-kit","noexcess"],
+  ["zeb-black-shirt","https://www.zeb.be/products/premium-by-jack-jones-hemden-lange-mouwen-zwart-12227385-black-slim-fit","zeb"],
+  ["zeb-beige-shirt","https://www.zeb.be/products/premium-by-jack-jones-hemden-korte-mouwen-beige-12289361-cloud-dancer-ao","zeb"],
   ["scotchsoda","https://www.scotchandsoda.com/fr-fr/products/cotton-seersucker-check-relaxed-shirt-185088-270-eggnog-check"],
   ["noexcess","https://no-excess.com/products/sedoc-travel-shirt-dark-brown"],
   ["zeb","https://www.zeb.be/products/premium-by-jack-jones-hemden-korte-mouwen-blauw-12289361-navy-blazer-aop"],
@@ -77,10 +80,10 @@ async function gallery(id:string,source:string):Promise<Photo[]>{
     return {...photo,rank:rank<0?undefined:rank+1};
   });
 }
-async function inspect(id:string,photos:Photo[]){
+async function inspect(retailer:string,photos:Photo[],id=retailer){
   const results=await Promise.all(photos.slice(0,8).map(async photo=>{
     try{
-      const {response,url}=await getRetailerResponse(new URL(photo.url),id,true,AbortSignal.timeout(8000),fetch);
+      const {response,url}=await getRetailerResponse(new URL(photo.url),retailer,true,AbortSignal.timeout(8000),fetch);
       const bytes=await readBounded(response,2_000_000);
       const info=inspectRasterImage(bytes);
       if(!info)return null;
@@ -96,7 +99,11 @@ async function inspect(id:string,photos:Photo[]){
   console.info("VISUAL_AUDIT "+JSON.stringify({id,items:items.map(({data,...rest})=>rest),chunks:chunks.length}));
   for(const [index,chunk] of chunks.entries())console.info("VISUAL_SHEET "+JSON.stringify({id,index,chunk}));
 }
-const tasks=[...shops.map(([id,source])=>({id,run:async()=>inspect(id,await gallery(id,source))})),
+const tasks=[...shops.map(entry=>{
+    const [id,source]=entry;
+    const retailer=entry.length===3?entry[2]:id;
+    return {id,run:async()=>inspect(retailer,await gallery(retailer,source),id)};
+  }),
   ...Object.entries(explicit).map(([id,photos])=>({id,run:()=>inspect(id,photos)}))];
 // Bound concurrency and runtime. Failures are reported as unavailable, not
 // interpreted as a successful visual audit.

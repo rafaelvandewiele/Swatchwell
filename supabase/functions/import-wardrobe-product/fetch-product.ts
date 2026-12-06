@@ -1,4 +1,4 @@
-import { parseProduct, parseShopifyProduct, retailerUrl, shopifyProductEndpoint, isProductPhotoResponse } from "./product.ts";
+import { parseProduct, parseShopifyProduct, retailerUrl, shopifyProductEndpoint, isProductPhotoResponse, scotchPhotoGalleryEndpoint, needsScotchPhotoGallery, isScotchStudioPhoto } from "./product.ts";
 import { productSourceUrl } from "./product-evidence.ts";
 import { inspectRasterImage, isFullSizeProductPhoto } from "./image-quality.ts";
 
@@ -132,6 +132,25 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
     product = parseProduct(new TextDecoder().decode(bytes), page.url, { requireExplicitIdentity: truncated });
   }
   if (!product) throw new ProductImportError("not_a_product");
+  // Scotch & Soda's HTML route has more reliable product metadata but can
+  // publish only an on-body primary image. After a successful exact-article
+  // HTML parse, optionally enrich ONLY its colour-matching studio photos from
+  // the public Product Ajax gallery. This is not a fallback for a blocked
+  // or unproven product, and never overwrites the existing metadata.
+  const scotchEndpoint=target.retailer==="scotchsoda"&&needsScotchPhotoGallery(product.imageUrls,pageUrl)?scotchPhotoGalleryEndpoint(pageUrl):null;
+  if(scotchEndpoint&&!signal.aborted){
+    try{
+      const extraSignal=AbortSignal.any([signal,AbortSignal.timeout(3000)]);
+      const {response}=await getRetailerResponse(scotchEndpoint,target.retailer,false,extraSignal,fetcher,"application/json");
+      const type=response.headers.get("content-type")??"";
+      if(/^(?:application\/(?:json|javascript|x-javascript)|text\/(?:javascript|json))(?:;|$)/i.test(type)){
+        const value=JSON.parse(new TextDecoder().decode(await readBounded(response,1_500_000)));
+        const gallery=parseShopifyProduct(value,pageUrl);
+        const studio=(gallery?.imageUrls??[]).filter(url=>isScotchStudioPhoto(url,pageUrl));
+        product={...product,imageUrls:[...new Set([...studio,...product.imageUrls])].slice(0,8)};
+      }else await response.body?.cancel();
+    }catch{/* preserve the proven HTML result on any optional gallery failure */}
+  }
     const { imageUrls, ...details } = product;
     const images: { contentType: string; base64: string }[] = [];
     // Try at most three distinct candidates; keep one verified, bounded image.
