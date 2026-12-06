@@ -275,3 +275,73 @@ describe("full-size Charles Tyrwhitt product photos",()=>{
     expect(parseProduct(productHtml,shop)?.imageUrls).toEqual([new URL("/photo-front.jpg?width=2400",shop).href]);
   });
 });
+
+
+describe("exact-SKU embedded gallery and distinct photo attempts",()=>{
+  const page=new URL("https://www.charlestyrwhitt.com/eu/KNJ0432OLV.html");
+  const prefix="/KNJ0432OLV_";
+  const ld=(image:unknown)=>'<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Olive merino jumper",url:page.href,image})+'</script>';
+  const absolute=(value:string)=>new URL(value,page).href;
+  it("finds a model-free front published in inert gallery JSON and ignores other colours, hosts and swatches",()=>{
+    const html=ld(prefix+"MODEL_FRONT.jpg")+'<script type="application/json">'+JSON.stringify({gallery:[
+      {url:prefix+"01.jpg",caption:"Product only, front view"},
+      {url:"/KNJ0432NAV_PACKSHOT_FRONT.jpg"},
+      {url:"https://evil.example/KNJ0432OLV_PACKSHOT_FRONT.jpg"},
+      {url:prefix+"SWATCH.jpg",caption:"Front view"}
+    ]})+'</script>';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([absolute(prefix+"01.jpg"),absolute(prefix+"MODEL_FRONT.jpg")]);
+  });
+  it("reads JSON data attributes and direct image data on gallery elements",()=>{
+    const data=JSON.stringify([{src:prefix+"FOLDED.jpg"}]).replaceAll('"',"&quot;");
+    const html=ld(prefix+"MODEL_FRONT.jpg")+'<div data-gallery="'+data+'"></div><button data-image="'+prefix+'02.jpg" data-image-type="packshot" data-view="front"></button>';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([absolute(prefix+"02.jpg"),absolute(prefix+"FOLDED.jpg"),absolute(prefix+"MODEL_FRONT.jpg")]);
+  });
+  it("keeps a second distinct view ahead of alternate model renditions without deleting unknown selectors",()=>{
+    const images=[prefix+"MODEL_FRONT.jpg?view=1",prefix+"MODEL_FRONT.jpg?view=2",prefix+"MODEL_BACK.jpg"];
+    expect(parseProduct(ld(images),page)?.imageUrls).toEqual([images[0],images[2],images[1]].map(absolute));
+  });
+  it("never tries explicitly blurred or tiny-quality direct assets, even at full declared dimensions",()=>{
+    const images=[prefix+"FRONT.jpg?width=1800&blur=8",prefix+"FRONT.jpg?width=1800&quality=1",prefix+"PACKSHOT.jpg?width=1800",prefix+"MODEL_FRONT.jpg"];
+    expect(parseProduct(ld(images),page)?.imageUrls).toEqual(images.slice(2).map(absolute));
+  });
+});
+
+
+describe("Charles Tyrwhitt literal gallery URLs and studio labels",()=>{
+  const page=new URL("https://www.charlestyrwhitt.com/eu/KNJ0432OLV.html");
+  const path="/on/demandware.static/-/Sites-ctshirts-master/default/dw123/KNJ/KNJ0432OLV/KNJ0432OLV";
+  const model=path+"_MODEL_FRONT_01.jpg";
+  const front=path+"_STILL_LIFE_FRONT_02.jpg";
+  const ld='<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Olive merino jumper",url:page.href,image:model})+'</script>';
+  it("finds literal image URLs even in CSS and escaped gallery configuration, not other hosts or variants",()=>{
+    const markup=ld+'<div style="background-image:url(\''+front+'\')"></div>'+
+      '<script>const gallery = ["'+(path+"_FOLDED_03.jpg").replaceAll("/","\\/")+'","https://evil.example'+path+'_PACKSHOT_FRONT.jpg","'+path.replaceAll("KNJ0432OLV","KNJ0432NAV")+'_FRONT.jpg"];</script>';
+    expect(parseProduct(markup,page)?.imageUrls).toEqual([front,path+"_FOLDED_03.jpg",model].map(value=>new URL(value,page).href));
+  });
+  it("ranks a full studio garment photo ahead of an unlabelled front or a model",()=>{
+    const markup=ld+'<img src="'+path+'_FRONT.jpg"><img src="'+path+'_STILL_LIFE.jpg">';
+    expect(parseProduct(markup,page)?.imageUrls).toEqual([path+"_STILL_LIFE.jpg",path+"_FRONT.jpg",model].map(value=>new URL(value,page).href));
+  });
+});
+
+
+describe("Charles Tyrwhitt FULL_04 naming regression from KNJ0432OLV",()=>{
+  const page=new URL("https://www.charlestyrwhitt.com/eu/KNJ0432OLV.html");
+  const prefix="/on/demandware.static/-/Sites-ctshirts-master/default/dw123/KNJ/KNJ0432OLV/KNJ0432OLV_";
+  const model=prefix+"MODEL_FRONT_01.jpg";
+  const full=prefix+"FULL_04.jpg";
+  const ld='<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Olive merino jumper",url:page.href,image:model})+'</script>';
+  it("chooses the exact retailer's FULL_04 studio shot ahead of model images, never a swatch or a detail",()=>{
+    const markup=ld+[model,prefix+"COLLAR_DETAIL_02.jpg",prefix+"MODEL_DETAIL_03.jpg",full,prefix+"FABRIC_DETAIL_05.jpg",prefix+"MODEL_SEATED_06.jpg",prefix+"SWATCH.jpg"].map(src=>'<img data-src="'+src+'" alt="Olive merino jumper">').join("");
+    expect(parseProduct(markup,page)?.imageUrls).toEqual([full,model,prefix+"MODEL_SEATED_06.jpg"].map(value=>new URL(value,page).href));
+  });
+  it("uses the published original rather than a crop of the same FULL_04 view",()=>{
+    const crop="/dw/image/v2/AAWJ_PRD"+full+"?cx=10&cy=10&cw=900&ch=1200&sm=cut&sw=1200";
+    const markup=ld+'<img src="'+crop+'"><img data-src="'+full+'">';
+    expect(parseProduct(markup,page)?.imageUrls[0]).toBe(new URL(full,page).href);
+  });
+  it("does not label MODEL_FULL or a conflicting caption as a studio view",()=>{
+    const markup=ld+'<img src="'+prefix+'MODEL_FULL_02.jpg"><img src="'+full+'" alt="Worn by a model"><img src="'+prefix+'PACKSHOT.jpg">';
+    expect(parseProduct(markup,page)?.imageUrls[0]).toBe(new URL(prefix+"PACKSHOT.jpg",page).href);
+  });
+});

@@ -16,7 +16,7 @@ function describe(value: string) {
   absence.lastIndex = 0;
   const remainder = text.replace(absence, " ");
   const onBody = /\b(?:models?|modelled|modeled|modeling|modelling|mannequins?|paspop|etalagepop|schaufensterpuppe|manichino|maniqui|on ?model|on ?body|on ?figure|worn by|wearing|gedragen door|op (?:een )?(?:model|paspop)|porte par|getragen von|lifestyle|editorial|lookbook|draagfoto)\b/.test(remainder);
-  const isolated = without || /\b(?:flat ?lay|flat|pack ?shot|ghost|cut ?out|isolated|lay ?down|laid flat|product ?only|stand ?alone|hanger|hanging|folded|gevouwen|vrijstaand|platliggend|productfoto|freisteller|freigestellt|liegend|gefaltet|a plat|detoure|plie|steso|piegato)\b/.test(remainder);
+  const isolated = without || /\b(?:flat ?lay|flat|pack ?shot|still ?life|product ?shot|ghost|cut ?out|isolated|lay ?down|laid flat|product ?only|stand ?alone|hanger|hanging|folded|gevouwen|vrijstaand|platliggend|productfoto|freisteller|freigestellt|liegend|gefaltet|a plat|detoure|plie|steso|piegato)\b/.test(remainder);
   const folded = /\b(?:folded|gevouwen|gefaltet|plie|piegato)\b/.test(text);
   return { onBody, isolated, folded };
 }
@@ -29,7 +29,7 @@ export function classifyPhoto(filename: string, sku: string | undefined, descrip
   const file = words(sku && stem.toLowerCase().startsWith(sku.toLowerCase()) ? stem.slice(sku.length) : stem);
   const has = (pattern: RegExp) => pattern.test(file);
   const hints = descriptions.slice(0, 8).map(value => value.slice(0, 400));
-  if (has(/\b(?:swatch|swatches|chip|placeholder|icon|banner|spinner|loading|size ?guide|thumbnail|thumb|detail|details|close ?up|macro|feature|features|zoom|preview|sample|colour ?tile|color ?tile|colour ?selector|color ?selector|lqip|blur|cropped)\b/) ||
+  if (has(/\b(?:swatch|swatches|chip|placeholder|icon|banner|spinner|loading|size ?guide|thumbnail|thumb|detail|details|close ?up|macro|feature|features|zoom|preview|sample|colour ?tile|color ?tile|colour ?selector|color ?selector|lqip|blur|blurred|low ?res|low resolution|pixelated|cropped)\b/) ||
       (requireViewEvidence && has(/\b(?:sw|swch|swtch|colou?r|fabric|texture|material|pattern|tile|close|crop)\b/)) ||
       (sku && has(/\b(?:collar|cuff|fabric|texture|logo)\b/)) ||
       (!sku && /(?:^|[_-])(?:logo|swatch|collar|cuff|fabric|texture)(?:[_-]\d+)?$/i.test(stem)) ||
@@ -40,7 +40,12 @@ export function classifyPhoto(filename: string, sku: string | undefined, descrip
   // Conflicting labels fail conservatively: a visible-model indication wins
   // over a generic packshot label, except for explicit absence phrases above.
   const onBody = descriptionsOfPhoto.some(value => value.onBody);
-  const isolated = !onBody && (primaryUniqlo || descriptionsOfPhoto.some(value => value.isolated));
+  // Charles Tyrwhitt's exact-SKU gallery explicitly uses FULL_04 for
+  // its studio full-garment shot, separate from MODEL_* and DETAIL_* views.
+  // Limit this naming rule to the retailer's exact-article classifier.
+  // A generic filename containing "full" is not model-free evidence.
+  const tyrwhittFull = requireViewEvidence && !!sku && /^full(?: \d+)?$/.test(file);
+  const isolated = !onBody && (primaryUniqlo || tyrwhittFull || descriptionsOfPhoto.some(value => value.isolated));
   const folded = descriptionsOfPhoto.some(value => value.folded);
   if (onBody && has(/\b(?:suit|tie|styled|lifestyle)\b/) && sku && has(/\bmodel\b/)) {
     return { score: -100, onBody: true };
