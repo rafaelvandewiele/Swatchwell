@@ -8,7 +8,11 @@ import { reviewLoadedGarmentPhoto, type GarmentPhotoReview } from './local-photo
 import { combineProductColours } from './photo-colours'
 import { supabase } from '../../lib/supabase'
 import { useI18n, translateCategory } from '../../lib/i18n'
-import { loadUserStyleData, saveUserStyleData } from '../../lib/user-style-data'
+import { loadUserStyleData } from '../../lib/user-style-data'
+import { saveWardrobeMutation } from '../../lib/wardrobe-sync'
+import { useStyleDataRefresh } from '../../lib/use-style-data-refresh'
+import { WardrobeSyncConflict, type WardrobeMutation } from '@swatchwell/shared'
+import { authHref } from '../../lib/routes'
 import { getWardrobePhotoUrl, uploadWardrobePhoto, deleteWardrobePhoto } from '../../lib/wardrobe-photos'
 
 type Category =
@@ -82,6 +86,9 @@ export default function Wardrobe() {
   const [wardrobeReady, setWardrobeReady] = useState(false)
   const readyRef = useRef(false)
   const [userId, setUserId] = useState<string | null>(null)
+  const [accountEmail, setAccountEmail] = useState('')
+  const [refreshing, setRefreshing] = useState(false)
+  const reloadRef = useRef<() => Promise<void>>(async () => {})
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('All pieces')
   const [modalOpen, setModalOpen] = useState(false)
@@ -118,6 +125,7 @@ export default function Wardrobe() {
     let active = true
     let generation = 0
     let initialized = false
+    const client = supabase
 
     async function loadForUser(id: string, current: number) {
       try {
@@ -126,32 +134,44 @@ export default function Wardrobe() {
         if (data?.userId !== id) throw new Error('Wardrobe unavailable.')
 
         const stored = data.wardrobe as ClothingItem[]
-        setItems(stored)
         const loadedPhotos: Record<string, string> = {}
 
-        for (const item of stored) {
+        // Load bounded groups in parallel. A slow or absent photo must not
+        // serialize every garment's request or replace the last confirmed list.
+        for (let offset = 0; offset < stored.length; offset += 6) {
           if (!active || current !== generation) return
-          try {
-            const url = await getWardrobePhotoUrl(id, item.id, item.imageKey)
-            if (!active || current !== generation) return
-            if (url) loadedPhotos[item.id] = url
-          } catch {
-            // Missing photos do not prevent the wardrobe from loading.
-          }
+          await Promise.all(stored.slice(offset, offset + 6).map(async item => {
+            try {
+              const url = await getWardrobePhotoUrl(id, item.id, item.imageKey)
+              if (url && active && current === generation) loadedPhotos[item.id] = url
+            } catch { /* Missing photos do not prevent loading the collection. */ }
+          }))
         }
 
         if (active && current === generation) {
+          setItems(stored)
           setPhotos(loadedPhotos)
           readyRef.current = true
           setWardrobeReady(true)
+          setError('')
         }
       } catch {
         if (active && current === generation) {
           setError(t('Your wardrobe could not be loaded. Please refresh the page.'))
         }
       } finally {
-        if (active && current === generation) setLoading(false)
+        if (active && current === generation) { setLoading(false); setRefreshing(false) }
       }
+    }
+
+    reloadRef.current = async () => {
+      const id = ownerRef.current
+      if (!active || !id) return
+      const current = ++generation
+      readyRef.current = false
+      setWardrobeReady(false)
+      setRefreshing(true)
+      await loadForUser(id, current)
     }
 
     function scheduleUser(id: string | null) {
@@ -173,6 +193,7 @@ export default function Wardrobe() {
       setItems([])
       setPhotos({})
       setError('')
+      setRefreshing(false)
       setLoading(Boolean(id))
       // Never call a second Supabase auth operation inside onAuthStateChange.
       if (id) setTimeout(() => {
@@ -180,12 +201,16 @@ export default function Wardrobe() {
       }, 0)
     }
 
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-      scheduleUser(session?.user.id ?? null)
+    const { data } = client.auth.onAuthStateChange((_event, session) => {
+      if (!active) return
+      const id = session?.user.email_confirmed_at ? session.user.id : null
+      setAccountEmail(id ? session?.user.email ?? '' : '')
+      scheduleUser(id)
     })
 
     return () => {
       active = false
+      reloadRef.current = async () => {}
       importGeneration.current++
       ownerRef.current = null
       readyRef.current = false
@@ -193,6 +218,8 @@ export default function Wardrobe() {
       data.subscription.unsubscribe()
     }
   }, [])
+
+  useStyleDataRefresh(userId, () => reloadRef.current(), loading || refreshing || modalOpen || saving || importing)
 
   const visibleItems = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -210,10 +237,14 @@ export default function Wardrobe() {
     })
   }, [items, search, filter, t])
 
-  async function persist(next: ClothingItem[]) {
+  async function persist(change: WardrobeMutation) {
     if (!userId || !readyRef.current || ownerRef.current !== userId) throw new Error(t('Sign in before saving wardrobe items.'))
-    await saveUserStyleData({ wardrobe: next }, userId)
-    if (ownerRef.current === userId) setItems(next)
+    const merged = await saveWardrobeMutation(userId, change)
+    if (ownerRef.current === userId) setItems(merged as ClothingItem[])
+  }
+
+  function syncError(error: unknown, fallback: string) {
+    return t(error instanceof WardrobeSyncConflict ? 'This piece changed on another device. Close the editor and refresh your wardrobe before trying again.' : fallback)
   }
 
   function resetImport() {
@@ -409,11 +440,7 @@ export default function Wardrobe() {
         ...(draft.purchasePrice.trim() !== "" ? { purchasePrice: Number(draft.purchasePrice) } : {}),
       }
 
-      const next = existing
-        ? items.map((item) => (item.id === id ? updated : item))
-        : [updated, ...items]
-
-      await persist(next)
+      await persist({ id, previous: existing ?? null, next: updated })
       if (ownerRef.current !== userId) return
 
       if (draft.image) {
@@ -426,8 +453,8 @@ export default function Wardrobe() {
       }
 
       if (ownerRef.current === userId) closeModal()
-    } catch {
-      if (ownerRef.current === userId) setError(t('Could not save this piece. Please try again.'))
+    } catch (error) {
+      if (ownerRef.current === userId) setError(syncError(error,'Could not save this piece. Please try again.'))
     } finally {
       if (ownerRef.current === userId) setSaving(false)
     }
@@ -450,9 +477,9 @@ export default function Wardrobe() {
       await deleteWardrobePhoto(userId,item.id,item.imageKey)
       if (ownerRef.current !== userId) return
       clearDisplayedPhoto(item.id)
-      await persist(items.map(entry => entry.id === item.id ? { ...entry, imageKey: REMOVED_WARDROBE_PHOTO_KEY } : entry))
-    } catch {
-      if (ownerRef.current === userId) setError(t('Photo removal could not be completed. Please try again.'))
+      await persist({id:item.id,previous:item,next:{...item,imageKey:REMOVED_WARDROBE_PHOTO_KEY}})
+    } catch (error) {
+      if (ownerRef.current === userId) setError(syncError(error,'Photo removal could not be completed. Please try again.'))
     } finally {
       if (ownerRef.current === userId) setSaving(false)
     }
@@ -468,9 +495,9 @@ export default function Wardrobe() {
       await deleteWardrobePhoto(userId,item.id,item.imageKey)
       if (ownerRef.current !== userId) return
       clearDisplayedPhoto(item.id)
-      await persist(items.filter(entry => entry.id !== item.id))
-    } catch {
-      if (ownerRef.current === userId) setError(t('Could not remove this piece. Please try again.'))
+      await persist({id:item.id,previous:item,next:null})
+    } catch (error) {
+      if (ownerRef.current === userId) setError(syncError(error,'Could not remove this piece. Please try again.'))
     } finally {
       if (ownerRef.current === userId) setSaving(false)
     }
@@ -481,7 +508,8 @@ export default function Wardrobe() {
       <div className="page-content subpage wardrobe-page">
         <div className="wardrobe-intro">
           <h1>{t('Your wardrobe')}</h1>
-          <p>{t('Sign in through your profile to view and manage your personal wardrobe.')}</p>
+          <p>{t('Sign in with the same account on both Swatchwell websites to access your existing wardrobe.')}</p>
+          <a className="primary-button" href={authHref('Sign in','/wardrobe')}>{t('Sign in')} <Icon name="arrow-up-right"/></a>
         </div>
       </div>
     )
@@ -498,10 +526,19 @@ export default function Wardrobe() {
           </p>
         </div>
 
-        <button className="primary-button wardrobe-add" disabled={loading || !userId || !wardrobeReady || saving} onClick={openNew}>
-          <span className="add-symbol">+</span>{t('Add a piece')}
-        </button>
+        <div className="wardrobe-actions">
+          <button type="button" className="wardrobe-sync-button" disabled={loading || refreshing || saving || importing || modalOpen} onClick={() => void reloadRef.current()}>
+            <Icon name="refresh"/>{t(refreshing ? 'Refreshing wardrobe…' : 'Refresh wardrobe')}
+          </button>
+          <button className="primary-button wardrobe-add" disabled={loading || !userId || !wardrobeReady || saving} onClick={openNew}>
+            <span className="add-symbol">+</span>{t('Add a piece')}
+          </button>
+        </div>
       </div>
+      {accountEmail && <div className="wardrobe-account-status">
+        <a href="/account">{t('Signed in as')} <strong>{accountEmail}</strong></a>
+        {wardrobeReady && <span role="status">{t('Synced to your account')}</span>}
+      </div>}
 
       <div className="wardrobe-summary">
         <div>
@@ -550,8 +587,10 @@ export default function Wardrobe() {
 
       {error && !modalOpen && <p className="wardrobe-error">{error}</p>}
 
-      {loading ? (
+      {loading || (refreshing && !items.length) ? (
         <div className="wardrobe-empty">{t('Preparing your collection...')}</div>
+      ) : !wardrobeReady && items.length === 0 ? (
+        <div className="wardrobe-empty" role="status">{t('Your wardrobe could not be loaded. Please refresh the page.')}</div>
       ) : visibleItems.length === 0 ? (
         <div className="wardrobe-empty">
           <div className="empty-symbol">◇</div>

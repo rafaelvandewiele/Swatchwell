@@ -14,6 +14,10 @@ type Dictionary = Record<string, string>
 
 const translations: Record<Language, Dictionary> = {
   en: {
+    "Sign in with the same account on both Swatchwell websites to access your existing wardrobe.": "Sign in with the same account on both Swatchwell websites to access your existing wardrobe.",
+    "Refreshing wardrobe…": "Refreshing wardrobe…",
+    "This piece changed on another device. Close the editor and refresh your wardrobe before trying again.": "This piece changed on another device. Close the editor and refresh your wardrobe before trying again.",
+    "Use the same Swatchwell account you already have. Your wardrobe is stored in your account, not in the website address.": "Use the same Swatchwell account you already have. Your wardrobe is stored in your account, not in the website address.",
     "Style profiles": "Style profiles",
     "Save reusable occasion preferences for your outfit suggestions and weekly planning.": "Save reusable occasion preferences for your outfit suggestions and weekly planning.",
     "Shopping check": "Shopping check",
@@ -165,6 +169,10 @@ const translations: Record<Language, Dictionary> = {
     "Trips can be planned for up to 31 days.": "Trips can be planned for up to 31 days.",
   },
   nl: {
+    "Sign in with the same account on both Swatchwell websites to access your existing wardrobe.": "Meld je op beide Swatchwell-websites aan met hetzelfde account om je bestaande kledingkast te openen.",
+    "Refreshing wardrobe…": "Kledingkast vernieuwen…",
+    "This piece changed on another device. Close the editor and refresh your wardrobe before trying again.": "Dit kledingstuk is gewijzigd op een ander apparaat. Sluit de editor en vernieuw je kledingkast voordat je het opnieuw probeert.",
+    "Use the same Swatchwell account you already have. Your wardrobe is stored in your account, not in the website address.": "Gebruik je bestaande Swatchwell-account. Je kledingkast wordt opgeslagen in je account, niet bij het websiteadres.",
     "Style profiles": "Stijlprofielen",
     "Save reusable occasion preferences for your outfit suggestions and weekly planning.": "Bewaar herbruikbare voorkeuren voor je outfits en weekplanning per gelegenheid.",
     "Shopping check": "Aankoopcheck",
@@ -928,6 +936,10 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Wordt alleen gebruikt voor je persoonlijke inzichten over kostprijs per draagbeurt.",
   },
   fr: {
+    "Sign in with the same account on both Swatchwell websites to access your existing wardrobe.": "Connectez-vous avec le même compte sur les deux sites Swatchwell pour retrouver votre garde-robe.",
+    "Refreshing wardrobe…": "Actualisation de la garde-robe…",
+    "This piece changed on another device. Close the editor and refresh your wardrobe before trying again.": "Ce vêtement a été modifié sur un autre appareil. Fermez l’éditeur et actualisez votre garde-robe avant de réessayer.",
+    "Use the same Swatchwell account you already have. Your wardrobe is stored in your account, not in the website address.": "Utilisez votre compte Swatchwell existant. Votre garde-robe est enregistrée dans votre compte, indépendamment de l’adresse du site.",
     "Style profiles": "Profils de style",
     "Save reusable occasion preferences for your outfit suggestions and weekly planning.": "Enregistrez vos préférences selon les occasions pour vos tenues et votre planning hebdomadaire.",
     "Shopping check": "Aide à l’achat",
@@ -1690,6 +1702,10 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Utilisé uniquement pour vos analyses privées du coût par port.",
   },
   de: {
+    "Sign in with the same account on both Swatchwell websites to access your existing wardrobe.": "Melde dich auf beiden Swatchwell-Websites mit demselben Konto an, um auf deinen bestehenden Kleiderschrank zuzugreifen.",
+    "Refreshing wardrobe…": "Kleiderschrank wird aktualisiert…",
+    "This piece changed on another device. Close the editor and refresh your wardrobe before trying again.": "Dieses Kleidungsstück wurde auf einem anderen Gerät geändert. Schließe den Editor und aktualisiere deinen Kleiderschrank, bevor du es erneut versuchst.",
+    "Use the same Swatchwell account you already have. Your wardrobe is stored in your account, not in the website address.": "Verwende dein bestehendes Swatchwell-Konto. Dein Kleiderschrank ist in deinem Konto gespeichert, nicht unter der Website-Adresse.",
     "Style profiles": "Stilprofile",
     "Save reusable occasion preferences for your outfit suggestions and weekly planning.": "Speichere wiederverwendbare Vorlieben für Anlässe, Outfitvorschläge und Wochenplanung.",
     "Shopping check": "Kaufcheck",

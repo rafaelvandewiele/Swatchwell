@@ -5,6 +5,7 @@ const paths = {
   "arrow-right": "M4 12h15m-6-6 6 6-6 6",
   "arrow-left": "M20 12H5m6-6-6 6 6 6",
   menu: "M4 7h16M4 12h16M4 17h16",
+  refresh: "M20 5v6h-6M4 19v-6h6M4 10a8 8 0 0 1 13.7-5.7L20 11M4 13l2.3 6.7A8 8 0 0 0 20 14",
   close: "m6 6 12 12M18 6 6 18",
   overview: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   wardrobe: "M12 5a2.5 2.5 0 1 1 2.5 2.5c-1.6 0-2.5 1-2.5 2.5l8.4 4.8a1.8 1.8 0 0 1-.9 3.2h-15a1.8 1.8 0 0 1-.9-3.2L12 10",

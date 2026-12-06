@@ -23,6 +23,34 @@ function readLegacyArray(key: string): unknown[] {
   }
 }
 
+function completeLegacyMigration(removeLocalArrays = true): void {
+  // Browser storage is isolated per hostname and may be disabled. A valid
+  // account-owned cloud response must not be hidden by a local-storage error.
+  try {
+    localStorage.setItem(MIGRATION_KEY, 'done')
+    if (removeLocalArrays) {
+      localStorage.removeItem(LEGACY_WARDROBE_KEY)
+      localStorage.removeItem(LEGACY_OUTFITS_KEY)
+    }
+  } catch { /* Cloud data is authoritative. */ }
+}
+
+function legacyMigrationPending(): boolean {
+  try { return localStorage.getItem(MIGRATION_KEY) !== 'done' }
+  catch { return false }
+}
+
+function styleDataFromRow(userId: string, data: {wardrobe:unknown;saved_outfits:unknown;color_profile:unknown}): UserStyleData {
+  if (!Array.isArray(data.wardrobe) || !Array.isArray(data.saved_outfits)) {
+    throw new Error('Invalid cloud style data.')
+  }
+  return {
+    userId, wardrobe: data.wardrobe, savedOutfits: data.saved_outfits,
+    colorProfile: data.color_profile && typeof data.color_profile === 'object'
+      ? data.color_profile as StoredColorProfile : null,
+  }
+}
+
 function openPhotoDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, 1)
@@ -122,20 +150,9 @@ export async function loadUserStyleData(): Promise<UserStyleData | null> {
   if (data) {
     // Cloud data already belongs to this account. Close the legacy migration
     // so another account cannot claim leftover device-wide browser data.
-    localStorage.setItem(MIGRATION_KEY, 'done')
-    localStorage.removeItem(LEGACY_WARDROBE_KEY)
-    localStorage.removeItem(LEGACY_OUTFITS_KEY)
-
-    return {
-      userId,
-      wardrobe: Array.isArray(data.wardrobe) ? data.wardrobe : [],
-      savedOutfits: Array.isArray(data.saved_outfits)
-        ? data.saved_outfits
-        : [],
-      colorProfile: data.color_profile && typeof data.color_profile === 'object'
-        ? data.color_profile as StoredColorProfile
-        : null,
-    }
+    const result = styleDataFromRow(userId, data)
+    completeLegacyMigration()
+    return result
   }
 
   let wardrobe: unknown[] = []
@@ -143,11 +160,11 @@ export async function loadUserStyleData(): Promise<UserStyleData | null> {
 
   // Legacy browser data has no account owner. Only the first account
   // may claim it; subsequent accounts start with empty personal data.
-  if (localStorage.getItem(MIGRATION_KEY) !== 'done') {
+  if (legacyMigrationPending()) {
     wardrobe = readLegacyArray(LEGACY_WARDROBE_KEY)
     savedOutfits = readLegacyArray(LEGACY_OUTFITS_KEY)
 
-    await copyLegacyPhotos(userId, wardrobe)
+    if (wardrobe.length) await copyLegacyPhotos(userId, wardrobe)
 
     wardrobe = wardrobe.map((entry) => {
       if (!entry || typeof entry !== 'object') return entry
@@ -165,18 +182,26 @@ export async function loadUserStyleData(): Promise<UserStyleData | null> {
 
   const { error: saveError } = await supabase
     .from('user_style_data')
-    .upsert({
+    .insert({
       user_id: userId,
       wardrobe,
       saved_outfits: savedOutfits,
       updated_at: new Date().toISOString(),
     })
 
-  if (saveError) throw saveError
+  if (saveError) {
+    if (saveError.code !== '23505') throw saveError
+    // Another origin/device created the row between SELECT and INSERT.
+    // Re-read it, never upsert an empty or stale local snapshot over it.
+    const {data:concurrent,error:readError}=await supabase.from('user_style_data')
+      .select('wardrobe, saved_outfits, color_profile').eq('user_id',userId).maybeSingle()
+    if (readError || !concurrent) throw readError ?? new Error('Cloud wardrobe is unavailable.')
+    const result = styleDataFromRow(userId, concurrent)
+    completeLegacyMigration(false)
+    return result
+  }
 
-  localStorage.setItem(MIGRATION_KEY, 'done')
-  localStorage.removeItem(LEGACY_WARDROBE_KEY)
-  localStorage.removeItem(LEGACY_OUTFITS_KEY)
+  completeLegacyMigration()
 
   return { userId, wardrobe, savedOutfits, colorProfile: null }
 }
