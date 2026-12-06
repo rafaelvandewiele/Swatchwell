@@ -1,4 +1,4 @@
-import { normalizeProductSourceUrl } from "./product-source";
+import { normalizeProductSourceUrl, normalizePrivateImportRequestUrl } from "./product-source";
 
 export type ProductLinkHints = {
   sourceUrl: string;
@@ -96,7 +96,7 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
   // A category-only slug is not evidence of a particular garment.
   if(!category||words.split(/\s+/).length<2)return null;
   const explicit:string[]=[];
-  let unresolved=false;
+  let unresolved=normalizePrivateImportRequestUrl(input)===null;
   for(const [key,value] of url.searchParams){
     if(/^(?:colou?r|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)){
       const match=color(value.replace(/-/g," "));

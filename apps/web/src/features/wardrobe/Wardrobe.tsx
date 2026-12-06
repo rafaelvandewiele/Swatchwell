@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './Wardrobe.css'
-import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, PRODUCT_IMPORT_MESSAGES, productImportErrorCode, normalizeProductSourceUrl, suggestProductFromLink, IMPORT_RETAILER_NAMES, REMOVED_WARDROBE_PHOTO_KEY, isRemovedWardrobePhoto, wardrobePhotoKeyAfterEdit, type GarmentPattern } from '@swatchwell/shared'
-import { importWardrobeProduct, estimatePhotoColours } from './product-import'
+import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, PRODUCT_IMPORT_MESSAGES, productImportErrorCode, normalizeProductSourceUrl, normalizePrivateImportRequestUrl, suggestProductFromLink, IMPORT_RETAILER_NAMES, REMOVED_WARDROBE_PHOTO_KEY, isRemovedWardrobePhoto, wardrobePhotoKeyAfterEdit, type GarmentPattern } from '@swatchwell/shared'
+import { importWardrobeProduct } from './product-import'
 import { reviewLoadedGarmentPhoto, type GarmentPhotoReview } from './local-photo-review'
-import { combineProductColours } from './photo-colours'
 import { supabase } from '../../lib/supabase'
 import { useI18n, translateCategory } from '../../lib/i18n'
 import { loadUserStyleData, saveUserStyleData } from '../../lib/user-style-data'
@@ -164,7 +163,7 @@ export default function Wardrobe() {
       setImporting(false)
       setSaving(false)
       setProductLink('')
-    setPrivateUse(false)
+      setPrivateUse(false)
       setImportNotice('')
       setModalOpen(false)
       setEditing(null)
@@ -233,7 +232,7 @@ export default function Wardrobe() {
   }
 
   function applyLinkHints(source: string) {
-    const hints = suggestProductFromLink(source)
+    const hints = suggestProductFromLink(productLink)
     setDraft(previous => {
       if (previous.sourceUrl && previous.sourceUrl !== source) return previous
       const blank = !previous.name.trim()
@@ -269,6 +268,8 @@ export default function Wardrobe() {
       setImportNotice(t(PRODUCT_IMPORT_MESSAGES.invalid_url))
       return
     }
+    const requestUrl=normalizePrivateImportRequestUrl(productLink)
+    if (!requestUrl) { setImportNotice(t('This link contains an unrecognised product selector. Use local link details or open the original page.')); return }
     if (!privateUse) { setImportNotice(t(PRODUCT_IMPORT_MESSAGES.private_use_required)); return }
     if (draft.sourceUrl && draft.sourceUrl !== source) {
       setImportNotice(t('This link is different from the saved product link. Remove the saved link before importing another garment.'))
@@ -281,12 +282,10 @@ export default function Wardrobe() {
     setImportNotice('')
     setError('')
     try {
-      const result = await importWardrobeProduct(source)
+      const result = await importWardrobeProduct(requestUrl)
       const pattern = normalizeGarmentPattern(result.pattern)
-      const patterned = !!pattern && pattern !== 'solid'
-      const photoColors = result.image && (!result.colors.length || (patterned && result.colors.length === 1))
-        ? await estimatePhotoColours(result.image) : []
-      const colors = combineProductColours(result.colors, photoColors, patterned)
+      // Copy permission is not automatically permission to analyse pixels.
+      const colors = result.colors
       if (!current()) return
       setDraft((previous) => ({
         ...previous,
@@ -616,6 +615,7 @@ export default function Wardrobe() {
                   {t(importing ? 'Importing product…' : 'Import product')}
                 </button>
                 <p className="wardrobe-field-hint">{t("Paste a product link. Where automatic access is allowed, import its details and photo. Otherwise Swatchwell can suggest details from the link itself, without contacting the shop.")}</p>
+                <p className="wardrobe-field-hint">{t("Automatic shop imports are currently unavailable for unreviewed sources. Local link suggestions and manual photos remain available.")}</p>
                 <button type="button" className="wardrobe-import-secondary" disabled={!manualProductSource || importing || saving || loading || !wardrobeReady || (!!draft.sourceUrl && draft.sourceUrl !== manualProductSource)} onClick={keepProductLink}>
                   {t("Use details from link only")}
                 </button>

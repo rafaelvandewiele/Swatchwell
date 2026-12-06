@@ -14,3 +14,28 @@ export function normalizeProductSourceUrl(value: unknown): string | null {
     return source.href;
   } catch { return null; }
 }
+
+
+// Native automatic imports must not silently switch a product variant.
+// Retain known product selectors and strip only well-known marketing tags;
+// unknown selectors, credentials and opaque/sensitive query values fail closed.
+// Manual link retention can still use normalizeProductSourceUrl.
+export function normalizePrivateImportRequestUrl(value: unknown): string | null {
+  if(typeof value!=="string"||value.length>2048)return null;
+  try {
+    const url=new URL(value.trim());
+    if(url.protocol!=="https:"||url.username||url.password||url.port||
+       url.hash&&url.hash!=="#"||/%(?:2f|5c|00|2e)/i.test(url.pathname))return null;
+    const keys=[...url.searchParams.keys()];
+    for(const key of keys){
+      if(/^(?:utm_[a-z0-9_]+|gclid|fbclid|msclkid|ttclid|dclid|igshid)$/i.test(key)){
+        url.searchParams.delete(key);continue;
+      }
+      if(!/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)||
+         url.searchParams.getAll(key).length!==1||
+         !/^[a-z0-9._ -]{1,100}$/i.test(url.searchParams.get(key)??""))return null;
+    }
+    url.hash="";
+    return url.href;
+  }catch{return null;}
+}

@@ -46,7 +46,7 @@ describe("wardrobe product import HTTP handler", () => {
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({error:"private_use_required"});
     expect(fetcher).toHaveBeenCalledTimes(1);
-    response=await handler(request({url:url+"?utm_source=tracking&token=secret",purpose:"private-wardrobe-v1",privateUse:true,includePhoto:false}));
+    response=await handler(request({url:url+"?utm_source=tracking&fbclid=secret",purpose:"private-wardrobe-v1",privateUse:true,includePhoto:false}));
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({sourceUrl:url,image:null});
     expect(fetcher.mock.calls.map(call=>call[0])).toEqual([projectUrl+"/auth/v1/user",projectUrl+"/auth/v1/user",projectUrl+"/rest/v1/rpc/reserve_wardrobe_import",url]);
@@ -67,6 +67,8 @@ describe("wardrobe product import HTTP handler", () => {
     const handler = createImportHandler(config, fetcher);
     expect((await handler(request({url:""}))).status).toBe(400);
     expect((await handler(request({url:"https://127.0.0.1/"}))).status).toBe(400);
+    expect((await handler(request({url:url+"?colour_code=123",purpose:"private-wardrobe-v1",privateUse:true}))).status).toBe(400);
+    expect((await handler(request({url:url+"?token=secret",purpose:"private-wardrobe-v1",privateUse:true}))).status).toBe(400);
     expect((await handler(request({url:"https://www.charlestyrwhitt.com/"+ "a".repeat(4096)}))).status).toBe(400);
     expect(fetcher.mock.calls.every(call => call[0]===projectUrl+"/auth/v1/user")).toBe(true);
   });

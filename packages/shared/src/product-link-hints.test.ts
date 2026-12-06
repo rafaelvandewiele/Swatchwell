@@ -1,5 +1,6 @@
 import {describe,it,expect} from "vitest";
 import {suggestProductFromLink} from "./product-link-hints";
+import {normalizePrivateImportRequestUrl} from "./product-source";
 describe("local product URL hints (no network)",()=>{
   it("uses readable exact retailer product routes and strips tracking",()=>{
     expect(suggestProductFromLink("https://www.charlestyrwhitt.com/eu/en_IE/pure-merino-zip-neck-jumper---olive-green/KNJ0432OLV.html?utm_source=x")).toMatchObject({
@@ -24,5 +25,20 @@ describe("local product URL hints (no network)",()=>{
       "https://no-excess.com/products/blue%2Fshirt","https://user:secret@no-excess.com/products/blue-shirt",
       "http://no-excess.com/products/blue-shirt","javascript:alert(1)"
     ])expect(suggestProductFromLink(url)).toBeNull();
+  });
+});
+
+
+describe("native import request sanitisation",()=>{
+  const page="https://no-excess.com/products/sedoc-travel-shirt-dark-brown";
+  it("preserves explicit variant selectors, strips known trackers only",()=>{
+    expect(normalizePrivateImportRequestUrl(page+"?utm_source=secret&variant=123&fbclid=tracking")).toBe(page+"?variant=123");
+    expect(normalizePrivateImportRequestUrl(page+"?color=dark-blue")).toBe(page+"?color=dark-blue");
+  });
+  it("does not silently remove unknown variant selectors or credentials",()=>{
+    for(const suffix of ["?token=secret","?colour_code=42","?variant=1&variant=2","?variant="+ "x".repeat(101),"#variant-red","?color=../other"]){
+      expect(normalizePrivateImportRequestUrl(page+suffix)).toBeNull();
+      expect(suggestProductFromLink(page+suffix)?.color).toBeUndefined();
+    }
   });
 });

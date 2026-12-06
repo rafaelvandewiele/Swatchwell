@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from "vitest";
-import {createReviewedRetailerAccess,reviewedRetailerAccess,responseReservesRights,type ReviewedRetailerGrant,type ReviewedRetailerScope} from "./rights-policy";
+import {createReviewedRetailerAccess,reviewedRetailerAccess,responseReservesRights,pageReservesRights,type ReviewedRetailerGrant,type ReviewedRetailerScope} from "./rights-policy";
 import {retailerUrl} from "./product";
 import {fetchRetailerProduct,getRetailerResponse} from "./fetch-product";
 import {createImportHandler} from "./handler";
@@ -106,5 +106,21 @@ describe("reviewed private-import route scope",()=>{
       expect(createReviewedRetailerAccess([],clock,[invalid])("dstrezzed",page,"product-metadata")).toBe(false);
     }
     expect(createReviewedRetailerAccess([],clock,[{...photo,basis:"reviewed-private-copy"}])("dstrezzed",page,"wardrobe-photo")).toBe(true);
+  });
+});
+
+
+describe("HTML rights signals",()=>{
+  it("stops automatic copying even when the image host itself has been reviewed",async()=>{
+    expect(pageReservesRights('<meta content="noimageai, noarchive" name="ROBOTS">')).toEqual({metadata:false,photo:true});
+    expect(pageReservesRights('<meta name="tdm-reservation" content="1">')).toEqual({metadata:true,photo:true});
+    expect(pageReservesRights('<meta name="robots" content="index, follow">')).toEqual({metadata:false,photo:false});
+    const body=await html().text();
+    const denied=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response('<meta content="noimageai" name="robots">'+body,{headers:{"content-type":"text/html"}}));
+    expect((await fetchRetailerProduct(target,denied,permit(grant(page,"product-metadata"),grant(photo,"wardrobe-photo")))).image).toBeNull();
+    expect(denied).toHaveBeenCalledTimes(1);
+    const reserved=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response('<meta name="tdm-reservation" content="1">'+body,{headers:{"content-type":"text/html"}}));
+    await expect(fetchRetailerProduct(target,reserved,permit(grant(page,"product-metadata")))).rejects.toThrow("rights_not_verified");
+    expect(reserved).toHaveBeenCalledTimes(1);
   });
 });

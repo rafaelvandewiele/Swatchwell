@@ -1,6 +1,6 @@
 import { parseProduct, parseShopifyProduct, retailerUrl, shopifyProductEndpoint, isProductPhotoResponse, scotchPhotoGalleryEndpoint, needsScotchPhotoGallery, isScotchStudioPhoto } from "./product.ts";
 import { productSourceUrl } from "./product-evidence.ts";
-import { reviewedRetailerAccess, RetailerRightsError, responseReservesRights, type RetailerAccess } from "./rights-policy.ts";
+import { reviewedRetailerAccess, RetailerRightsError, responseReservesRights, pageReservesRights, type RetailerAccess } from "./rights-policy.ts";
 import { inspectRasterImage, isFullSizeProductPhoto } from "./image-quality.ts";
 
 export async function readBounded(response: Response, maxBytes: number): Promise<Uint8Array> {
@@ -105,6 +105,7 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
   const signal = AbortSignal.timeout(14000);
   let pageUrl = target.url;
   let product: ReturnType<typeof parseProduct> = null;
+  let photoAllowed=options.includePhoto!==false;
   const proposedEndpoint = shopifyProductEndpoint(target.url, target.retailer);
   const endpoint=proposedEndpoint&&access(target.retailer,proposedEndpoint,"product-metadata")?proposedEndpoint:null;
   if (endpoint) {
@@ -137,7 +138,11 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
       throw new ProductImportError("not_a_product");
     }
     const { bytes, truncated } = await readBoundedPrefix(page.response, 2_500_000);
-    product = parseProduct(new TextDecoder().decode(bytes), page.url, { requireExplicitIdentity: truncated });
+    const html=new TextDecoder().decode(bytes);
+    const reservations=pageReservesRights(html);
+    if(reservations.metadata)throw new RetailerRightsError();
+    if(reservations.photo)photoAllowed=false;
+    product = parseProduct(html, page.url, { requireExplicitIdentity: truncated });
   }
   if (!product) throw new ProductImportError("not_a_product");
   // Scotch & Soda's HTML route has more reliable product metadata but can
@@ -145,7 +150,7 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
   // HTML parse, optionally enrich ONLY its colour-matching studio photos from
   // the public Product Ajax gallery. This is not a fallback for a blocked
   // or unproven product, and never overwrites the existing metadata.
-  const scotchEndpoint=options.includePhoto!==false&&target.retailer==="scotchsoda"&&needsScotchPhotoGallery(product.imageUrls,pageUrl)?scotchPhotoGalleryEndpoint(pageUrl):null;
+  const scotchEndpoint=photoAllowed&&target.retailer==="scotchsoda"&&needsScotchPhotoGallery(product.imageUrls,pageUrl)?scotchPhotoGalleryEndpoint(pageUrl):null;
   if(scotchEndpoint&&!signal.aborted&&access(target.retailer,scotchEndpoint,"product-metadata")){
     try{
       const extraSignal=AbortSignal.any([signal,AbortSignal.timeout(3000)]);
@@ -162,7 +167,7 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
     const { imageUrls, ...details } = product;
     const images: { contentType: string; base64: string }[] = [];
     // Try at most three distinct candidates; keep one verified, bounded image.
-    for (const candidate of (options.includePhoto===false?[]:imageUrls).filter((url) => retailerUrl(url, target.retailer, true)&&access(target.retailer,new URL(url),"wardrobe-photo")).slice(0, 3)) {
+    for (const candidate of (photoAllowed?imageUrls:[]).filter((url) => retailerUrl(url, target.retailer, true)&&access(target.retailer,new URL(url),"wardrobe-photo")).slice(0, 3)) {
       try {
         const image = await getRetailerResponse(new URL(candidate), target.retailer, true, signal, fetcher,undefined,access);
         if(!isProductPhotoResponse(image.url,pageUrl,new URL(candidate))){await image.response.body?.cancel();continue;}

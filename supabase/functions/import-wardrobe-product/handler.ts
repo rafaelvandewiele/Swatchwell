@@ -1,5 +1,5 @@
 import { retailerUrl } from "./product.ts";
-import { productSourceUrl } from "./product-evidence.ts";
+import { normalizePrivateImportRequestUrl } from "./product-evidence.ts";
 import { fetchRetailerProduct, ProductImportError, readBounded } from "./fetch-product.ts";
 import { createImportLimiter } from "./limiter.ts";
 import { reserveDailyQuota } from "./quota.ts";
@@ -58,8 +58,9 @@ export function createImportHandler(config: ImportConfig, fetcher: typeof fetch 
     includePhoto=body.includePhoto===true;
   }
   catch { return json(origin, { error: "invalid_url" }, 400); }
-  const normalized=productSourceUrl(link);
-  const target=normalized?retailerUrl(normalized):null;
+  const normalized=normalizePrivateImportRequestUrl(link);
+  if(!normalized)return json(origin,{error:"invalid_url"},400);
+  const target=retailerUrl(normalized);
   if (!target) return json(origin, { error: "unsupported_retailer" }, 400);
   // Refuse unreviewed sources before reserving quota or contacting the shop.
   if(!access(target.retailer,target.url,"product-metadata"))return json(origin,{error:"rights_not_verified"},403);

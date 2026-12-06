@@ -64,7 +64,7 @@ export function createReviewedRetailerAccess(grants:readonly ReviewedRetailerGra
     if(entries.some(entry=>entry.retailer===retailer&&entry.url===target&&entry.purpose===purpose&&entry.expiry>time))return true;
     if(/%(?:2f|5c|00|2e)/i.test(url.pathname)||url.pathname.length>500)return false;
     return routes.some(route=>route.retailer===retailer&&route.origin===url.origin&&route.purpose===purpose&&route.expiry>time&&
-      route.pattern.test(url.pathname)&&[...url.searchParams].every(([key,value])=>
+      route.pattern.exec(url.pathname)?.[0]===url.pathname&&[...url.searchParams].every(([key,value])=>
         route.keys.has(key)&&url.searchParams.getAll(key).length===1&&/^[a-z0-9._-]{1,100}$/i.test(value)));
   };
 }
@@ -88,4 +88,21 @@ export function responseReservesRights(headers:Headers,image:boolean):boolean{
   return /(?:^|[\s,])1(?:$|[\s,])/.test(reservation)||
     /(?:^|[\s,:;])noai(?:$|[\s,:;])/i.test(robots)||
     (image&&/(?:^|[\s,:;])(?:noimageai|noimageindex|noarchive)(?:$|[\s,:;])/i.test(robots));
+}
+
+
+export function pageReservesRights(html:string):{metadata:boolean;photo:boolean}{
+  let metadata=false,photo=false;
+  for(const match of html.matchAll(/<meta\b[^>]{0,4096}>/gi)){
+    const attrs=new Map<string,string>();
+    for(const a of match[0].matchAll(/\b([a-z][a-z0-9_-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>]+))/gi))
+      attrs.set(a[1].toLowerCase(),a[2]??a[3]??a[4]??"");
+    const name=(attrs.get("name")??attrs.get("property")??"").toLowerCase(),content=attrs.get("content")??"";
+    if(name==="tdm-reservation"&&content.trim()==="1")metadata=true;
+    if(name==="robots"||name==="googlebot"||name==="bingbot"){
+      if(/(?:^|[\s,:;])noai(?:$|[\s,:;])/i.test(content))metadata=true;
+      if(/(?:^|[\s,:;])(?:noimageai|noimageindex|noarchive)(?:$|[\s,:;])/i.test(content))photo=true;
+    }
+  }
+  return {metadata,photo:metadata||photo};
 }

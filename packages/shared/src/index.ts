@@ -1,5 +1,5 @@
 import { normalizeProductSourceUrl } from "./product-source";
-export { normalizeProductSourceUrl } from "./product-source";
+export { normalizeProductSourceUrl, normalizePrivateImportRequestUrl } from "./product-source";
 export { suggestProductFromLink, type ProductLinkHints } from "./product-link-hints";
 export { IMPORT_RETAILER_NAMES } from "./retailer-directory";
 export { REMOVED_WARDROBE_PHOTO_KEY, isRemovedWardrobePhoto, scopedLegacyPhotoKeys, hasScopedLegacyPhoto, wardrobePhotoKeyAfterEdit } from "./wardrobe-photo";
