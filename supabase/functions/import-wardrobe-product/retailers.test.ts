@@ -51,3 +51,19 @@ describe("Belgian retailer catalog", () => {
     expect(shopifyProductEndpoint(new URL("https://www.zalando.be/products/shirt"),"zalando")).toBeNull();
   });
 });
+
+
+describe("model-free product gallery preference for the entire supported catalog",()=>{
+  it.each(Object.entries(retailers))("discovers an explicitly related studio image for %s without importing another colour",(_key,shop)=>{
+    const page=new URL("https://"+shop.pages[0]+"/shirt");
+    const host=shop.images[0]??shop.pages[0];
+    const root="https://"+host+"/gallery/";
+    const model=root+"ART123456_blue_model_front_01.jpg";
+    const front=root+"ART123456_blue_packshot_front_02.jpg";
+    const html='<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Blue shirt",url:page.href,image:model,color:"Blue"})+'</script>'+
+      '<button data-image-url="'+front+'" data-image-type="packshot" data-view="front"></button>'+
+      '<img src="'+root+'ART123456_red_packshot_front_02.jpg"><img src="'+root+'ART123457_blue_packshot_front_02.jpg">'+
+      '<img src="'+root+'ART123456_blue_swatch.jpg"><img src="https://evil.example/gallery/ART123456_blue_packshot_front_02.jpg">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([front,model]);
+  });
+});
