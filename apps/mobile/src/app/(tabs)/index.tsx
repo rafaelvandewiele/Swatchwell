@@ -1,14 +1,15 @@
-import { Text, View, StyleSheet } from 'react-native';
+import { Pressable, Text, View, StyleSheet } from 'react-native';
+import { useRouter } from 'expo-router';
 import Screen, { styles as shared } from '../../components/Screen';
 
 export default function HomeScreen() {
+  const router = useRouter();
   return (
     <Screen
-      showBrandLogo
       title="Your personal style"
       subtitle="Build a wardrobe that works together."
     >
-      <View style={shared.card}>
+      <View style={[shared.card, styles.feature]}>
         <Text style={styles.sectionLabel}>YOUR STYLE PROFILE</Text>
         <Text style={shared.cardTitle}>Discover your colors</Text>
         <Text style={shared.body}>
@@ -19,6 +20,7 @@ export default function HomeScreen() {
             <View key={color} style={[styles.swatch, { backgroundColor: color }]} />
           ))}
         </View>
+        <Pressable style={styles.cta} accessibilityRole="button" onPress={() => router.navigate('/(tabs)/colors')}><Text style={styles.ctaText}>Explore your colors</Text><View style={styles.arrow}/></Pressable>
       </View>
 
       <View style={styles.sectionHeading}>
@@ -26,24 +28,28 @@ export default function HomeScreen() {
         <Text style={styles.smallLabel}>GET STARTED</Text>
       </View>
 
-      <View style={shared.card}>
+      <Pressable style={shared.card} accessibilityRole="button" onPress={() => router.navigate('/(tabs)/wardrobe')}>
         <Text style={shared.cardTitle}>Create your wardrobe</Text>
         <Text style={shared.body}>
           Add your clothes and let Swatchwell help you discover new combinations.
         </Text>
-      </View>
+      </Pressable>
 
-      <View style={shared.card}>
+      <Pressable style={shared.card} accessibilityRole="button" onPress={() => router.navigate('/(tabs)/outfits')}>
         <Text style={shared.cardTitle}>Outfit inspiration</Text>
         <Text style={shared.body}>
           Your outfit recommendations will appear here once your wardrobe is ready.
         </Text>
-      </View>
+      </Pressable>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  feature:{backgroundColor:'#EEE9DF',borderColor:'#DDD5C7',padding:22},
+  cta:{backgroundColor:'#243247',minHeight:48,borderRadius:6,flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:16,marginTop:8},
+  ctaText:{color:'#FFFEFA',fontSize:14,fontWeight:'600'},
+  arrow:{width:9,height:9,borderTopWidth:1.5,borderRightWidth:1.5,borderColor:'#FFFEFA',transform:[{rotate:'45deg'}]},
   sectionLabel: {
     color: '#969184',
     fontSize: 10,
@@ -58,7 +64,7 @@ const styles = StyleSheet.create({
   swatch: {
     flex: 1,
     height: 42,
-    borderRadius: 9,
+    borderRadius: 4,
   },
   sectionHeading: {
     flexDirection: 'row',

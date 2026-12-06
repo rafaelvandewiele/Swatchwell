@@ -1,45 +1,73 @@
-import { Tabs } from 'expo-router';
-import { Text } from 'react-native';
+import { Tabs, useRouter, usePathname } from 'expo-router';
+import { useState } from 'react';
+import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-const icons: Record<string, string> = {
-  index: '⌂',
-  wardrobe: '▤',
-  colors: '◉',
-  outfits: '◇',
-  account: '○',
-};
+const destinations = [
+  { title: 'Home', path: '/(tabs)' },
+  { title: 'Wardrobe', path: '/(tabs)/wardrobe' },
+  { title: 'Colors', path: '/(tabs)/colors' },
+  { title: 'Outfits', path: '/(tabs)/outfits' },
+  { title: 'Account', path: '/(tabs)/account' },
+] as const;
 
 export default function TabLayout() {
+  const [open, setOpen] = useState(false);
+  const router = useRouter();
+  const pathname = usePathname();
   return (
-    <Tabs
-      screenOptions={({ route }) => ({
-        headerShown: false,
-        tabBarActiveTintColor: '#243B53',
-        tabBarInactiveTintColor: '#9A9A91',
-        tabBarStyle: {
-          height: 82,
-          paddingTop: 10,
-          paddingBottom: 20,
-          backgroundColor: '#FFFEFA',
-          borderTopColor: '#EAE7DF',
-          elevation: 0,
-        },
-        tabBarLabelStyle: {
-          fontSize: 11,
-          fontWeight: '600',
-        },
-        tabBarIcon: ({ color }) => (
-          <Text style={{ color, fontSize: 21 }}>
-            {icons[route.name] ?? '○'}
-          </Text>
-        ),
-      })}
-    >
-      <Tabs.Screen name="index" options={{ title: 'Home' }} />
-      <Tabs.Screen name="wardrobe" options={{ title: 'Wardrobe' }} />
-      <Tabs.Screen name="colors" options={{ title: 'Colors' }} />
-      <Tabs.Screen name="outfits" options={{ title: 'Outfits' }} />
-      <Tabs.Screen name="account" options={{ title: 'Account' }} />
-    </Tabs>
+    <View style={styles.root}>
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.headerSafe}>
+        <View style={styles.header}>
+          <Pressable onPress={() => router.navigate('/(tabs)')} accessibilityRole="button" accessibilityLabel="Swatchwell, Home">
+            <Image source={require('../../../assets/logo.png')} style={styles.logo} resizeMode="contain"/>
+          </Pressable>
+          <Pressable style={styles.trigger} accessibilityRole="button" accessibilityLabel="Open navigation" accessibilityState={{ expanded: open }} onPress={() => setOpen(true)}>
+            <View style={styles.line}/><View style={styles.line}/><View style={styles.line}/>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+      <Tabs screenOptions={{ headerShown: false, tabBarStyle: { display: 'none' } }}>
+        {['index','wardrobe','colors','outfits','account'].map((name,index) => <Tabs.Screen key={name} name={name} options={{title:destinations[index].title}}/>)}
+      </Tabs>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <View style={styles.overlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} accessibilityLabel="Close navigation"/>
+          <SafeAreaView edges={['top','right','left','bottom']} pointerEvents="box-none" style={styles.menuSafe}>
+            <View style={styles.panel} accessibilityViewIsModal>
+              <View style={styles.menuHeading}><Text style={styles.menuTitle}>Menu</Text><Pressable accessibilityRole="button" accessibilityLabel="Close navigation" onPress={() => setOpen(false)} style={styles.close}><Text style={styles.closeText}>×</Text></Pressable></View>
+              <ScrollView bounces={false} keyboardShouldPersistTaps="handled">
+                {destinations.map(({title,path}) => {
+                  const active = pathname === path.replace('/(tabs)', '') || (title === 'Home' && pathname === '/');
+                  return <Pressable key={path} accessibilityRole="button" accessibilityState={{selected:active}} style={[styles.item,active && styles.active]} onPress={() => {setOpen(false);router.navigate(path);}}>
+                    <Text style={styles.itemText}>{title}</Text><View style={styles.chevron}/>
+                  </Pressable>;
+                })}
+              </ScrollView>
+            </View>
+          </SafeAreaView>
+        </View>
+      </Modal>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  root:{flex:1,backgroundColor:'#F7F6F1'},
+  headerSafe:{backgroundColor:'#FBFAF7'},
+  header:{height:64,paddingHorizontal:20,flexDirection:'row',justifyContent:'space-between',alignItems:'center',borderBottomWidth:1,borderBottomColor:'#E5E1D8'},
+  logo:{width:154,height:42},
+  trigger:{width:44,height:44,borderWidth:1,borderColor:'#DED9CE',borderRadius:8,alignItems:'center',justifyContent:'center',gap:4,backgroundColor:'#FFFEFA'},
+  line:{width:19,height:1.6,backgroundColor:'#243247',borderRadius:1},
+  overlay:{flex:1,backgroundColor:'rgba(36,50,71,0.22)'},
+  menuSafe:{flex:1,paddingHorizontal:16,paddingTop:12,alignItems:'flex-end'},
+  panel:{width:'100%',maxWidth:330,maxHeight:'85%',backgroundColor:'#FFFEFA',borderRadius:12,padding:12,borderColor:'#E5E1D8',borderWidth:1,elevation:8,shadowColor:'#243247',shadowOpacity:.15,shadowRadius:20,shadowOffset:{width:0,height:8}},
+  menuHeading:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingLeft:12,borderBottomWidth:1,borderBottomColor:'#E5E1D8',marginBottom:6},
+  menuTitle:{fontSize:12,fontWeight:'600',color:'#756B5C',letterSpacing:1.4,textTransform:'uppercase'},
+  close:{width:44,height:44,alignItems:'center',justifyContent:'center'},
+  closeText:{fontSize:28,color:'#243247'},
+  item:{minHeight:50,paddingHorizontal:14,flexDirection:'row',alignItems:'center',justifyContent:'space-between',borderRadius:6},
+  active:{backgroundColor:'#EEEAE2'},
+  itemText:{fontSize:15,color:'#243247',fontWeight:'500'},
+  chevron:{height:8,width:8,borderTopWidth:1.5,borderRightWidth:1.5,borderColor:'#8C806D',transform:[{rotate:'45deg'}]},
+});

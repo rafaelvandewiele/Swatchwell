@@ -358,7 +358,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F7F6F1',
     paddingHorizontal: 23,
-    paddingTop: 66,
+    paddingTop: 28,
     paddingBottom: 36,
     gap: 12,
   },

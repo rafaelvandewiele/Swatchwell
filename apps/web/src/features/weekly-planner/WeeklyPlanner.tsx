@@ -1,3 +1,4 @@
+import { Icon } from "../../components/Icon";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ColorSeason } from "@swatchwell/color-engine";
 import { generateOutfits, isBaseTop } from "@swatchwell/outfit-engine";
@@ -440,9 +441,9 @@ export default function WeeklyPlanner({ isPremium, onSignIn, onOpenWardrobe, acc
       {userId && isPremium && <ProfileSelector state={styleState} disabled={loading||saving||generating}/>}
       <div className="weekly-planner-toolbar">
         <div className="weekly-planner-week-switch">
-          <button type="button" onClick={() => moveWeek(-1)} disabled={loading || saving || generating} aria-label={t("Previous week")}>←</button>
+          <button type="button" onClick={() => moveWeek(-1)} disabled={loading || saving || generating} aria-label={t("Previous week")}><Icon name="arrow-left"/></button>
           <strong>{formatWeekLabel(weekStart, language)}</strong>
-          <button type="button" onClick={() => moveWeek(1)} disabled={loading || saving || generating} aria-label={t("Next week")}>→</button>
+          <button type="button" onClick={() => moveWeek(1)} disabled={loading || saving || generating} aria-label={t("Next week")}><Icon name="arrow-right"/></button>
           <button type="button" onClick={() => setWeekStart(getWeekStartKey(new Date()))} disabled={loading || saving || generating}>{t("This week")}</button>
         </div>
         <div className="weekly-planner-actions">
