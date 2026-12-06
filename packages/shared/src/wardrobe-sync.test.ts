@@ -36,6 +36,14 @@ describe("cross-origin wardrobe synchronization",()=>{
     expect(await commitWardrobeMutation(store,{id:"trousers",previous:null,next:trousers})).toEqual([trousers,shirt]);
     expect(store.insert).toHaveBeenCalledTimes(1);
   });
+  it("notifies other devices when a photo changes but metadata is unchanged",async()=>{
+    const store:WardrobeStore={
+      read:vi.fn().mockResolvedValue({wardrobe:[shirt],updatedAt:"2026-12-06T10:00:00Z"}),
+      insert:vi.fn(),compareAndSwap:vi.fn().mockResolvedValue(true),
+    };
+    expect(await commitWardrobeMutation(store,{id:"shirt",previous:shirt,next:shirt,touch:true})).toEqual([shirt]);
+    expect(store.compareAndSwap).toHaveBeenCalledTimes(1);
+  });
   it("stops when the same garment changes during retry",async()=>{
     const store:WardrobeStore={
       read:vi.fn().mockResolvedValueOnce({wardrobe:[shirt],updatedAt:"2026-12-06T10:00:00Z"}).mockResolvedValueOnce({wardrobe:[{...shirt,name:"Remote"}],updatedAt:"2026-12-06T10:00:01Z"}),

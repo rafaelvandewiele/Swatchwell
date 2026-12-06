@@ -156,3 +156,5 @@
 @media(prefers-reduced-motion:reduce) {
   .app-shell .profile-progress>div>span { transition:none; }
 }
+
+.dashboard-sync-status {display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin:16px 0;color:#a33b35;font-size:13px;line-height:1.5;}

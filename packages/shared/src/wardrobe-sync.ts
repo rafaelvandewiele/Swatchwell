@@ -9,6 +9,8 @@ export interface WardrobeMutation {
   id: string;
   previous: unknown | null;
   next: unknown | null;
+  /** A replacement photo can change without altering its garment metadata. */
+  touch?: boolean;
 }
 
 export interface WardrobeStore {
@@ -58,7 +60,7 @@ export async function commitWardrobeMutation(store: WardrobeStore, change: Wardr
     const current = snapshot?.wardrobe ?? [];
     if (!Array.isArray(current)) throw new Error("Invalid cloud wardrobe.");
     const merged = mergeWardrobeMutation(current, change);
-    if (same(current, merged)) return merged;
+    if (same(current, merged) && !change.touch) return merged;
     if (!snapshot) {
       // A simultaneous first insert must never overwrite the existing row.
       if (await store.insert(merged, new Date().toISOString())) return merged;

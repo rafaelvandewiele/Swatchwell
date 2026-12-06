@@ -9,7 +9,7 @@ import { combineProductColours } from './photo-colours'
 import { supabase } from '../../lib/supabase'
 import { useI18n, translateCategory } from '../../lib/i18n'
 import { loadUserStyleData } from '../../lib/user-style-data'
-import { saveWardrobeMutation } from '../../lib/wardrobe-sync'
+import { assertWardrobeItemCurrent, saveWardrobeMutation } from '../../lib/wardrobe-sync'
 import { useStyleDataRefresh } from '../../lib/use-style-data-refresh'
 import { WardrobeSyncConflict, type WardrobeMutation } from '@swatchwell/shared'
 import { authHref } from '../../lib/routes'
@@ -418,6 +418,7 @@ export default function Wardrobe() {
       if (!userId) throw new Error(t('Sign in before saving wardrobe items.'))
       const imageKey = wardrobePhotoKeyAfterEdit(userId, id, existing?.imageKey, Boolean(draft.image))
       if (draft.image) {
+        if (existing) await assertWardrobeItemCurrent(userId,id,existing)
         await uploadWardrobePhoto(userId, id, draft.image)
       }
 
@@ -440,7 +441,7 @@ export default function Wardrobe() {
         ...(draft.purchasePrice.trim() !== "" ? { purchasePrice: Number(draft.purchasePrice) } : {}),
       }
 
-      await persist({ id, previous: existing ?? null, next: updated })
+      await persist({ id, previous: existing ?? null, next: updated, touch: Boolean(draft.image) })
       if (ownerRef.current !== userId) return
 
       if (draft.image) {
@@ -474,6 +475,7 @@ export default function Wardrobe() {
     setSaving(true)
     setError('')
     try {
+      await assertWardrobeItemCurrent(userId,item.id,item)
       await deleteWardrobePhoto(userId,item.id,item.imageKey)
       if (ownerRef.current !== userId) return
       clearDisplayedPhoto(item.id)
@@ -492,6 +494,7 @@ export default function Wardrobe() {
     setError('')
     try {
       // Keep the item available for retry if its photo cannot be removed.
+      await assertWardrobeItemCurrent(userId,item.id,item)
       await deleteWardrobePhoto(userId,item.id,item.imageKey)
       if (ownerRef.current !== userId) return
       clearDisplayedPhoto(item.id)

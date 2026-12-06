@@ -1,13 +1,13 @@
-import { commitWardrobeMutation, type WardrobeMutation } from '@swatchwell/shared';
+import { commitWardrobeMutation, mergeWardrobeMutation, type WardrobeMutation, type WardrobeStore } from '@swatchwell/shared';
 import { supabase } from './supabase';
 
 /** Keep the account verified and use the database revision as the write guard. */
-export async function saveWardrobeMutation(userId: string, change: WardrobeMutation): Promise<unknown[]> {
+async function wardrobeStore(userId: string): Promise<WardrobeStore> {
   const client = supabase;
   if (!client) throw new Error('Supabase is not configured.');
   const { data: { user }, error } = await client.auth.getUser();
   if (error || user?.id !== userId || !user.email_confirmed_at) throw new Error('The active account changed.');
-  return commitWardrobeMutation({
+  return {
     async read() {
       const { data, error: readError } = await client.from('user_style_data')
         .select('wardrobe,updated_at').eq('user_id',userId).maybeSingle();
@@ -31,5 +31,16 @@ export async function saveWardrobeMutation(userId: string, change: WardrobeMutat
       if (insertError) throw insertError;
       return true;
     },
-  },change);
+  };
 }
+
+export async function assertWardrobeItemCurrent(userId:string, id:string, previous:unknown): Promise<void> {
+  const store=await wardrobeStore(userId);
+  const snapshot=await store.read();
+  mergeWardrobeMutation(snapshot?.wardrobe ?? [],{id,previous,next:previous});
+}
+
+export async function saveWardrobeMutation(userId:string,change:WardrobeMutation): Promise<unknown[]> {
+  return commitWardrobeMutation(await wardrobeStore(userId),change);
+}
+
