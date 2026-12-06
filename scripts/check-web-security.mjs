@@ -38,8 +38,8 @@ function effectiveHeaders(rules,url){
   return out;
 }
 
-function securityChecks(source,htmlSource,routeSource){
-  const rules=parseHeaderRules(source),host="https://swatchwell.veyca.dev",checks=[];
+function securityChecks(source,htmlSource,routeSource,host){
+  const rules=parseHeaderRules(source),checks=[];
   const check=(name,pass)=>checks.push({name,pass:Boolean(pass)});
   const routeEntries=Object.fromEntries([...routeSource.matchAll(/^\s*"([^"]+)":\s*"([^"]+)",?\s*$/gm)].map(m=>[m[1],m[2]]));
   const pages=key=>{const match=routeSource.match(new RegExp("export const "+key+" = \\[([^\\]]+)\\] as const"));if(!match)throw Error("Missing "+key);return [...match[1].matchAll(/"([^"]+)"/g)].map(m=>m[1]);};
@@ -75,7 +75,9 @@ function securityChecks(source,htmlSource,routeSource){
 }
 
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
-const checks = securityChecks(read("../apps/web/public/_headers"),read("../apps/web/index.html"),read("../apps/web/src/lib/routes.ts"));
-for (const check of checks) test(check.name, () => assert.equal(check.pass, true));
+for (const host of ["https://swatchwell.app","https://swatchwell.veyca.dev"]) {
+  const checks = securityChecks(read("../apps/web/public/_headers"),read("../apps/web/index.html"),read("../apps/web/src/lib/routes.ts"),host);
+  for (const check of checks) test(host+" "+check.name, () => assert.equal(check.pass, true));
+}
 const invalid=["  Broken: x","/foo/**\n  Header: x","/*\n  Header: x\n  header: y","/*\n  Header: ","/*\n  Header: x\n/*\n  Header: y"].concat("/*\n  Header: "+"x".repeat(2001));
 for (const [index,source] of invalid.entries()) test("invalid header fixture "+index, () => assert.throws(()=>parseHeaderRules(source)));

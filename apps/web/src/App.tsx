@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import "./App.css";
+import { PRIMARY_SITE_ORIGIN } from "./lib/site-origins";
 import "./responsive-polish.css";
 import { Icon, type IconName } from "./components/Icon";
 import { NavigationDisclosure } from "./components/NavigationDisclosure";
@@ -257,7 +258,7 @@ function App() {
     let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (publicPage) {
       if (!canonical) { canonical = document.createElement("link"); canonical.rel = "canonical"; document.head.appendChild(canonical); }
-      canonical.href = "https://swatchwell.veyca.dev" + ROUTES[page];
+      canonical.href = PRIMARY_SITE_ORIGIN + ROUTES[page];
     } else canonical?.remove();
   }, [page,language,t]);
 

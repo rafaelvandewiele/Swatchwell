@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { supabase } from "../../lib/supabase";
 import { useI18n, type Language } from "../../lib/i18n";
 import { authHref, safeReturnPath } from "../../lib/routes";
+import { authCallbackUrl } from "../../lib/site-origins";
 import { BrandLink, SiteFooter, WardrobePreview, useMarketingText } from "../marketing/MarketingSite";
 import "./AuthPanel.css";
 
@@ -15,7 +16,7 @@ interface Props {
   onRecoveryComplete?: () => void;
   onSignOut?: () => void;
 }
-const callbackUrl = "https://swatchwell.veyca.dev/auth/callback";
+// Resolve the approved current production origin at submission time, not at module load.
 const errors: Record<string,string> = {
   invalid_credentials: "Invalid login credentials.",
   email_not_confirmed: "Email not confirmed.",
@@ -74,7 +75,7 @@ export default function AuthPanel({mode,accountId,returnPath,onLanguage,onRecove
     inFlight.current=true;setBusy(true);setError("");setMessage("");
     try{
       if(mode==="register"){
-        const {error:e}=await client.auth.signUp({email:email.trim(),password,options:{emailRedirectTo:callbackUrl,data:{first_name:firstName.trim(),last_name:lastName.trim(),preferred_language:language}}});
+        const {error:e}=await client.auth.signUp({email:email.trim(),password,options:{emailRedirectTo:authCallbackUrl(window.location.origin),data:{first_name:firstName.trim(),last_name:lastName.trim(),preferred_language:language}}});
         if(e)throw e;
         setPassword("");
         setMessage(t("Registration received. Check your email to verify your account."));
@@ -88,7 +89,7 @@ export default function AuthPanel({mode,accountId,returnPath,onLanguage,onRecove
         }
         // App redirects only after its verified-email session state changes.
       }else if(mode==="forgot"){
-        const {error:e}=await client.auth.resetPasswordForEmail(email.trim(),{redirectTo:callbackUrl+"?type=recovery"});
+        const {error:e}=await client.auth.resetPasswordForEmail(email.trim(),{redirectTo:authCallbackUrl(window.location.origin,true)});
         if(e)throw e;
         setMessage(t("If an account exists, a password reset link has been sent."));
       }else if(mode==="update"){

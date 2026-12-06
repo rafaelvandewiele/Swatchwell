@@ -1,12 +1,13 @@
 // Deliberate, anonymous production deployment smoke check; never writes data.
 import assert from "node:assert/strict";
 const url="https://uafuoobiouxscsqkkcep.supabase.co/functions/v1/wear-history-mutate";
-const origin="https://swatchwell.veyca.dev";
+const origins=["https://swatchwell.app","https://swatchwell.veyca.dev"];
 async function request(method,headers={},body){
  const response=await fetch(url,{method,headers,body,redirect:"error",signal:AbortSignal.timeout(12000)});
  const json=await response.json().catch(()=>null);
  return {status:response.status,headers:response.headers,json};
 }
+for (const origin of origins) {
 const preflight=await request("OPTIONS",{Origin:origin,"Access-Control-Request-Method":"POST","Access-Control-Request-Headers":"authorization,apikey,content-type"});
 assert.equal(preflight.status,204,"Allowed production CORS");
 assert.equal(preflight.headers.get("access-control-allow-origin"),origin);
@@ -21,4 +22,5 @@ assert.equal(noAuth.json?.error,"authentication_required");
 const get=await request("GET",{Origin:origin});
 assert.equal(get.status,405);
 assert.equal(get.json?.error,"method_not_allowed");
-console.log("PASS deployed wear Edge responds with production CORS, no-store, rejected foreign origin, authentication and method restrictions");
+console.log("PASS deployed wear Edge responds with production CORS, no-store, rejected foreign origin, authentication and method restrictions: "+origin);
+}

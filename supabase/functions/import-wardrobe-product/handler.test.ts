@@ -12,10 +12,10 @@ const html = () => new Response('<script type="application/ld+json">' + JSON.str
   "@type": "Product", name: "Blue striped shirt", color: "Light blue / white", brand: "Example", image: "/front.jpg",
 }) + "</script>", { headers: { "content-type": "text/html" } });
 const photo = () => new Response(jpegFixture(), { headers: { "content-type": "image/jpeg" } });
-function request(body: unknown = { url }, authorization = "Bearer test-user-token", method = "POST") {
+function request(body: unknown = { url }, authorization = "Bearer test-user-token", method = "POST", origin = "https://swatchwell.veyca.dev") {
   return new Request("https://example.supabase.co/functions/v1/import-wardrobe-product", {
     method,
-    headers: { Authorization: authorization, Origin: "https://swatchwell.veyca.dev", "Content-Type": "application/json" },
+    headers: { Authorization: authorization, Origin: origin, "Content-Type": "application/json" },
     body: method === "POST" ? JSON.stringify(body) : undefined,
   });
 }
@@ -72,7 +72,13 @@ describe("wardrobe product import HTTP handler", () => {
   it("handles preflight and retailer unavailability without exposing credentials or raw HTML", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(auth()).mockResolvedValueOnce(quota(true)).mockResolvedValueOnce(new Response("private response", {status:403}));
     const handler = createImportHandler(config, fetcher);
-    expect((await handler(request(undefined, "", "OPTIONS"))).status).toBe(204);
+    for (const origin of ["https://swatchwell.app","https://swatchwell.veyca.dev"]) {
+      const preflight = await handler(request(undefined, "", "OPTIONS", origin));
+      expect(preflight.status).toBe(204);
+      expect(preflight.headers.get("access-control-allow-origin")).toBe(origin);
+    }
+    const foreign = await handler(request(undefined, "", "OPTIONS", "https://swatchwell.app.attacker.invalid"));
+    expect(foreign.headers.get("access-control-allow-origin")).not.toBe("https://swatchwell.app.attacker.invalid");
     expect(fetcher).not.toHaveBeenCalled();
     const response = await handler(request());
     expect(response.status).toBe(422);
