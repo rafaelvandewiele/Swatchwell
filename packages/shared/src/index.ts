@@ -44,6 +44,7 @@ export interface ImportedProduct {
 export const PRODUCT_IMPORT_MESSAGES = {
   "daily_limit": "The daily import limit has been reached. You can still add clothes manually.",
   "rate_limited": "Too many import requests. Try again in a minute.",
+  "rights_not_verified": "Automatic import is paused for this shop until usage rights are verified. Keep the product link and add your own or authorised photo.",
   "unsupported_retailer": "This shop is not supported yet. You can still add the piece manually.",
   "authentication_required": "Sign in with a verified email address to import a product.",
   "invalid_url": "Enter a valid HTTPS product link.",
