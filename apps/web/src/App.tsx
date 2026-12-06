@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 
 import "./App.css";
+import "./responsive-polish.css";
+import { Icon, type IconName } from "./components/Icon";
+import { NavigationDisclosure } from "./components/NavigationDisclosure";
 
 import Wardrobe from "./features/wardrobe/Wardrobe";
 import OutfitGenerator from "./features/outfits/OutfitGenerator";
@@ -35,18 +38,18 @@ import {
 import { getSeasonLabel } from "./features/color-profile/color-profile";
 import { useI18n, translateCategory, type Language } from "./lib/i18n";
 
-const navigation: { name: Page; icon: string }[] = [
-  { name: "Overview", icon: "◫" },
-  { name: "My wardrobe", icon: "▤" },
-  { name: "Color analysis", icon: "◉" },
-  { name: "Outfits", icon: "◇" },
-  { name: "Weekly planner", icon: "▦" },
-  { name: "Wardrobe insights", icon: "▥" },
-  { name: "Travel capsule", icon: "✈" },
-  { name: "Shopping check", icon: "◇" },
-  { name: "Style profiles", icon: "≋" },
-  { name: "Outfit history", icon: "◷" },
-  { name: "Colour combinations", icon: "◈" },
+const navigation: { name: Page; icon: IconName }[] = [
+  { name: "Overview", icon: "overview" },
+  { name: "My wardrobe", icon: "wardrobe" },
+  { name: "Color analysis", icon: "palette" },
+  { name: "Outfits", icon: "outfits" },
+  { name: "Weekly planner", icon: "calendar" },
+  { name: "Wardrobe insights", icon: "chart" },
+  { name: "Travel capsule", icon: "travel" },
+  { name: "Shopping check", icon: "shopping" },
+  { name: "Style profiles", icon: "profiles" },
+  { name: "Outfit history", icon: "history" },
+  { name: "Colour combinations", icon: "combinations" },
 ];
 
 type WardrobeCategory =
@@ -72,7 +75,7 @@ interface DashboardWardrobeItem {
 function App() {
   const { t, language, setLanguage } = useI18n();
   const [page, setPage] = useState<Page>(() => initialAuthLink.callback ? "Auth callback" : pageFromPath(window.location.pathname));
-  const activeNav = navigation.some(item => item.name === page) ? page : "Overview";
+  const activeNav = page;
   const [recoveryMode, setRecoveryMode] = useState(initialAuthLink.recovery);
   const [callbackReady, setCallbackReady] = useState(!initialAuthLink.callback || !supabase);
   const [callbackError, setCallbackError] = useState(initialAuthLink.error);
@@ -366,6 +369,34 @@ function App() {
       onSignOut={() => { window.history.replaceState({}, "", ROUTES.Home); setPage("Home"); }}/>;
   }
 
+  const workspaceNavigation = (
+        <nav className="navigation" aria-label={t("MENU")}>
+          {navigation.map((item) => (
+            <button
+              key={item.name}
+              aria-current={page === item.name ? "page" : undefined}
+              className={`nav-item ${
+                activeNav === item.name ? "active" : ""
+              }`}
+              onClick={() => navigate(item.name)}
+              type="button"
+            >
+              <span className="nav-icon"><Icon name={item.icon}/></span>
+              <span className="nav-label">{t(item.name)}</span>
+              {isPremiumFeature(item.name) && !isPremium && premiumAccess !== "checking" ? <span className="nav-lock" aria-label={t("Premium subscription required")} role="img"><Icon name="lock"/></span> : null}
+            </button>
+          ))}
+        </nav>
+  );
+  const languageControl = (
+    <label className="top-language">
+      <span className="site-sr-only">{t("Preferred language")}</span>
+      <select aria-label={t("Preferred language")} value={language} onChange={(event) => void changeLanguage(event.target.value as Language)}>
+        <option value="nl">NL</option><option value="en">EN</option><option value="fr">FR</option><option value="de">DE</option>
+      </select>
+    </label>
+  );
+
   return (
     <div className="app-shell" key={page === "Confirm account deletion" ? "deletion-confirmation" : (authenticatedUserId ?? 'signed-out') + ':' + accountViewVersion}>
       <aside className="sidebar">
@@ -387,25 +418,9 @@ function App() {
 
         <div className="sidebar-label">{t("MENU")}</div>
 
-        <nav className="navigation">
-          {navigation.map((item) => (
-            <button
-              key={item.name}
-              aria-current={page === item.name ? "page" : undefined}
-              className={`nav-item ${
-                activeNav === item.name ? "active" : ""
-              }`}
-              onClick={() => navigate(item.name)}
-              type="button"
-            >
-              <span className="nav-icon">{item.icon}</span>
-              <span className="nav-label">{t(item.name)}</span>
-              {isPremiumFeature(item.name) && !isPremium && premiumAccess !== "checking" ? <span className="nav-lock" aria-label={t("Premium subscription required")}>🔒</span> : null}
-            </button>
-          ))}
-        </nav>
+        {workspaceNavigation}
 
-        <button className="settings-shortcut" type="button" aria-label={t("Settings")} title={t("Settings")} onClick={() => navigate("Settings")}>⚙</button>
+        <button className="settings-shortcut" type="button" aria-label={t("Settings")} title={t("Settings")} onClick={() => navigate("Settings")}><Icon name="settings"/></button>
 
         <div className="sidebar-bottom">
           <div className="sidebar-note">
@@ -416,7 +431,7 @@ function App() {
               type="button"
               onClick={() => navigate("Color analysis")}
             >
-              {t("Discover your palette")} <span>↗</span>
+              {t("Discover your palette")} <span><Icon name="arrow-up-right"/></span>
             </button>
           </div>
 
@@ -442,21 +457,27 @@ function App() {
 
       <main className="main-content">
         <header className="topbar">
-          <div className="breadcrumb">
-            {t("YOUR SPACE")} <span>/</span> {t(page).toUpperCase()}
-          </div>
-
+          <a className="mobile-workspace-brand" href="/dashboard" onClick={event => {
+            if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            navigate("Overview");
+          }}><img src="/logo.png" alt="Swatchwell"/></a>
           <div className="topbar-right">
-            <label className="top-language" aria-label={t("Preferred language")}>
-              <span aria-hidden="true">文</span>
-              <select value={language} onChange={(event) => void changeLanguage(event.target.value as Language)}>
-                <option value="nl">NL</option><option value="en">EN</option><option value="fr">FR</option><option value="de">DE</option>
-              </select>
-            </label>
-            <a className="dashboard-website" href="/">{marketingText(language,"website")} <span aria-hidden="true">↗</span></a>
+            <div className="desktop-workspace-tools">
+              {languageControl}
+              <a className="dashboard-website" href="/">{marketingText(language,"website")} <Icon name="arrow-up-right"/></a>
+            </div>
             <button className={authenticatedUserId ? "top-avatar" : "dashboard-sign-in"} onClick={openAccount} type="button" aria-label={authenticatedUserId ? t("Open profile") : t("Sign in")}>
               {authenticatedUserId ? profileInitial : t("Sign in")}
             </button>
+            <NavigationDisclosure key={page} className="workspace-disclosure" label={t("MENU")}>
+              {workspaceNavigation}
+              <div className="workspace-menu-utilities">
+                <button className="nav-item" type="button" onClick={() => navigate("Settings")} aria-current={page === "Settings" ? "page" : undefined}><span className="nav-icon"><Icon name="settings"/></span><span className="nav-label">{t("Settings")}</span></button>
+                <a className="nav-item" href="/"><span className="nav-icon"><Icon name="arrow-up-right"/></span><span className="nav-label">{marketingText(language,"website")}</span></a>
+                <div className="workspace-menu-language"><span>{t("Preferred language")}</span>{languageControl}</div>
+              </div>
+            </NavigationDisclosure>
           </div>
         </header>
 
@@ -476,7 +497,7 @@ function App() {
 
                 <p className="welcome-copy">
                   {t("A considered wardrobe. Colours that complement.")}
-                  <br className="desktop-break" />
+                  {" "}<br className="desktop-break" />
                   {t("A little more intention in everything you wear.")}
                 </p>
 
@@ -485,28 +506,17 @@ function App() {
                   onClick={() => navigate("Color analysis")}
                   type="button"
                 >
-                  {t("Explore your colours")} <span>↗</span>
+                  {t("Explore your colours")} <span><Icon name="arrow-up-right"/></span>
                 </button>
               </div>
 
-              <div className="hero-art">
-                <div className="hero-image">
-                  <div className="hero-circle circle-one" />
-                  <div className="hero-circle circle-two" />
-                  <div className="hero-circle circle-three" />
-
-                  <div className="hero-caption">
-                    <span>{t("THE ART OF")}</span>
-                    <strong>{t("PERSONAL STYLE")}</strong>
-                  </div>
-
-                  <div className="hero-number">№ 01 — 2026</div>
-                </div>
-
-                <span className="image-credit">
-                  {t("A MORE CONSIDERED WAY TO DRESS")}
-                </span>
-              </div>
+              <figure className="hero-art editorial-figure">
+                <img className="editorial-image" src="/style-editorial.svg" width="900" height="760" alt="" fetchPriority="high"/>
+                <figcaption className="editorial-caption">
+                  <div><span>{t("THE ART OF")}</span><strong>{t("PERSONAL STYLE")}</strong></div>
+                  <span>{t("A MORE CONSIDERED WAY TO DRESS")}</span>
+                </figcaption>
+              </figure>
             </section>
 
             <DashboardStart signedIn={Boolean(authenticatedUserId)} wardrobeReady={wardrobeCount > 0} colourReady={Boolean(season)} outfitReady={savedOutfitCount > 0} navigate={navigate}/>
@@ -579,7 +589,7 @@ function App() {
                   onClick={() => navigate("My wardrobe")}
                   type="button"
                 >
-                  {t("View wardrobe")} <span>↗</span>
+                  {t("View wardrobe")} <span><Icon name="arrow-up-right"/></span>
                 </button>
               </div>
 
@@ -663,7 +673,7 @@ function App() {
                       onClick={() => navigate("My wardrobe")}
                       type="button"
                     >
-                      {t("Add your first piece")} <span>↗</span>
+                      {t("Add your first piece")} <span><Icon name="arrow-up-right"/></span>
                     </button>
                   </div>
                 )}
@@ -694,7 +704,7 @@ function App() {
                   {season
                     ? t("View full palette")
                     : t("Discover your palette")}
-                  <span> ↗</span>
+                  <span> <Icon name="arrow-up-right"/></span>
                 </button>
               </div>
 

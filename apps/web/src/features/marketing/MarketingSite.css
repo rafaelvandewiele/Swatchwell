@@ -109,3 +109,13 @@
 .site-price-card { display:flex; flex-direction:column; align-items:stretch; }
 .site-price-card .site-price { margin-top:auto; padding-top:12px; }
 .site-price-card>p:not(.site-billing-note) { min-height:58px; }
+
+/* Editorial preview: a tactile, restrained wardrobe study rather than a generic UI illustration. */
+.site-preview { border-radius:12px; overflow:hidden; background:linear-gradient(145deg,#eee7dc,#e3dccf); box-shadow:0 22px 55px #3c332c12; }
+.site-preview-content { border-radius:7px; background:#fbf9f4; border:1px solid #fff9; }
+.site-preview-garment { border-radius:5px; background:radial-gradient(ellipse at 42% 20%,#f8f5ed,#e4ddd0); box-shadow:inset 0 0 0 1px #cec4b52e; }
+.site-preview-garment svg { filter:drop-shadow(0 6px 4px #302c282b); }
+.site-preview-palette { gap:3px; height:25px; overflow:hidden; border-radius:3px; }
+.site-feature-card,.site-pillars article,.site-price-card { border-radius:8px; }
+.site-button { border-radius:5px; }
+.site-button .ui-icon { color:inherit; width:16px; height:16px; }
