@@ -100,21 +100,36 @@ try{
  assert.ok((await owner.client.from("user_garment_wear_events").insert({user_id:owner.id,item_id:"direct",worn_on:day})).error);
  console.log("PASS real Auth, CORS, owner binding, Premium and direct-write restrictions");
  await nativeRace(owner);
+ const diagnostic=await connect();
+ const publication=(await diagnostic.query("select tablename from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename in ('user_weekly_plans','user_outfit_wear_events','user_garment_wear_events') order by tablename")).rows.map(x=>x.tablename);
+ const wal=(await diagnostic.query("show wal_level")).rows[0].wal_level;
+ console.log("Local Realtime publication:",JSON.stringify(publication),"WAL:",wal);
+ // Do not change the local publication here: its configuration is part of the test.
  const dates=Array.from({length:7},(_,i)=>({date:"2026-01-"+String(i+5).padStart(2,"0"),item_ids:["shared","planner-only"],worn_at:null,occasion:"Everyday",weather:"Any weather",pinned:false}));
  const plan=check(await owner.client.from("user_weekly_plans").insert({user_id:owner.id,week_start:day,days:dates}).select("id,plan_revision,days").single(),"save real plan");
  assert.equal(plan.plan_revision,0);
  const entryId=randomUUID();
  const mark={action:"planner_mark",expectedUserId:owner.id,expectedRevision:1,planId:plan.id,planRevision:0,wornOn:day,entryId,itemIds:dates[0].item_ids,name:"Local fixture"};
- let ownerEvents=0,foreignEvents=0;
- await subscribe(owner,"user_outfit_wear_events","user_id=eq."+owner.id,payload=>{if(payload.new.id===entryId)ownerEvents++;});
- await subscribe(other,"user_outfit_wear_events","user_id=eq."+owner.id,payload=>{if(payload.new.id===entryId)foreignEvents++;});
+ let ownerEvents=0,foreignEvents=0,allOwnerEvents=0,allForeignEvents=0;
+ await subscribe(owner,"user_outfit_wear_events","user_id=eq."+owner.id,payload=>{allOwnerEvents++;if(payload.new?.id===entryId)ownerEvents++;});
+ await subscribe(other,"user_outfit_wear_events","user_id=eq."+owner.id,payload=>{allForeignEvents++;if(payload.new?.id===entryId)foreignEvents++;});
  const marked=ok(await edge(owner,mark),"atomic mark");
  assert.equal(marked.entryId,entryId);assert.equal(marked.revision,2);
  for(let i=0;i<100&&ownerEvents===0;i++)await delay(100);
- assert.ok(ownerEvents>=1,"Owner must receive an actual Realtime change");
- await delay(400);assert.equal(foreignEvents,0,"Foreign subscriber must not receive owner's insert");
+ await delay(400);
+ const realtimeOk=ownerEvents>=1&&foreignEvents===0;
+ if(!realtimeOk){
+  const slots=(await diagnostic.query("select slot_type,plugin,active from pg_replication_slots order by slot_type,plugin")).rows;
+  console.log("Realtime diagnostic:",JSON.stringify({ownerEvents,foreignEvents,allOwnerEvents,allForeignEvents,publication,wal,slots}));
+ }
+ // Continue independent database and endpoint assertions even if the notification
+ // is missing. Report the Realtime failure after those checks have run.
  const readPlan=async()=>check(await owner.client.from("user_weekly_plans").select("id,plan_revision,days").eq("id",plan.id).single(),"read real plan");
  const worn=await readPlan();assert.equal(worn.plan_revision,1);assert.ok(worn.days[0].worn_at);
+ const ownerDirect=check(await owner.client.from("user_outfit_wear_events").select("id").eq("id",entryId).maybeSingle(),"owner direct RLS read");
+ assert.equal(ownerDirect?.id,entryId);
+ const foreignDirect=check(await other.client.from("user_outfit_wear_events").select("id").eq("id",entryId).maybeSingle(),"foreign direct RLS read");
+ assert.equal(foreignDirect,null);
  const owned=ok(await edge(owner,page(owner)),"owner garment page");
  assert.deepEqual(owned.rows.map(x=>x.item_id).sort(),["planner-only","shared"]);
  assert.deepEqual(ok(await edge(other,page(other)),"other garment page").rows,[]);
@@ -132,7 +147,7 @@ try{
  assert.equal(undone.revision,3);assert.equal((await readPlan()).days[0].worn_at,null);
  assert.deepEqual(ok(await edge(owner,page(owner)),"undo preserves manual garment").rows.map(x=>x.item_id),["shared"]);
  assert.deepEqual(ok(await edge(owner,page(owner,"outfit")),"undo removes only linked outfit").rows,[]);
- console.log("PASS real Edge, PostgREST, planner mark/undo, conflict, RLS and Realtime isolation");
+ console.log("PASS real Edge, PostgREST, planner mark/undo, conflict and RLS");
  check(await admin.from("profiles").update({premium_source:"none"}).eq("id",owner.id),"remove synthetic premium");
  assert.equal((await edge(owner,page(owner))).status,403);
  assert.equal((await edge(owner,{action:"garment_reset",expectedUserId:owner.id,expectedRevision:3})).status,403);
@@ -143,6 +158,10 @@ try{
   assert.deepEqual(remains,[],"cascade "+table);
  }
  console.log("PASS entitlement loss and account-deletion cascade");
+ assert.deepEqual(publication,["user_garment_wear_events","user_outfit_wear_events","user_weekly_plans"],"Missing wear-table publication");
+ assert.equal(wal,"logical","Local database must support logical replication");
+ assert.ok(realtimeOk,"Realtime failed: owner notification missing or foreign notification received");
+ console.log("PASS owner Realtime change delivery and foreign-account isolation");
 }catch(error){
  console.error("Native integration failed:",error?.message??String(error));
  process.exitCode=1;

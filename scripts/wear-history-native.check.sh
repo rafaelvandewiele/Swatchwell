@@ -53,4 +53,13 @@ npm install --prefix "$runtime" --ignore-scripts --no-audit --no-fund @supabase/
 export SWATCHWELL_NATIVE_WEAR_TEST=1 SWATCHWELL_WEAR_TEST_RUNTIME="$runtime"
 export SWATCHWELL_LOCAL_URL="$API_URL" SWATCHWELL_LOCAL_DB_URL="$DB_URL"
 export SWATCHWELL_LOCAL_ANON_KEY="$ANON_KEY" SWATCHWELL_LOCAL_SERVICE_KEY="$SERVICE_ROLE_KEY"
-node "$GITHUB_WORKSPACE/scripts/wear-history-native.check.mjs"
+if ! node "$GITHUB_WORKSPACE/scripts/wear-history-native.check.mjs"; then
+  # Only the disposable project containers; do not dump keys, request payloads,
+  # connection strings, complete logs or logs from unrelated projects.
+  project_id="$(sed -n 's/^project_id = "\([^"]*\)".*/\1/p' supabase/config.toml | head -n 1)"
+  if [ -n "$project_id" ]; then
+    container="supabase_realtime_$project_id"
+    docker logs --tail 120 "$container" 2>&1 | grep -Ei 'replication|publication|WAL|postgres changes|subscription|error' | sed -E 's#(postgres(ql)?://)[^[:space:]]+#\1[redacted]#g;s#eyJ[A-Za-z0-9._-]+#[redacted-token]#g' | cut -c1-300 | tail -n 25 || true
+  fi
+  exit 1
+fi
