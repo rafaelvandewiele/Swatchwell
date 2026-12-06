@@ -1,6 +1,6 @@
 # Synchronize already applied database migrations
 
-Verified 6 December 2026 against `supabase_migrations.schema_migrations`. All four files below match the recorded SQL statements exactly (ignoring trailing whitespace).
+Verified 6 December 2026 against `supabase_migrations.schema_migrations`. All five files below match the recorded SQL statements exactly, ignoring surrounding whitespace.
 
 | Migration | Current production state | Original PR |
 | --- | --- | --- |
@@ -8,11 +8,12 @@ Verified 6 December 2026 against `supabase_migrations.schema_migrations`. All fo
 | 20261205160438_atomic_billing_projection | Applied | #43 |
 | 20261205160727_guard_billing_reminder_marker | Applied | #43 |
 | 20261206091351_require_verified_email_for_admin_privileges | Applied | #51 |
+| 20261206095438_atomic_wear_history_release | Applied | #50 |
 
-These files record changes that are already active in Supabase. They are **not a new production migration rollout**. Do not execute them again manually. The existing billing RPCs are additive and the legacy deployed Edge Functions have not been replaced by the pending #43 implementation.
+These are existing production migrations, not a new rollout. Do not execute them again manually. PR #50 was merged at 7ca7ae9 and its frontend is live. The actual atomic wear migration was then applied with exact historical-row comparison and permission checks inside the transaction. This PR records its real migration timestamp rather than inventing a second migration.
 
-The repository main branch currently lacks these four entries. Copying the three #43 SQL blobs into #51 keeps database migration history separate from the pending Stripe application code, and avoids making synchronization contingent on billing release approval. All corresponding files in #43 are byte-identical to these copies, so they should not require content conflict resolution when that branch is eventually merged. Check the actual merge diff before proceeding.
+The other four migrations were already applied before PR #50. The existing billing RPCs are additive; the legacy deployed billing Edge Functions have not been replaced by #43. No pending Stripe runtime code is included. The three corresponding SQL files in #43 are identical.
 
-Prior verification: storage policy and billing projection/reminder functions were applied and checked with rollback fixtures on 5 December; verified administrator email checks passed 6 December, with no remaining fixture accounts. No customer data changes are introduced by this repository-only sync. Main still requires the normal reviewed merge; do not bypass CI or branch protection.
+Production verification: five weekly plans, eight historical garment rows, five historical outfits preserved exactly; no inferred contribution or planner links; write switch enabled, direct authenticated garment/outfit writes revoked, service-only RPC grants verified. All three Premium profiles can read revision and both wear pages; all existing records readable. One verified Premium admin, one active subscription, one subscription-sourced Premium profile preserved. No production customer mutations or Stripe actions during verification.
 
-The historical migration ledger predates some older manually applied SQL; the four-file comparison is a reconciliation of the currently tracked live entries, not proof of a complete clean-room schema reconstruction. No new paid service, Stripe configuration change or GitHub-hosted CI is needed.
+The historical ledger predates some older manually applied SQL; the five-file reconciliation is not proof of a complete clean-room schema reconstruction. Merge normally; no branch protection or CI bypass.

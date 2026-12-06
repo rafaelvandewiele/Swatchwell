@@ -722,15 +722,15 @@ function App() {
         )}
 
         {page === "My wardrobe" && <Wardrobe />}
-        {page === "Outfits" && <OutfitGenerator isPremium={isPremium} />}
+        {page === "Outfits" && <OutfitGenerator isPremium={isPremium} accountId={authenticatedUserId} />}
         {isPremiumFeature(page) && (
           <PremiumFeatureGate key={page + ":" + premiumAccess + ":" + accountViewVersion} feature={page} access={premiumAccess} accountId={authenticatedUserId} onSignIn={openAccount} onRetry={refreshPremiumAccess}>
-            {page === "Outfit history" && <OutfitHistory isPremium={isPremium} onSignIn={openAccount} />}
+            {page === "Outfit history" && <OutfitHistory isPremium={isPremium} onSignIn={openAccount} accountId={authenticatedUserId} />}
             {page === "Travel capsule" && <TravelCapsule isPremium={isPremium} />}
             {page === "Shopping check" && authenticatedUserId && <ShoppingCheck accountId={authenticatedUserId} />}
             {page === "Style profiles" && authenticatedUserId && <StyleProfilesPage accountId={authenticatedUserId} />}
-            {page === "Wardrobe insights" && <WardrobeInsights isPremium={isPremium} onSignIn={openAccount} />}
-            {page === "Weekly planner" && <WeeklyPlanner isPremium={isPremium} onSignIn={openAccount} onOpenWardrobe={() => navigate("My wardrobe")} />}
+            {page === "Wardrobe insights" && <WardrobeInsights isPremium={isPremium} onSignIn={openAccount} accountId={authenticatedUserId} />}
+            {page === "Weekly planner" && <WeeklyPlanner isPremium={isPremium} accountId={authenticatedUserId} onSignIn={openAccount} onOpenWardrobe={() => navigate("My wardrobe")} />}
             {page === "Colour combinations" && <ColorCombinations />}
           </PremiumFeatureGate>
         )}
