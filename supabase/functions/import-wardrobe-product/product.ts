@@ -43,7 +43,7 @@ function hasType(entry: RecordValue, type: string) {
 }
 function products(value: unknown): RecordValue[] {
   const result: RecordValue[] = [];
-  const queue = list(value);
+  const queue = [...list(value)];
   let count = 0;
   while (queue.length && count++ < 250) {
     const next = queue.shift();
@@ -213,7 +213,7 @@ function candidateIdentity(value: string, page: URL): string | null {
   } catch { return null; }
 }
 const photoUrlFields = ["contentUrl","src","url","imageUrl","image_url","originalSrc","original_src"] as const;
-const photoLabelFields = ["alt","altText","alt_text","imageAlt","image_alt","caption","imageCaption","image_caption","view","viewType","view_type","imageView","image_view","imageType","image_type","shotType","shot_type","role","imageRole","image_role"] as const;
+const photoLabelFields = ["alt","altText","alt_text","imageAlt","image_alt","caption","imageCaption","image_caption","view","viewType","view_type","imageView","image_view","imageType","image_type","shotType","shot_type","photoType","photo_type","viewAngle","view_angle","angle","presentation","role","imageRole","image_role"] as const;
 function imageValue(value: unknown): string {
   const entry = record(value);
   if (!entry) return clean(value, 2048);
@@ -224,20 +224,60 @@ function imageValue(value: unknown): string {
 function photoViewLabel(value:unknown):string{
   const text=clean(value,160);
   const direction=normalize(text).replace(/[_-]+/g," ").trim();
-  if(/^(?:front|front view|frontal|frontal view|face|voorkant|voorzijde|vooraanzicht|vorderansicht|fronte|vista frontal|vista frontale|vue de face)$/.test(direction))return "front view";
+  if(/^(?:front|front view|frontal|frontal view|face|voorkant|voorzijde|vooraanzicht|vorderansicht|fronte|vista frontal|vista frontale|vue de face|face avant)$/.test(direction))return "front view";
   if(/^(?:back|rear|back view|rear view|achterkant|achteraanzicht|ruckansicht|dos|vue de dos|vista trasera|vista posteriore)$/.test(direction))return "back view";
   if(/^(?:side|side view|profile|side profile|zijkant|zijaanzicht|seitenansicht|vue de cote|vista laterale)$/.test(direction))return "side view";
   return text;
 }
-const explicitViewFields = new Set(["view","viewType","view_type","imageView","image_view"]);
+const explicitViewFields = new Set(["view","viewType","view_type","imageView","image_view","viewAngle","view_angle","angle"]);
+function explicitPhotoFlags(entry: RecordValue): string[] {
+  // False, missing, or arbitrary values are not proof of a model-free photo.
+  const onBody=["isOnModel","is_on_model","isModelImage","is_model_image","isMannequinVisible","is_mannequin_visible"].some(key=>entry[key]===true);
+  const standalone=["isPackshot","is_packshot","isFlatLay","is_flat_lay"].some(key=>entry[key]===true);
+  return [onBody?"on model":"",standalone?"product only":""].filter(Boolean);
+}
 function imageDescription(value: unknown, includeGeneral = true): string {
   const entry = record(value);
   if (!entry) return "";
-  return [...photoLabelFields.map(key => explicitViewFields.has(key)?photoViewLabel(entry[key]):entry[key]), ...(includeGeneral ? [entry.name, entry.description, entry.alternateName] : [])]
+  return [...explicitPhotoFlags(entry),...photoLabelFields.map(key => explicitViewFields.has(key)?photoViewLabel(entry[key]):entry[key]), ...(includeGeneral ? [entry.name, entry.description, entry.alternateName] : [])]
     .map(part => clean(part, 160)).filter(Boolean).join(" ").slice(0, 400);
 }
 const galleryDataAttributes = ["data-images","data-gallery","data-image-gallery","data-media","data-product-gallery","data-product-media"] as const;
 const galleryImageAttributes = ["src","data-src","data-lazy-src","data-original","data-zoom-image","data-large-image","data-hires","data-full-image","data-full-src","data-zoom-src","data-image","data-image-url","data-image-src","data-original-src","data-zoom-url","data-image-large","data-image-full","data-src-large","data-lazy","data-lazyload","data-full","data-large","data-hi-res"] as const;
+// Read the URL token before its descriptors. Commas inside a published
+// URL (for example auto=compress,format) are not candidate separators.
+// This follows the URL-token boundary in the HTML srcset algorithm.
+function srcsetUrls(value:string):string[]{
+  const urls:string[]=[];
+  let i=0;
+  while(i<value.length&&urls.length<100){
+    while(i<value.length&&/[\s,]/.test(value[i]))i++;
+    const start=i;
+    while(i<value.length&&!/\s/.test(value[i]))i++;
+    const token=value.slice(start,i);
+    if(!token)break;
+    const url=token.replace(/,+$/,"");
+    if(url&&url.length<=2048)urls.push(url);
+    if(token.endsWith(","))continue;
+    while(i<value.length&&value[i]!==",")i++;
+    if(i<value.length)i++;
+  }
+  return urls;
+}
+function imageTagDescription(tag:string,attr:Record<string,string>):string{
+  const isImage=/^<img\b/i.test(tag);
+  const flags=explicitPhotoFlags({
+    isOnModel:attr["data-is-on-model"]==="true",
+    isModelImage:attr["data-is-model-image"]==="true",
+    isMannequinVisible:attr["data-mannequin-visible"]==="true"||attr["data-is-mannequin-visible"]==="true",
+    isPackshot:attr["data-is-packshot"]==="true",
+    isFlatLay:attr["data-is-flat-lay"]==="true"
+  });
+  return [...flags,isImage?attr.alt:undefined,isImage?attr.title:undefined,attr["data-alt"],attr["data-image-alt"],
+    photoViewLabel(attr["data-view"]),photoViewLabel(attr["data-view-type"]),photoViewLabel(attr["data-image-view"]),photoViewLabel(attr["data-view-angle"]),
+    attr["data-image-type"],attr["data-image-role"],attr["data-image-caption"],attr["data-alt-text"],attr["data-shot-type"],attr["data-photo-type"],attr["data-presentation"]]
+    .map(value=>clean(value,120)).filter(Boolean).join(" ").slice(0,400);
+}
 // Descriptions enrich already accepted URLs, never introduce other products.
 // Do not use page titles, product descriptions, nearby images or gallery order
 // as evidence of whether a particular photo includes a model.
@@ -266,12 +306,10 @@ function collectImageHints(page: URL, candidates: string[], objects: unknown[] =
       else if (key === "og:image:alt") add(lastOgImage, clean(attr.content, 400));
       continue;
     }
-    const isImage=/^<img\b/i.test(match[0]);
-    const description = [isImage?attr.alt:undefined, isImage?attr.title:undefined, attr["data-alt"], attr["data-image-alt"], photoViewLabel(attr["data-view"]), photoViewLabel(attr["data-view-type"]), attr["data-image-type"], attr["data-image-role"], attr["data-image-caption"], attr["data-alt-text"], photoViewLabel(attr["data-image-view"]), attr["data-shot-type"]]
-      .map(value => clean(value, 120)).filter(Boolean).join(" ").slice(0, 400);
+    const description=imageTagDescription(match[0],attr);
     if (!description) continue;
     for (const key of [...galleryImageAttributes,"href"]) add(attr[key] ?? "", description);
-    for (const key of ["srcset", "data-srcset"]) for (const item of (attr[key] ?? "").split(",")) add(item.trim().split(/\s+/)[0], description);
+    for (const key of ["srcset","data-srcset"]) for (const value of srcsetUrls(attr[key]??"")) add(value,description);
   }
   // Many galleries attach photo-specific labels to opaque URLs in inert
   // JSON, rather than to HTML img attributes. Enrich ONLY already accepted
@@ -657,7 +695,7 @@ function embeddedSkuGallery(html:string,page:URL,matches?: (url:URL)=>boolean):R
     for(const key of galleryDataAttributes){
       if(attr[key])json(attr[key]);
     }
-    const hint=[/^<img\b/i.test(match[0])?attr.alt:undefined,attr["data-alt"],attr["data-image-alt"],photoViewLabel(attr["data-view"]),photoViewLabel(attr["data-view-type"]),attr["data-image-type"],attr["data-image-role"],attr["data-image-caption"],attr["data-alt-text"],photoViewLabel(attr["data-image-view"]),attr["data-shot-type"]].map(value=>clean(value,120)).filter(Boolean).join(" ");
+    const hint=imageTagDescription(match[0],attr);
     for(const key of galleryImageAttributes){
       if(attr[key])accept(attr[key],hint);
     }
@@ -683,10 +721,7 @@ function galleryImageValues(html: string): string[] {
       if (attr[key]) values.push(attr[key]);
     }
     for (const key of ["srcset","data-srcset"]) {
-      if (attr[key]) for (const entry of attr[key].split(",")) {
-        const value = entry.trim().split(/\s+/)[0];
-        if (value) values.push(value);
-      }
+      if(attr[key])values.push(...srcsetUrls(attr[key]));
     }
   }
   return values;
@@ -794,17 +829,20 @@ function collectLinkedImages(value: unknown,page:URL,definitions:Map<string,Reco
     if(!node) continue;
     if(hasType(node,"ImageObject")) {
       const key = localImageKey(node["@id"],page);
-      if(key) definitions.set(key,definitions.has(key) ? null : node);
+      const src=imageValue(node);
+      if(key) definitions.set(key,definitions.has(key)||!src||localImageKey(src,page) ? null : node);
     }
     // Only the explicit graph, not arbitrary related-product subtrees.
     if(node["@graph"]) queue.push(node["@graph"]);
   }
 }
 function resolveLinkedImage(value: unknown,page:URL,definitions:Map<string,RecordValue|null>):unknown {
-  const entry = record(value);
-  if(!entry || imageValue(entry)) return value;
-  const key = localImageKey(entry["@id"],page);
-  return (key ? definitions.get(key) : undefined) ?? value;
+  const entry=record(value);
+  const direct=imageValue(value);
+  // A local fragment is a graph reference, never a request to the PDP.
+  const key=localImageKey(direct,page)??(!direct?localImageKey(entry?.["@id"],page):null);
+  if(key)return definitions.get(key)??null;
+  return value;
 }
 
 // UNIQLO exposes the selected colour in its public product URL. Recognise

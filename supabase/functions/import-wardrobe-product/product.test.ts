@@ -612,3 +612,42 @@ describe("explicit photo direction fields",()=>{
     expect(parseProduct(ld(known)+data,page)?.imageUrls).toEqual([front,back,known]);
   });
 });
+
+
+describe("explicit presentation flags, graph arrays and responsive URL tokens",()=>{
+  const page=new URL("https://www.brooklyn.be/products/oxford-shirt");
+  const abs=(name:string)=>new URL(name,page).href;
+  const ld=(value:unknown)=>'<script type="application/ld+json">'+JSON.stringify(value)+'</script>';
+  const garment=(images:unknown)=>({"@type":"Product",name:"Blue Oxford shirt",url:page.href,image:images});
+  it("uses explicit model and packshot booleans, with visible-model evidence winning over a conflicting packshot flag",()=>{
+    const html=ld(garment([
+      {src:"/opaque-model.jpg",isPackshot:true,isMannequinVisible:true,viewAngle:"front"},
+      {src:"/opaque-rear.jpg",is_flat_lay:true,view_angle:"back"},
+      {src:"/opaque-front.jpg",is_packshot:true,photoType:"product only",imageView:"face avant"},
+      {src:"/opaque-unknown.jpg",isOnModel:false}
+    ]));
+    expect(parseProduct(html,page)?.imageUrls).toEqual(["/opaque-front.jpg","/opaque-rear.jpg","/opaque-unknown.jpg","/opaque-model.jpg"].map(abs));
+  });
+  it("reads the same explicit flags on HTML gallery tags, without promoting an unassociated image",()=>{
+    const html=ld(garment(["/opaque-a.jpg","/opaque-b.jpg"]))+
+      '<img src="/opaque-a.jpg" data-is-on-model="true" data-view-angle="front">'+
+      '<img src="/opaque-b.jpg" data-is-packshot="true" data-view-angle="front">'+
+      '<img src="/wrong-product.jpg" data-is-packshot="true">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual(["/opaque-b.jpg","/opaque-a.jpg"].map(abs));
+  });
+  it("resolves string and object ImageObject references from a top-level JSON-LD array without consuming it during product selection",()=>{
+    const data=[garment(["#model",{"@id":"#studio"},"#unknown","#duplicate"]),
+      {"@type":"ImageObject","@id":"#model",contentUrl:"/opaque-model.jpg",isOnModel:true},
+      {"@type":"ImageObject","@id":"#studio",contentUrl:"/opaque-front.jpg",isPackshot:true,viewAngle:"front"},
+      {"@type":"ImageObject","@id":"#duplicate",contentUrl:"/wrong.jpg"},
+      {"@type":"ImageObject","@id":"#duplicate",contentUrl:"/other.jpg"}
+    ];
+    expect(parseProduct(ld(data),page)?.imageUrls).toEqual(["/opaque-front.jpg","/opaque-model.jpg"].map(abs));
+  });
+  it("preserves literal commas in srcset URLs and uses the largest published same-image rendition",()=>{
+    const small="/ART123456_blue_front.jpg?auto=compress,format&width=800";
+    const large=small.replace("800","1800");
+    const html=ld(garment(small))+'<img srcset="'+small+' 800w, '+large+' 1800w" alt="Product only, front view">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([abs(large)]);
+  });
+});
