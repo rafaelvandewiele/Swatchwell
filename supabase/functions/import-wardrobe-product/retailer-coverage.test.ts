@@ -76,7 +76,7 @@ function fileEvidence(value:string,retailer:string,page?:URL){
   let name=u.pathname.split("/").pop()??"";
   try{name=decodeURIComponent(name);}catch{/* invalid encoding */}
   const sku=retailer==="tyrwhitt"?page?.pathname.match(/\/([a-z][a-z0-9]{3,15})\.html$/i)?.[1]:undefined;
-  const uniqlo=retailer==="uniqlo"&&/goods_\d{2}_\d{5,}\.(?:jpe?g|png|webp)$/i.test(name);
+  const uniqlo=retailer==="uniqlo"&&/goods_\d{2}_\d{5,}(?:_3x4)?\.(?:jpe?g|png|webp)$/i.test(name);
   const c=classifyPhoto(name,sku,[],uniqlo,retailer==="tyrwhitt"&&!!sku);
   // Filename evidence only, not a visual/pixel-level model detector.
   const label=c.score<0?"excluded":c.onBody?"model_label":c.score>=200?"standalone_label":c.score===130?"front_unverified":"unknown";
@@ -134,6 +134,29 @@ describe.skipIf(process.env.SWATCHWELL_RETAILER_COVERAGE !== "1")("public retail
           if (hosts.size >= 12) break;
         }
         console.info("COVERAGE_HOSTS",JSON.stringify({id,hosts:[...hosts]}));
+        if(!discovery&&["pmelegend","brooklyn"].includes(id)){
+          // Bounded evidence about exact published gallery paths, not raw HTML,
+          // tracking data, signatures or speculative image URLs.
+          const page=new URL(String(input));
+          const code=id==="pmelegend"?page.pathname.match(/-([a-z]{3}\d{6,9}-\d{3,6})\/?$/i)?.[1]:page.pathname.match(/-(\d{2,8})\/?$/)?.[1];
+          if(code){
+            const normalized=html.replace(/&amp;/gi,"&").replace(/\\u002f/gi,"/").replace(/\\u0026/gi,"&").replace(/\\\//g,"/");
+            const paths=new Map<string,object>();
+            const relevant=new RegExp(code.replace(/[-]/g,"\\-")+"[_-]","i");
+            for(const match of normalized.matchAll(/(?:https?:\/\/[a-z0-9.-]+)?\/[^"'<>\\\s]{1,1700}\.(?:jpe?g|png|webp)(?:\?[^"'<>\\\s]{0,800})?/gi)){
+              if(paths.size>=60)break;
+              try{
+                const url=new URL(match[0],page);
+                if(!retailerUrl(url.href,id,true)||!relevant.test(decodeURIComponent(url.pathname)))continue;
+                const keys=[...url.searchParams.keys()].slice(0,12);
+                const sizes=Object.fromEntries(["w","h","width","height","sw","sh"].filter(key=>/^\d{1,5}$/.test(url.searchParams.get(key)??"")).map(key=>[key,url.searchParams.get(key)]));
+                const path=url.pathname.slice(0,500);
+                paths.set(url.hostname+path+JSON.stringify(sizes),{host:url.hostname,path,keys,sizes});
+              }catch{/* malformed URL */}
+            }
+            console.info("COVERAGE_GALLERY",JSON.stringify({id,code,truncated,paths:[...paths.values()]}));
+          }
+        }
         if (truncated) console.info("HTML byte limit reached; exact product identity required");
         return replay(response,bytes);
       }
