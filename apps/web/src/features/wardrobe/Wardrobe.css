@@ -558,3 +558,6 @@
 .wardrobe-retailer-details { border-top: 1px solid var(--border, #dedbd4); padding-top: 9px; }
 .wardrobe-retailer-details summary { font-size: 12px; font-weight: 600; cursor: pointer; }
 .wardrobe-retailer-list { max-height: 145px; overflow-y: auto; font-size: 11px; line-height: 1.65; color: #777165; }
+
+.wardrobe-local-file { margin-top: 10px; }
+.wardrobe-local-file input[type=file] { width: 100%; }
