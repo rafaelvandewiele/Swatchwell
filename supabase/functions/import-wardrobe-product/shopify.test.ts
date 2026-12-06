@@ -83,3 +83,34 @@ it("ranks explicit image-to-variant mappings without guessing a shared parent ga
   expect(parseShopifyProduct(data,url)?.imageUrls).toEqual(["https://cdn.shopify.com/blue-packshot-front.jpg","https://cdn.shopify.com/blue.jpg"]);
   expect(parseShopifyProduct(data,new URL(url.href.replace("102","999")))?.imageUrls).toEqual([]);
 });
+
+
+describe("verified Dstrezzed colour-specific flatshot galleries",()=>{
+  const page=new URL("https://www.dstrezzed.com/products/ben-polo");
+  const root="//cdn.shopify.com/s/files/1/0123/4567/8910/files/";
+  const url=(colour:string,view:string)=>root+"406815_"+colour+"_"+view+".jpg?v=1796560000";
+  const front=url("107","2_halfbody_front_1"),flat=url("107","8_flatshot"),navy=url("627","2_halfbody_front_1"),navyFlat=url("627","8_flatshot");
+  const data={id:12345,handle:"ben-polo",title:"Ben Polo",type:"Polo",vendor:"Dstrezzed",
+    options:[{name:"Colour",position:1,values:["Silver Birch","Navy"]},{name:"Size",position:2,values:["S","M"]}],
+    variants:[{id:101,options:["Silver Birch","S"],featured_image:{src:front}},{id:102,options:["Silver Birch","M"],featured_image:{src:front}},
+      {id:201,options:["Navy","S"],featured_image:{src:navy}}],
+    featured_image:front,images:[front,url("107","3_fullbody_front"),url("107","4_fullbody_back"),flat,url("107","9_detail"),navy,navyFlat]};
+  const abs=(value:string)=>new URL(value,page).href;
+  it("uses the published default colour's flatshot, not another colour or a detail",()=>{
+    expect(parseShopifyProduct(data,page)?.imageUrls).toEqual([flat,front,url("107","3_fullbody_front"),url("107","4_fullbody_back")].map(abs));
+    expect(parseShopifyProduct(data,new URL(page.href+"?variant=201"))?.imageUrls).toEqual([navyFlat,navy].map(abs));
+    expect(parseShopifyProduct(data,new URL(page.href+"?variant=999"))?.imageUrls).toEqual([]);
+  });
+  it("does not invent a default photo for generic opaque filenames or accept conflicting colour associations",()=>{
+    const wrong={...data,images:[front,{src:flat,variant_ids:[201]},navy,navyFlat]};
+    expect(parseShopifyProduct(wrong,page)?.imageUrls).toEqual([abs(front)]);
+    const generic={...data,featured_image:root+"image.jpg",variants:[{id:1,options:["Silver Birch"],featured_image:{src:root+"image.jpg"}},{id:2,options:["Navy"],featured_image:{src:navy}}],images:[root+"image.jpg",flat,navyFlat]};
+    expect(parseShopifyProduct(generic,page)?.imageUrls).toEqual([]);
+  });
+  it("only requests the verified flatshot bytes from the public product route",async()=>{
+    const get=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(JSON.stringify(data),{headers:{"content-type":"application/json"}}))
+      .mockResolvedValueOnce(new Response(jpegFixture(),{headers:{"content-type":"image/jpeg"}}));
+    expect((await fetchRetailerProduct(retailerUrl(page.href)!,get)).image?.contentType).toBe("image/jpeg");
+    expect(get.mock.calls.map(call=>call[0])).toEqual([page.href+".js",abs(flat)]);
+  });
+});

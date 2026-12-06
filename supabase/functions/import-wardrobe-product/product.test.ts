@@ -411,3 +411,33 @@ describe("standalone evidence outranks ambiguous front views",()=>{
     expect(parseProduct(ld([absolute("halfbody_front_3.jpg")]),page)?.imageUrls).toEqual([absolute("halfbody_front_3.jpg")]);
   });
 });
+
+
+describe("UNIQLO exact article original resolution",()=>{
+  const page=new URL("https://www.uniqlo.com/be/en/products/E486578-000/00?colorDisplayCode=65");
+  const root="https://image.uniqlo.com/UQ/ST3/eu/imagesgoods/486578/item/";
+  const source=root+"eugoods_65_486578_3x4.jpg";
+  const ld=(images:unknown)=>'<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Oxford shirt",url:page.href,image:images})+'</script>';
+  it("prefers the original published file over its 600px rendition",()=>{
+    expect(parseProduct(ld([source+"?width=600",root+"eugoods_01_486578_3x4.jpg?width=600"]),page)?.imageUrls).toEqual([source]);
+  });
+  it("does not remove unknown content selectors or change the colour and article",()=>{
+    expect(parseProduct(ld([source+"?width=600&view=1"]),page)?.imageUrls).toEqual([source+"?width=600&view=1"]);
+  });
+});
+
+
+describe("Bel&Bo Magento source recovery",()=>{
+  const page=new URL("https://www.bel-bo.be/nl/bruin-jeanshemd-met-strik-en-studs-1203133.html");
+  const original="/media/catalog/product/1/2/1203133-a-1795129921.jpg";
+  const cache=original.replace("/product/","/product/cache/6b78ac9ed927a3c2db42a3c84dab4ce5/");
+  const ld=(image:string)=>'<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Bruin jeanshemd",url:page.href,image})+'</script>';
+  const abs=(value:string)=>new URL(value,page).href;
+  it("tries the same full-resolution source before its observed generated thumbnail",()=>{
+    expect(parseProduct(ld(cache),page)?.imageUrls).toEqual([abs(original),abs(cache)]);
+  });
+  it("does not rewrite an unknown path or a content-selecting query",()=>{
+    expect(parseProduct(ld(cache+"?view=1"),page)?.imageUrls).toEqual([abs(cache+"?view=1")]);
+    expect(parseProduct(ld("https://other.example"+cache),page)?.imageUrls).toEqual([]);
+  });
+});
