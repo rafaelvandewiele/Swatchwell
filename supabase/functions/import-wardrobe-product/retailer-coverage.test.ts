@@ -1,9 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { retailers } from "./retailers";
-import { retailerUrl } from "./product";
+import { parseProduct, parseShopifyProduct, retailerUrl } from "./product";
+import { classifyPhoto } from "./image-view";
+import { inspectRasterImage } from "./image-quality";
+import { createHash } from "node:crypto";
 import { fetchRetailerProduct, getRetailerResponse, readBounded, readBoundedPrefix } from "./fetch-product";
 
 const direct: Record<string,string> = {
+  "tyrwhitt": "https://www.charlestyrwhitt.com/eu/en_IE/pure-merino-zip-neck-jumper---olive-green/KNJ0432OLV.html",
+  "massimo": "https://www.massimodutti.com/nl/regular-fit-overhemd-met-fijne-strepenprint-l02107263?pelement=65420130",
+  "suitsupply": "https://suitsupply.com/en-be/men/shirts/light-blue-striped-widespread-collar-shirt/H7002.html",
+  "colorfulstandard": "https://colorfulstandard.com/products/organic-button-down-shirt-shirt-polar-blue-male",
+  "ralph": "https://www.ralphlauren.be/en/classic-fit-striped-poplin-shirt-100111314.html",
+  "uniqlo": "https://www.uniqlo.com/be/en/products/E486578-000/00?colorDisplayCode=65",
+  "zara": "https://www.zara.com/be/nl/gestreept-overhemd-met-strik-p07079320.html",
+  "hm": "https://www2.hm.com/nl_be/productpage.1269599002.html",
   "ami": "https://www.amiparis.com/en-be/products/blue-cotton-shirt-with-ami-de-coeur-hsh958co03074844",
   "carharttwip": "https://www.carhartt-wip.com/en-be/p/l-s-lucas-shirt-blue-bleached-1085",
   "bellerose": "https://bellerose.com/products/men-shirts-gollip-blue-fog",
@@ -52,12 +63,32 @@ function findProductLink(html: string, page: URL, retailer: string): string | un
   return candidates.find(url => /shirt|hemd|camicia|chemise|polo|sneaker|trui|sweater/i.test(url)) ?? candidates[0];
 }
 
-const previous = new Set(["tyrwhitt","massimo","suitsupply","colorfulstandard","ralph","uniqlo","zara","hm"]);
-const entries = Object.entries(retailers).filter(([id]) => !previous.has(id));
+const entries = Object.entries(retailers);
+const hash=(bytes:Uint8Array)=>createHash("sha256").update(bytes).digest("hex");
+function fileEvidence(value:string,retailer:string,page?:URL){
+  const u=new URL(value);
+  let name=u.pathname.split("/").pop()??"";
+  try{name=decodeURIComponent(name);}catch{/* invalid encoding */}
+  const sku=retailer==="tyrwhitt"?page?.pathname.match(/\/([a-z][a-z0-9]{3,15})\.html$/i)?.[1]:undefined;
+  const uniqlo=retailer==="uniqlo"&&/goods_\d{2}_\d{5,}\.(?:jpe?g|png|webp)$/i.test(name);
+  const c=classifyPhoto(name,sku,[],uniqlo,retailer==="tyrwhitt"&&!!sku);
+  // Filename evidence only, not a visual/pixel-level model detector.
+  const label=c.onBody?"model_label":c.score>=200&&c.score!==210?"standalone_label":c.score===210?"front_unverified":"unknown";
+  return {host:u.hostname,file:name.slice(0,160),label,queryKeys:[...u.searchParams.keys()].slice(0,12)};
+}
+function replay(response:Response,bytes:Uint8Array){
+  const headers=new Headers(response.headers);
+  headers.delete("content-encoding");
+  headers.set("content-length",String(bytes.length));
+  return new Response(bytes,{status:response.status,headers});
+}
 describe.skipIf(process.env.SWATCHWELL_RETAILER_COVERAGE !== "1")("public retailer coverage diagnostics", () => {
   it.concurrent.each(entries)("%s", async (id, shop) => {
     let source = direct[id];
     let lastStatus: number | undefined;
+    let ranked:string[]=[];
+    const downloaded:{url:string;digest:string;bytes:number;size:ReturnType<typeof inspectRasterImage>}[]=[];
+    let discovery=false;
     const diagnosticFetch: typeof fetch = async (input, init) => {
       const response = await fetch(input,init);
       const type = response.headers.get("content-type") ?? "";
@@ -65,9 +96,22 @@ describe.skipIf(process.env.SWATCHWELL_RETAILER_COVERAGE !== "1")("public retail
       if (retailerUrl(String(input),id,true) && init?.headers && new Headers(init.headers).get("accept")?.startsWith("image/")) {
         console.info("COVERAGE_IMAGE",JSON.stringify({id,host:new URL(String(input)).hostname,http:response.status,mime:type,bytes:response.headers.get("content-length")}));
       }
+      if(response.ok&&/^image\/(?:jpeg|jpg|pjpeg|png|webp)(?:;|$)/i.test(type)){
+        const bytes=await readBounded(response,2_000_000);
+        downloaded.push({url:String(input),digest:hash(bytes),bytes:bytes.length,size:inspectRasterImage(bytes)});
+        return replay(response,bytes);
+      }
+      if(response.ok&&!discovery&&/^(?:application\/(?:json|javascript|x-javascript)|text\/(?:javascript|json))(?:;|$)/i.test(type)){
+        const bytes=await readBounded(response,1_500_000);
+        try{ranked=parseShopifyProduct(JSON.parse(new TextDecoder().decode(bytes)),new URL(source))?.imageUrls??[];}catch{/* importer makes its own decision */}
+        return replay(response,bytes);
+      }
       if (response.ok && /text\/html|application\/xhtml\+xml/i.test(type)) {
         const { bytes, truncated } = await readBoundedPrefix(response, 2_500_000);
         const html = new TextDecoder().decode(bytes);
+        if(!discovery){
+          try{ranked=parseProduct(html,new URL(String(input)),{requireExplicitIdentity:truncated})?.imageUrls??[];}catch{/* importer makes its own decision */}
+        }
         // Report candidate CDN hosts found in public product metadata for later review.
         const hosts = new Set<string>();
         for (const match of html.matchAll(/https?:\/\/[a-z0-9.-]+\/[^"'<>\s\\]{0,800}\.(?:jpe?g|png|webp)(?:[?"'<>\s\\]|$)/gi)) {
@@ -75,20 +119,19 @@ describe.skipIf(process.env.SWATCHWELL_RETAILER_COVERAGE !== "1")("public retail
           if (hosts.size >= 12) break;
         }
         console.info("COVERAGE_HOSTS",JSON.stringify({id,hosts:[...hosts]}));
-        const headers = new Headers(response.headers);
-        headers.delete("content-encoding");
-        headers.set("content-length", String(bytes.byteLength));
         if (truncated) console.info("HTML byte limit reached; exact product identity required");
-        return new Response(bytes, { status: response.status, headers });
+        return replay(response,bytes);
       }
       return response;
     };
     try {
       if (!source) {
+        discovery=true;
         const listing = new URL(listings[id] ?? "https://"+shop.pages[0]+"/");
         const response = await getRetailerResponse(listing,id,false,AbortSignal.timeout(9000),diagnosticFetch);
         const html = new TextDecoder().decode(await readBounded(response.response,2_500_000));
         source = findProductLink(html,response.url,id);
+        discovery=false;
         if (!source) {
           console.info("COVERAGE",JSON.stringify({id,status:"no_product_link",http:lastStatus}));
           return;
@@ -98,11 +141,13 @@ describe.skipIf(process.env.SWATCHWELL_RETAILER_COVERAGE !== "1")("public retail
       expect(target).not.toBeNull();
       const result = await fetchRetailerProduct(target!,diagnosticFetch);
       const status = result.image && result.category && result.colors.length ? "complete" : result.category ? "partial" : "unclassified";
-      console.info("COVERAGE",JSON.stringify({id,status,name:result.name,category:result.category??null,colors:result.colors,photo:result.image?.contentType??null,source:new URL(result.sourceUrl).pathname}));
+      const selected=result.image?downloaded.find(entry=>entry.digest===hash(Buffer.from(result.image!.base64,"base64"))):undefined;
+      const selectedPhoto=selected?{...fileEvidence(selected.url,id,target!.url),size:selected.size,bytes:selected.bytes}:null;
+      console.info("COVERAGE",JSON.stringify({id,status,name:result.name,category:result.category??null,colors:result.colors,photo:result.image?.contentType??null,source:new URL(result.sourceUrl).pathname,selectedPhoto,ranked:ranked.slice(0,8).map(url=>fileEvidence(url,id,target!.url)),attempted:downloaded.length}));
       expect(result.name.length).toBeGreaterThan(0);
     } catch(error) {
       console.info("COVERAGE",JSON.stringify({id,status:"unavailable",http:lastStatus,error:error instanceof Error?error.message:"unknown"}));
       // Network availability is a diagnostic, not a deterministic regression.
     }
-  }, 30_000);
+  }, 35_000);
 });
