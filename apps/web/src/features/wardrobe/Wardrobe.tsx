@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import './Wardrobe.css'
 import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, PRODUCT_IMPORT_MESSAGES, productImportErrorCode, normalizeProductSourceUrl, IMPORT_RETAILER_NAMES, REMOVED_WARDROBE_PHOTO_KEY, isRemovedWardrobePhoto, wardrobePhotoKeyAfterEdit, type GarmentPattern } from '@swatchwell/shared'
 import { importWardrobeProduct, estimatePhotoColours } from './product-import'
+import { readPrivateProductTransfer } from './private-product-file'
 import { reviewLoadedGarmentPhoto, type GarmentPhotoReview } from './local-photo-review'
 import { combineProductColours } from './photo-colours'
 import { supabase } from '../../lib/supabase'
@@ -286,6 +287,50 @@ export default function Wardrobe() {
     } finally {
       if (current()) setImporting(false)
     }
+  }
+
+  async function handlePrivateProductFile(file: File) {
+    if (!userId || ownerRef.current !== userId || !readyRef.current || loading || importing || saving || editing) return
+    const generation = ++importGeneration.current
+    const owner = userId
+    const current = () => generation === importGeneration.current && ownerRef.current === owner
+    setImporting(true)
+    setImportNotice('')
+    setError('')
+    try {
+      const result = await readPrivateProductTransfer(file)
+      // Do not mix an existing draft's source or photo with a different item.
+      if (!current()) return
+      const requested = normalizeProductSourceUrl(productLink)
+      if ((productLink.trim() && requested !== result.sourceUrl) ||
+          (draft.sourceUrl && draft.sourceUrl !== result.sourceUrl)) {
+        setImportNotice(t('The import file does not match your product link. Clear the link or choose the correct file.'))
+        return
+      }
+      const pattern = normalizeGarmentPattern(result.pattern)
+      const colors = result.colors
+      if (!current()) return
+      setProductLink(result.sourceUrl)
+      setManualPhoto(result.image)
+      setPhotoReview(null)
+      setDraft(previous => ({
+        ...previous,
+        name: result.name,
+        brand: result.brand,
+        category: categories.includes(result.category as Category) ? result.category as Category : previous.category,
+        color: colors[0] ?? previous.color,
+        extraColors: colors.slice(1,6),
+        pattern: pattern ?? '',
+        sourceUrl: result.sourceUrl,
+        image: result.image ?? (previous.sourceUrl === result.sourceUrl ? previous.image : null)
+      }))
+      const notices = [t('Local product file loaded. Check the garment, colour and photo before saving it in your private wardrobe.')]
+      if (!colors.length) notices.push(t('No reliable colour was found. Choose the correct colour manually.'))
+      if (!result.category) notices.push(t('The garment category could not be detected. Select the correct category.'))
+      setImportNotice(notices.join(' '))
+    } catch {
+      if (current()) setImportNotice(t('This local product file is invalid or contains an unsupported photo.'))
+    } finally { if (current()) setImporting(false) }
   }
 
   function checkManualPhoto() {
@@ -588,6 +633,21 @@ export default function Wardrobe() {
                 <button type="button" className="wardrobe-import-secondary" disabled={!manualProductSource || importing || saving || loading || !wardrobeReady || (!!draft.sourceUrl && draft.sourceUrl !== manualProductSource)} onClick={keepProductLink}>
                   {t('Keep link for manual entry')}
                 </button>
+                <details className="wardrobe-retailer-details">
+                  <summary>{t('Private browser import (preview)')}</summary>
+                  <p className="wardrobe-field-hint">{t('Open the product page yourself and export a local product file with the Swatchwell browser extension. Then select that file here. Only import content you may lawfully keep for private use.')}</p>
+                  {manualProductSource && <p><a className="wardrobe-import-secondary" href={manualProductSource} target="_blank" rel="noopener noreferrer">{t('Open product page in browser')}</a></p>}
+                  <a className="wardrobe-import-secondary" href="https://github.com/rafaelvandewiele/Swatchwell/blob/main/tools/private-import-extension/README.md" target="_blank" rel="noopener noreferrer">{t('Browser extension setup')}</a>
+                  <label className="wardrobe-field wardrobe-local-file">
+                    <span>{t('Import local product file')}</span>
+                    <input type="file" accept=".json,application/json" disabled={importing || saving || loading || !wardrobeReady}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0]
+                        event.target.value = ''
+                        if (file) void handlePrivateProductFile(file)
+                      }} />
+                  </label>
+                </details>
                 <details className="wardrobe-retailer-details">
                   <summary>{t('Recognised shops')} ({IMPORT_RETAILER_NAMES.length})</summary>
                   <p className="wardrobe-field-hint">{t('Recognised shops are not necessarily authorised for automatic import. You can always keep the link and add the item manually.')}</p>

@@ -52,5 +52,7 @@ jobs:
         run: node --experimental-transform-types scripts/import-offline.check.mts
       - name: Build web application
         run: npm run build:web
+      - name: Build private browser import preview
+        run: npm run build:private-import
       - name: Check mobile TypeScript
         run: npm exec --workspace=@swatchwell/mobile -- tsc --noEmit

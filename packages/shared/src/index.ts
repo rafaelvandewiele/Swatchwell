@@ -101,6 +101,22 @@ export function normalizeImportedProduct(value: unknown): ImportedProduct | null
   };
 }
 
+// Local, user-selected transfer file. It is not a permission grant for the
+// server importer, and never contains raw retailer HTML or cookies.
+export const PRIVATE_PRODUCT_FORMAT = "swatchwell-private-product-v1";
+export const MAX_PRIVATE_PRODUCT_FILE_BYTES = 2_700_000;
+export function parsePrivateProductFile(text: string): ImportedProduct | null {
+  if(typeof text !== "string" || !text.length || text.length > MAX_PRIVATE_PRODUCT_FILE_BYTES)return null;
+  try {
+    const raw:unknown=JSON.parse(text);
+    if(!raw||typeof raw!=="object"||!("format" in raw)||raw.format!==PRIVATE_PRODUCT_FORMAT||!("product" in raw))return null;
+    const product=normalizeImportedProduct(raw.product);
+    // A malformed attached photo is a corrupt transfer, not silent success.
+    if(!product || (raw.product && typeof raw.product==="object" && "image" in raw.product && raw.product.image!==null && !product.image))return null;
+    return product;
+  } catch { return null; }
+}
+
 export interface ClothingItem {
   id: string;
   name: string;
