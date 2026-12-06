@@ -1,5 +1,5 @@
 import { File } from 'expo-file-system';
-import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, normalizeImportedProduct, readProductImportError, productImportErrorCode, PRODUCT_IMPORT_MESSAGES, normalizeProductSourceUrl, IMPORT_RETAILER_NAMES, type GarmentPattern } from '@swatchwell/shared';
+import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, normalizeImportedProduct, readProductImportError, productImportErrorCode, PRODUCT_IMPORT_MESSAGES, normalizeProductSourceUrl, IMPORT_RETAILER_NAMES, photoDimensionQuality, type GarmentPattern } from '@swatchwell/shared';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -151,6 +151,7 @@ export default function WardrobeScreen() {
   const [modalVisible, setModalVisible] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [localPhotoInfo, setLocalPhotoInfo] = useState<{ uri: string; width: number; height: number } | null>(null);
   const [colorPickerTarget, setColorPickerTarget] = useState<'main' | number | null>(null);
 
   useEffect(() => {
@@ -413,6 +414,7 @@ export default function WardrobeScreen() {
     setImportNotice('');
     setProductLink('');
     setShowRetailers(false);
+    setLocalPhotoInfo(null);
   }
 
   function closeModal() {
@@ -542,9 +544,14 @@ export default function WardrobeScreen() {
   }
 
   async function choosePhoto() {
+    if (!currentUserId || ownerRef.current !== currentUserId || !readyRef.current || importing || saving || loading) return;
+    const owner = currentUserId;
+    const generation = importVersion.current;
+    const current = () => ownerRef.current === owner && importVersion.current === generation;
     const permission =
       await ImagePicker.requestMediaLibraryPermissionsAsync();
 
+    if (!current()) return;
     if (!permission.granted) {
       Alert.alert(
         'Permission required',
@@ -555,13 +562,15 @@ export default function WardrobeScreen() {
 
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
-      allowsEditing: true,
-      quality: 0.8,
+      allowsEditing: false,
+      quality: 1,
+      exif: false,
     });
 
-    if (!result.canceled && result.assets[0]) {
-      updateForm('imageUri', result.assets[0].uri);
-    }
+    if (!current() || result.canceled || !result.assets[0]) return;
+    const asset = result.assets[0];
+    setLocalPhotoInfo({ uri: asset.uri, width: asset.width, height: asset.height });
+    updateForm('imageUri', asset.uri);
   }
 
   async function saveItem() {
@@ -878,7 +887,7 @@ export default function WardrobeScreen() {
                 <Pressable style={styles.addButton} disabled={!productLink.trim() || importing || saving || loading || !wardrobeReady} onPress={() => void importProduct()}>
                   <Text style={styles.addButtonText}>{importing ? 'Importing product…' : 'Import product'}</Text>
                 </Pressable>
-                <Text style={styles.helperText}>Automatic import is only available for sources with verified usage rights. You can keep a product link and add the garment manually.</Text>
+                <Text style={styles.helperText}>Automatic shop imports are currently paused while usage rights are being reviewed. Keep the product link and add your own or authorised photo.</Text>
                 <Pressable accessibilityRole="button" disabled={!manualProductSource || importing || saving || loading || !wardrobeReady || (!!form.sourceUrl && form.sourceUrl !== manualProductSource)} onPress={keepProductLink}>
                   <Text style={[styles.importSecondaryText, (!manualProductSource || importing || saving || loading || !wardrobeReady || (!!form.sourceUrl && form.sourceUrl !== manualProductSource)) && styles.importSecondaryDisabled]}>Keep link for manual entry</Text>
                 </Pressable>
@@ -1070,13 +1079,23 @@ export default function WardrobeScreen() {
 
             <Text style={styles.fieldLabel}>GARMENT PHOTO</Text>
             <Text style={styles.helperText}>Only upload photos you took yourself or have permission to use. Avoid identifiable people unless you have the appropriate rights.</Text>
-            <Pressable style={styles.photoButton} onPress={choosePhoto}>
+            <Pressable style={styles.photoButton} disabled={importing || saving || loading} onPress={choosePhoto}>
               {form.imageUri ? (
                 <Image source={{ uri: form.imageUri }} style={styles.photoPreview} />
               ) : (
                 <Text style={styles.photoButtonText}>＋  Choose a photo</Text>
               )}
             </Pressable>
+            {localPhotoInfo && localPhotoInfo.uri === form.imageUri && (
+              <View>
+                {photoDimensionQuality(localPhotoInfo.width, localPhotoInfo.height) !== 'unknown' && <Text style={styles.helperText}>{localPhotoInfo.width} × {localPhotoInfo.height} px</Text>}
+                {photoDimensionQuality(localPhotoInfo.width, localPhotoInfo.height) === 'low-resolution' && <Text style={styles.helperText}>This photo has a low resolution. A larger original may look clearer.</Text>}
+                <Text style={styles.helperText}>Check that the entire garment is shown from the front without a person.</Text>
+                <Pressable accessibilityRole="button" disabled={importing || saving} onPress={() => { setLocalPhotoInfo(null); updateForm('imageUri', editingId ? photoUrls[editingId] ?? null : null); }}>
+                  <Text style={styles.importSecondaryText}>Remove selected photo</Text>
+                </Pressable>
+              </View>
+            )}
 
             <Pressable style={styles.saveButton} disabled={importing || saving || loading || !wardrobeReady} onPress={saveItem}>
               <Text style={styles.saveButtonText}>
