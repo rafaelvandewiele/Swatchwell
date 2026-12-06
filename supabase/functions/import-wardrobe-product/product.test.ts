@@ -651,3 +651,31 @@ describe("explicit presentation flags, graph arrays and responsive URL tokens",(
     expect(parseProduct(html,page)?.imageUrls).toEqual([abs(large)]);
   });
 });
+
+
+describe("visually verified Scotch & Soda studio codes",()=>{
+  const page=new URL("https://www.scotchandsoda.com/fr-fr/products/cotton-seersucker-check-relaxed-shirt-185088-270-eggnog-check");
+  const model="/cdn/shop/files/185088_270_R_10_FNT_C_6b7cae20-6b6f-403d-9317-3b12171867dc.png";
+  const front="/cdn/shop/files/185088_270_S_10_FNT_61816e11-9e3a-4bf7-a71d-860c28f1825d.png";
+  const back="/cdn/shop/files/185088_270_S_10_BCK_d325d6a7-21e6-4ec5-82a8-f625a224764d.png";
+  const detail="/cdn/shop/files/185088_270_S_10_DTL_7d366c5e-e0e9-4d45-adc5-e594a89109da.png";
+  const ld=(image:unknown)=>'<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Eggnog Check Shirt",url:page.href,image})+'</script>';
+  const abs=(name:string)=>new URL(name,page).href;
+  it("finds the observed exact-article studio front and back before a model, not another colour or a detail",()=>{
+    const html=ld(model)+'<img src="'+front+'"><img src="'+back+'"><img src="'+detail+'"><img src="'+front.replace("_270_","_999_")+'"><img src="'+front.replace("185088","185089")+'">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([front,back,model].map(abs));
+  });
+  it("recognizes the same explicit studio codes for another exact article without assuming arbitrary numeric image suffixes",()=>{
+    const other=new URL(page.href.replace("185088","195123"));
+    const names=[model,front,back].map(name=>name.replace("185088","195123"));
+    const html=ld(names[0]).replace(page.href,other.href)+names.slice(1).map(name=>'<img src="'+name+'">').join("");
+    expect(parseProduct(html,other)?.imageUrls).toEqual([names[1],names[2],names[0]].map(abs));
+  });
+  it("does not use the exact-colour gallery rule on an unresolved variant URL",()=>{
+    expect(parseProduct(ld(model)+'<img src="'+front+'">',new URL(page.href+"?color=red"))?.imageUrls).toEqual([]);
+  });
+  it("does not promote a conflicting visible-model label",()=>{
+    const html=ld([front,back])+'<img src="'+front+'" alt="On model front view">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([back,front].map(abs));
+  });
+});

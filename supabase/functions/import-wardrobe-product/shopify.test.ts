@@ -153,3 +153,23 @@ it("honors true model and packshot flags on Shopify media and does not infer a p
     ]};
   expect(parseShopifyProduct(data,page)?.imageUrls).toEqual([front,unknown,model].map(value=>new URL(value,page).href));
 });
+
+
+describe("human-reviewed opaque photo identities",()=>{
+  const cases=[
+    {page:"https://no-excess.com/products/sedoc-travel-shirt-dark-brown",root:"//cdn.shopify.com/s/files/1/0572/3914/2572/files/",files:["33410885SN_042_1.jpg","33410885SN_042_2.jpg","33410885SN_042_3.jpg","33410885SN_042_4.jpg","33410885SN_042_5.jpg","33410885SN_042_6.jpg","33410885SN_042_7.jpg"],front:4,excluded:[6]},
+    {page:"https://www.zeb.be/products/premium-by-jack-jones-hemden-korte-mouwen-blauw-12289361-navy-blazer-aop",root:"//cdn.shopify.com/s/files/1/0862/1332/9239/files/",files:["12289361_NAVY_20BLAZER_20AOP.jpg","12289361_NAVY_20BLAZER_20AOP_2.jpg","12289361_NAVY_20BLAZER_20AOP_3.jpg","12289361_NAVY_20BLAZER_20AOP_4.jpg","12289361_NAVY_20BLAZER_20AOP_5.jpg"],front:4,excluded:[1,2]},
+  ];
+  it.each(cases)("prefers the verified exact packshot without generalizing the numeric index: $page",({page:source,root,files,front,excluded})=>{
+    const page=new URL(source),images=files.map(name=>root+name+"?v=1796560000");
+    const data={id:12345,handle:page.pathname.split("/").pop(),title:"Oxford Shirt",type:"Shirt",featured_image:images[0],images};
+    const result=parseShopifyProduct(data,page)?.imageUrls;
+    expect(result?.[0]).toBe(new URL(images[front],page).href);
+    for(const index of excluded)expect(result).not.toContain(new URL(images[index],page).href);
+    const other=new URL(page.href+"-other");
+    expect(parseShopifyProduct({...data,handle:other.pathname.split("/").pop()},other)?.imageUrls[0]).toBe(new URL(images[0],other).href);
+    const otherRoot=root.replace("/files/","/products/");
+    const unverified=images.map(value=>value.replace(root,otherRoot));
+    expect(parseShopifyProduct({...data,featured_image:unverified[0],images:unverified},page)?.imageUrls[0]).toBe(new URL(unverified[0],page).href);
+  });
+});

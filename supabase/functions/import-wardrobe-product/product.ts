@@ -504,6 +504,76 @@ function skuMatchesImage(url: URL, sku: string): boolean {
 }
 
 // Check the actual final asset after redirects, not only the requested URL.
+// Publicly observed Scotch & Soda studio (S) versus on-body (R) views.
+// Match the exact article/colour in both the PDP handle and the published
+// filename. These codes are not evidence on other stores or other variants.
+function scotchGalleryKey(page:URL):string|null{
+  if(!retailerUrl(page.href,"scotchsoda")||
+    !/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?products\/[a-z0-9][a-z0-9-]{0,180}\/?$/i.test(page.pathname)||
+    [...page.searchParams.keys()].some(isProductVariantParameter))return null;
+  const matches=[...page.pathname.matchAll(/-(\d{6})-([a-z0-9]{2,6})(?=-|\/?$)/gi)];
+  return matches.length===1?(matches[0][1]+"_"+matches[0][2]).toLowerCase():null;
+}
+function numericRenditionParams(url:URL):boolean{
+  return [...url.searchParams.entries()].every(([key,value])=>
+    ["v","width","height","w","h"].includes(key)&&/^\d{1,16}$/.test(value)&&url.searchParams.getAll(key).length===1);
+}
+function scotchPhotoLabel(url:URL,page:URL):string{
+  const key=scotchGalleryKey(page);
+  if(!key||!retailerUrl(url.href,"scotchsoda",true)||!numericRenditionParams(url)||
+    !(url.hostname==="cdn.shopify.com"?/^\/s\/files\/\d+\/\d+\/\d+\/\d+\/files\//i.test(url.pathname):/^\/cdn\/shop\/files\//i.test(url.pathname)))return "";
+  const match=imageFilename(url).match(/^(\d{6}_[a-z0-9]{2,6})_([rs])_(\d{2})_(fnt|bck|dtl)(?:_c)?(?:_[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})?\.(?:png|jpe?g|webp)$/i);
+  if(!match||match[1]!==key)return "";
+  if(match[4]==="dtl")return "detail photo";
+  return (match[2]==="s"?"product only ":"on model ")+(match[4]==="fnt"?"front view":"back view");
+}
+// Exact asset annotations from human-reviewed public contact sheets, not a
+// global numeric-suffix rule. Restrict them to the audited product and CDN
+// path; other articles remain unknown until their evidence is established.
+// A contradictory photo-specific model label still wins in classifyPhoto.
+function auditedPhotoLabel(url:URL,page:URL):string{
+  if(!numericRenditionParams(url))return "";
+  const retailer=retailerUrl(page.href)?.retailer;
+  const path=page.pathname.replace(/\/$/,"");
+  const file=imageFilename(url);
+  if(retailer==="noexcess"&&path.endsWith("/products/sedoc-travel-shirt-dark-brown")&&
+    url.hostname==="cdn.shopify.com"&&url.pathname.startsWith("/s/files/1/0572/3914/2572/files/")){
+    const view=file.match(/^33410885sn_042_([1-7])\.jpg$/)?.[1];
+    if(view==="5")return "product only front view";
+    if(view==="6")return "product only back view";
+    if(view==="7")return "detail photo";
+    if(view==="2")return "on model back view";
+    if(view)return "on model front view";
+  }
+  if(retailer==="zeb"&&path.endsWith("/products/premium-by-jack-jones-hemden-korte-mouwen-blauw-12289361-navy-blazer-aop")&&
+    url.hostname==="cdn.shopify.com"&&url.pathname.startsWith("/s/files/1/0862/1332/9239/files/")){
+    const view=file.match(/^12289361_navy_20blazer_20aop(?:_([2-5]))?\.jpg$/);
+    if(view){
+      if(view[1]==="5")return "product only front view";
+      if(view[1]==="2"||view[1]==="3")return "detail photo";
+      return view[1]==="4"?"on model side view":"on model front view";
+    }
+  }
+  if(retailer==="brooklyn"&&brooklynArticle(page)==="1264"&&
+    file==="1264_0009_ec27.jpg"&&brooklynPhotoSource(url,page))return "brand logo";
+  return "";
+}
+function retailerPhotoLabel(url:URL,page:URL):string{
+  return scotchPhotoLabel(url,page)||auditedPhotoLabel(url,page);
+}
+export function scotchPhotoGalleryEndpoint(page:URL):URL|null{
+  return scotchGalleryKey(page)?new URL(page.pathname.replace(/\/$/,"")+".js",page.origin):null;
+}
+export function isScotchStudioPhoto(value:string,page:URL):boolean{
+  try{return scotchPhotoLabel(new URL(value,page),page).startsWith("product only");}catch{return false;}
+}
+export function needsScotchPhotoGallery(imageUrls:readonly string[],page:URL):boolean{
+  // Require an exact previously accepted, colour-specific on-body image.
+  // Never use the extra endpoint to recover an unproven or blocked product.
+  return !!scotchGalleryKey(page)&&!imageUrls.some(value=>isScotchStudioPhoto(value,page))&&imageUrls.some(value=>{
+    try{return scotchPhotoLabel(new URL(value,page),page).startsWith("on model");}catch{return false;}
+  });
+}
 export function isProductPhotoResponse(url:URL,page:URL,requested:URL):boolean{
   if(explicitThumbnail(url))return false;
   const retailer=retailerUrl(page.href)?.retailer;
@@ -521,10 +591,13 @@ export function isProductPhotoResponse(url:URL,page:URL,requested:URL):boolean{
   if(sku&&(!skuMatchesImage(url,sku)||imageFilename(url)!==imageFilename(requested)))return false;
   let filename=url.pathname.split("/").pop()??"";
   try{filename=decodeURIComponent(filename);}catch{/* keep original */}
-  const finalView=classifyPhoto(filename,sku,[]);
+  const finalLabel=retailerPhotoLabel(url,page);
+  const requestedLabel=retailerPhotoLabel(requested,page);
+  if(requestedLabel.startsWith("product only")&&(!finalLabel.startsWith("product only")||imageFilename(url)!==imageFilename(requested)))return false;
+  const finalView=classifyPhoto(filename,sku,finalLabel?[finalLabel]:[]);
   let originalName=requested.pathname.split("/").pop()??"";
   try{originalName=decodeURIComponent(originalName);}catch{/* keep original */}
-  const originalView=classifyPhoto(originalName,sku,[]);
+  const originalView=classifyPhoto(originalName,sku,requestedLabel?[requestedLabel]:[]);
   // Do not silently substitute a known on-body photo on redirect.
   return finalView.score>-100&&(!finalView.onBody||originalView.onBody||url.href===requested.href);
 }
@@ -566,7 +639,9 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
       const filenameWithCase = (brooklynSource??allowed.url).pathname.split("/").pop() ?? filename;
       let decodedFilename = filenameWithCase;
       try { decodedFilename = decodeURIComponent(filenameWithCase); } catch { /* malformed escapes */ }
-      const { score } = classifyPhoto(decodedFilename, sku, hints.get(candidateIdentity(value,page)??"") ?? [], primaryUniqlo, retailer === "tyrwhitt" && !!sku);
+      const evidence=retailerPhotoLabel(allowed.url,page);
+      const descriptions=[...(evidence?[evidence]:[]),...(hints.get(candidateIdentity(value,page)??"")??[])];
+      const { score } = classifyPhoto(decodedFilename, sku, descriptions, primaryUniqlo, retailer === "tyrwhitt" && !!sku);
       if (score <= -100) continue;
       const original=retailer==="tyrwhitt"&&sku?tyrwhittOriginal(allowed.url):
         retailer==="uniqlo"&&colour===uniqloCode?uniqloOriginal(allowed.url,uniqloId,colour):
@@ -989,9 +1064,10 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const knownGallery=(link:URL)=>{
     if(shopId==="brooklyn")return !!brooklynPhotoSource(link,page);
     if(shopId==="pmelegend")return !!pmePhotoAsset(link,page);
+    if(shopId==="scotchsoda")return !!scotchPhotoLabel(link,page);
     return false;
   };
-  const exactGalleryObjects=safeGallery&&(shopId==="brooklyn"||shopId==="pmelegend")?embeddedSkuGallery(html,page,knownGallery):[];
+  const exactGalleryObjects=safeGallery&&(shopId==="brooklyn"||shopId==="pmelegend"||shopId==="scotchsoda")?embeddedSkuGallery(html,page,knownGallery):[];
   // PME Legend also publishes the literal imgproxy URLs in serialized page
   // data. Read only the observed static route from the bounded HTML, then
   // apply the same exact-article/colour/source validation. Never execute JS.
@@ -1004,7 +1080,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
       try{if(knownGallery(new URL(match[1]))&&!seen.has(match[1])){seen.add(match[1]);publishedPme.push(match[1]);}}catch{/* malformed URL */}
     }
   }
-  const exactGallery=safeGallery&&(shopId==="brooklyn"||shopId==="pmelegend")?[...galleryImageValues(html),...exactGalleryObjects.map(imageValue),...publishedPme].filter(value=>{
+  const exactGallery=safeGallery&&(shopId==="brooklyn"||shopId==="pmelegend"||shopId==="scotchsoda")?[...galleryImageValues(html),...exactGalleryObjects.map(imageValue),...publishedPme].filter(value=>{
     try{return knownGallery(new URL(value,page));}catch{return false;}
   }):[];
   const extraImageValues=extraViews.map(imageValue);

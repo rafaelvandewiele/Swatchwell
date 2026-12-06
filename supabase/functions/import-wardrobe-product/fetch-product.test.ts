@@ -235,3 +235,42 @@ it("falls back to PME Legend's actual published width-only CDN route after an ov
   expect((await fetchRetailerProduct(page,fetcher)).image?.contentType).toBe("image/jpeg");
   expect(fetcher.mock.calls.map(call=>String(call[0])).slice(1)).toEqual([original,proxy(1900),proxy(1400)]);
 });
+
+
+describe("Scotch & Soda public gallery enrichment without metadata regression",()=>{
+  const page=retailerUrl("https://www.scotchandsoda.com/fr-fr/products/cotton-seersucker-check-relaxed-shirt-185088-270-eggnog-check")!;
+  const model="/cdn/shop/files/185088_270_R_10_FNT_C_6b7cae20-6b6f-403d-9317-3b12171867dc.png";
+  const front="/cdn/shop/files/185088_270_S_10_FNT_61816e11-9e3a-4bf7-a71d-860c28f1825d.png";
+  const other=front.replace("_270_","_999_");
+  const abs=(name:string)=>new URL(name,page.url).href;
+  const markup=(image:unknown)=>'<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Cotton check shirt - Eggnog",url:page.url.href,color:"Eggnog",brand:"Scotch & Soda",image})+'</script>';
+  const html=(image:unknown)=>new Response(markup(image),{headers:{"content-type":"text/html"}});
+  const data={id:123,handle:page.url.pathname.split("/").pop(),title:"Generic gallery title",featured_image:model,images:[model,other,front]};
+  const raster=()=>new Response(jpegFixture(1125,1500),{headers:{"content-type":"image/jpeg"}});
+  it("preserves proven HTML details and imports the exact colour studio image",async()=>{
+    const fetcher=vi.fn<typeof fetch>().mockResolvedValueOnce(html(model))
+      .mockResolvedValueOnce(new Response(JSON.stringify(data),{headers:{"content-type":"application/json"}})).mockResolvedValueOnce(raster());
+    expect(await fetchRetailerProduct(page,fetcher)).toMatchObject({name:"Cotton check shirt - Eggnog",brand:"Scotch & Soda",colors:["#F2EBDD"],image:{contentType:"image/jpeg"}});
+    expect(fetcher.mock.calls.map(call=>call[0])).toEqual([page.url.href,page.url.href+".js",abs(front)]);
+  });
+  it("does not request the optional gallery when HTML already contains the studio photo",async()=>{
+    const fetcher=vi.fn<typeof fetch>().mockResolvedValueOnce(html([model,front])).mockResolvedValueOnce(raster());
+    expect((await fetchRetailerProduct(page,fetcher)).image?.contentType).toBe("image/jpeg");
+    expect(fetcher.mock.calls.map(call=>call[0])).toEqual([page.url.href,abs(front)]);
+  });
+  it("keeps the existing model fallback if the optional public route is unavailable or unproven",async()=>{
+    const fetcher=vi.fn<typeof fetch>().mockResolvedValueOnce(html(model)).mockResolvedValueOnce(new Response(null,{status:403})).mockResolvedValueOnce(raster());
+    expect((await fetchRetailerProduct(page,fetcher)).image?.contentType).toBe("image/jpeg");
+    expect(fetcher.mock.calls.map(call=>call[0])).toEqual([page.url.href,page.url.href+".js",abs(model)]);
+    const wrong=vi.fn<typeof fetch>().mockResolvedValueOnce(html(model))
+      .mockResolvedValueOnce(new Response(JSON.stringify({...data,images:[other],featured_image:other}),{headers:{"content-type":"application/json"}})).mockResolvedValueOnce(raster());
+    expect((await fetchRetailerProduct(page,wrong)).image?.contentType).toBe("image/jpeg");
+    expect(wrong.mock.calls.map(call=>call[0])).toEqual([page.url.href,page.url.href+".js",abs(model)]);
+  });
+  it("rejects a redirect from the selected studio view to a model photo",async()=>{
+    const fetcher=vi.fn<typeof fetch>().mockResolvedValueOnce(html([model,front]))
+      .mockResolvedValueOnce(new Response(null,{status:302,headers:{location:model}})).mockResolvedValueOnce(raster()).mockResolvedValueOnce(raster());
+    expect((await fetchRetailerProduct(page,fetcher)).image?.contentType).toBe("image/jpeg");
+    expect(fetcher.mock.calls.map(call=>call[0])).toEqual([page.url.href,abs(front),abs(model),abs(model)]);
+  });
+});

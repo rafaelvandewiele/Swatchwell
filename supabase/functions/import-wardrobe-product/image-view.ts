@@ -15,7 +15,7 @@ function describe(value: string) {
   const without = absence.test(text);
   absence.lastIndex = 0;
   const remainder = text.replace(absence, " ");
-  const onBody = /\b(?:models?|modelos?|modella|modelle|modelled|modeled|modeling|modelling|mannequins?|paspop|etalagepop|schaufensterpuppe|manichino|maniqui|on ?model|on ?body|on ?figure|half ?body|upper ?body|lower ?body|full ?body|body ?shot|worn by|wearing|on a person|on a human|sur mannequin|su manichino|gedragen door|op (?:een )?(?:model|paspop)|porte par|getragen von|lifestyle|editorial|lookbook|draagfoto)\b/.test(remainder);
+  const onBody = /\b(?:models?|modelos?|modella|modelle|modelled|modeled|modeling|modelling|mannequins?|paspop|etalagepop|schaufensterpuppe|manichino|maniqui|on ?model|on ?body|on ?figure|half ?body|upper ?body|lower ?body|full ?body|body ?shot|worn by|worn with|worn over|wearing|on a person|on a human|sur mannequin|su manichino|gedragen door|gedragen met|gedragen over|op (?:een )?(?:model|paspop)|porte par|getragen von|lifestyle|editorial|lookbook|draagfoto)\b/.test(remainder);
   const isolated = without || /\b(?:flat ?lay|flat ?shot|flat|pack ?shot|still ?life|product ?shot|studio product|garment only|clothing only|produktfotografie|produktfotos|foto producto|producto aislado|foto prodotto|prodotto isolato|ghost|cut ?out|isolated|lay ?down|laid flat|product ?only|stand ?alone|hanger|hanging|folded|gevouwen|vrijstaand|platliggend|productfoto|freisteller|freigestellt|liegend|gefaltet|a plat|detoure|plie|steso|piegato)\b/.test(remainder);
   const folded = /\b(?:folded|gevouwen|gefaltet|plie|piegato)\b/.test(text);
   return { onBody, isolated, folded };
@@ -33,7 +33,7 @@ export function classifyPhoto(filename: string, sku: string | undefined, descrip
       (requireViewEvidence && has(/\b(?:sw|swch|swtch|colou?r|fabric|texture|material|pattern|tile|close|crop)\b/)) ||
       (sku && has(/\b(?:collar|cuff|fabric|texture|logo)\b/)) ||
       (!sku && /(?:^|[_-])(?:logo|swatch|collar|cuff|fabric|texture)(?:[_-]\d+)?$/i.test(stem)) ||
-      hints.some(value => /\b(?:swatch(?:es)?|colour chip|color chip|colour selected|color selected|(?:select|choose) (?:a )?colou?r|colou?r (?:option|selector|tile)|fabric (?:sample|texture|detail)|material sample|placeholder|lqip|close ?up|macro (?:photo|shot|view)|detail (?:photo|shot|view)|detailfoto|detailansicht|vue de detail|size (?:guide|chart))\b/.test(words(value)))) {
+      hints.some(value => /\b(?:swatch(?:es)?|colour chip|color chip|colour selected|color selected|(?:select|choose) (?:a )?colou?r|colou?r (?:option|selector|tile)|fabric (?:sample|texture|detail)|material sample|brand logo|placeholder|lqip|close ?up|macro (?:photo|shot|view)|detail (?:photo|shot|view)|detailfoto|detailansicht|vue de detail|size (?:guide|chart))\b/.test(words(value)))) {
     return { score: -100, onBody: false };
   }
   const descriptionsOfPhoto = [file, ...hints].map(describe);
