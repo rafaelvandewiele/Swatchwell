@@ -43,3 +43,26 @@ describe("Shopify public product API", () => {
     expect(request.mock.calls[1][0]).toBe("https://cdn.shopify.com/blue.jpg");
   });
 });
+
+describe("Shopify model-free photo selection", () => {
+  it("uses explicit same-colour variant images without admitting another colour", () => {
+    const data={...sample,options:[{name:"Color",position:1,values:["Red","Polar Blue"]}],variants:[
+      {id:101,options:["Red"],featured_image:{src:"//cdn.shopify.com/red-packshot-front.jpg"}},
+      {id:102,options:["Polar Blue"],featured_image:{src:"//cdn.shopify.com/opaque-blue-1.jpg",alt:"Front view on model"}},
+      {id:103,options:["Polar Blue"],featured_image:{src:"//cdn.shopify.com/opaque-blue-2.jpg",alt:"Packshot, front view"}},
+    ],images:["//cdn.shopify.com/red-packshot-front.jpg","//cdn.shopify.com/unassigned-packshot.jpg"]};
+    expect(parseShopifyProduct(data,url)?.imageUrls).toEqual(["https://cdn.shopify.com/opaque-blue-2.jpg","https://cdn.shopify.com/opaque-blue-1.jpg"]);
+    expect(parseShopifyProduct(data,new URL(url.href.replace("102","999")))?.imageUrls).toEqual([]);
+  });
+  it("ranks product image descriptions and media alt text for a single-colour gallery", () => {
+    const data={...sample,options:[{name:"Color",position:1,values:["Polar Blue"]}],variants:[],
+      featured_image:"//cdn.shopify.com/image-a.jpg",
+      images:["//cdn.shopify.com/image-a.jpg","//cdn.shopify.com/image-b.jpg"],
+      media:[
+        {media_type:"image",src:"//cdn.shopify.com/image-a.jpg",alt:"Mannequin front view"},
+        {media_type:"image",preview_image:{src:"//cdn.shopify.com/image-b.jpg"},alt:"Product only, front view"},
+        {media_type:"video",preview_image:{src:"//cdn.shopify.com/video.jpg"},alt:"Packshot front"},
+      ]};
+    expect(parseShopifyProduct(data,new URL(url.href.split("?")[0]))?.imageUrls).toEqual(["https://cdn.shopify.com/image-b.jpg","https://cdn.shopify.com/image-a.jpg"]);
+  });
+});

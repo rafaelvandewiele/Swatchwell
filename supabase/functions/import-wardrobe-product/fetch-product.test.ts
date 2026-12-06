@@ -24,14 +24,14 @@ describe("product fetch", () => {
       expect(new Headers(init?.headers).get("Authorization")).toBeNull();
     }
   });
-  it("downloads a full garment before any folded photo, not the close-up in the structured metadata", async () => {
+  it("downloads a garment without a model before a model-front photo, not the close-up in metadata", async () => {
     const exact = retailerUrl("https://www.charlestyrwhitt.com/eu/shirt/FOH0004LBU.html")!;
     const markup = '<script type="application/ld+json">{"@type":"Product","name":"Blue shirt","image":"/FOH0004LBU_COLLAR_DETAIL_01.jpg"}</script><img src="/FOH0004LBU_FOLDED_04.jpg"><img src="/FOH0004LBU_MODEL_FRONT_02.jpg">';
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(markup,{headers:{"content-type":"text/html"}}))
       .mockResolvedValueOnce(new Response(Uint8Array.from([255,216,255,1,2]),{headers:{"content-type":"image/jpeg"}}));
     expect((await fetchRetailerProduct(exact,fetcher)).image?.contentType).toBe("image/jpeg");
-    expect(fetcher.mock.calls[1][0]).toBe("https://www.charlestyrwhitt.com/FOH0004LBU_MODEL_FRONT_02.jpg");
+    expect(fetcher.mock.calls[1][0]).toBe("https://www.charlestyrwhitt.com/FOH0004LBU_FOLDED_04.jpg");
   });
   it("never follows a redirect to a disallowed hostname", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: "https://127.0.0.1/" } }));
@@ -115,5 +115,28 @@ describe("isolate import limiter", () => {
     expect(reserve("e")).toBeNull();
     releases.forEach((done) => done());
     expect(reserve("e")).toBeTypeOf("function");
+  });
+});
+
+describe("photo fallback preserves import limits", () => {
+  const target=retailerUrl("https://www.charlestyrwhitt.com/eu/FOH0004LBU.html")!;
+  const html='<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Blue shirt",image:["/FOH0004LBU_MODEL_FRONT.jpg","/FOH0004LBU_PACKSHOT_FRONT.jpg","/FOH0004LBU_FOLDED.jpg","/FOH0004LBU_MODEL_BACK.jpg"]})+'</script>';
+  it("tries model-free images first and only uses a model when the better alternatives fail", async () => {
+    const fetcher=vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(html,{headers:{"content-type":"text/html"}}))
+      .mockResolvedValueOnce(new Response(null,{status:404}))
+      .mockResolvedValueOnce(new Response("not a photo",{headers:{"content-type":"image/jpeg"}}))
+      .mockResolvedValueOnce(new Response(Uint8Array.from([255,216,255,1,2]),{headers:{"content-type":"image/jpeg"}}));
+    expect((await fetchRetailerProduct(target,fetcher)).image?.contentType).toBe("image/jpeg");
+    expect(fetcher.mock.calls.slice(1).map(call=>new URL(String(call[0])).pathname)).toEqual([
+      "/FOH0004LBU_PACKSHOT_FRONT.jpg","/FOH0004LBU_FOLDED.jpg","/FOH0004LBU_MODEL_FRONT.jpg"
+    ]);
+    expect(fetcher).toHaveBeenCalledTimes(4);
+  });
+  it("still stops at three candidates if all fail", async () => {
+    const fetcher=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(html,{headers:{"content-type":"text/html"}}))
+      .mockImplementation(async()=>new Response(null,{status:404}));
+    expect((await fetchRetailerProduct(target,fetcher)).image).toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(4);
   });
 });
