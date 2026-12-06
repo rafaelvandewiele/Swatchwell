@@ -53,13 +53,13 @@ describe("product metadata", () => {
     expect(product?.imageUrls).toEqual(["https://www.charlestyrwhitt.com/images/FOH0004LBU/FOH0004LBU_FRONT.jpg"]);
     expect(parseProduct('<title>Blue shirt</title><img src="/images/FOH0001RED_FRONT.jpg">', page)).toBeNull();
   });
-  it("uses the full garment from the same article instead of the retailer's collar-detail metadata", () => {
+  it("prefers an isolated folded garment over a model-front photo of the same article, excluding details", () => {
     const page = new URL("https://www.charlestyrwhitt.com/eu/en_IE/shirt/FOH0004LBU.html");
     const collar = "/on/demandware.static/-/Sites-ctshirts-master/default/dw81239d17/FOH/FOH0004LBU/FOH0004LBU_COLLAR_DETAIL_01.jpg";
     const front = "/dw/image/v2/AAWJ_PRD/on/demandware.static/-/Sites-ctshirts-master/default/dwd891b9bf/FOH/FOH0004LBU/FOH0004LBU_MODEL_FRONT_02.jpg?sh=1200&sw=960";
     const folded = "/FOH/FOH0004LBU/FOH0004LBU_FOLDED_04.jpg";
     const html = '<script type="application/ld+json">' + JSON.stringify({"@type":"Product",name:"Non-Iron Herringbone Stripe Shirt – Light Blue",image:collar}) + '</script><img src="'+collar+'"><img src="'+folded+'"><img data-src="'+front+'"><img src="/FOH/FOH0004RED/FOH0004RED_FRONT.jpg"><img src="/FOH/FOH0004LBU/FOH0004LBU_SWATCH.jpg"><meta property="og:image" content="/images/3-line-logo.png">';
-    expect(parseProduct(html,page)?.imageUrls).toEqual([new URL(front,page).href,new URL(folded,page).href]);
+    expect(parseProduct(html,page)?.imageUrls).toEqual([new URL(folded,page).href,new URL(front,page).href]);
     expect(parseProduct('<script type="application/ld+json">{"@type":"Product","name":"Blue shirt","image":"'+collar+'"}</script>',page)?.imageUrls).toEqual([]);
   });
   it("prefers an explicitly matching UNIQLO colour asset to a default variant photo", () => {
@@ -177,5 +177,71 @@ describe("product metadata", () => {
     expect(inferCategory("white T-shirt")).toBe("T-shirts");
     expect(inferColors("blackberry")).toEqual([]);
     expect(inferPattern("Oxford shirt")).toBeUndefined();
+  });
+});
+
+describe("model-free product photo preference", () => {
+  const page = new URL("https://www.charlestyrwhitt.com/eu/FOH0004LBU.html");
+  const prefix = "/FOH0004LBU_";
+  const ld = (image: unknown) => '<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Blue shirt",image})+'</script>';
+  const absolute = (value:string) => new URL(value,page).href;
+  it("chooses a model-free front first, then other standalone views, then on-body front", () => {
+    const files = ["MODEL_FRONT.jpg","MANNEQUIN_FRONT.jpg","PACKSHOT_BACK.jpg","FOLDED.jpg","GHOST_MANNEQUIN_FRONT.jpg","FRONT.jpg","DETAIL.jpg"];
+    const result = parseProduct(ld(files.map(file=>prefix+file)),page);
+    expect(result?.imageUrls).toEqual(["GHOST_MANNEQUIN_FRONT.jpg","FRONT.jpg","FOLDED.jpg","PACKSHOT_BACK.jpg","MODEL_FRONT.jpg","MANNEQUIN_FRONT.jpg"].map(file=>absolute(prefix+file)));
+  });
+  it("does not mistake explicit absence phrases or ghost mannequins for visible models", () => {
+    const files = ["MODEL_FRONT.jpg","NO_MODEL_FRONT.jpg","WITHOUT_MANNEQUIN_FRONT.jpg","GHOST_MANNEQUIN_FRONT.jpg","MODEL_FREE_FRONT.jpg"];
+    expect(parseProduct(ld(files.map(file=>prefix+file)),page)?.imageUrls).toEqual(files.slice(1).concat(files[0]).map(file=>absolute(prefix+file)));
+  });
+  it("uses JSON-LD captions and image-object descriptions with opaque filenames", () => {
+    const data = [
+      {contentUrl:prefix+"1.jpg",caption:"Front view worn by a model"},
+      {contentUrl:prefix+"2.jpg",description:"Folded product only"},
+      {contentUrl:prefix+"3.jpg",name:"Flat lay, front view"},
+      {contentUrl:prefix+"4.jpg",caption:"Close-up of the collar"},
+    ];
+    expect(parseProduct(ld(data),page)?.imageUrls).toEqual(["3.jpg","2.jpg","1.jpg"].map(file=>absolute(prefix+file)));
+  });
+  it("uses alt text, lazy attributes, srcset and multilingual image roles for the same asset", () => {
+    const html = ld([prefix+"1.jpg",prefix+"2.jpg",prefix+"3.jpg"])+
+      '<img src="'+prefix+'1.jpg" alt="Gedragen door model, voorkant">'+
+      '<img data-src="'+prefix+'2.jpg" data-image-type="packshot" alt="Achterkant">'+
+      '<img srcset="'+prefix+'3.jpg?width=900 900w, '+prefix+'3.jpg?width=1200 1200w" alt="Sans mannequin, vue de face">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([absolute(prefix+"3.jpg?width=1200"),absolute(prefix+"2.jpg"),absolute(prefix+"1.jpg")]);
+  });
+  it("supports Open Graph image alt and never adds arbitrary recommendation images", () => {
+    const shop = new URL("https://www.brooklyn.be/products/shirt");
+    const html = '<meta property="og:type" content="product"><meta property="og:title" content="Blue shirt">'+
+      '<meta property="og:image" content="/model.jpg"><meta property="og:image:alt" content="Front view on model">'+
+      '<meta property="og:image" content="/opaque.jpg"><meta property="og:image:alt" content="Product only, front view">'+
+      '<img src="/unrelated-packshot-front.jpg" alt="Packshot front">';
+    expect(parseProduct(html,shop)?.imageUrls).toEqual([new URL("/opaque.jpg",shop).href,new URL("/model.jpg",shop).href]);
+  });
+  it("keeps image-selecting query parameters distinct and does not transfer photo labels across them", () => {
+    const shop = new URL("https://www.brooklyn.be/products/shirt");
+    const html = ld(["/asset.jpg?view=1&width=800","/asset.jpg?view=2&width=800"])+
+      '<img src="/asset.jpg?view=1&width=400" alt="Model front view"><img src="/asset.jpg?view=2&width=400" alt="Packshot front view">';
+    expect(parseProduct(html,shop)?.imageUrls).toEqual([new URL("/asset.jpg?view=2&width=800",shop).href,new URL("/asset.jpg?view=1&width=800",shop).href]);
+  });
+  it("does not replace the proven selected colour with a better-looking different article", () => {
+    const html = ld([prefix+"MODEL_FRONT.jpg","/FOH0004RED_PACKSHOT_FRONT.jpg"]);
+    expect(parseProduct(html,page)?.imageUrls).toEqual([absolute(prefix+"MODEL_FRONT.jpg")]);
+  });
+  it("retains a model-only fallback and ranks a front model above a back model", () => {
+    expect(parseProduct(ld([prefix+"MODEL_BACK.jpg",prefix+"MANNEQUIN_FRONT.jpg"]),page)?.imageUrls).toEqual([absolute(prefix+"MANNEQUIN_FRONT.jpg"),absolute(prefix+"MODEL_BACK.jpg")]);
+  });
+  it("does not interpret garment construction words as close-ups", () => {
+    const shop=new URL("https://www.brooklyn.be/products/shirt");
+    expect(parseProduct(ld([{url:"/open-collar-shirt.jpg",caption:"Blue shirt, front pocket and embroidered detail"}]),shop)?.imageUrls).toEqual([new URL("/open-collar-shirt.jpg",shop).href]);
+  });
+  it("treats a contradictory model label conservatively", () => {
+    expect(parseProduct(ld([{url:prefix+"MODEL_FRONT.jpg",caption:"Packshot"},{url:prefix+"FOLDED.jpg"}]),page)?.imageUrls[0]).toBe(absolute(prefix+"FOLDED.jpg"));
+  });
+  it("prioritises a proven UNIQLO colour over an unlabelled-colour packshot", () => {
+    const u=new URL("https://www.uniqlo.com/be/en/products/E486578-000/00?colorDisplayCode=65");
+    const root="https://image.uniqlo.com/UQ/ST3/eu/imagesgoods/486578/item/";
+    const html=ld([root+"goods_01_486578.jpg",root+"packshot_front.jpg",root+"goods_65_model_front.jpg"]);
+    expect(parseProduct(html,u)?.imageUrls[0]).toBe(root+"goods_65_model_front.jpg");
   });
 });
