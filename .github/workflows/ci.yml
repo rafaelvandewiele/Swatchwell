@@ -46,9 +46,6 @@ jobs:
       - name: Verify staged wear Edge endpoint (explicit opt-in)
         if: (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'verify-wear-edge')) || (github.event_name == 'workflow_dispatch' && inputs.verify_wear_edge)
         run: node scripts/check-wear-edge-deployment.mjs
-      - name: Verify live dual-domain routing and CORS (explicit opt-in)
-        if: (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'verify-dual-domains')) || (github.event_name == 'workflow_dispatch' && inputs.verify_dual_domains)
-        run: node scripts/check-dual-domains-live.mjs
       - name: Install dependencies
         run: npm ci
       - name: Check security headers for both production domains
@@ -65,3 +62,6 @@ jobs:
         run: npm run build:private-import
       - name: Check mobile TypeScript
         run: npm exec --workspace=@swatchwell/mobile -- tsc --noEmit
+      - name: Verify live dual-domain routing and CORS (explicit opt-in)
+        if: (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'verify-dual-domains')) || (github.event_name == 'workflow_dispatch' && inputs.verify_dual_domains)
+        run: node scripts/check-dual-domains-live.mjs

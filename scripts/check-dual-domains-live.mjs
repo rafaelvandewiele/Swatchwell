@@ -6,9 +6,18 @@ const api="https://uafuoobiouxscsqkkcep.supabase.co/functions/v1/";
 const endpoints=["create-checkout-session","create-billing-portal","admin-update-subscription","account-deletion","import-wardrobe-product","wear-history-mutate"];
 const foreign="https://swatchwell.app.attacker.invalid";
 const request=(url,options={})=>fetch(url,{...options,redirect:"error",signal:AbortSignal.timeout(15000)});
+const challenges=[];
 const checks=origins.flatMap(origin=>["/","/login","/register","/forgot-password","/dashboard","/settings","/auth/callback","/account-deletion/confirm"].map(path=>async()=>{
   const r=await request(origin+path);
-  assert.equal(r.status,200,origin+path);
+  // A verified Cloudflare challenge is not a successful origin test. Report it
+  // separately without weakening the zone's bot protection or hiding unknown 403s.
+  if(r.status===403 && r.headers.get("cf-mitigated")==="challenge"){
+    challenges.push(origin+path);
+    console.warn("UNVERIFIED browser challenge "+origin+path+" (cf-mitigated: challenge)");
+    await r.body?.cancel();
+    return;
+  }
+  assert.equal(r.status,200,origin+path+"; cf-mitigated="+(r.headers.get("cf-mitigated")??"absent")+"; server="+(r.headers.get("server")??"unknown")+"; cf-ray="+(r.headers.get("cf-ray")??"absent"));
   assert.match(r.headers.get("content-type")??"",/text\/html/i);
   assert.equal(r.headers.get("referrer-policy"),"no-referrer");
   if(path!=="/"){
@@ -40,4 +49,5 @@ for(let i=0;i<checks.length;i+=5){
 }
 for(const failure of failures)console.error(failure);
 assert.equal(failures.length,0,"Live routing/CORS check failures");
-console.log("PASS all "+checks.length+" read-only dual-domain checks");
+console.log("PASS "+(checks.length-challenges.length)+" read-only checks; "+challenges.length+" browser-challenged routes remain unverified");
+if(challenges.length) console.warn("Browser review required: "+challenges.join(", "));
