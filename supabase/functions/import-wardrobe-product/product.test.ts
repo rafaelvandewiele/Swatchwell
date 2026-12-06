@@ -59,7 +59,7 @@ describe("product metadata", () => {
     const front = "/dw/image/v2/AAWJ_PRD/on/demandware.static/-/Sites-ctshirts-master/default/dwd891b9bf/FOH/FOH0004LBU/FOH0004LBU_MODEL_FRONT_02.jpg?sh=1200&sw=960";
     const folded = "/FOH/FOH0004LBU/FOH0004LBU_FOLDED_04.jpg";
     const html = '<script type="application/ld+json">' + JSON.stringify({"@type":"Product",name:"Non-Iron Herringbone Stripe Shirt – Light Blue",image:collar}) + '</script><img src="'+collar+'"><img src="'+folded+'"><img data-src="'+front+'"><img src="/FOH/FOH0004RED/FOH0004RED_FRONT.jpg"><img src="/FOH/FOH0004LBU/FOH0004LBU_SWATCH.jpg"><meta property="og:image" content="/images/3-line-logo.png">';
-    expect(parseProduct(html,page)?.imageUrls).toEqual([new URL(folded,page).href,new URL(front,page).href]);
+    expect(parseProduct(html,page)?.imageUrls).toEqual([new URL(folded,page).href,new URL(front.replace(/^\/dw\/image\/v2\/[^/]+/,"").split("?")[0],page).href]);
     expect(parseProduct('<script type="application/ld+json">{"@type":"Product","name":"Blue shirt","image":"'+collar+'"}</script>',page)?.imageUrls).toEqual([]);
   });
   it("prefers an explicitly matching UNIQLO colour asset to a default variant photo", () => {
@@ -243,5 +243,35 @@ describe("model-free product photo preference", () => {
     const root="https://image.uniqlo.com/UQ/ST3/eu/imagesgoods/486578/item/";
     const html=ld([root+"goods_01_486578.jpg",root+"packshot_front.jpg",root+"goods_65_model_front.jpg"]);
     expect(parseProduct(html,u)?.imageUrls[0]).toBe(root+"goods_65_model_front.jpg");
+  });
+});
+
+describe("full-size Charles Tyrwhitt product photos",()=>{
+  const page=new URL("https://www.charlestyrwhitt.com/eu/en_IE/pure-merino-zip-neck-jumper---olive-green/KNJ0432OLV.html");
+  const asset="/on/demandware.static/-/Sites-ctshirts-master/default/dwda047807/KNJ/KNJ0432OLV/KNJ0432OLV";
+  const wrapped="/dw/image/v2/AAWJ_PRD"+asset;
+  const ld=(image:unknown)=>'<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Pure Merino Zip Neck Jumper - Olive Green",url:page.href,image})+'</script>';
+  it("excludes same-SKU colour tiles and opaque previews, preferring the actual original front photo",()=>{
+    const html=ld(asset+"_MODEL_FRONT_01.jpg")+
+      '<img src="'+asset+'.jpg" alt="Olive colour selected">'+
+      '<img src="'+asset+'_SW_01.jpg"><img src="'+asset+'_01.jpg">'+
+      '<img src="'+wrapped+'_FOLDED_02.jpg?sw=80&sh=100">'+
+      '<img src="'+wrapped+'_FRONT_03.jpg?sw=120&sh=150">'+
+      '<img src="'+asset+'_FABRIC_DETAIL_04.jpg">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual(["_FRONT_03.jpg","_FOLDED_02.jpg","_MODEL_FRONT_01.jpg"].map(s=>new URL(asset+s,page).href));
+  });
+  it("never converts a source with unknown content-selecting parameters into a guessed original",()=>{
+    const url=wrapped+"_FRONT_03.jpg?sw=80&view=colour-tile";
+    expect(parseProduct(ld(url),page)?.imageUrls).toEqual([]);
+  });
+  it("rejects alternate colour, colour option and unknown view even at large dimensions",()=>{
+    const html=ld([asset+"_SWATCH.jpg?width=1800",{url:asset+"_02.jpg",caption:"Olive colour selected"},asset+"_01.jpg",asset.replaceAll("KNJ0432OLV","KNJ0432NAV")+"_FRONT.jpg"]);
+    expect(parseProduct(html,page)?.imageUrls).toEqual([]);
+  });
+  it("uses the highest published size of the same product photo, without inventing a larger URL",()=>{
+    const shop=new URL("https://www.brooklyn.be/products/shirt");
+    const html=ld("/photo-front.jpg?width=320")+'<img srcset="/photo-front.jpg?width=800 800w, /photo-front.jpg?width=2400 2400w"><img src="/other-product-front.jpg?width=2400">';
+    const productHtml=html.replaceAll(page.href,shop.href);
+    expect(parseProduct(productHtml,shop)?.imageUrls).toEqual([new URL("/photo-front.jpg?width=2400",shop).href]);
   });
 });

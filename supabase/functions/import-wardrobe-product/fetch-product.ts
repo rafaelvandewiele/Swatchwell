@@ -1,5 +1,6 @@
 import { parseProduct, parseShopifyProduct, retailerUrl, shopifyProductEndpoint } from "./product.ts";
 import { productSourceUrl } from "./product-evidence.ts";
+import { inspectRasterImage, isFullSizeProductPhoto } from "./image-quality.ts";
 
 export async function readBounded(response: Response, maxBytes: number): Promise<Uint8Array> {
   if (!response.body) throw new Error("Missing body");
@@ -81,12 +82,6 @@ export async function getRetailerResponse(url: URL, retailer: string, image: boo
   throw new Error("Too many redirects");
 }
 
-function imageMime(bytes: Uint8Array): string | undefined {
-  if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return "image/jpeg";
-  if (bytes.length >= 8 && [137,80,78,71,13,10,26,10].every((n, i) => bytes[i] === n)) return "image/png";
-  if (bytes.length >= 12 && String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" && String.fromCharCode(...bytes.slice(8, 12)) === "WEBP") return "image/webp";
-  return undefined;
-}
 function base64(bytes: Uint8Array): string {
   let value = "";
   for (let i = 0; i < bytes.length; i += 8192) value += String.fromCharCode(...bytes.subarray(i, i + 8192));
@@ -149,7 +144,8 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
         const mime = ["image/jpg", "image/pjpeg"].includes(declaredMime) ? "image/jpeg" : declaredMime;
         if (!["image/jpeg", "image/png", "image/webp"].includes(mime)) { await image.response.body?.cancel(); continue; }
         const bytes = await readBounded(image.response, 2_000_000);
-        if (imageMime(bytes) !== mime) continue;
+        const raster=inspectRasterImage(bytes);
+        if (raster?.contentType !== mime || !isFullSizeProductPhoto(raster)) continue;
         images.push({ contentType: mime, base64: base64(bytes) });
         break;
       } catch { /* metadata is still useful if a shop blocks its images */ }

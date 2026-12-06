@@ -1,0 +1,51 @@
+import { describe, it, expect } from "vitest";
+import { fetchRetailerProduct, readBoundedPrefix, readBounded } from "./fetch-product";
+import { retailerUrl, parseProduct } from "./product";
+import { inspectRasterImage, isFullSizeProductPhoto } from "./image-quality";
+
+// Real public retailer reproduction. No user account, service key, quota or writes.
+// Deliberate opt-in only: normal tests remain deterministic and network-free.
+describe.skipIf(process.env.SWATCHWELL_VERIFY_IMPORT_PHOTO !== "1")("reported Charles Tyrwhitt photo", () => {
+  it("imports a high-resolution product photo of the exact olive merino jumper", async () => {
+    const url = "https://www.charlestyrwhitt.com/eu/en_IE/pure-merino-zip-neck-jumper---olive-green/KNJ0432OLV.html";
+    const candidates: { filename: string; base64: string }[] = [];
+    const get: typeof fetch = async (input, init) => {
+      const response = await fetch(input, init);
+      const filename = new URL(String(input)).pathname.split("/").pop() ?? "";
+      const mime = response.headers.get("content-type") ?? "";
+      console.info("Retailer response", response.status, filename, mime);
+      if (!response.ok) return response;
+      if (/text\/html|application\/xhtml\+xml/i.test(mime)) {
+        const { bytes, truncated } = await readBoundedPrefix(response, 2_500_000);
+        const html = new TextDecoder().decode(bytes);
+        const parsed = parseProduct(html, new URL(String(input)), { requireExplicitIdentity: truncated });
+        console.info("Ranked product photos", JSON.stringify(parsed?.imageUrls.map(x => new URL(x).pathname.split("/").pop()) ?? []));
+        const headers = new Headers(response.headers);
+        headers.delete("content-encoding");
+        headers.set("content-length", String(bytes.length));
+        return new Response(bytes, { status: response.status, headers });
+      }
+      if (/^image\/(?:jpeg|jpg|pjpeg|png|webp)(?:;|$)/i.test(mime)) {
+        const bytes = await readBounded(response, 2_000_000);
+        const info = inspectRasterImage(bytes);
+        console.info("Downloaded photo", JSON.stringify({ filename, dimensions: info, encodedBytes: bytes.length }));
+        if (isFullSizeProductPhoto(info)) candidates.push({ filename, base64: Buffer.from(bytes).toString("base64") });
+        const headers = new Headers(response.headers);
+        headers.delete("content-encoding");
+        headers.set("content-length", String(bytes.length));
+        return new Response(bytes, { status: response.status, headers });
+      }
+      return response;
+    };
+    const result = await fetchRetailerProduct(retailerUrl(url)!, get);
+    expect(new URL(result.sourceUrl).pathname).toMatch(/\/KNJ0432OLV\.html$/);
+    expect(result.category).toBe("Sweaters");
+    expect(result.image, "Retailer did not provide an eligible product photo").not.toBeNull();
+    const info = inspectRasterImage(Uint8Array.from(atob(result.image!.base64), c => c.charCodeAt(0)));
+    expect(isFullSizeProductPhoto(info)).toBe(true);
+    const selected = candidates.find(x => x.base64 === result.image!.base64);
+    expect(selected?.filename).toMatch(/^KNJ0432OLV[_-]/i);
+    expect(selected?.filename).not.toMatch(/swatch|detail|fabric|colour|color|preview|thumb/i);
+    console.info("PASS exact reported article", JSON.stringify({ name: result.name, filename: selected?.filename, dimensions: info, encodedBytes: atob(result.image!.base64).length }));
+  }, 20_000);
+});

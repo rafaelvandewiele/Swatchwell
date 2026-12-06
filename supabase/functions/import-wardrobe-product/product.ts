@@ -2,6 +2,7 @@
 import { retailers as shops } from "./retailers.ts";
 import { isProductVariantParameter, productLinkRelation, selectStructuredProduct } from "./product-evidence.ts";
 import { classifyPhoto } from "./image-view.ts";
+import { MIN_PHOTO_SHORT_SIDE } from "./image-quality.ts";
 
 export function retailerUrl(value: string, retailer?: string, image = false): { url: URL; retailer: string } | null {
   if (typeof value !== "string" || value.length > 2048) return null;
@@ -249,7 +250,7 @@ function collectImageHints(page: URL, candidates: string[], objects: unknown[] =
     const description = [attr.alt, attr.title, attr["data-alt"], attr["data-image-alt"], attr["data-view"], attr["data-image-type"], attr["data-image-role"]]
       .map(value => clean(value, 120)).filter(Boolean).join(" ").slice(0, 400);
     if (!description) continue;
-    for (const key of ["src", "data-src", "data-lazy-src", "data-original", "data-zoom-image", "data-large-image", "data-hires"]) add(attr[key] ?? "", description);
+    for (const key of ["src", "data-src", "data-lazy-src", "data-original", "data-zoom-image", "data-large-image", "data-hires", "data-full-image", "data-full-src", "data-zoom-src", "data-image"]) add(attr[key] ?? "", description);
     for (const key of ["srcset", "data-srcset"]) for (const item of (attr[key] ?? "").split(",")) add(item.trim().split(/\s+/)[0], description);
   }
   return hints;
@@ -260,6 +261,29 @@ function imageResolution(url: URL): number {
   const height = Number(url.searchParams.get("sh") ?? url.searchParams.get("height") ?? url.searchParams.get("h") ?? 0);
   return Math.max(Number.isFinite(width) ? width : 0, Number.isFinite(height) ? height : 0);
 }
+// Reverse only the documented Charles Tyrwhitt Salesforce DIS wrapper for
+// the same observed static source path. No new filename, host, SKU or
+// content-selecting query parameters are guessed. Prefer the actual original;
+// other ranked product views remain candidates if the source cannot be fetched.
+function tyrwhittOriginal(url: URL): URL | null {
+  const match=url.pathname.match(/^\/dw\/image\/v2\/[a-z0-9_]+(\/on\/demandware\.static\/-\/Sites-ctshirts-master\/default\/[a-z0-9/_-]+\.(?:jpe?g|png|webp))$/i);
+  if(!match||![...url.searchParams.keys()].every(key=>["sw","sh","w","h","width","height","q","sm","sfrm"].includes(key)))return null;
+  // DIS may change output format. Do not guess the source extension.
+  const sourceFormat=url.searchParams.get("sfrm");
+  if(sourceFormat&&!match[1].toLowerCase().endsWith("."+sourceFormat.toLowerCase()))return null;
+  return new URL(match[1],url.origin);
+}
+function explicitThumbnail(url:URL):boolean{
+  for(const key of ["sw","sh","width","height","w","h"]){
+    const value=url.searchParams.get(key);
+    if(value&&/^\d{1,5}$/.test(value)&&Number(value)>0&&Number(value)<MIN_PHOTO_SHORT_SIDE)return true;
+  }
+  return false;
+}
+function originalStatic(url:URL):boolean{
+  return /^\/on\/demandware\.static\/-\/Sites-ctshirts-master\/default\//i.test(url.pathname)&&!url.search;
+}
+
 function exactSku(page: URL): string | undefined {
   const retailer = retailerUrl(page.href)?.retailer;
   return (retailer === "tyrwhitt" || retailer === "suitsupply") && productDetailPath(page)
@@ -278,6 +302,8 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
   const requestedCode = uniqloId ? page.searchParams.get("colorDisplayCode") : null;
   const uniqloCode = requestedCode && /^\d{2}$/.test(requestedCode) ? requestedCode : null;
   const candidates: { url: URL; score: number; colourProof: number; resolution: number; index: number }[] = [];
+  // Also consider explicitly published larger versions of the same accepted
+  // asset. Generic gallery tags do not establish another product identity.
   for (const [index, value] of raw.entries()) {
     if (!value) continue;
     try {
@@ -301,9 +327,12 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
       const filenameWithCase = allowed.url.pathname.split("/").pop() ?? filename;
       let decodedFilename = filenameWithCase;
       try { decodedFilename = decodeURIComponent(filenameWithCase); } catch { /* malformed escapes */ }
-      const { score } = classifyPhoto(decodedFilename, sku, hints.get(imageIdentity(allowed.url)) ?? [], primaryUniqlo);
+      const { score } = classifyPhoto(decodedFilename, sku, hints.get(imageIdentity(allowed.url)) ?? [], primaryUniqlo, retailer === "tyrwhitt" && !!sku);
       if (score <= -100) continue;
-      candidates.push({url: allowed.url, score, colourProof: uniqloCode && colour === uniqloCode ? 1 : 0, resolution: imageResolution(allowed.url), index});
+      const original=retailer==="tyrwhitt"&&sku?tyrwhittOriginal(allowed.url):null;
+      const candidate=original&&retailerUrl(original.href,retailer,true)?original:allowed.url;
+      if(explicitThumbnail(candidate))continue;
+      candidates.push({url: candidate, score, colourProof: uniqloCode && colour === uniqloCode ? 1 : 0, resolution: originalStatic(candidate)?Number.MAX_SAFE_INTEGER:imageResolution(candidate), index});
     } catch { /* Invalid image URL. */ }
   }
   // Prefer proven colour-specific photos to generic OG/model photos.
@@ -314,7 +343,7 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
     const key = imageIdentity(entry.url, sku);
     const previous = unique.get(key);
     if (!previous) unique.set(key, entry);
-    else if (entry.colourProof === previous.colourProof && entry.score === previous.score && entry.resolution > previous.resolution && entry.resolution <= 1600) unique.set(key, entry);
+    else if (entry.colourProof === previous.colourProof && entry.score === previous.score && entry.resolution > previous.resolution) unique.set(key, entry);
   }
   return [...unique.values()].slice(0, 8).map(entry => entry.url.href);
 }
@@ -323,7 +352,7 @@ function galleryImageValues(html: string): string[] {
   const values: string[] = [];
   for (const match of html.matchAll(/<(?:img|source|meta|link|a)\b[^>]*>/gi)) {
     const attr = attributes(match[0]);
-    for (const key of ["src","data-src","data-lazy-src","data-original","data-zoom-image","data-large-image","data-hires","href","content"]) {
+    for (const key of ["src","data-src","data-lazy-src","data-original","data-zoom-image","data-large-image","data-hires","data-full-image","data-full-src","data-zoom-src","data-image","href","content"]) {
       if (attr[key]) values.push(attr[key]);
     }
     for (const key of ["srcset","data-srcset"]) {
@@ -490,7 +519,10 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   }) : [];
   const rawImages = selection.ambiguous ? [] : matchedVariant ? imageValues : unresolvedVariant ? gallery :
     [...imageValues, ...(skuFallback?.images ?? []), ...gallery, ...(trustMicro ? microImages : []), ...images];
-  const imageUrls = rankProductImages(rawImages, page, collectImageHints(page, rawImages, imageObjects, html));
+  const acceptedIdentities=new Set(rawImages.map(value=>candidateIdentity(value,page)).filter(Boolean));
+  const responsive=galleryImageValues(html).filter(value=>{const key=candidateIdentity(value,page);return !!key&&acceptedIdentities.has(key);});
+  const sizedImages=[...rawImages,...responsive];
+  const imageUrls = rankProductImages(sizedImages, page, collectImageHints(page, sizedImages, imageObjects, html));
   return { name, brand, colors, category, pattern: inferPattern(patternText + " " + fullName), imageUrls };
 }
 
