@@ -308,10 +308,7 @@ export default function Wardrobe() {
         return
       }
       const pattern = normalizeGarmentPattern(result.pattern)
-      const patterned = !!pattern && pattern !== 'solid'
-      const photoColors = result.image && (!result.colors.length || (patterned && result.colors.length === 1))
-        ? await estimatePhotoColours(result.image) : []
-      const colors = combineProductColours(result.colors, photoColors, patterned)
+      const colors = result.colors
       if (!current()) return
       setProductLink(result.sourceUrl)
       setManualPhoto(result.image)
@@ -327,7 +324,10 @@ export default function Wardrobe() {
         sourceUrl: result.sourceUrl,
         image: result.image ?? (previous.sourceUrl === result.sourceUrl ? previous.image : null)
       }))
-      setImportNotice(t('Local product file loaded. Check the garment, colour and photo before saving it in your private wardrobe.'))
+      const notices = [t('Local product file loaded. Check the garment, colour and photo before saving it in your private wardrobe.')]
+      if (!colors.length) notices.push(t('No reliable colour was found. Choose the correct colour manually.'))
+      if (!result.category) notices.push(t('The garment category could not be detected. Select the correct category.'))
+      setImportNotice(notices.join(' '))
     } catch {
       if (current()) setImportNotice(t('This local product file is invalid or contains an unsupported photo.'))
     } finally { if (current()) setImporting(false) }
@@ -636,6 +636,7 @@ export default function Wardrobe() {
                 <details className="wardrobe-retailer-details">
                   <summary>{t('Private browser import (preview)')}</summary>
                   <p className="wardrobe-field-hint">{t('Open the product page yourself and export a local product file with the Swatchwell browser extension. Then select that file here. Only import content you may lawfully keep for private use.')}</p>
+                  {manualProductSource && <p><a className="wardrobe-import-secondary" href={manualProductSource} target="_blank" rel="noopener noreferrer">{t('Open product page in browser')}</a></p>}
                   <a className="wardrobe-import-secondary" href="https://github.com/rafaelvandewiele/Swatchwell/blob/main/tools/private-import-extension/README.md" target="_blank" rel="noopener noreferrer">{t('Browser extension setup')}</a>
                   <label className="wardrobe-field wardrobe-local-file">
                     <span>{t('Import local product file')}</span>

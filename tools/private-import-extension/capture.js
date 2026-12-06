@@ -64,7 +64,7 @@ export function readOpenedProduct(expected){
 }
 
 export async function copyOpenedPhoto(expected,photo){
-  if(location.href!==expected||location.protocol!=="https:"||window!==window.top)return null;
+  if(location.href!==expected||location.protocol!=="https:"||window!==window.top||typeof photo!=="string"||photo.length>2048)return null;
   const target=new URL(photo);
   if(target.protocol!=="https:"||target.username||target.password||target.port||target.hash)return null;
   // A second page-level check, to avoid reading a different product after
@@ -87,7 +87,7 @@ export async function copyOpenedPhoto(expected,photo){
       }
     }
   }
-  const exact=values.some(value=>{try{return new URL(value,location.href).href===target.href;}catch{return false;}});
+  const exact=values.some(value=>{try{return typeof value==="string"&&value.length<=2048&&new URL(value,location.href).href===target.href;}catch{return false;}});
   if(!exact)return null;
   const denied=Array.from(document.querySelectorAll('meta[name="robots"],meta[name="tdm-reservation"],meta[name="googlebot"]')).some(node=>{
     const value=node.getAttribute("content")??"";

@@ -4,7 +4,7 @@ import {readOpenedProduct,copyOpenedPhoto} from "./capture.js";
 import {parseOpenedProduct,checkedPhoto,makeTransfer} from "./transfer.ts";
 
 const $=id=>document.getElementById(id);
-let snapshot=null,tabId=null,page=null,busy=false,photoUrl=null,previewUrl=null;
+let snapshot=null,tabId=null,page=null,busy=false,photoUrl=null,previewUrl=null,generation=0;
 function status(message){$("status").textContent=message;}
 function clearPhoto(){
   if(previewUrl)URL.revokeObjectURL(previewUrl);
@@ -22,17 +22,19 @@ function sync(){
   $("remove-photo").disabled=!allowed;
 }
 $("private-use").addEventListener("change",()=>{
-  if(!$("private-use").checked){clearPhoto();snapshot=null;tabId=null;page=null;$("product").hidden=true;status("");}
+  if(!$("private-use").checked){generation++;clearPhoto();snapshot=null;tabId=null;page=null;$("product").hidden=true;status("");}
   sync();
 });
 $("capture").addEventListener("click",async()=>{
   if(!$("private-use").checked||busy)return;
+  const request=++generation;
   busy=true;clearPhoto();snapshot=null;tabId=null;page=null;$("product").hidden=true;sync();status("Reading the opened page…");
   try{
     const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
     if(!tab?.id||!tab.url||!retailerUrl(tab.url)){status("Open a supported HTTPS retailer product page first.");return;}
+    if(!$("private-use").checked||generation!==request)return;
     const [result]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:readOpenedProduct,args:[tab.url]});
-    if(!$("private-use").checked)return;
+    if(!$("private-use").checked||generation!==request)return;
     if(result?.result?.blocked){status("The page publishes a restrictive usage signal. No import was made.");return;}
     const parsed=parseOpenedProduct(result?.result,tab.url);
     if(!parsed){status("The exact product and colour could not be established. Enter the garment manually.");return;}
@@ -54,12 +56,12 @@ $("capture").addEventListener("click",async()=>{
 $("photos").addEventListener("change",()=>{clearPhoto();status("Copy the newly selected photo only if you may lawfully keep it.");});
 $("copy-photo").addEventListener("click",async()=>{
   if(!$("private-use").checked||busy||!snapshot||!tabId||!page)return;
-  const selected=$("photos").value,expected=page,active=snapshot;
+  const selected=$("photos").value,expected=page,active=snapshot,request=++generation;
   if(!active.photos.includes(selected))return;
   busy=true;clearPhoto();sync();status("Copying the selected published photo in the browser…");
   try{
     const [result]=await chrome.scripting.executeScript({target:{tabId},func:copyOpenedPhoto,args:[expected,selected]});
-    if(!$("private-use").checked||snapshot!==active||$("photos").value!==selected)return;
+    if(!$("private-use").checked||generation!==request||snapshot!==active||$("photos").value!==selected)return;
     const photo=checkedPhoto(result?.result);
     if(!photo){status("The photo is unavailable, restricted, too large or not full-size. Export the details or choose a lawful local file manually.");return;}
     active.product.image=photo.image;photoUrl=selected;
