@@ -120,3 +120,16 @@ test('no alternate-route retry after Shopify access-denied',async()=>{
   await assert.rejects(fetchRetailerProduct({retailer:'colorfulstandard',url:new URL('https://colorfulstandard.com/products/shirt')},mock),/Retailer unavailable/);
   assert.equal(requests,1);
 });
+
+
+test("opaque image filenames use local graph references and inert gallery labels",()=>{
+  const page = new URL("https://www.brooklyn.be/products/oxford-shirt");
+  const data={"@graph":[
+    {"@type":"Product",name:"Blue Oxford shirt",url:page.href,image:[{"@id":"#a"},{"@id":"#b"}]},
+    {"@type":"ImageObject","@id":"#a",contentUrl:"/opaque-a.jpg"},
+    {"@type":"ImageObject","@id":"#b",contentUrl:"/opaque-b.jpg"},
+    {"@type":"ImageObject","@id":"#other",contentUrl:"/other.jpg"}
+  ]};
+  const gallery='<script type="application/json">'+JSON.stringify([{src:"/opaque-a.jpg",shot_type:"model front"},{src:"/opaque-b.jpg",image_type:"packshot",view_type:"front"}])+'</script>';
+  assert.deepEqual(parseProduct(jsonld(data)+gallery,page)?.imageUrls,["https://www.brooklyn.be/opaque-b.jpg","https://www.brooklyn.be/opaque-a.jpg"]);
+});

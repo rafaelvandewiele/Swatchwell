@@ -508,3 +508,79 @@ describe("PME Legend observed imgproxy public renditions",()=>{
     expect(parseProduct(html,page)?.imageUrls).toEqual([second,proxy(second,1900),source,proxy(source,1900)]);
   });
 });
+
+
+describe("opaque retailer gallery photo evidence",()=>{
+  const page=new URL("https://www.brooklyn.be/products/oxford-shirt");
+  const url=(name:string)=>new URL("/gallery/"+name,page).href;
+  const ld=(value:unknown)=>'<script type="application/ld+json">'+JSON.stringify(value)+'</script>';
+  const json=(value:unknown)=>'<script type="application/json">'+JSON.stringify(value)+'</script>';
+  const garment=(images:unknown)=>({"@type":"Product",name:"Blue Oxford shirt",url:page.href,image:images});
+  it("uses explicit image metadata in inert JSON even for opaque filenames",()=>{
+    const first=url("img-aaa.jpg"),second=url("img-bbb.jpg"),third=url("img-ccc.jpg");
+    const html=ld(garment([first,second,third]))+json({gallery:[
+      {src:first,shot_type:"model front"},
+      {image_url:second,view_type:"front",image_type:"packshot"},
+      {original_src:third,alt_text:"close-up of the fabric"},
+      {src:url("unrelated-packshot.jpg"),alt:"Product only, front view"},
+    ]});
+    expect(parseProduct(html,page)?.imageUrls).toEqual([second,first]);
+  });
+  it("shares labels across sizing only, not a different content selector, and reads gallery data attributes",()=>{
+    const first=url("opaque-a.jpg?view=blue"),second=url("opaque-b.jpg?view=blue");
+    const attr=JSON.stringify([{src:first+"&width=1200",alt_text:"On model"},
+      {src:second+"&width=1200",shot_type:"flatshot",view:"front"},
+      {src:second.replace("blue","red"),alt:"Model front"}]).replaceAll('"',"&quot;");
+    const html=ld(garment([first,second]))+'<section data-product-gallery="'+attr+'"></section>';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([second,first]);
+  });
+  it("does not apply one ambiguous record's caption to multiple assets or a video preview",()=>{
+    const first=url("opaque-1.jpg"),second=url("opaque-2.jpg");
+    const html=ld(garment([first,second]))+json({gallery:[
+      {src:second,original:first,shot_type:"packshot front"},
+      {media_type:"video",preview_image:{src:second,alt_text:"packshot front"}},
+      {"@type":"Product",url:second,name:"Product only",description:"Packshot front",image_type:"packshot"},
+    ]});
+    expect(parseProduct(html,page)?.imageUrls).toEqual([first,second]);
+  });
+  it("finds another explicit view of the same colour-specific asset family",()=>{
+    const model=url("ART123456_blue_halfbody_front_01.jpg");
+    const studio=url("ART123456_blue_flatshot_front_02.jpg");
+    const html=ld(garment(model))+json({gallery:[
+      {src:studio},{src:studio.replace("_blue_","_red_")},{src:studio.replace("123456","123457")}
+    ]});
+    expect(parseProduct(html,page)?.imageUrls).toEqual([studio,model]);
+  });
+});
+
+describe("local JSON-LD ImageObject references",()=>{
+  const page=new URL("https://www.brooklyn.be/products/oxford-shirt");
+  const url=(name:string)=>new URL("/gallery/"+name,page).href;
+  const ld=(graph:unknown[])=>'<script type="application/ld+json">'+JSON.stringify({"@graph":graph})+'</script>';
+  it("resolves only the selected product's explicitly linked image nodes and uses their captions",()=>{
+    const model=url("opaque-01.jpg"),studio=url("opaque-02.jpg");
+    const html=ld([
+      {"@type":"Product",name:"Blue Oxford shirt",url:page.href,image:[{"@id":"#model"},{"@id":page.href+"#studio"}]},
+      {"@type":"ImageObject","@id":"#model",contentUrl:model,caption:"Model front view"},
+      {"@type":"ImageObject","@id":"#studio",contentUrl:studio,caption:"Product only, front view"},
+      {"@type":"ImageObject","@id":"#unrelated",contentUrl:url("red-packshot.jpg"),caption:"Packshot front"},
+    ]);
+    expect(parseProduct(html,page)?.imageUrls).toEqual([studio,model]);
+  });
+  it("never resolves a different variant's graph node, a remote reference or conflicting definitions",()=>{
+    const chosen=new URL(page.href+"?color=blue");
+    const blue=url("opaque-blue.jpg");
+    const html=ld([
+      {"@type":"ProductGroup",name:"Oxford shirt",url:page.href,hasVariant:[
+        {"@type":"Product",name:"Blue Oxford shirt",url:chosen.href,image:[{"@id":"#blue"},{"@id":"#conflict"},{"@id":"https://other.example/#remote"}]},
+        {"@type":"Product",name:"Red Oxford shirt",url:page.href+"?color=red",image:{"@id":"#red"}},
+      ]},
+      {"@type":"ImageObject","@id":"#blue",contentUrl:blue},
+      {"@type":"ImageObject","@id":"#red",contentUrl:url("red-packshot.jpg")},
+      {"@type":"ImageObject","@id":"#conflict",contentUrl:url("wrong.jpg")},
+      {"@type":"ImageObject","@id":"#conflict",contentUrl:url("other.jpg")},
+      {"@type":"ImageObject","@id":"https://other.example/#remote",contentUrl:url("remote.jpg")},
+    ]);
+    expect(parseProduct(html,chosen)?.imageUrls).toEqual([blue]);
+  });
+});
