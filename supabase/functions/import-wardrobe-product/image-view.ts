@@ -15,7 +15,7 @@ function describe(value: string) {
   const without = absence.test(text);
   absence.lastIndex = 0;
   const remainder = text.replace(absence, " ");
-  const onBody = /\b(?:models?|modelos?|modella|modelle|modelled|modeled|modeling|modelling|mannequins?|paspop|etalagepop|schaufensterpuppe|manichino|maniqui|on ?model|on ?body|on ?figure|worn by|wearing|on a person|on a human|sur mannequin|su manichino|gedragen door|op (?:een )?(?:model|paspop)|porte par|getragen von|lifestyle|editorial|lookbook|draagfoto)\b/.test(remainder);
+  const onBody = /\b(?:models?|modelos?|modella|modelle|modelled|modeled|modeling|modelling|mannequins?|paspop|etalagepop|schaufensterpuppe|manichino|maniqui|on ?model|on ?body|on ?figure|half ?body|upper ?body|lower ?body|full ?body|body ?shot|worn by|wearing|on a person|on a human|sur mannequin|su manichino|gedragen door|op (?:een )?(?:model|paspop)|porte par|getragen von|lifestyle|editorial|lookbook|draagfoto)\b/.test(remainder);
   const isolated = without || /\b(?:flat ?lay|flat|pack ?shot|still ?life|product ?shot|studio product|garment only|clothing only|produktfotografie|produktfotos|foto producto|producto aislado|foto prodotto|prodotto isolato|ghost|cut ?out|isolated|lay ?down|laid flat|product ?only|stand ?alone|hanger|hanging|folded|gevouwen|vrijstaand|platliggend|productfoto|freisteller|freigestellt|liegend|gefaltet|a plat|detoure|plie|steso|piegato)\b/.test(remainder);
   const folded = /\b(?:folded|gevouwen|gefaltet|plie|piegato)\b/.test(text);
   return { onBody, isolated, folded };
@@ -55,16 +55,16 @@ export function classifyPhoto(filename: string, sku: string | undefined, descrip
     hintWords.some(value => /\b(?:back view|rear view|side view|side profile|view from (?:the )?(?:back|side)|achteraanzicht|zijaanzicht|achterkant|zijkant|ruckansicht|seitenansicht|vue (?:de dos|de cote)|vista (?:posteriore|laterale|trasera))\b/.test(value));
   const front = !rear && (has(/\b(?:front|face|frontal|voorkant|voorzijde|vorderansicht|fronte)\b/) ||
     hintWords.some(value => /\b(?:front view|front shot|front photo|frontal|front facing|view from (?:the )?front|vooraanzicht|voorkant|voorzijde|vue de face|vorderansicht|frontalansicht|vista frontale|vista frontal|vista de frente|vista anteriore)\b/.test(value) || /^(?:front|face|fronte)$/.test(value)));
-  // Prefer a clearly standalone front/full garment, then an ordinary front
-  // without any on-body indicator, before a folded or reverse packshot.
-  // Even the latter beats a labelled on-body front. Unlabelled views are
-  // useful but not claimed to be proven model-free.
+  // A "front" label alone does not establish that the garment is unworn.
+  // Prefer every explicitly standalone view over an unverified front.
+  // Within standalone views, unfolded frontal and full views come first;
+  // an unverified front still ranks above a labelled on-body photograph.
   // Charles Tyrwhitt colour tiles can share the exact article number and
   // have no explicit SWATCH suffix. A bare SKU or numbered opaque asset
   // is not sufficient product-view evidence for that retailer.
   const recognisedView = front || rear || isolated || onBody || has(/\b(?:product|still ?life|full ?length|full ?view|hero)\b/);
   if (requireViewEvidence && !recognisedView) return {score:-100,onBody:false};
   const viewScore = folded ? 8 : front ? 30 : rear ? 0 : 20;
-  const score = onBody ? viewScore : isolated ? 200 + viewScore : front ? 210 : 100 + viewScore;
+  const score = onBody ? viewScore : isolated ? 200 + viewScore : 100 + viewScore;
   return { score, onBody };
 }

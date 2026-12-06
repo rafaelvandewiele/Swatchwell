@@ -56,6 +56,13 @@ jobs:
         env:
           SWATCHWELL_RETAILER_COVERAGE: '1'
         run: npm test -- supabase/functions/import-wardrobe-product/retailer-coverage.test.ts --maxConcurrency=5
+      - name: Probe selected retailer photo failures (explicit opt-in)
+        if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'verify-retailer-photo-targets')
+        env:
+          SWATCHWELL_RETAILER_COVERAGE: '1'
+          SWATCHWELL_RETAILER_IDS: 'uniqlo,pmelegend,belbo,brooklyn,zeb,dstrezzed,scotchsoda,armedangels,noexcess'
+          SWATCHWELL_SHOPIFY_PROBE: '1'
+        run: npm test -- supabase/functions/import-wardrobe-product/retailer-coverage.test.ts supabase/functions/import-wardrobe-product/retailer-shopify-probe.live.test.ts --maxConcurrency=5
       - name: Build web application
         run: npm run build:web
       - name: Check mobile TypeScript

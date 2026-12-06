@@ -188,7 +188,7 @@ describe("model-free product photo preference", () => {
   it("chooses a model-free front first, then other standalone views, then on-body front", () => {
     const files = ["MODEL_FRONT.jpg","MANNEQUIN_FRONT.jpg","PACKSHOT_BACK.jpg","FOLDED.jpg","GHOST_MANNEQUIN_FRONT.jpg","FRONT.jpg","DETAIL.jpg"];
     const result = parseProduct(ld(files.map(file=>prefix+file)),page);
-    expect(result?.imageUrls).toEqual(["GHOST_MANNEQUIN_FRONT.jpg","FRONT.jpg","FOLDED.jpg","PACKSHOT_BACK.jpg","MODEL_FRONT.jpg","MANNEQUIN_FRONT.jpg"].map(file=>absolute(prefix+file)));
+    expect(result?.imageUrls).toEqual(["GHOST_MANNEQUIN_FRONT.jpg","FOLDED.jpg","PACKSHOT_BACK.jpg","FRONT.jpg","MODEL_FRONT.jpg","MANNEQUIN_FRONT.jpg"].map(file=>absolute(prefix+file)));
   });
   it("does not mistake explicit absence phrases or ghost mannequins for visible models", () => {
     const files = ["MODEL_FRONT.jpg","NO_MODEL_FRONT.jpg","WITHOUT_MANNEQUIN_FRONT.jpg","GHOST_MANNEQUIN_FRONT.jpg","MODEL_FREE_FRONT.jpg"];
@@ -258,7 +258,7 @@ describe("full-size Charles Tyrwhitt product photos",()=>{
       '<img src="'+wrapped+'_FOLDED_02.jpg?sw=80&sh=100">'+
       '<img src="'+wrapped+'_FRONT_03.jpg?sw=120&sh=150">'+
       '<img src="'+asset+'_FABRIC_DETAIL_04.jpg">';
-    expect(parseProduct(html,page)?.imageUrls).toEqual(["_FRONT_03.jpg","_FOLDED_02.jpg","_MODEL_FRONT_01.jpg"].map(s=>new URL(asset+s,page).href));
+    expect(parseProduct(html,page)?.imageUrls).toEqual(["_PACKSHOT_FRONT_03.jpg","_FOLDED_02.jpg","_MODEL_FRONT_01.jpg"].map(s=>new URL(asset+s,page).href));
   });
   it("never converts a source with unknown content-selecting parameters into a guessed original",()=>{
     const url=wrapped+"_FRONT_03.jpg?sw=80&view=colour-tile";
@@ -390,5 +390,24 @@ describe("cross-retailer same-article gallery evidence",()=>{
       {url:"/d.jpg",caption:"Sin modelo, vista de frente"}
     ];
     expect(parseProduct(ld(images),page)?.imageUrls).toEqual(["/b.jpg","/d.jpg","/a.jpg","/c.jpg"].map(absolute));
+  });
+});
+
+
+describe("standalone evidence outranks ambiguous front views",()=>{
+  const page=new URL("https://www.dstrezzed.com/products/ben-polo");
+  const prefix="/406815_107_";
+  const ld=(images:unknown)=>'<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Ben Polo",url:page.href,image:images})+'</script>';
+  const absolute=(name:string)=>new URL(prefix+name,page).href;
+  it("recognises half-body and upper-body labels observed in retailer galleries",()=>{
+    const names=["halfbody_front_1.jpg","fullbody_front_2.jpg","upper_body_front_3.jpg","packshot_back_4.jpg","front_5.jpg","packshot_front_6.jpg"];
+    expect(parseProduct(ld(names.map(absolute)),page)?.imageUrls).toEqual([
+      "packshot_front_6.jpg","packshot_back_4.jpg","front_5.jpg","halfbody_front_1.jpg","fullbody_front_2.jpg","upper_body_front_3.jpg"
+    ].map(absolute));
+  });
+  it("uses a proven folded garment ahead of an ambiguous front and preserves a model-only fallback",()=>{
+    expect(parseProduct(ld([absolute("front_1.jpg"),absolute("folded_2.jpg"),absolute("halfbody_front_3.jpg")]),page)?.imageUrls)
+      .toEqual(["folded_2.jpg","front_1.jpg","halfbody_front_3.jpg"].map(absolute));
+    expect(parseProduct(ld([absolute("halfbody_front_3.jpg")]),page)?.imageUrls).toEqual([absolute("halfbody_front_3.jpg")]);
   });
 });

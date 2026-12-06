@@ -25,7 +25,12 @@ const direct: Record<string,string> = {
   "jackjones": "https://www.jackjones.com/nl-be/product/12293325_1256_1251302/regular-fit-button-down-kraag-overhemd",
   "brooklyn": "https://www.brooklyn.be/nl/twelve-ounce-lichtblauw-the-oxford-hemd-blauw-201887186-1264",
   "danjohn": "https://danjohn.com/it-it/products/camicia-misto-lino-coreana-a-righe-celeste",
-  "pmelegend": "https://www.pme-legend.com/be/nl/overhemd-met-garment-dye-wassing-en-borstzak-obsidian-bruin-psi2606204-9140"
+  "pmelegend": "https://www.pme-legend.com/be/nl/overhemd-met-garment-dye-wassing-en-borstzak-obsidian-bruin-psi2606204-9140",
+  "belbo":"https://www.bel-bo.be/nl/bruin-jeanshemd-met-strik-en-studs-1203133.html",
+  "dstrezzed":"https://www.dstrezzed.com/products/ben-polo",
+  "scotchsoda":"https://www.scotchandsoda.com/fr-fr/products/cotton-seersucker-check-relaxed-shirt-185088-270-eggnog-check",
+  "armedangels":"https://www.armedangels.com/fr-fr/products/rib-knit-sweater-frosted-rose",
+  "noexcess":"https://no-excess.com/products/sedoc-travel-shirt-dark-brown"
 };
 const listings: Record<string,string> = {
   "ami": "https://www.amiparis.com/collections/men-view-all",
@@ -63,7 +68,8 @@ function findProductLink(html: string, page: URL, retailer: string): string | un
   return candidates.find(url => /shirt|hemd|camicia|chemise|polo|sneaker|trui|sweater/i.test(url)) ?? candidates[0];
 }
 
-const entries = Object.entries(retailers);
+const subset=process.env.SWATCHWELL_RETAILER_IDS?.split(",").map(value=>value.trim()).filter(Boolean);
+const entries = Object.entries(retailers).filter(([id])=>!subset?.length||subset.includes(id));
 const hash=(bytes:Uint8Array)=>createHash("sha256").update(bytes).digest("hex");
 function fileEvidence(value:string,retailer:string,page?:URL){
   const u=new URL(value);
@@ -73,7 +79,7 @@ function fileEvidence(value:string,retailer:string,page?:URL){
   const uniqlo=retailer==="uniqlo"&&/goods_\d{2}_\d{5,}\.(?:jpe?g|png|webp)$/i.test(name);
   const c=classifyPhoto(name,sku,[],uniqlo,retailer==="tyrwhitt"&&!!sku);
   // Filename evidence only, not a visual/pixel-level model detector.
-  const label=c.onBody?"model_label":c.score>=200&&c.score!==210?"standalone_label":c.score===210?"front_unverified":"unknown";
+  const label=c.score<0?"excluded":c.onBody?"model_label":c.score>=200?"standalone_label":c.score===130?"front_unverified":"unknown";
   return {host:u.hostname,file:name.slice(0,160),label,queryKeys:[...u.searchParams.keys()].slice(0,12)};
 }
 function replay(response:Response,bytes:Uint8Array){
@@ -88,6 +94,7 @@ describe.skipIf(process.env.SWATCHWELL_RETAILER_COVERAGE !== "1")("public retail
     let lastStatus: number | undefined;
     let ranked:string[]=[];
     const downloaded:{url:string;digest:string;bytes:number;size:ReturnType<typeof inspectRasterImage>}[]=[];
+    const photoAttempts:{file:string;bytes?:number;size?:ReturnType<typeof inspectRasterImage>;error?:string;declaredLength?:string|null}[]=[];
     let discovery=false;
     const diagnosticFetch: typeof fetch = async (input, init) => {
       const response = await fetch(input,init);
@@ -97,9 +104,17 @@ describe.skipIf(process.env.SWATCHWELL_RETAILER_COVERAGE !== "1")("public retail
         console.info("COVERAGE_IMAGE",JSON.stringify({id,host:new URL(String(input)).hostname,http:response.status,mime:type,bytes:response.headers.get("content-length")}));
       }
       if(response.ok&&/^image\/(?:jpeg|jpg|pjpeg|png|webp)(?:;|$)/i.test(type)){
-        const bytes=await readBounded(response,2_000_000);
-        downloaded.push({url:String(input),digest:hash(bytes),bytes:bytes.length,size:inspectRasterImage(bytes)});
-        return replay(response,bytes);
+        const attempt={file:fileEvidence(String(input),id).file,declaredLength:response.headers.get("content-length")};
+        try{
+          const bytes=await readBounded(response,2_000_000);
+          const size=inspectRasterImage(bytes);
+          photoAttempts.push({...attempt,bytes:bytes.length,size});
+          downloaded.push({url:String(input),digest:hash(bytes),bytes:bytes.length,size});
+          return replay(response,bytes);
+        }catch(error){
+          photoAttempts.push({...attempt,error:error instanceof Error?error.message:"unknown"});
+          throw error;
+        }
       }
       if(response.ok&&!discovery&&/^(?:application\/(?:json|javascript|x-javascript)|text\/(?:javascript|json))(?:;|$)/i.test(type)){
         const bytes=await readBounded(response,1_500_000);
@@ -143,7 +158,7 @@ describe.skipIf(process.env.SWATCHWELL_RETAILER_COVERAGE !== "1")("public retail
       const status = result.image && result.category && result.colors.length ? "complete" : result.category ? "partial" : "unclassified";
       const selected=result.image?downloaded.find(entry=>entry.digest===hash(Buffer.from(result.image!.base64,"base64"))):undefined;
       const selectedPhoto=selected?{...fileEvidence(selected.url,id,target!.url),size:selected.size,bytes:selected.bytes}:null;
-      console.info("COVERAGE",JSON.stringify({id,status,name:result.name,category:result.category??null,colors:result.colors,photo:result.image?.contentType??null,source:new URL(result.sourceUrl).pathname,selectedPhoto,ranked:ranked.slice(0,8).map(url=>fileEvidence(url,id,target!.url)),attempted:downloaded.length}));
+      console.info("COVERAGE",JSON.stringify({id,status,name:result.name,category:result.category??null,colors:result.colors,photo:result.image?.contentType??null,source:new URL(result.sourceUrl).pathname,selectedPhoto,ranked:ranked.slice(0,8).map(url=>fileEvidence(url,id,target!.url)),attempted:downloaded.length,photoAttempts}));
       expect(result.name.length).toBeGreaterThan(0);
     } catch(error) {
       console.info("COVERAGE",JSON.stringify({id,status:"unavailable",http:lastStatus,error:error instanceof Error?error.message:"unknown"}));
