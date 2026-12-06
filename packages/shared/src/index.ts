@@ -1,6 +1,7 @@
 import { normalizeProductSourceUrl } from "./product-source";
 export { normalizeProductSourceUrl } from "./product-source";
 export { IMPORT_RETAILER_NAMES } from "./retailer-directory";
+export { REMOVED_WARDROBE_PHOTO_KEY, isRemovedWardrobePhoto, scopedLegacyPhotoKeys, hasScopedLegacyPhoto, wardrobePhotoKeyAfterEdit } from "./wardrobe-photo";
 export { screenPhotoComposition, photoDimensionQuality, type PhotoComposition, type PhotoDimensionQuality } from "./photo-composition";
 
 export const APP_NAME = "Swatchwell";
