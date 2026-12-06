@@ -124,3 +124,19 @@ describe("HTML rights signals",()=>{
     expect(reserved).toHaveBeenCalledTimes(1);
   });
 });
+
+
+it("does not fetch an approved but different product or variant after a redirect",async()=>{
+  for(const changed of [page.replace("shirt.html","other.html"),page+"?variant=123"]){
+    const mock=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null,{status:302,headers:{location:changed}}));
+    await expect(fetchRetailerProduct(target,mock,permit(grant(page,"product-metadata"),grant(changed,"product-metadata")))).rejects.toThrow("not_a_product");
+    expect(mock).toHaveBeenCalledTimes(1);
+  }
+});
+it("respects photo restrictions exposed on the product HTML response headers",async()=>{
+  const body=await html().text();
+  const mock=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(body,{headers:{"content-type":"text/html","x-robots-tag":"noarchive"}}));
+  expect((await fetchRetailerProduct(target,mock,permit(grant(page,"product-metadata"),grant(photo,"wardrobe-photo")))).image).toBeNull();
+  expect(mock).toHaveBeenCalledTimes(1);
+  expect(mock.mock.calls[0][1]).toMatchObject({credentials:"omit",referrerPolicy:"no-referrer",redirect:"manual"});
+});

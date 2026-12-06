@@ -1,5 +1,5 @@
 import { parseProduct, parseShopifyProduct, retailerUrl, shopifyProductEndpoint, isProductPhotoResponse, scotchPhotoGalleryEndpoint, needsScotchPhotoGallery, isScotchStudioPhoto } from "./product.ts";
-import { productSourceUrl } from "./product-evidence.ts";
+import { productSourceUrl, productLinkRelation } from "./product-evidence.ts";
 import { reviewedRetailerAccess, RetailerRightsError, responseReservesRights, pageReservesRights, type RetailerAccess } from "./rights-policy.ts";
 import { inspectRasterImage, isFullSizeProductPhoto } from "./image-quality.ts";
 
@@ -64,8 +64,11 @@ export async function getRetailerResponse(url: URL, retailer: string, image: boo
   for (let hop = 0; hop <= 3; hop++) {
     if (!retailerUrl(next.href, retailer, image)) throw new Error("Unsupported host");
     if (!access(retailer,next,image?"wardrobe-photo":"product-metadata")) throw new RetailerRightsError();
+    // A broad reviewed route must not make a redirect to another article
+    // or colour variant acceptable. Permit canonical same-resource redirects.
+    if(!image&&hop>0&&productLinkRelation([next.href],url)!=="exact")throw new ProductImportError("not_a_product");
     const response = await fetcher(next.href, {
-      redirect: "manual", signal,
+      redirect: "manual", credentials:"omit",referrerPolicy:"no-referrer",signal,
       headers: { Accept: accept ?? (image ? "image/jpeg,image/png,image/webp" : "text/html,application/xhtml+xml") },
     });
     if(responseReservesRights(response.headers,image)){
@@ -117,6 +120,7 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
       throw error;
     });
     if (data) {
+    if(responseReservesRights(data.response.headers,true))photoAllowed=false;
     const contentType = data.response.headers.get("content-type") ?? "";
     // Shopify's documented .js endpoint sometimes serves strict JSON with
     // a JavaScript MIME type. Parse as JSON only; never execute the response.
@@ -132,6 +136,7 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
   if (!product) {
     const page = await getRetailerResponse(target.url, target.retailer, false, signal, fetcher,undefined,access);
     pageUrl = page.url;
+    if(responseReservesRights(page.response.headers,true))photoAllowed=false;
     const type = page.response.headers.get("content-type") ?? "";
     if (!/^(text\/html|application\/xhtml\+xml)(;|$)/i.test(type)) {
       await page.response.body?.cancel();
@@ -155,6 +160,11 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
     try{
       const extraSignal=AbortSignal.any([signal,AbortSignal.timeout(3000)]);
       const {response}=await getRetailerResponse(scotchEndpoint,target.retailer,false,extraSignal,fetcher,"application/json",access);
+      if(responseReservesRights(response.headers,true)){
+        photoAllowed=false;
+        await response.body?.cancel();
+        throw new RetailerRightsError();
+      }
       const type=response.headers.get("content-type")??"";
       if(/^(?:application\/(?:json|javascript|x-javascript)|text\/(?:javascript|json))(?:;|$)/i.test(type)){
         const value=JSON.parse(new TextDecoder().decode(await readBounded(response,1_500_000)));

@@ -296,7 +296,7 @@ export default function Wardrobe() {
         extraColors: colors.slice(1, 6),
         pattern: normalizeGarmentPattern(result.pattern) ?? '',
         sourceUrl: result.sourceUrl,
-        image: result.image ?? (previous.sourceUrl && previous.sourceUrl !== result.sourceUrl ? null : previous.image),
+        image: result.image ?? (previous.sourceUrl === result.sourceUrl ? previous.image : null),
         purchasePrice: '',
         notes: '',
       }))
@@ -619,7 +619,7 @@ export default function Wardrobe() {
                 <button type="button" className="wardrobe-import-secondary" disabled={!manualProductSource || importing || saving || loading || !wardrobeReady || (!!draft.sourceUrl && draft.sourceUrl !== manualProductSource)} onClick={keepProductLink}>
                   {t("Use details from link only")}
                 </button>
-                {manualProductSource && <a className="wardrobe-import-secondary" href={manualProductSource} target="_blank" rel="noopener noreferrer">{t("Open original product page")}</a>}
+                {manualProductSource && <a className="wardrobe-import-secondary" href={productLink.trim()} target="_blank" rel="noopener noreferrer">{t("Open original product page")}</a>}
                 <details className="wardrobe-retailer-details">
                   <summary>{t('Recognised shops')} ({IMPORT_RETAILER_NAMES.length})</summary>
                   <p className="wardrobe-field-hint">{t('Recognised shops are not necessarily authorised for automatic import. You can always keep the link and add the item manually.')}</p>

@@ -26,7 +26,8 @@ export function normalizePrivateImportRequestUrl(value: unknown): string | null 
     const url=new URL(value.trim());
     if(url.protocol!=="https:"||url.username||url.password||url.port||
        url.hash&&url.hash!=="#"||/%(?:2f|5c|00|2e)/i.test(url.pathname))return null;
-    const keys=[...url.searchParams.keys()];
+    const keys:string[]=[];
+    url.searchParams.forEach((_value,key)=>keys.push(key));
     for(const key of keys){
       if(/^(?:utm_[a-z0-9_]+|gclid|fbclid|msclkid|ttclid|dclid|igshid)$/i.test(key)){
         url.searchParams.delete(key);continue;

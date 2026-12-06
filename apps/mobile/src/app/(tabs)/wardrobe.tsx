@@ -487,7 +487,7 @@ export default function WardrobeScreen() {
         extraColors: colors.slice(1, 6),
         pattern: normalizeGarmentPattern(data.pattern) ?? '',
         sourceUrl: data.sourceUrl,
-        imageUri: photo ?? (previous.sourceUrl && previous.sourceUrl !== data.sourceUrl ? null : previous.imageUri),
+        imageUri: photo ?? (previous.sourceUrl === data.sourceUrl ? previous.imageUri : null),
       }));
       setImportNotice([
         'Review the imported details before saving. Colours and patterns are estimates.',

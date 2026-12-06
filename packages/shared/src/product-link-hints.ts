@@ -97,12 +97,12 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
   if(!category||words.split(/\s+/).length<2)return null;
   const explicit:string[]=[];
   let unresolved=normalizePrivateImportRequestUrl(input)===null;
-  for(const [key,value] of url.searchParams){
+  url.searchParams.forEach((value,key)=>{
     if(/^(?:colou?r|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)){
       const match=color(value.replace(/-/g," "));
       if(match)explicit.push(match);else unresolved=true;
     }else unresolved=true; // opaque variant/sku/colour code is not a colour
-  }
+  });
   const unique=[...new Set(explicit)];
   const guessedColor=unresolved||unique.length>1?undefined:unique[0]??suffixColor(words);
   const name=words.charAt(0).toUpperCase()+words.slice(1);

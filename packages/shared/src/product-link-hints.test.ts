@@ -1,6 +1,7 @@
 import {describe,it,expect} from "vitest";
 import {suggestProductFromLink} from "./product-link-hints";
 import {normalizePrivateImportRequestUrl} from "./product-source";
+import {normalizePrivateImportRequestUrl as edgeRequestUrl} from "../../../supabase/functions/import-wardrobe-product/product-evidence.ts";
 describe("local product URL hints (no network)",()=>{
   it("uses readable exact retailer product routes and strips tracking",()=>{
     expect(suggestProductFromLink("https://www.charlestyrwhitt.com/eu/en_IE/pure-merino-zip-neck-jumper---olive-green/KNJ0432OLV.html?utm_source=x")).toMatchObject({
@@ -41,4 +42,17 @@ describe("native import request sanitisation",()=>{
       expect(suggestProductFromLink(page+suffix)?.color).toBeUndefined();
     }
   });
+});
+
+
+it("keeps the web/mobile and Edge request-normalisation contracts in sync",()=>{
+  for(const link of [
+    "https://no-excess.com/products/blue-shirt?utm_medium=email&variant=42",
+    "https://no-excess.com/products/blue-shirt?color=light%20blue",
+    "https://no-excess.com/products/blue-shirt?token=secret",
+    "https://no-excess.com/products/blue-shirt?variant=1&variant=2",
+    "https://no-excess.com/products/blue-shirt#red",
+    "https://no-excess.com/products/blue%2fshirt",
+    "https://user:password@no-excess.com/products/blue-shirt"
+  ])expect(normalizePrivateImportRequestUrl(link)).toBe(edgeRequestUrl(link));
 });
