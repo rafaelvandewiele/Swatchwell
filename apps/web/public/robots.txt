@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://swatchwell.veyca.dev/sitemap.xml
+Sitemap: https://swatchwell.app/sitemap.xml

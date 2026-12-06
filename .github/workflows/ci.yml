@@ -7,6 +7,10 @@ on:
     types: [opened, reopened, synchronize, ready_for_review]
   workflow_dispatch:
     inputs:
+      verify_dual_domains:
+        description: 'Check both live domains and Edge CORS without account writes'
+        type: boolean
+        default: false
       verify_wear_edge:
         description: 'Also check the staged public wear-history Edge endpoint (anonymous, no writes)'
         type: boolean
@@ -44,6 +48,8 @@ jobs:
         run: node scripts/check-wear-edge-deployment.mjs
       - name: Install dependencies
         run: npm ci
+      - name: Check security headers for both production domains
+        run: node --test scripts/check-web-security.mjs
       - name: Run unit tests
         run: npm test
       # External retailer image diagnostics are suspended pending a reviewed
@@ -56,3 +62,6 @@ jobs:
         run: npm run build:private-import
       - name: Check mobile TypeScript
         run: npm exec --workspace=@swatchwell/mobile -- tsc --noEmit
+      - name: Verify live dual-domain routing and CORS (explicit opt-in)
+        if: (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'verify-dual-domains')) || (github.event_name == 'workflow_dispatch' && inputs.verify_dual_domains)
+        run: node scripts/check-dual-domains-live.mjs

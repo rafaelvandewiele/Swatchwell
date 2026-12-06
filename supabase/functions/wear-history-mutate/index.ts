@@ -16,7 +16,7 @@ async function readBody(req:Request){
 }
 Deno.serve(async(req)=>{
   const origin=req.headers.get("Origin")??"";
-  const allowed=new Set(["https://swatchwell.veyca.dev",...(Deno.env.get("WEAR_HISTORY_EXTRA_ORIGINS")??"").split(",").map(x=>x.trim()).filter(Boolean)]);
+  const allowed=new Set(["https://swatchwell.app","https://swatchwell.veyca.dev",...(Deno.env.get("WEAR_HISTORY_EXTRA_ORIGINS")??"").split(",").map(x=>x.trim()).filter(Boolean)]);
   const headers:Record<string,string>={"Cache-Control":"no-store","Vary":"Origin","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json"};
   if(allowed.has(origin))headers["Access-Control-Allow-Origin"]=origin;
   const reply=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers});

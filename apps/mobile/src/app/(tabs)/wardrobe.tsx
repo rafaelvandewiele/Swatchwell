@@ -4,6 +4,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
+  AppState,
   Image,
   KeyboardAvoidingView,
   Modal,
@@ -17,6 +18,9 @@ import {
 } from 'react-native';
 import Screen from '../../components/Screen';
 import { supabase } from '../../lib/supabase';
+import { assertWardrobeItemCurrent, saveWardrobeMutation } from '../../lib/wardrobe-sync';
+import { WardrobeSyncConflict } from '@swatchwell/shared';
+import { useRouter } from 'expo-router';
 
 
 const CATEGORIES = [
@@ -129,7 +133,50 @@ function decodeImportedPhoto(base64: string): ArrayBuffer {
   return bytes.buffer;
 }
 
+function normalizeStoredWardrobe(stored:unknown[]): Garment[] {
+  return stored
+  .filter((entry: unknown) => entry !== null && typeof entry === 'object')
+  .map((entry: any) => ({
+    id: String(entry.id ?? ''),
+    name: String(entry.name ?? ''),
+    category: entry.category as Category,
+    brand: String(entry.brand ?? ''),
+    color: String(entry.color ?? '#34495E'),
+    extraColors: Array.isArray(entry.extraColors) ? entry.extraColors : [],
+    pattern: normalizeGarmentPattern(entry.pattern),
+    sourceUrl: typeof entry.sourceUrl === 'string' ? entry.sourceUrl : undefined,
+    purchasePrice: typeof entry.purchasePrice === 'number' ? entry.purchasePrice : undefined,
+    imageUri: null,
+    imageKey: String(entry.imageKey ?? ''),
+    notes: String(entry.notes ?? ''),
+    createdAt: Number(entry.createdAt ?? Date.now()),
+  }))
+  .filter((entry) => entry.id && entry.name);
+}
+
+function rawItem(stored:unknown[],id:string):unknown|null {
+  return stored.find(entry=>entry!==null&&typeof entry==='object'&&'id' in entry&&entry.id===id)??null;
+}
+
+function serializeGarment(item:Garment) {
+  return {
+    id:item.id,name:item.name,category:item.category,brand:item.brand,color:item.color,
+    extraColors:item.extraColors,
+    ...(item.pattern?{pattern:item.pattern}:{}),
+    ...(item.sourceUrl?{sourceUrl:item.sourceUrl}:{}),
+    ...(item.purchasePrice!==undefined?{purchasePrice:item.purchasePrice}:{}),
+    imageKey:item.imageKey,notes:item.notes,createdAt:item.createdAt,
+  };
+}
+
 export default function WardrobeScreen() {
+  const router=useRouter();
+  const rawWardrobe=useRef<unknown[]>([]);
+  const pendingRefresh=useRef(false);
+  const refreshBusy=useRef(true);
+  const requestRefresh=useRef<()=>void>(()=>{});
+  const [accountEmail,setAccountEmail]=useState('');
+  const [loadError,setLoadError]=useState(false);
   const loadVersion = useRef(0);
   const importVersion = useRef(0);
   const ownerRef = useRef<string | null>(null);
@@ -172,6 +219,9 @@ export default function WardrobeScreen() {
         readyRef.current = false;
         setWardrobeReady(false);
         ownerRef.current = null;
+        rawWardrobe.current = [];
+        setAccountEmail('');
+        setLoadError(false);
         resetImport();
         setSaving(false);
         loadVersion.current += 1;
@@ -189,6 +239,9 @@ export default function WardrobeScreen() {
         readyRef.current = false;
         setWardrobeReady(false);
         ownerRef.current = null;
+        rawWardrobe.current = [];
+        setAccountEmail('');
+        setLoadError(false);
         resetImport();
         setSaving(false);
         loadVersion.current += 1;
@@ -208,35 +261,49 @@ export default function WardrobeScreen() {
       active = false;
       importVersion.current += 1;
       ownerRef.current = null;
+      rawWardrobe.current = [];
       readyRef.current = false;
       loadVersion.current += 1;
       authListener?.data.subscription.unsubscribe();
     };
   }, []);
 
+  useEffect(()=>{
+    refreshBusy.current=loading||modalVisible||saving||importing;
+    if(!refreshBusy.current&&pendingRefresh.current&&currentUserId)requestRefresh.current();
+  },[loading,modalVisible,saving,importing,currentUserId]);
+
   useEffect(() => {
-    if (!currentUserId || !supabase) return;
-
-    const channel = supabase
-      .channel(`mobile-wardrobe-${currentUserId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'user_style_data',
-          filter: `user_id=eq.${currentUserId}`,
-        },
-        () => {
-          void loadItems();
-        },
-      )
-      .subscribe();
-
-    return () => {
-      void supabase?.removeChannel(channel);
+    const client=supabase;
+    if (!currentUserId || !client) return;
+    let active=true;
+    let timer:ReturnType<typeof setTimeout>|null=null;
+    function request() {
+      if(!active||ownerRef.current!==currentUserId)return;
+      pendingRefresh.current=true;
+      if(refreshBusy.current||timer!==null)return;
+      timer=setTimeout(()=>{
+        timer=null;
+        if(!active||ownerRef.current!==currentUserId||refreshBusy.current)return;
+        pendingRefresh.current=false;
+        void loadItems();
+      },160);
+    }
+    requestRefresh.current=request;
+    const channel=client.channel(`mobile-wardrobe-${currentUserId}`)
+      .on('postgres_changes',{event:'INSERT',schema:'public',table:'user_style_data',filter:`user_id=eq.${currentUserId}`},request)
+      .on('postgres_changes',{event:'UPDATE',schema:'public',table:'user_style_data',filter:`user_id=eq.${currentUserId}`},request)
+      .subscribe(status=>{if(status==='SUBSCRIBED')request();});
+    const foreground=AppState.addEventListener('change',state=>{if(state==='active')request();});
+    return ()=>{
+      active=false;
+      pendingRefresh.current=false;
+      requestRefresh.current=()=>{};
+      if(timer!==null)clearTimeout(timer);
+      foreground.remove();
+      void client.removeChannel(channel);
     };
-  }, [currentUserId]);
+  },[currentUserId]);
 
   async function loadItems() {
     const client = supabase;
@@ -245,9 +312,11 @@ export default function WardrobeScreen() {
 
     try {
       if (!client) throw new Error('Supabase is not configured.');
+      refreshBusy.current = true;
       readyRef.current = false;
       setWardrobeReady(false);
       setLoading(true);
+      setLoadError(false);
 
       const { data: { user }, error: userError } = await client.auth.getUser();
       if (userError) throw userError;
@@ -255,6 +324,9 @@ export default function WardrobeScreen() {
 
       if (!user || !user.email_confirmed_at) {
         ownerRef.current = null;
+        rawWardrobe.current = [];
+        setAccountEmail('');
+        setLoadError(false);
         resetImport();
         setModalVisible(false);
         setEditingId(null);
@@ -267,6 +339,7 @@ export default function WardrobeScreen() {
 
       if (ownerRef.current !== user.id) {
         ownerRef.current = user.id;
+        rawWardrobe.current = [];
         setItems([]);
         setPhotoUrls({});
         resetImport();
@@ -275,6 +348,7 @@ export default function WardrobeScreen() {
         setForm(EMPTY_FORM);
       }
       setCurrentUserId(user.id);
+      setAccountEmail(user.email??'');
 
       const { data, error } = await client
         .from('user_style_data')
@@ -285,25 +359,9 @@ export default function WardrobeScreen() {
       if (error) throw error;
       if (!isCurrent()) return;
 
-      const stored = Array.isArray(data?.wardrobe) ? data.wardrobe : [];
-      const garments: Garment[] = stored
-        .filter((entry: unknown) => entry !== null && typeof entry === 'object')
-        .map((entry: any) => ({
-          id: String(entry.id ?? ''),
-          name: String(entry.name ?? ''),
-          category: entry.category as Category,
-          brand: String(entry.brand ?? ''),
-          color: String(entry.color ?? '#34495E'),
-          extraColors: Array.isArray(entry.extraColors) ? entry.extraColors : [],
-          pattern: normalizeGarmentPattern(entry.pattern),
-          sourceUrl: typeof entry.sourceUrl === 'string' ? entry.sourceUrl : undefined,
-          purchasePrice: typeof entry.purchasePrice === 'number' ? entry.purchasePrice : undefined,
-          imageUri: null,
-          imageKey: String(entry.imageKey ?? ''),
-          notes: String(entry.notes ?? ''),
-          createdAt: Number(entry.createdAt ?? Date.now()),
-        }))
-        .filter((entry) => entry.id && entry.name);
+      if(data&&!Array.isArray(data.wardrobe))throw new Error('Invalid cloud wardrobe.');
+      const stored:unknown[] = data?.wardrobe ?? [];
+      const garments = normalizeStoredWardrobe(stored);
 
       const urls: Record<string, string> = {};
       await Promise.all(garments.map(async (item) => {
@@ -323,72 +381,34 @@ export default function WardrobeScreen() {
       const { data: { user: latestUser } } = await client.auth.getUser();
       if (!isCurrent() || latestUser?.id !== user.id) return;
 
+      rawWardrobe.current=stored;
       setItems(garments);
       setPhotoUrls(urls);
       readyRef.current = true;
       setWardrobeReady(true);
     } catch {
       if (isCurrent()) {
-        Alert.alert('Storage error', 'Your cloud wardrobe could not be loaded.');
+        setLoadError(true);
       }
     } finally {
       if (isCurrent()) setLoading(false);
     }
   }
 
-  async function persistItems(nextItems: Garment[], expectedUserId = currentUserId): Promise<boolean> {
-    const client = supabase;
-
+  async function persistItems(nextItems:Garment[],expectedUserId:string|null,changedId:string,touch=false):Promise<boolean> {
     try {
-      if (!client || !readyRef.current) throw new Error('Wardrobe is not loaded.');
-
-      const { data: { user }, error: userError } = await client.auth.getUser();
-      if (userError) throw userError;
-      if (!user || !user.email_confirmed_at || !readyRef.current || !expectedUserId || user.id !== expectedUserId || ownerRef.current !== expectedUserId) {
-        Alert.alert('Sign in required', 'Sign in to save your wardrobe.');
-        return false;
-      }
-
-      const wardrobe = nextItems.map((item) => ({
-        id: item.id,
-        name: item.name,
-        category: item.category,
-        brand: item.brand,
-        color: item.color,
-        extraColors: item.extraColors,
-        ...(item.pattern ? { pattern: item.pattern } : {}),
-        ...(item.sourceUrl ? { sourceUrl: item.sourceUrl } : {}),
-        ...(item.purchasePrice !== undefined ? { purchasePrice: item.purchasePrice } : {}),
-        imageKey: item.imageKey,
-        notes: item.notes,
-        createdAt: item.createdAt,
-      }));
-      const { data: updated, error: updateError } = await client
-        .from('user_style_data')
-        .update({ wardrobe, updated_at: new Date().toISOString() })
-        .eq('user_id', user.id)
-        .select('user_id')
-        .maybeSingle();
-      if (updateError) throw updateError;
-      if (!updated) {
-        const { error: insertError } = await client
-          .from('user_style_data')
-          .insert({ user_id: user.id, wardrobe });
-        if (insertError && insertError.code === '23505') {
-          const { error: retryError } = await client
-            .from('user_style_data')
-            .update({ wardrobe, updated_at: new Date().toISOString() })
-            .eq('user_id', user.id);
-          if (retryError) throw retryError;
-        } else if (insertError) {
-          throw insertError;
-        }
-      }
-      if (ownerRef.current !== expectedUserId) return false;
-      setItems(nextItems);
+      if(!expectedUserId||!readyRef.current||ownerRef.current!==expectedUserId)throw new Error('Wardrobe is not loaded.');
+      const previous=rawItem(rawWardrobe.current,changedId);
+      const next=nextItems.find(item=>item.id===changedId);
+      const merged=await saveWardrobeMutation(expectedUserId,{id:changedId,previous,next:next?serializeGarment(next):null,touch});
+      if(ownerRef.current!==expectedUserId)return false;
+      rawWardrobe.current=merged;
+      setItems(normalizeStoredWardrobe(merged));
       return true;
-    } catch {
-      if (ownerRef.current === expectedUserId) Alert.alert('Save error', 'Your cloud changes could not be saved. Please try again.');
+    } catch(error) {
+      if(ownerRef.current===expectedUserId)Alert.alert('Save error',error instanceof WardrobeSyncConflict
+        ? 'This garment changed on another device. Close the editor and refresh before trying again.'
+        : 'Your cloud changes could not be saved. Please try again.');
       return false;
     }
   }
@@ -600,6 +620,7 @@ export default function WardrobeScreen() {
     const id = editingId ?? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const existingItem = items.find((item) => item.id === id);
     let imageKey = existingItem?.imageKey ?? '';
+    let photoChanged=false;
 
     setSaving(true);
     try {
@@ -636,6 +657,7 @@ export default function WardrobeScreen() {
         if (fileData.byteLength > 10 * 1024 * 1024) throw new Error('Choose a photo under 10 MB.');
         if (ownerRef.current !== expectedUserId) { setSaving(false); return; }
 
+        if(existingItem)await assertWardrobeItemCurrent(expectedUserId,id,rawItem(rawWardrobe.current,id));
         const path = `${user.id}/${id}`;
         const { error: uploadError } = await client.storage
           .from('wardrobe-photos')
@@ -643,6 +665,7 @@ export default function WardrobeScreen() {
 
         if (uploadError) throw uploadError;
         imageKey = path;
+        photoChanged=true;
       }
     } catch (error) {
       console.error('Swatchwell garment photo upload failed:', error);
@@ -676,7 +699,7 @@ export default function WardrobeScreen() {
       ? items.map((item) => item.id === editingId ? garment : item)
       : [garment, ...items];
 
-    const saved = await persistItems(nextItems, expectedUserId);
+    const saved = await persistItems(nextItems, expectedUserId,id,photoChanged);
     if (ownerRef.current !== expectedUserId) return;
     setSaving(false);
     if (saved) {
@@ -696,13 +719,14 @@ export default function WardrobeScreen() {
         if(!client||ownerRef.current!==owner||importVersion.current!==generation||!readyRef.current)return;
         setSaving(true);
         try {
+          await assertWardrobeItemCurrent(owner,item.id,rawItem(rawWardrobe.current,item.id));
           const {error}=await client.storage.from('wardrobe-photos').remove([owner+'/'+item.id]);
           if(error)throw error;
           if(ownerRef.current!==owner)return;
           setPhotoUrls(current=>{const next={...current};delete next[item.id];return next;});
           setLocalPhotoInfo(null);
           setForm(previous=>({...previous,imageUri:null}));
-          const saved=await persistItems(items.map(entry=>entry.id===item.id?{...entry,imageKey:REMOVED_WARDROBE_PHOTO_KEY,imageUri:null}:entry),owner);
+          const saved=await persistItems(items.map(entry=>entry.id===item.id?{...entry,imageKey:REMOVED_WARDROBE_PHOTO_KEY,imageUri:null}:entry),owner,item.id);
           if(saved&&ownerRef.current===owner)void loadItems();
         }catch{
           if(ownerRef.current===owner)Alert.alert('Photo removal failed','Photo removal could not be completed. Please try again.');
@@ -728,6 +752,7 @@ export default function WardrobeScreen() {
               if (!client || ownerRef.current !== owner || !readyRef.current) return;
               setSaving(true);
               try {
+                await assertWardrobeItemCurrent(owner,item.id,rawItem(rawWardrobe.current,item.id));
                 const {error:photoError} = await client.storage.from('wardrobe-photos').remove([`${owner}/${item.id}`]);
                 if (photoError) throw photoError;
                 if (ownerRef.current !== owner) return;
@@ -737,7 +762,7 @@ export default function WardrobeScreen() {
                   delete next[item.id];
                   return next;
                 });
-                await persistItems(items.filter((entry) => entry.id !== item.id), owner);
+                await persistItems(items.filter((entry) => entry.id !== item.id), owner,item.id);
               } catch {
                 if(ownerRef.current===owner)Alert.alert('Delete failed','Could not remove this piece. Please try again.');
               } finally {
@@ -757,6 +782,13 @@ export default function WardrobeScreen() {
         title="Wardrobe"
         subtitle="Your clothes, colours and combinations in one place."
       >
+        {accountEmail!==''&&<View style={styles.syncRow}>
+          <Text style={styles.syncAccount}>Signed in as {accountEmail}</Text>
+          <Pressable accessibilityRole="button" disabled={loading||saving||importing||modalVisible} onPress={()=>requestRefresh.current()} style={styles.syncButton}>
+            <Text style={styles.syncButtonText}>{loading?'Refreshing…':'Refresh wardrobe'}</Text>
+          </Pressable>
+        </View>}
+        {loadError&&<Text accessibilityRole="alert" style={styles.syncError}>Your cloud wardrobe could not be loaded. Refresh and try again.</Text>}
         <View style={styles.statsRow}>
           <View style={styles.statCard}>
             <Text style={styles.statNumber}>{items.length}</Text>
@@ -818,6 +850,10 @@ export default function WardrobeScreen() {
 
         {loading ? (
           <Text style={styles.emptyText}>Loading wardrobe...</Text>
+        ) : !currentUserId ? (
+          <View style={styles.emptyCard}><Text style={styles.emptyTitle}>Sign in to your existing account</Text><Text style={styles.emptyText}>Use the same Swatchwell account to access your wardrobe on both websites and the app.</Text><Pressable style={styles.emptyButton} onPress={()=>router.navigate('/(tabs)/account')}><Text style={styles.emptyButtonText}>Sign in</Text></Pressable></View>
+        ) : !wardrobeReady&&items.length===0 ? (
+          <Text style={styles.emptyText}>Your wardrobe is unavailable. Refresh to try again.</Text>
         ) : filteredItems.length === 0 ? (
           <View style={styles.emptyCard}>
             <Text style={styles.emptyTitle}>
@@ -1166,6 +1202,11 @@ export default function WardrobeScreen() {
 }
 
 const styles = StyleSheet.create({
+  syncRow:{gap:8,flexDirection:'row',flexWrap:'wrap',alignItems:'center',justifyContent:'space-between'},
+  syncAccount:{flex:1,fontSize:12,color:'#696B64'},
+  syncButton:{paddingHorizontal:12,minHeight:44,justifyContent:'center',borderWidth:1,borderColor:'#DED9CE',borderRadius:6},
+  syncButtonText:{fontSize:12,color:'#243247',fontWeight:'500'},
+  syncError:{fontSize:12,color:'#A33B35',lineHeight:18},
   statsRow: {
     flexDirection: 'row',
     gap: 9,

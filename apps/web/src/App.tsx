@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import "./App.css";
+import { PRIMARY_SITE_ORIGIN } from "./lib/site-origins";
 import "./responsive-polish.css";
 import { Icon, type IconName } from "./components/Icon";
 import { NavigationDisclosure } from "./components/NavigationDisclosure";
@@ -28,6 +29,7 @@ import SettingsPage from "./features/settings/SettingsPage";
 import LegalPage from "./features/legal/LegalPage";
 import { supabase, initialAuthLink } from "./lib/supabase";
 import { loadUserStyleData } from "./lib/user-style-data";
+import { useStyleDataRefresh } from "./lib/use-style-data-refresh";
 import type { StoredColorProfile } from "./features/color-profile/color-profile";
 import { getWardrobePhotoUrl } from "./lib/wardrobe-photos";
 
@@ -98,6 +100,10 @@ function App() {
     Record<string, string>
   >({});
   const [savedOutfitCount, setSavedOutfitCount] = useState(0);
+  const [dashboardReady,setDashboardReady]=useState(false);
+  const [dashboardLoading,setDashboardLoading]=useState(false);
+  const [dashboardError,setDashboardError]=useState(false);
+  const [dashboardRefresh,setDashboardRefresh]=useState(0);
   const [colorProfile, setColorProfile] = useState<StoredColorProfile | null>(null);
 
   useEffect(() => {
@@ -137,6 +143,9 @@ function App() {
         accountViewVersionRef.current += 1;
         setAccountViewVersion(accountViewVersionRef.current);
         setAuthenticatedUserId(nextUserId);
+        setDashboardReady(false);
+        setDashboardError(false);
+        setDashboardLoading(false);
         setDashboardItems([]);
         setDashboardPhotos({});
         setSavedOutfitCount(0);
@@ -257,7 +266,7 @@ function App() {
     let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (publicPage) {
       if (!canonical) { canonical = document.createElement("link"); canonical.rel = "canonical"; document.head.appendChild(canonical); }
-      canonical.href = "https://swatchwell.veyca.dev" + ROUTES[page];
+      canonical.href = PRIMARY_SITE_ORIGIN + ROUTES[page];
     } else canonical?.remove();
   }, [page,language,t]);
 
@@ -278,50 +287,43 @@ function App() {
     } catch { /* A temporary profile error should not block reading the website. */ }
   }
 
+  useStyleDataRefresh(page==="Overview"&&authReady&&!recoveryMode?authenticatedUserId:null,()=>{setDashboardRefresh(value=>value+1)},dashboardLoading);
+
   useEffect(() => {
     if (page !== "Overview" || !authReady || recoveryMode) return;
     let active = true;
     const userId = authenticatedUserId;
-
-    setDashboardItems([]);
-    setDashboardPhotos({});
-    setSavedOutfitCount(0);
-    setColorProfile(null);
-
-    if (userId) {
-      // This effect runs outside the SDK auth-state callback. Do not start
-      // another getUser/session lookup from within that callback's lock.
-      void (async () => {
-        try {
-          const data = await loadUserStyleData();
-          if (!active || data?.userId !== userId) return;
-          const items = data.wardrobe as DashboardWardrobeItem[];
-          setDashboardItems(items);
-          setSavedOutfitCount(data.savedOutfits.length);
-          setColorProfile(data.colorProfile);
-
-          const photos: Record<string, string> = {};
-          // Only the three visible dashboard cards need signed image URLs.
-          await Promise.all(items.slice(0,3).map(async item => {
-            if (!item.imageKey) return;
-            try {
-              const url = await getWardrobePhotoUrl(userId, item.id, item.imageKey);
-              if (url && active) photos[item.id] = url;
-            } catch { /* Missing photos do not block the dashboard. */ }
-          }));
-          if (active) setDashboardPhotos(photos);
-        } catch {
-          if (active) {
-            setDashboardItems([]);
-            setDashboardPhotos({});
-            setSavedOutfitCount(0);
-            setColorProfile(null);
-          }
-        }
-      })();
-    }
+    if(!userId){setDashboardLoading(false);return;}
+    setDashboardLoading(true);
+    setDashboardError(false);
+    void (async () => {
+      try {
+        const data = await loadUserStyleData();
+        if (!active || authenticatedUserIdRef.current!==userId) return;
+        if(data?.userId!==userId)throw new Error("Cloud account unavailable");
+        const items = data.wardrobe as DashboardWardrobeItem[];
+        setDashboardItems(items);
+        setSavedOutfitCount(data.savedOutfits.length);
+        setColorProfile(data.colorProfile);
+        setDashboardReady(true);
+        const photos: Record<string, string> = {};
+        await Promise.all(items.slice(0,3).map(async item => {
+          try {
+            const url = await getWardrobePhotoUrl(userId, item.id, item.imageKey);
+            if (url && active) photos[item.id] = url;
+          } catch { /* Missing photos do not block the dashboard. */ }
+        }));
+        if (active&&authenticatedUserIdRef.current===userId) setDashboardPhotos(photos);
+      } catch {
+        if (active) setDashboardError(true);
+      } finally {
+        if(active)setDashboardLoading(false);
+      }
+    })();
     return () => { active = false; };
-  }, [page, authReady, recoveryMode, authenticatedUserId, accountViewVersion]);
+  }, [page, authReady, recoveryMode, authenticatedUserId, accountViewVersion,dashboardRefresh]);
+
+  const dashboardAvailable=!authenticatedUserId||dashboardReady;
 
   const season = colorProfile?.analysis.season;
 
@@ -520,13 +522,14 @@ function App() {
               </figure>
             </section>
 
-            <DashboardStart signedIn={Boolean(authenticatedUserId)} wardrobeReady={wardrobeCount > 0} colourReady={Boolean(season)} outfitReady={savedOutfitCount > 0} navigate={navigate}/>
+            {dashboardAvailable&&<DashboardStart signedIn={Boolean(authenticatedUserId)} wardrobeReady={wardrobeCount > 0} colourReady={Boolean(season)} outfitReady={savedOutfitCount > 0} navigate={navigate}/>}
+            {authenticatedUserId&&dashboardError&&<div className="dashboard-sync-status" role="status"><span>{t("Your personal style data could not be loaded. Please refresh.")}</span><button type="button" className="text-link" onClick={()=>setDashboardRefresh(value=>value+1)} disabled={dashboardLoading}>{t("Refresh wardrobe")} <Icon name="refresh"/></button></div>}
             <section className="stats-grid">
               <div className="stat-card">
                 <span className="stat-label">{t("WARDROBE PIECES")}</span>
 
                 <strong>
-                  {String(wardrobeCount).padStart(2, "0")}
+                  {dashboardAvailable?String(wardrobeCount).padStart(2, "0"):"—"}
                 </strong>
 
                 <span className="stat-foot">
@@ -539,7 +542,7 @@ function App() {
                   {t("YOUR COLOUR PROFILE")}
                 </span>
 
-                {season ? (
+                {!dashboardAvailable ? <strong className="stat-pending">—</strong> : season ? (
                   <>
                     <strong className="stat-pending">
                       {t(getSeasonLabel(season))}
@@ -566,7 +569,7 @@ function App() {
                 <span className="stat-label">{t("SAVED OUTFITS")}</span>
 
                 <strong>
-                  {String(savedOutfitCount).padStart(2, "0")}
+                  {dashboardAvailable?String(savedOutfitCount).padStart(2, "0"):"—"}
                 </strong>
 
                 <span className="stat-foot">
@@ -595,7 +598,7 @@ function App() {
               </div>
 
               <div className="wardrobe-grid">
-                {dashboardItems.length > 0 ? (
+                {!dashboardAvailable ? <div className="wardrobe-empty" role="status">{t(dashboardError?"Your wardrobe could not be loaded. Please refresh the page.":"Preparing your collection...")}</div> : dashboardItems.length > 0 ? (
                   dashboardItems.slice(0, 3).map((item, index) => (
                     <article
                       className="wardrobe-card"

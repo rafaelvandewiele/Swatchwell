@@ -5,7 +5,7 @@ import { reserveDailyQuota } from "./quota.ts";
 import { reviewedRetailerAccess, RetailerRightsError, type RetailerAccess } from "./rights-policy.ts";
 
 const allowedOrigin = (origin: string) =>
-  origin === "https://swatchwell.veyca.dev" ||
+  origin === "https://swatchwell.app" || origin === "https://swatchwell.veyca.dev" ||
   origin === "https://swatchwell.pages.dev" ||
   /^https:\/\/[a-z0-9-]+\.swatchwell\.pages\.dev$/.test(origin) ||
   /^http:\/\/localhost:\d+$/.test(origin);

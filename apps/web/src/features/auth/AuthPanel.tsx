@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { supabase } from "../../lib/supabase";
 import { useI18n, type Language } from "../../lib/i18n";
 import { authHref, safeReturnPath } from "../../lib/routes";
+import { authCallbackUrl } from "../../lib/site-origins";
 import { BrandLink, SiteFooter, WardrobePreview, useMarketingText } from "../marketing/MarketingSite";
 import "./AuthPanel.css";
 
@@ -15,7 +16,7 @@ interface Props {
   onRecoveryComplete?: () => void;
   onSignOut?: () => void;
 }
-const callbackUrl = "https://swatchwell.veyca.dev/auth/callback";
+// Resolve the approved current production origin at submission time, not at module load.
 const errors: Record<string,string> = {
   invalid_credentials: "Invalid login credentials.",
   email_not_confirmed: "Email not confirmed.",
@@ -74,7 +75,7 @@ export default function AuthPanel({mode,accountId,returnPath,onLanguage,onRecove
     inFlight.current=true;setBusy(true);setError("");setMessage("");
     try{
       if(mode==="register"){
-        const {error:e}=await client.auth.signUp({email:email.trim(),password,options:{emailRedirectTo:callbackUrl,data:{first_name:firstName.trim(),last_name:lastName.trim(),preferred_language:language}}});
+        const {error:e}=await client.auth.signUp({email:email.trim(),password,options:{emailRedirectTo:authCallbackUrl(window.location.origin),data:{first_name:firstName.trim(),last_name:lastName.trim(),preferred_language:language}}});
         if(e)throw e;
         setPassword("");
         setMessage(t("Registration received. Check your email to verify your account."));
@@ -88,7 +89,7 @@ export default function AuthPanel({mode,accountId,returnPath,onLanguage,onRecove
         }
         // App redirects only after its verified-email session state changes.
       }else if(mode==="forgot"){
-        const {error:e}=await client.auth.resetPasswordForEmail(email.trim(),{redirectTo:callbackUrl+"?type=recovery"});
+        const {error:e}=await client.auth.resetPasswordForEmail(email.trim(),{redirectTo:authCallbackUrl(window.location.origin,true)});
         if(e)throw e;
         setMessage(t("If an account exists, a password reset link has been sent."));
       }else if(mode==="update"){
@@ -121,6 +122,7 @@ export default function AuthPanel({mode,accountId,returnPath,onLanguage,onRecove
     <main className="auth-page-main site-container"><aside className="auth-page-editorial"><span className="site-kicker">{m("eyebrow")}</span><h2>{m("authTitle")}</h2><p>{m("authBody")}</p><WardrobePreview/></aside>
       <section className="auth-panel" aria-labelledby="auth-page-title">
         <span className="auth-eyebrow">{t("SWATCHWELL ACCOUNT")}</span><h1 id="auth-page-title">{title}</h1>
+        {mode==="login"&&<p className="auth-account-note">{t("Use the same Swatchwell account you already have. Your wardrobe is stored in your account, not in the website address.")}</p>}
         {callback?<><p className="auth-error" role="alert">{m("callbackError")}</p><div className="auth-links"><a href={authHref("Sign in")}>{t("Sign in")}</a><a href={authHref("Forgot password")}>{t("Forgot password?")}</a></div></>:
           mode==="account"?<div className="auth-account">
             {accountLoading?<p role="status">{m("authCheck")}</p>:account?<><p>{t("Signed in as")} <strong>{account.email}</strong></p><p>{t("Account type:")} {account.role==="admin"?t("Administrator"):t("Personal account")}</p>{account.premium!==null&&<p>{t("Plan:")} {t(account.premium?"Premium":"Free")}</p>}</>:null}
