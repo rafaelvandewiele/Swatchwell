@@ -24,7 +24,11 @@ Deno.serve(async(req)=>{
   if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
   if(req.method!=="POST")return reply({error:"method_not_allowed"},405);
   const url=Deno.env.get("SUPABASE_URL"),anon=Deno.env.get("SUPABASE_ANON_KEY"),service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if(Deno.env.get("WEAR_HISTORY_ATOMIC_ENABLED")!=="true"||!url||!anon||!service)return reply({error:"unavailable"},503);
+  // Absence of the old env flag is allowed only because the protected
+  // RPCs do not exist before the atomic database cutover. The database
+  // owns the write pause; an explicitly configured non-true flag is a veto.
+  const legacyFlag=Deno.env.get("WEAR_HISTORY_ATOMIC_ENABLED");
+  if((legacyFlag!==undefined&&legacyFlag!=="true")||!url||!anon||!service)return reply({error:"unavailable"},503);
   const token=/^Bearer ([^\s]+)$/.exec(req.headers.get("Authorization")??"")?.[1];
   if(!token||token.length>8192)return reply({error:"authentication_required"},401);
   if(!/^application\/json(?:;|$)/i.test(req.headers.get("Content-Type")??""))return reply({error:"invalid_content_type"},415);
@@ -45,6 +49,7 @@ Deno.serve(async(req)=>{
       if(error.code==="42501")return reply({error:"access_denied"},403);
       if(error.code==="22023")return reply({error:"invalid_request"},400);
       if(error.code==="23505")return reply({error:"reload_required"},409);
+      if(error.code==="PGRST202"||error.code==="42883"||error.code==="55000")return reply({error:"unavailable"},503);
       return reply({error:"operation_not_confirmed"},503);
     }
     const result=validateWearResult(command,data);

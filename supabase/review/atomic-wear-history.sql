@@ -107,6 +107,37 @@ revoke all on function public.guard_weekly_wear_fields() from public,anon,authen
 create trigger guard_weekly_wear_fields before insert or update or delete on public.user_weekly_plans
 for each row execute function public.guard_weekly_wear_fields();
 
+-- Operator-controlled write pause, installed in the SAME transaction as
+-- the protected RPCs and revocation of legacy writers. Never reopen those
+-- grants after provenance links have been created.
+create table public.wear_history_release_control (
+  singleton boolean primary key default true check(singleton),
+  writes_enabled boolean not null default false
+);
+alter table public.wear_history_release_control enable row level security;
+revoke all on public.wear_history_release_control from public,anon,authenticated,service_role;
+grant select,update(writes_enabled) on public.wear_history_release_control to service_role;
+insert into public.wear_history_release_control(singleton,writes_enabled) values(true,true);
+
+create function public.require_wear_history_writes_enabled()
+returns void language plpgsql security invoker set search_path='' as $$
+declare v_enabled boolean;
+begin
+  if current_user<>'service_role' then
+    raise exception 'wear_access_denied' using errcode='42501';
+  end if;
+  -- Hold the shared lock for the entire mutation transaction. An operator
+  -- pausing writes waits for admitted transactions before returning.
+  select writes_enabled into v_enabled from public.wear_history_release_control
+    where singleton=true for share;
+  if v_enabled is distinct from true then
+    raise exception 'wear_writes_paused' using errcode='55000';
+  end if;
+end;
+$$;
+revoke all on function public.require_wear_history_writes_enabled() from public,anon,authenticated;
+grant execute on function public.require_wear_history_writes_enabled() to service_role;
+
 -- All writers must move to the guarded API together. Old tabs fail closed.
 -- This includes the live-only UPDATE grant missing from the original migration.
 revoke insert,update,delete,truncate,references,trigger on public.user_garment_wear_events,public.user_outfit_wear_events from public,anon,authenticated;
@@ -185,6 +216,7 @@ begin
     raise exception 'wear_invalid_request' using errcode='22023';
   end if;
 
+  perform public.require_wear_history_writes_enabled();
   perform 1 from public.profiles where id=p_actor_id and (is_premium or role='admin') for update;
   if not found then raise exception 'wear_access_denied' using errcode='42501';end if;
   insert into public.wear_history_versions(user_id) values(p_actor_id) on conflict(user_id) do nothing;
@@ -323,6 +355,7 @@ begin
    or (p_action='planner_undo' and (p_entry_id is not null or p_item_ids is not null or p_name is not null)) then
    raise exception 'wear_invalid_request' using errcode='22023';
  end if;
+ perform public.require_wear_history_writes_enabled();
  perform 1 from public.profiles where id=p_actor_id and (is_premium or role='admin') for update;
  if not found then raise exception 'wear_access_denied' using errcode='42501';end if;
  v_revision:=public.wear_history_revision(p_actor_id,p_expected_user_id);
