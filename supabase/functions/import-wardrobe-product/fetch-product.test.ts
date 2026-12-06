@@ -194,3 +194,17 @@ it("does not accept a same-SKU model redirect in place of a ranked standalone ph
   expect(fetcher.mock.calls.map(call=>new URL(String(call[0])).pathname).slice(1)).toEqual([
     "/KNJ0432OLV_FRONT.jpg","/KNJ0432OLV_MODEL_FRONT.jpg","/KNJ0432OLV_FOLDED.jpg"]);
 });
+
+
+it("rejects a known model redirect for a standalone front on any supported retailer",async()=>{
+  const shop=retailerUrl("https://www.brooklyn.be/products/shirt")!;
+  const front="/ART123456_packshot_front.jpg",fallback="/ART123456_folded.jpg";
+  const html='<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Blue shirt",image:[front,fallback]})+'</script>';
+  const fetcher=vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response(html,{headers:{"content-type":"text/html"}}))
+    .mockResolvedValueOnce(new Response(null,{status:302,headers:{location:"/ART123456_model_front.jpg"}}))
+    .mockResolvedValueOnce(new Response(jpegFixture(),{headers:{"content-type":"image/jpeg"}}))
+    .mockResolvedValueOnce(new Response(jpegFixture(),{headers:{"content-type":"image/jpeg"}}));
+  expect((await fetchRetailerProduct(shop,fetcher)).image?.contentType).toBe("image/jpeg");
+  expect(fetcher.mock.calls.map(call=>new URL(String(call[0])).pathname).slice(1)).toEqual([front,"/ART123456_model_front.jpg",fallback]);
+});

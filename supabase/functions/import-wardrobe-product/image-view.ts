@@ -11,12 +11,12 @@ function describe(value: string) {
   const text = words(value);
   // Remove explicit absence phrases before testing for a visible mannequin/model.
   // "Ghost mannequin" is the hollow, invisible-form product photography style.
-  const absence = /\b(?:ghost ?mannequin|invisible (?:mannequin|model)|(?:no|without|off|sans|zonder|ohne|senza|sin) (?:a |an |any )?(?:model|mannequin|person|paspop|etalagepop|manichino|maniqui)|(?:model|mannequin|person) free|modelvrij|model ?less|mannequin ?less)\b/g;
+  const absence = /\b(?:ghost ?mannequin|invisible (?:mannequin|model)|(?:no|without|off|sans|zonder|ohne|senza|sin) (?:a |an |any )?(?:model|modelo|modello|modella|mannequin|person|paspop|etalagepop|manichino|maniqui)|(?:model|mannequin|person) free|modelvrij|model ?less|mannequin ?less|off ?body|off ?figure|niet gedragen|non indossato|non porte)\b/g;
   const without = absence.test(text);
   absence.lastIndex = 0;
   const remainder = text.replace(absence, " ");
-  const onBody = /\b(?:models?|modelled|modeled|modeling|modelling|mannequins?|paspop|etalagepop|schaufensterpuppe|manichino|maniqui|on ?model|on ?body|on ?figure|worn by|wearing|gedragen door|op (?:een )?(?:model|paspop)|porte par|getragen von|lifestyle|editorial|lookbook|draagfoto)\b/.test(remainder);
-  const isolated = without || /\b(?:flat ?lay|flat|pack ?shot|still ?life|product ?shot|ghost|cut ?out|isolated|lay ?down|laid flat|product ?only|stand ?alone|hanger|hanging|folded|gevouwen|vrijstaand|platliggend|productfoto|freisteller|freigestellt|liegend|gefaltet|a plat|detoure|plie|steso|piegato)\b/.test(remainder);
+  const onBody = /\b(?:models?|modelos?|modella|modelle|modelled|modeled|modeling|modelling|mannequins?|paspop|etalagepop|schaufensterpuppe|manichino|maniqui|on ?model|on ?body|on ?figure|worn by|wearing|on a person|on a human|sur mannequin|su manichino|gedragen door|op (?:een )?(?:model|paspop)|porte par|getragen von|lifestyle|editorial|lookbook|draagfoto)\b/.test(remainder);
+  const isolated = without || /\b(?:flat ?lay|flat|pack ?shot|still ?life|product ?shot|studio product|garment only|clothing only|produktfotografie|produktfotos|foto producto|producto aislado|foto prodotto|prodotto isolato|ghost|cut ?out|isolated|lay ?down|laid flat|product ?only|stand ?alone|hanger|hanging|folded|gevouwen|vrijstaand|platliggend|productfoto|freisteller|freigestellt|liegend|gefaltet|a plat|detoure|plie|steso|piegato)\b/.test(remainder);
   const folded = /\b(?:folded|gevouwen|gefaltet|plie|piegato)\b/.test(text);
   return { onBody, isolated, folded };
 }
@@ -54,7 +54,7 @@ export function classifyPhoto(filename: string, sku: string | undefined, descrip
   const rear = has(/\b(?:back|rear|side|profile|three quarter|3 4|achterkant|zijkant|ruckansicht|seitenansicht|dos)\b/) ||
     hintWords.some(value => /\b(?:back view|rear view|side view|side profile|view from (?:the )?(?:back|side)|achteraanzicht|zijaanzicht|achterkant|zijkant|ruckansicht|seitenansicht|vue (?:de dos|de cote)|vista (?:posteriore|laterale|trasera))\b/.test(value));
   const front = !rear && (has(/\b(?:front|face|frontal|voorkant|voorzijde|vorderansicht|fronte)\b/) ||
-    hintWords.some(value => /\b(?:front view|front shot|front photo|frontal|front facing|view from (?:the )?front|vooraanzicht|voorkant|voorzijde|vue de face|vorderansicht|frontalansicht|vista frontale|vista frontal)\b/.test(value) || /^(?:front|face|fronte)$/.test(value)));
+    hintWords.some(value => /\b(?:front view|front shot|front photo|frontal|front facing|view from (?:the )?front|vooraanzicht|voorkant|voorzijde|vue de face|vorderansicht|frontalansicht|vista frontale|vista frontal|vista de frente|vista anteriore)\b/.test(value) || /^(?:front|face|fronte)$/.test(value)));
   // Prefer a clearly standalone front/full garment, then an ordinary front
   // without any on-body indicator, before a folded or reverse packshot.
   // Even the latter beats a labelled on-body front. Unlabelled views are
@@ -64,7 +64,7 @@ export function classifyPhoto(filename: string, sku: string | undefined, descrip
   // is not sufficient product-view evidence for that retailer.
   const recognisedView = front || rear || isolated || onBody || has(/\b(?:product|still ?life|full ?length|full ?view|hero)\b/);
   if (requireViewEvidence && !recognisedView) return {score:-100,onBody:false};
-  const viewScore = front ? 30 : rear ? 0 : folded ? 8 : 20;
+  const viewScore = folded ? 8 : front ? 30 : rear ? 0 : 20;
   const score = onBody ? viewScore : isolated ? 200 + viewScore : front ? 210 : 100 + viewScore;
   return { score, onBody };
 }

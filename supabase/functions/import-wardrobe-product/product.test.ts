@@ -345,3 +345,50 @@ describe("Charles Tyrwhitt FULL_04 naming regression from KNJ0432OLV",()=>{
     expect(parseProduct(markup,page)?.imageUrls[0]).toBe(new URL(prefix+"PACKSHOT.jpg",page).href);
   });
 });
+
+
+describe("cross-retailer same-article gallery evidence",()=>{
+  const page=new URL("https://www.brooklyn.be/products/shirt");
+  const model="/gallery/ART123456_blue_model_front_01.jpg";
+  const front="/gallery/ART123456_blue_packshot_front_02.jpg";
+  const ld=(image:unknown)=>'<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Blue shirt",url:page.href,image})+'</script>';
+  const absolute=(value:string)=>new URL(value,page).href;
+  it("finds related model-free views in inert JSON, retains content selectors, rejects other directories and colours",()=>{
+    const markup=ld(model+"?view=blue")+'<script type="application/json">'+JSON.stringify({gallery:[
+      {imageUrl:front+"?view=blue",viewType:"front",imageType:"product only"},
+      {url:front+"?view=red",alt:"Packshot front"},
+      {url:front.replace("/gallery/","/other/")+"?view=blue"},
+      {url:front.replace("_blue_","_red_")+"?view=blue"}
+    ]})+'</script>';
+    expect(parseProduct(markup,page)?.imageUrls).toEqual([absolute(front+"?view=blue"),absolute(model+"?view=blue")]);
+  });
+  it("does not expand a selected variant using an ambiguous parent SKU",()=>{
+    const data={"@type":"ProductGroup",name:"Shirt",sku:"ART123456",hasVariant:[
+      {"@type":"Product",name:"Red shirt",url:page.href+"?color=red",sku:"ART123456",image:model.replace("_blue_","_red_")},
+      {"@type":"Product",name:"Blue shirt",url:page.href+"?color=blue",sku:"ART123456",image:model}
+    ]};
+    const html='<script type="application/ld+json">'+JSON.stringify(data)+'</script><img src="'+front+'">';
+    expect(parseProduct(html,new URL(page.href+"?color=blue"))?.imageUrls).toEqual([absolute(model)]);
+  });
+  it("expands an exact variant whose explicit unique SKU belongs to the image family",()=>{
+    const data={"@type":"ProductGroup",name:"Shirt",sku:"ART123456",hasVariant:[
+      {"@type":"Product",name:"Red shirt",url:page.href+"?color=red",sku:"ART123456_red",image:model.replace("_blue_","_red_")},
+      {"@type":"Product",name:"Blue shirt",url:page.href+"?color=blue",sku:"ART123456_blue",image:model}
+    ]};
+    const html='<script type="application/ld+json">'+JSON.stringify(data)+'</script><img src="'+front+'"><img src="'+front.replace("_blue_","_red_")+'">';
+    expect(parseProduct(html,new URL(page.href+"?color=blue"))?.imageUrls).toEqual([absolute(front),absolute(model)]);
+  });
+  it("does not introduce generic or opaque numbered assets based on gallery proximity",()=>{
+    const html=ld("/shirt_model_front.jpg")+'<img src="/shirt_packshot_front.jpg"><img src="/ART123456_01.jpg">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([absolute("/shirt_model_front.jpg")]);
+  });
+  it("prefers an unfolded front over a folded front and recognizes off-body and multilingual labels",()=>{
+    const images=[
+      {url:"/a.jpg",caption:"Folded front view"},
+      {url:"/b.jpg",altText:"Off-body front view"},
+      {url:"/c.jpg",caption:"Vista frontal con modelo"},
+      {url:"/d.jpg",caption:"Sin modelo, vista de frente"}
+    ];
+    expect(parseProduct(ld(images),page)?.imageUrls).toEqual(["/b.jpg","/d.jpg","/a.jpg","/c.jpg"].map(absolute));
+  });
+});

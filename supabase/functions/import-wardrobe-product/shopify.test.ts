@@ -67,3 +67,19 @@ describe("Shopify model-free photo selection", () => {
     expect(parseShopifyProduct(data,new URL(url.href.split("?")[0]))?.imageUrls).toEqual(["https://cdn.shopify.com/image-b.jpg","https://cdn.shopify.com/image-a.jpg"]);
   });
 });
+
+
+it("ranks explicit image-to-variant mappings without guessing a shared parent gallery",()=>{
+  const data={...sample,images:[
+    {src:"//cdn.shopify.com/blue-packshot-front.jpg",variant_ids:[102],alt:"Product only, front view"},
+    {src:"//cdn.shopify.com/red-packshot-front.jpg",variant_ids:[101]},
+    {src:"//cdn.shopify.com/mixed-packshot-front.jpg",variant_ids:[101,102]},
+    {src:"//cdn.shopify.com/unknown-packshot-front.jpg",variant_ids:[999]},
+    {src:"//cdn.shopify.com/conflict-front.jpg",variant_ids:[102]},
+  ],media:[
+    {media_type:"image",src:"//cdn.shopify.com/conflict-front.jpg",variant_ids:[101]},
+    {media_type:"image",src:"//cdn.shopify.com/blue.jpg",alt:"Model front view"},
+  ]};
+  expect(parseShopifyProduct(data,url)?.imageUrls).toEqual(["https://cdn.shopify.com/blue-packshot-front.jpg","https://cdn.shopify.com/blue.jpg"]);
+  expect(parseShopifyProduct(data,new URL(url.href.replace("102","999")))?.imageUrls).toEqual([]);
+});
