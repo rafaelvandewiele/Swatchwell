@@ -1,3 +1,4 @@
+import { jpegFixture } from "./image-fixtures";
 import { describe, expect, it, vi } from "vitest";
 import { fetchRetailerProduct, readBounded, readBoundedPrefix } from "./fetch-product";
 import { retailerUrl } from "./product";
@@ -14,7 +15,7 @@ describe("product fetch", () => {
   it("extracts a product and a checked image without contacting unrelated hosts", async () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockImplementationOnce(async () => page())
-      .mockImplementationOnce(async () => new Response(Uint8Array.from([255,216,255,1,2]), { headers: { "content-type": "image/jpeg" } }));
+      .mockImplementationOnce(async () => new Response(jpegFixture(), { headers: { "content-type": "image/jpeg" } }));
     const result = await fetchRetailerProduct(target, fetcher);
     expect(result).toMatchObject({ name: "Blue striped shirt", pattern: "striped", colors: ["#416A9B","#FFFFFF"], sourceUrl: "https://www.charlestyrwhitt.com/eu/shirt.html?color=blue", image: { contentType: "image/jpeg" } });
     expect(fetcher).toHaveBeenCalledTimes(2);
@@ -29,7 +30,7 @@ describe("product fetch", () => {
     const markup = '<script type="application/ld+json">{"@type":"Product","name":"Blue shirt","image":"/FOH0004LBU_COLLAR_DETAIL_01.jpg"}</script><img src="/FOH0004LBU_FOLDED_04.jpg"><img src="/FOH0004LBU_MODEL_FRONT_02.jpg">';
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(markup,{headers:{"content-type":"text/html"}}))
-      .mockResolvedValueOnce(new Response(Uint8Array.from([255,216,255,1,2]),{headers:{"content-type":"image/jpeg"}}));
+      .mockResolvedValueOnce(new Response(jpegFixture(),{headers:{"content-type":"image/jpeg"}}));
     expect((await fetchRetailerProduct(exact,fetcher)).image?.contentType).toBe("image/jpeg");
     expect(fetcher.mock.calls[1][0]).toBe("https://www.charlestyrwhitt.com/FOH0004LBU_FOLDED_04.jpg");
   });
@@ -64,7 +65,7 @@ describe("product fetch", () => {
   it("normalises the image/jpg alias only when the bytes are actually JPEG", async () => {
     const shop = retailerUrl("https://www.e5.be/nl/blauw-hemd-8337249")!;
     const markup = '<script type="application/ld+json">{"@type":"Product","name":"Blue shirt","image":"https://cdn.e5.be/front.jpg"}</script>';
-    for (const [body,expected] of [[Uint8Array.from([255,216,255,1,2]),"image/jpeg"],[Uint8Array.from([1,2,3,4]),null]] as const) {
+    for (const [body,expected] of [[jpegFixture(),"image/jpeg"],[Uint8Array.from([1,2,3,4]),null]] as const) {
       const fetcher = vi.fn<typeof fetch>()
         .mockResolvedValueOnce(new Response(markup,{headers:{"content-type":"text/html"}}))
         .mockResolvedValueOnce(new Response(body,{headers:{"content-type":"image/jpg"}}));
@@ -126,7 +127,7 @@ describe("photo fallback preserves import limits", () => {
       .mockResolvedValueOnce(new Response(html,{headers:{"content-type":"text/html"}}))
       .mockResolvedValueOnce(new Response(null,{status:404}))
       .mockResolvedValueOnce(new Response("not a photo",{headers:{"content-type":"image/jpeg"}}))
-      .mockResolvedValueOnce(new Response(Uint8Array.from([255,216,255,1,2]),{headers:{"content-type":"image/jpeg"}}));
+      .mockResolvedValueOnce(new Response(jpegFixture(),{headers:{"content-type":"image/jpeg"}}));
     expect((await fetchRetailerProduct(target,fetcher)).image?.contentType).toBe("image/jpeg");
     expect(fetcher.mock.calls.slice(1).map(call=>new URL(String(call[0])).pathname)).toEqual([
       "/FOH0004LBU_PACKSHOT_FRONT.jpg","/FOH0004LBU_FOLDED.jpg","/FOH0004LBU_MODEL_FRONT.jpg"
@@ -138,5 +139,25 @@ describe("photo fallback preserves import limits", () => {
       .mockImplementation(async()=>new Response(null,{status:404}));
     expect((await fetchRetailerProduct(target,fetcher)).image).toBeNull();
     expect(fetcher).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe("real raster size before importing",()=>{
+  const exact=retailerUrl("https://www.charlestyrwhitt.com/eu/en_IE/pure-merino-zip-neck-jumper---olive-green/KNJ0432OLV.html")!;
+  const markup='<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Olive merino jumper",image:["/KNJ0432OLV_FRONT_01.jpg","/KNJ0432OLV_FOLDED_02.jpg","/KNJ0432OLV_MODEL_FRONT_03.jpg","/KNJ0432OLV_SWATCH.jpg"]})+'</script>';
+  const response=(bytes:Uint8Array)=>new Response(bytes,{headers:{"content-type":"image/jpeg"}});
+  it("skips a genuine tiny JPEG and a truncated high-resolution JPEG, then keeps the original valid bytes",async()=>{
+    const valid=jpegFixture(1200,1800);
+    const get=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(markup,{headers:{"content-type":"text/html"}}))
+      .mockResolvedValueOnce(response(jpegFixture(40,40))).mockResolvedValueOnce(response(valid.slice(0,200))).mockResolvedValueOnce(response(valid));
+    const result=await fetchRetailerProduct(exact,get);
+    expect(result.image).toEqual({contentType:"image/jpeg",base64:Buffer.from(valid).toString("base64")});
+    expect(get.mock.calls.map(x=>new URL(String(x[0])).pathname).slice(1)).toEqual(["/KNJ0432OLV_FRONT_01.jpg","/KNJ0432OLV_FOLDED_02.jpg","/KNJ0432OLV_MODEL_FRONT_03.jpg"]);
+  });
+  it("returns metadata but no image if only tiny or invalid photos are available",async()=>{
+    const get=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(markup,{headers:{"content-type":"text/html"}}))
+      .mockResolvedValueOnce(response(jpegFixture(32,32))).mockResolvedValueOnce(response(jpegFixture(500,1200))).mockResolvedValueOnce(response(jpegFixture(800,800)));
+    expect((await fetchRetailerProduct(exact,get)).image).toBeNull();
+    expect(get).toHaveBeenCalledTimes(4);
   });
 });

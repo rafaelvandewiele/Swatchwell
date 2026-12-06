@@ -24,15 +24,16 @@ function describe(value: string) {
 // Preserve existing hard exclusions for non-product and partial-detail assets.
 // Photo labels are compared separately; ordinary garment names such as
 // "Open Collar Shirt" and "front pocket" are not detail shots by themselves.
-export function classifyPhoto(filename: string, sku: string | undefined, descriptions: readonly string[], primaryUniqlo = false): PhotoDescription {
+export function classifyPhoto(filename: string, sku: string | undefined, descriptions: readonly string[], primaryUniqlo = false, requireViewEvidence = false): PhotoDescription {
   const stem = filename.replace(/\.[a-z0-9]+$/i, "");
   const file = words(sku && stem.toLowerCase().startsWith(sku.toLowerCase()) ? stem.slice(sku.length) : stem);
   const has = (pattern: RegExp) => pattern.test(file);
   const hints = descriptions.slice(0, 8).map(value => value.slice(0, 400));
-  if (has(/\b(?:swatch|chip|placeholder|icon|banner|spinner|loading|size ?guide|thumbnail|thumb|detail|details|close ?up|macro|feature|features|zoom)\b/) ||
+  if (has(/\b(?:swatch|swatches|chip|placeholder|icon|banner|spinner|loading|size ?guide|thumbnail|thumb|detail|details|close ?up|macro|feature|features|preview|sample|colour ?tile|color ?tile|colour ?selector|color ?selector|lqip|blur|cropped)\b/) ||
+      (requireViewEvidence && has(/\b(?:sw|swch|swtch|colou?r|fabric|texture|material|pattern|tile|close|crop)\b/)) ||
       (sku && has(/\b(?:collar|cuff|fabric|texture|logo)\b/)) ||
       (!sku && /(?:^|[_-])(?:logo|swatch|collar|cuff|fabric|texture)(?:[_-]\d+)?$/i.test(stem)) ||
-      hints.some(value => /\b(?:close ?up|macro (?:photo|shot|view)|detail (?:photo|shot|view)|detailfoto|detailansicht|vue de detail|(?:colou?r|fabric) swatch|size (?:guide|chart)|colour chip)\b/.test(words(value)))) {
+      hints.some(value => /\b(?:swatch(?:es)?|colour chip|color chip|colour selected|color selected|(?:select|choose) (?:a )?colou?r|colou?r (?:option|selector|tile)|fabric (?:sample|texture|detail)|material sample|placeholder|lqip|close ?up|macro (?:photo|shot|view)|detail (?:photo|shot|view)|detailfoto|detailansicht|vue de detail|size (?:guide|chart))\b/.test(words(value)))) {
     return { score: -100, onBody: false };
   }
   const descriptionsOfPhoto = [file, ...hints].map(describe);
@@ -53,6 +54,11 @@ export function classifyPhoto(filename: string, sku: string | undefined, descrip
   // without any on-body indicator, before a folded or reverse packshot.
   // Even the latter beats a labelled on-body front. Unlabelled views are
   // useful but not claimed to be proven model-free.
+  // Charles Tyrwhitt colour tiles can share the exact article number and
+  // have no explicit SWATCH suffix. A bare SKU or numbered opaque asset
+  // is not sufficient product-view evidence for that retailer.
+  const recognisedView = front || rear || isolated || onBody || has(/\b(?:product|still ?life|full ?length|full ?view|hero)\b/);
+  if (requireViewEvidence && !recognisedView) return {score:-100,onBody:false};
   const viewScore = front ? 30 : rear ? 0 : folded ? 8 : 20;
   const score = onBody ? viewScore : isolated ? 200 + viewScore : front ? 210 : 100 + viewScore;
   return { score, onBody };

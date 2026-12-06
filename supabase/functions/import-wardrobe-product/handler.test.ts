@@ -1,3 +1,4 @@
+import { jpegFixture } from "./image-fixtures";
 import { describe, expect, it, vi } from "vitest";
 import { createImportHandler } from "./handler";
 
@@ -10,7 +11,7 @@ const quota = (value: boolean) => new Response(JSON.stringify(value));
 const html = () => new Response('<script type="application/ld+json">' + JSON.stringify({
   "@type": "Product", name: "Blue striped shirt", color: "Light blue / white", brand: "Example", image: "/front.jpg",
 }) + "</script>", { headers: { "content-type": "text/html" } });
-const photo = () => new Response(new Uint8Array([255,216,255,1,2]), { headers: { "content-type": "image/jpeg" } });
+const photo = () => new Response(jpegFixture(), { headers: { "content-type": "image/jpeg" } });
 function request(body: unknown = { url }, authorization = "Bearer test-user-token", method = "POST") {
   return new Request("https://example.supabase.co/functions/v1/import-wardrobe-product", {
     method,
@@ -27,7 +28,7 @@ describe("wardrobe product import HTTP handler", () => {
     expect(response.headers.get("access-control-allow-origin")).toBe("https://swatchwell.veyca.dev");
     expect(await response.json()).toMatchObject({
       name: "Blue striped shirt", brand: "Example", colors: ["#A9C9E9","#FFFFFF"], category: "Shirts",
-      pattern: "striped", sourceUrl: url, image: { contentType: "image/jpeg", base64: "/9j/AQI=" },
+      pattern: "striped", sourceUrl: url, image: { contentType: "image/jpeg", base64: Buffer.from(jpegFixture()).toString("base64") },
     });
     expect(fetcher.mock.calls.map(call => call[0])).toEqual([projectUrl+"/auth/v1/user",projectUrl+"/rest/v1/rpc/reserve_wardrobe_import",url,"https://www.charlestyrwhitt.com/front.jpg"]);
     expect(new Headers(fetcher.mock.calls[0][1]?.headers).get("authorization")).toBe("Bearer test-user-token");
