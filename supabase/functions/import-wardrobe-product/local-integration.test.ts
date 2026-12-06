@@ -50,7 +50,7 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION !== "1")("local Supabas
     };
     const handler = createImportHandler({projectUrl, anonKey, serviceKey}, fetcher);
     const makeRequest = (token?: string) => new Request(projectUrl+"/functions/v1/import-wardrobe-product", {
-      method:"POST", headers:{"content-type":"application/json", ...(token ? {authorization:"Bearer "+token}: {})}, body:JSON.stringify({url}),
+      method:"POST", headers:{"content-type":"application/json", ...(token ? {authorization:"Bearer "+token}: {})}, body:JSON.stringify({url,purpose:"private-wardrobe-v1",privateUse:true,includePhoto:true}),
     });
     expect((await handler(makeRequest())).status).toBe(401);
     expect(retailerRequests).toBe(0);

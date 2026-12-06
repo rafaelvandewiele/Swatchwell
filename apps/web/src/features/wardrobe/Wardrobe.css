@@ -561,3 +561,6 @@
 
 .wardrobe-local-file { margin-top: 10px; }
 .wardrobe-local-file input[type=file] { width: 100%; }
+
+.wardrobe-private-use { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.5; }
+.wardrobe-private-use input { flex: 0 0 auto; margin-top: 3px; }

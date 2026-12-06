@@ -12,7 +12,7 @@ const html = () => new Response('<script type="application/ld+json">' + JSON.str
   "@type": "Product", name: "Blue striped shirt", color: "Light blue / white", brand: "Example", image: "/front.jpg",
 }) + "</script>", { headers: { "content-type": "text/html" } });
 const photo = () => new Response(jpegFixture(), { headers: { "content-type": "image/jpeg" } });
-function request(body: unknown = { url }, authorization = "Bearer test-user-token", method = "POST") {
+function request(body: unknown = { url, purpose:"private-wardrobe-v1",privateUse:true,includePhoto:true }, authorization = "Bearer test-user-token", method = "POST") {
   return new Request("https://example.supabase.co/functions/v1/import-wardrobe-product", {
     method,
     headers: { Authorization: authorization, Origin: "https://swatchwell.veyca.dev", "Content-Type": "application/json" },
@@ -38,6 +38,18 @@ describe("wardrobe product import HTTP handler", () => {
       expect(new Headers(init?.headers).get("authorization")).toBeNull();
       expect(new Headers(init?.headers).get("apikey")).toBeNull();
     }
+  });
+  it("requires explicit private intent before quota and sends no photo requests in facts-only mode",async()=>{
+    const fetcher=vi.fn<typeof fetch>().mockResolvedValueOnce(auth()).mockResolvedValueOnce(auth()).mockResolvedValueOnce(quota(true)).mockResolvedValueOnce(html());
+    const handler=createImportHandler(config,fetcher);
+    let response=await handler(request({url,privateUse:true}));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({error:"private_use_required"});
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    response=await handler(request({url:url+"?utm_source=tracking&token=secret",purpose:"private-wardrobe-v1",privateUse:true,includePhoto:false}));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({sourceUrl:url,image:null});
+    expect(fetcher.mock.calls.map(call=>call[0])).toEqual([projectUrl+"/auth/v1/user",projectUrl+"/auth/v1/user",projectUrl+"/rest/v1/rpc/reserve_wardrobe_import",url]);
   });
   it("blocks missing, invalid, unverified or anonymous identities before accessing external pages", async () => {
     const fetcher = vi.fn<typeof fetch>();

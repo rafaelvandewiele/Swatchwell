@@ -1,4 +1,5 @@
 import { retailerUrl } from "./product.ts";
+import { productSourceUrl } from "./product-evidence.ts";
 import { fetchRetailerProduct, ProductImportError, readBounded } from "./fetch-product.ts";
 import { createImportLimiter } from "./limiter.ts";
 import { reserveDailyQuota } from "./quota.ts";
@@ -45,17 +46,25 @@ export function createImportHandler(config: ImportConfig, fetcher: typeof fetch 
     userId = user.id;
   } catch { return json(origin, { error: "authentication_required" }, 401); }
 
-  let link: unknown;
+  let link: string;
+  let privateUse=false;
+  let includePhoto=false;
   try {
     if (Number(req.headers.get("content-length")) > 4096) throw new Error("Too large");
-    link = JSON.parse(new TextDecoder().decode(await readBounded(new Response(req.body), 4096))).url;
-    if (typeof link !== "string" || !link.trim()) throw new Error("Missing URL");
+    const body=JSON.parse(new TextDecoder().decode(await readBounded(new Response(req.body),4096)));
+    if(typeof body?.url!=="string"||!body.url.trim())throw new Error("Missing URL");
+    link=body.url.trim();
+    privateUse=body.purpose==="private-wardrobe-v1"&&body.privateUse===true;
+    includePhoto=body.includePhoto===true;
   }
   catch { return json(origin, { error: "invalid_url" }, 400); }
-  const target = typeof link === "string" ? retailerUrl(link.trim()) : null;
+  const normalized=productSourceUrl(link);
+  const target=normalized?retailerUrl(normalized):null;
   if (!target) return json(origin, { error: "unsupported_retailer" }, 400);
   // Refuse unreviewed sources before reserving quota or contacting the shop.
   if(!access(target.retailer,target.url,"product-metadata"))return json(origin,{error:"rights_not_verified"},403);
+  // A confirmation describes the user's purpose; it cannot grant retailer access.
+  if(!privateUse)return json(origin,{error:"private_use_required"},400);
   const release = reserveImport(userId);
   if (!release) return json(origin, { error: "rate_limited" }, 429);
 
@@ -65,7 +74,7 @@ export function createImportHandler(config: ImportConfig, fetcher: typeof fetch 
     try { allowed = await reserveDailyQuota(projectUrl, serviceKey, userId, fetcher); }
     catch { return json(origin, { error: "import_unavailable" }, 503); }
     if (!allowed) return json(origin, { error: "daily_limit" }, 429);
-    return json(origin, await fetchRetailerProduct(target, fetcher,access));
+    return json(origin, await fetchRetailerProduct(target, fetcher,access,{includePhoto}));
   } catch (error) {
     if(error instanceof RetailerRightsError)return json(origin,{error:"rights_not_verified"},403);
     return json(origin, { error: error instanceof ProductImportError ? error.code : "retailer_unavailable" }, 422);

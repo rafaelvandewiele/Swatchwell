@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from "vitest";
-import {createReviewedRetailerAccess,reviewedRetailerAccess,responseReservesRights,type ReviewedRetailerGrant} from "./rights-policy";
+import {createReviewedRetailerAccess,reviewedRetailerAccess,responseReservesRights,type ReviewedRetailerGrant,type ReviewedRetailerScope} from "./rights-policy";
 import {retailerUrl} from "./product";
 import {fetchRetailerProduct,getRetailerResponse} from "./fetch-product";
 import {createImportHandler} from "./handler";
@@ -79,5 +79,32 @@ describe("source-specific rights gate",()=>{
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({error:"rights_not_verified"});
     expect(mock.mock.calls.map(call=>call[0])).toEqual(["https://example.supabase.co/auth/v1/user"]);
+  });
+});
+
+
+describe("reviewed private-import route scope",()=>{
+  const scope:ReviewedRetailerScope={
+    retailer:"dstrezzed",origin:"https://www.dstrezzed.com",
+    pathPattern:/^\/products\/[a-z0-9-]{3,100}$/,
+    purpose:"product-metadata",basis:"reviewed-facts",allowedQueryKeys:["variant"],
+    evidenceRef:"synthetic-review-only",validUntil:"2030-01-01T00:00:00Z"
+  };
+  const page=new URL("https://www.dstrezzed.com/products/blue-shirt?variant=123");
+  it("accepts only the independently reviewed route, origin, purpose and query keys",()=>{
+    const access=createReviewedRetailerAccess([],clock,[scope]);
+    expect(access("dstrezzed",page,"product-metadata")).toBe(true);
+    expect(access("dstrezzed",page,"wardrobe-photo")).toBe(false);
+    expect(access("other",page,"product-metadata")).toBe(false);
+    for(const url of ["https://dstrezzed.com/products/blue-shirt","https://www.dstrezzed.com/account","https://www.dstrezzed.com/products/blue%2fshirt","https://www.dstrezzed.com/products/blue-shirt?token=secret","https://www.dstrezzed.com/products/blue-shirt?variant=1&variant=2","https://www.dstrezzed.com/products/blue-shirt#x"])
+      expect(access("dstrezzed",new URL(url),"product-metadata")).toBe(false);
+  });
+  it("does not use a facts review to permit photo copying, expired or broad scopes",()=>{
+    const photo={...scope,purpose:"wardrobe-photo" as const};
+    expect(createReviewedRetailerAccess([],clock,[photo])("dstrezzed",page,"wardrobe-photo")).toBe(false);
+    for(const invalid of [{...scope,revoked:true},{...scope,validUntil:"2020-01-01"},{...scope,evidenceRef:""},{...scope,pathPattern:/^.*$/},{...scope,pathPattern:/products/}]){
+      expect(createReviewedRetailerAccess([],clock,[invalid])("dstrezzed",page,"product-metadata")).toBe(false);
+    }
+    expect(createReviewedRetailerAccess([],clock,[{...photo,basis:"reviewed-private-copy"}])("dstrezzed",page,"wardrobe-photo")).toBe(true);
   });
 });

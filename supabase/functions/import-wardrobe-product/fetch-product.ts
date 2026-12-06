@@ -100,7 +100,7 @@ export class ProductImportError extends Error {
   constructor(code: "not_a_product") { super(code); this.code = code; }
 }
 
-export async function fetchRetailerProduct(target: { url: URL; retailer: string }, fetcher: typeof fetch = fetch, access:RetailerAccess=reviewedRetailerAccess) {
+export async function fetchRetailerProduct(target: { url: URL; retailer: string }, fetcher: typeof fetch = fetch, access:RetailerAccess=reviewedRetailerAccess,options:{includePhoto?:boolean}={}) {
   if(!access(target.retailer,target.url,"product-metadata"))throw new RetailerRightsError();
   const signal = AbortSignal.timeout(14000);
   let pageUrl = target.url;
@@ -145,7 +145,7 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
   // HTML parse, optionally enrich ONLY its colour-matching studio photos from
   // the public Product Ajax gallery. This is not a fallback for a blocked
   // or unproven product, and never overwrites the existing metadata.
-  const scotchEndpoint=target.retailer==="scotchsoda"&&needsScotchPhotoGallery(product.imageUrls,pageUrl)?scotchPhotoGalleryEndpoint(pageUrl):null;
+  const scotchEndpoint=options.includePhoto!==false&&target.retailer==="scotchsoda"&&needsScotchPhotoGallery(product.imageUrls,pageUrl)?scotchPhotoGalleryEndpoint(pageUrl):null;
   if(scotchEndpoint&&!signal.aborted&&access(target.retailer,scotchEndpoint,"product-metadata")){
     try{
       const extraSignal=AbortSignal.any([signal,AbortSignal.timeout(3000)]);
@@ -162,7 +162,7 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
     const { imageUrls, ...details } = product;
     const images: { contentType: string; base64: string }[] = [];
     // Try at most three distinct candidates; keep one verified, bounded image.
-    for (const candidate of imageUrls.filter((url) => retailerUrl(url, target.retailer, true)&&access(target.retailer,new URL(url),"wardrobe-photo")).slice(0, 3)) {
+    for (const candidate of (options.includePhoto===false?[]:imageUrls).filter((url) => retailerUrl(url, target.retailer, true)&&access(target.retailer,new URL(url),"wardrobe-photo")).slice(0, 3)) {
       try {
         const image = await getRetailerResponse(new URL(candidate), target.retailer, true, signal, fetcher,undefined,access);
         if(!isProductPhotoResponse(image.url,pageUrl,new URL(candidate))){await image.response.body?.cancel();continue;}

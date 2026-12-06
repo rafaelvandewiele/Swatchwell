@@ -1,0 +1,28 @@
+import {describe,it,expect} from "vitest";
+import {suggestProductFromLink} from "./product-link-hints";
+describe("local product URL hints (no network)",()=>{
+  it("uses readable exact retailer product routes and strips tracking",()=>{
+    expect(suggestProductFromLink("https://www.charlestyrwhitt.com/eu/en_IE/pure-merino-zip-neck-jumper---olive-green/KNJ0432OLV.html?utm_source=x")).toMatchObject({
+      name:"Pure merino zip neck jumper olive green",brand:"Charles Tyrwhitt",category:"Sweaters",color:"#687348",
+      sourceUrl:"https://www.charlestyrwhitt.com/eu/en_IE/pure-merino-zip-neck-jumper---olive-green/KNJ0432OLV.html"
+    });
+    expect(suggestProductFromLink("https://no-excess.com/products/sedoc-travel-shirt-dark-brown")).toMatchObject({name:"Sedoc travel shirt dark brown",brand:"No Excess",category:"Shirts",color:"#4D372A"});
+    expect(suggestProductFromLink("https://www.scotchandsoda.com/fr-fr/products/cotton-seersucker-check-relaxed-shirt-185088-270-eggnog-check")).toMatchObject({category:"Shirts",pattern:"checked"});
+    expect(suggestProductFromLink("https://www.brooklyn.be/nl/twelve-ounce-lichtblauw-the-oxford-hemd-blauw-201887186-1264")).toMatchObject({category:"Shirts",brand:undefined});
+  });
+  it("uses only unambiguous colour text, not an opaque variant or conflicting colours",()=>{
+    const page="https://no-excess.com/products/sedoc-travel-shirt-dark-brown";
+    expect(suggestProductFromLink(page+"?color=navy")?.color).toBe("#172D50");
+    for(const query of ["?variant=123","?color=999","?color=blue&color=red","?variant=123&color=navy"])
+      expect(suggestProductFromLink(page+query)?.color).toBeUndefined();
+  });
+  it("does not mistake collections, fake hosts, redirects or opaque routes for garment facts",()=>{
+    for(const url of [
+      "https://no-excess.com/collections/blue-shirts","https://no-excess.com/products/shirts",
+      "https://no-excess.com/products/gift-card-shirt","https://no-excess.com.evil.example/products/blue-shirt",
+      "https://example.com/products/blue-shirt","https://www.uniqlo.com/eu/products/E486578-000/00",
+      "https://no-excess.com/products/blue%2Fshirt","https://user:secret@no-excess.com/products/blue-shirt",
+      "http://no-excess.com/products/blue-shirt","javascript:alert(1)"
+    ])expect(suggestProductFromLink(url)).toBeNull();
+  });
+});
