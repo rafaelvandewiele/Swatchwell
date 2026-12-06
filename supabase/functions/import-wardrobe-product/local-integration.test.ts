@@ -1,3 +1,4 @@
+import { pngFixture } from "./image-fixtures.ts";
 import { describe, expect, it } from "vitest";
 import { createClient } from "@supabase/supabase-js";
 import { createImportHandler } from "./handler";
@@ -33,7 +34,7 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION !== "1")("local Supabas
     const url = "https://www.charlestyrwhitt.com/eu/shirt.html";
     const imageUrl = "https://www.charlestyrwhitt.com/front.png";
     // A valid small PNG fixture; no external retailer or personal image is accessed.
-    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZsAAAAASUVORK5CYII=", "base64");
+    const png = pngFixture();
     let retailerRequests = 0;
     const fetcher: typeof fetch = async (input, init) => {
       const target = new URL(String(input));

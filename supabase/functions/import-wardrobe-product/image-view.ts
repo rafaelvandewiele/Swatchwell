@@ -29,7 +29,7 @@ export function classifyPhoto(filename: string, sku: string | undefined, descrip
   const file = words(sku && stem.toLowerCase().startsWith(sku.toLowerCase()) ? stem.slice(sku.length) : stem);
   const has = (pattern: RegExp) => pattern.test(file);
   const hints = descriptions.slice(0, 8).map(value => value.slice(0, 400));
-  if (has(/\b(?:swatch|chip|placeholder|icon|banner|spinner|loading|size ?guide|thumbnail|thumb|detail|details|close ?up|macro|feature|features|zoom)\b/) ||
+  if (has(/\b(?:swatch|chip|placeholder|icon|banner|spinner|loading|size ?guide|thumbnail|thumb|lqip|low ?res|low resolution|blur|blurred|pixelated|tiny|detail|details|close ?up|macro|feature|features|zoom)\b/) ||
       (sku && has(/\b(?:collar|cuff|fabric|texture|logo)\b/)) ||
       (!sku && /(?:^|[_-])(?:logo|swatch|collar|cuff|fabric|texture)(?:[_-]\d+)?$/i.test(stem)) ||
       hints.some(value => /\b(?:close ?up|macro (?:photo|shot|view)|detail (?:photo|shot|view)|detailfoto|detailansicht|vue de detail|(?:colou?r|fabric) swatch|size (?:guide|chart)|colour chip)\b/.test(words(value)))) {

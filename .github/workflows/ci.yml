@@ -42,6 +42,10 @@ jobs:
       - name: Verify staged wear Edge endpoint (explicit opt-in)
         if: (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'verify-wear-edge')) || (github.event_name == 'workflow_dispatch' && inputs.verify_wear_edge)
         run: node scripts/check-wear-edge-deployment.mjs
+      - name: Reproduce reported product photo (explicit opt-in)
+        if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'verify-import-photo')
+        continue-on-error: true
+        run: node --experimental-transform-types scripts/check-import-photo-regression.mts
       - name: Install dependencies
         run: npm ci
       - name: Run unit tests

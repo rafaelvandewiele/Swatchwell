@@ -1,5 +1,6 @@
 import { parseProduct, parseShopifyProduct, retailerUrl, shopifyProductEndpoint } from "./product.ts";
 import { productSourceUrl } from "./product-evidence.ts";
+import { inspectPhoto, imageUrlUsable } from "./image-quality.ts";
 
 export async function readBounded(response: Response, maxBytes: number): Promise<Uint8Array> {
   if (!response.body) throw new Error("Missing body");
@@ -149,7 +150,7 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
         const mime = ["image/jpg", "image/pjpeg"].includes(declaredMime) ? "image/jpeg" : declaredMime;
         if (!["image/jpeg", "image/png", "image/webp"].includes(mime)) { await image.response.body?.cancel(); continue; }
         const bytes = await readBounded(image.response, 2_000_000);
-        if (imageMime(bytes) !== mime) continue;
+        if (imageMime(bytes) !== mime || !imageUrlUsable(image.url) || !inspectPhoto(bytes,mime)) continue;
         images.push({ contentType: mime, base64: base64(bytes) });
         break;
       } catch { /* metadata is still useful if a shop blocks its images */ }

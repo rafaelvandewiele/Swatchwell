@@ -245,3 +245,31 @@ describe("model-free product photo preference", () => {
     expect(parseProduct(html,u)?.imageUrls[0]).toBe(root+"goods_65_model_front.jpg");
   });
 });
+
+describe("olive merino product preview regression",()=>{
+  const page=new URL("https://www.charlestyrwhitt.com/eu/en_IE/pure-merino-zip-neck-jumper---olive-green/KNJ0432OLV.html");
+  const prefix="/dw/image/v2/AAWJ_PRD/on/demandware.static/-/Sites-ctshirts-master/default/dw123/KNJ/KNJ0432OLV/KNJ0432OLV_";
+  const ld=(image:unknown)=>'<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Pure Merino Zip Neck Jumper - Olive Green",image})+'</script>';
+  it("does not select a low-compression-quality thumbnail over the normal front",()=>{
+    const model=prefix+"MODEL_FRONT_01.jpg?sw=1000&q=85";
+    const tiny=prefix+"FRONT_02.jpg?sw=20&sh=25&q=1";
+    const proper=prefix+"FRONT_02.jpg?sw=1200&q=85";
+    const urls=parseProduct(ld([model,tiny,proper,prefix+"LQIP.jpg"]),page)?.imageUrls;
+    expect(urls).toEqual([new URL(proper,page).href,new URL(model,page).href]);
+  });
+  it("recovers a normal-sized view from a published DIS thumbnail, but excludes other colours",()=>{
+    const tiny=prefix+"FRONT_02.jpg?sw=20&q=1";
+    const wrong=prefix.replaceAll("KNJ0432OLV","KNJ0432RED")+"PACKSHOT_FRONT.jpg?sw=1200";
+    const result=parseProduct(ld([tiny,wrong]),page)?.imageUrls;
+    expect(result).toHaveLength(1);
+    const chosen=new URL(result![0]);
+    expect(chosen.pathname).toBe(new URL(tiny,page).pathname);
+    expect(chosen.searchParams.get("sw")).toBe("1000");
+    expect(chosen.searchParams.get("q")).toBe("85");
+  });
+  it("preserves content-selecting query parameters on otherwise identical assets",()=>{
+    const base=prefix+"FRONT_02.jpg";
+    const result=parseProduct(ld([base+"?sw=800&view=1",base+"?sw=800&view=2"]),page);
+    expect(result?.imageUrls).toHaveLength(2);
+  });
+});
