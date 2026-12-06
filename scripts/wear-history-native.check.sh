@@ -59,7 +59,13 @@ if ! node "$GITHUB_WORKSPACE/scripts/wear-history-native.check.mjs"; then
   project_id="$(sed -n 's/^project_id = "\([^"]*\)".*/\1/p' supabase/config.toml | head -n 1)"
   if [ -n "$project_id" ]; then
     container="supabase_realtime_$project_id"
-    docker logs --tail 120 "$container" 2>&1 | grep -Ei 'replication|publication|WAL|postgres changes|subscription|error' | sed -E 's#(postgres(ql)?://)[^[:space:]]+#\1[redacted]#g;s#eyJ[A-Za-z0-9._-]+#[redacted-token]#g' | cut -c1-300 | tail -n 25 || true
+    # Print counts of diagnostic categories rather than raw server log lines.
+    # This avoids accidental disclosure of connection strings or request metadata.
+    docker logs --tail 150 "$container" >"$root/realtime.log" 2>&1 || true
+    for category in replication publication WAL subscription error; do
+      printf 'Realtime diagnostic %s log lines: ' "$category"
+      grep -ic "$category" "$root/realtime.log" || true
+    done
   fi
   exit 1
 fi

@@ -75,18 +75,37 @@ async function nativeRace(owner){
   console.log("PASS concurrent native connections: row lock observed, stale writer rejected");
  }finally{await first.query("rollback").catch(()=>{});await pending;}
 }
-async function subscribe(user,table,filter,onEvent){
+async function subscribe(user,table,filter,onEvent,label){
  await user.client.realtime.setAuth(user.token);
- const channel=user.client.channel("wear-test-"+randomUUID()).on("postgres_changes",{event:"INSERT",schema:"public",table,filter},onEvent);
+ let joined=false,postgresReady=false,finished=false,timer;
+ let resolveReady;
+ const ready=new Promise(resolve=>{resolveReady=resolve;});
+ const settle=result=>{if(finished)return;finished=true;clearTimeout(timer);resolveReady(result);};
+ const maybeReady=()=>{if(joined&&postgresReady)settle(true);};
+ // phx_join acknowledgment (SUBSCRIBED) is not sufficient. The separate
+ // postgres_changes system event confirms the replication subscription.
+ // Observe both events without exposing message contents or auth tokens.
+ const channel=user.client.channel("wear-test-"+randomUUID())
+  .on("system",{},payload=>{
+   if(payload?.extension!=="postgres_changes")return;
+   if(payload.status==="ok"){
+    postgresReady=true;maybeReady();
+   }else if(payload.status==="error"){
+    console.log("Realtime PostgreSQL subscription error:",label);
+   }
+  })
+  .on("postgres_changes",{event:"INSERT",schema:"public",table,filter},onEvent);
  channels.push({client:user.client,channel});
- await new Promise((resolve,reject)=>{
-  const timer=setTimeout(()=>reject(Error("Realtime subscription timeout")),12000);
-  channel.subscribe(status=>{
-   if(status==="SUBSCRIBED"){clearTimeout(timer);resolve();}
-   else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"){clearTimeout(timer);reject(Error("Realtime "+status));}
-  });
+ timer=setTimeout(()=>settle(false),15000);
+ channel.subscribe(status=>{
+  if(status==="SUBSCRIBED"){joined=true;maybeReady();}
+  else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED")settle(false);
  });
+ const confirmed=await ready;
+ console.log("Realtime readiness:",JSON.stringify({label,joined,postgresReady,confirmed}));
+ return confirmed;
 }
+
 try{
  const owner=await account(true),other=await account(true),free=await account(false);
  assert.equal(await revision(owner),0);
@@ -111,16 +130,19 @@ try{
  const entryId=randomUUID();
  const mark={action:"planner_mark",expectedUserId:owner.id,expectedRevision:1,planId:plan.id,planRevision:0,wornOn:day,entryId,itemIds:dates[0].item_ids,name:"Local fixture"};
  let ownerEvents=0,foreignEvents=0,allOwnerEvents=0,allForeignEvents=0;
- await subscribe(owner,"user_outfit_wear_events","user_id=eq."+owner.id,payload=>{allOwnerEvents++;if(payload.new?.id===entryId)ownerEvents++;});
- await subscribe(other,"user_outfit_wear_events","user_id=eq."+owner.id,payload=>{allForeignEvents++;if(payload.new?.id===entryId)foreignEvents++;});
+ const readiness=await Promise.all([
+  subscribe(owner,"user_outfit_wear_events","user_id=eq."+owner.id,payload=>{allOwnerEvents++;if(payload.new?.id===entryId)ownerEvents++;},"owner"),
+  subscribe(other,"user_outfit_wear_events","user_id=eq."+owner.id,payload=>{allForeignEvents++;if(payload.new?.id===entryId)foreignEvents++;},"foreign")
+ ]);
+ // Even a readiness timeout must not conceal independent endpoint checks.
  const marked=ok(await edge(owner,mark),"atomic mark");
  assert.equal(marked.entryId,entryId);assert.equal(marked.revision,2);
  for(let i=0;i<100&&ownerEvents===0;i++)await delay(100);
  await delay(400);
- const realtimeOk=ownerEvents>=1&&foreignEvents===0;
+ const realtimeOk=readiness.every(Boolean)&&ownerEvents>=1&&foreignEvents===0;
  if(!realtimeOk){
   const slots=(await diagnostic.query("select slot_type,plugin,active from pg_replication_slots order by slot_type,plugin")).rows;
-  console.log("Realtime diagnostic:",JSON.stringify({ownerEvents,foreignEvents,allOwnerEvents,allForeignEvents,publication,wal,slots}));
+  console.log("Realtime diagnostic:",JSON.stringify({readiness,ownerEvents,foreignEvents,allOwnerEvents,allForeignEvents,publication,wal,slots}));
  }
  // Continue independent database and endpoint assertions even if the notification
  // is missing. Report the Realtime failure after those checks have run.
