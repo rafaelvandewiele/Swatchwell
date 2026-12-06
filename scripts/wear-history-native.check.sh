@@ -25,6 +25,11 @@ mkdir -p supabase/migrations supabase/functions/_shared supabase/functions/wear-
 for migration in 20261104000100_user_profiles_and_admin.sql 20261106000300_profile_names.sql 20261107000100_profile_language_and_settings.sql 20261119000100_premium_weekly_outfit_plans.sql 20261120000200_premium_wardrobe_insights.sql 20261120000300_premium_outfit_rotation.sql; do
   cp "$GITHUB_WORKSPACE/supabase/migrations/$migration" supabase/migrations/
 done
+if [ "${SWATCHWELL_BROWSER_WEAR_TEST:-0}" = 1 ]; then
+  for migration in 20261105000100_user_style_data.sql 20261106000200_color_profile_storage.sql 20261111000100_stripe_subscriptions.sql 20261205143213_premium_style_profiles_atomic.sql 20261205143505_bind_style_profile_save_to_account.sql; do
+    cp "$GITHUB_WORKSPACE/supabase/migrations/$migration" supabase/migrations/
+  done
+fi
 supabase migration new wear_history_review
 migration="$(find supabase/migrations -maxdepth 1 -name '*_wear_history_review.sql' -print)"
 test "$(printf '%s\n' "$migration" | wc -l)" = 1
@@ -34,7 +39,7 @@ cp "$GITHUB_WORKSPACE/supabase/review/atomic-wear-history.sql" "$migration"
 cp "$GITHUB_WORKSPACE/supabase/functions/_shared/wear-history-command.mjs" supabase/functions/_shared/
 cp "$GITHUB_WORKSPACE/supabase/functions/wear-history-mutate/index.ts" supabase/functions/wear-history-mutate/
 printf '\n[functions.wear-history-mutate]\nverify_jwt = false\n' >> supabase/config.toml
-printf 'WEAR_HISTORY_ATOMIC_ENABLED=true\n' > supabase/functions/.env
+printf 'WEAR_HISTORY_ATOMIC_ENABLED=true\nWEAR_HISTORY_EXTRA_ORIGINS=http://127.0.0.1:4173\n' > supabase/functions/.env
 # Keep the CLI's printed local keys out of workflow logs.
 echo "Starting isolated Supabase services"
 if ! supabase start -x studio,imgproxy,logflare,vector,supavisor >"$root/start.log" 2>&1; then
@@ -68,4 +73,12 @@ if ! node "$GITHUB_WORKSPACE/scripts/wear-history-native.check.mjs"; then
     done
   fi
   exit 1
+fi
+
+if [ "${SWATCHWELL_BROWSER_WEAR_TEST:-0}" = 1 ]; then
+  npm install --prefix "$runtime" --ignore-scripts --no-audit --no-fund playwright@1.51.1
+  "$runtime/node_modules/.bin/playwright" install --only-shell chromium
+  cd "$GITHUB_WORKSPACE"
+  env -i PATH="$PATH" HOME="$HOME" CI=true VITE_SUPABASE_URL="$SWATCHWELL_LOCAL_URL" VITE_SUPABASE_PUBLISHABLE_KEY="$SWATCHWELL_LOCAL_ANON_KEY" npm run build:web
+  node scripts/wear-history-browser.check.mjs
 fi
