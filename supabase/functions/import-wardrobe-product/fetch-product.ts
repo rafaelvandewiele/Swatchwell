@@ -1,5 +1,7 @@
-import { parseProduct, parseShopifyProduct, retailerUrl, shopifyProductEndpoint } from "./product.ts";
-import { productSourceUrl } from "./product-evidence.ts";
+import { parseProduct, parseShopifyProduct, retailerUrl, shopifyProductEndpoint, isProductPhotoResponse, scotchPhotoGalleryEndpoint, needsScotchPhotoGallery, isScotchStudioPhoto } from "./product.ts";
+import { productSourceUrl, productLinkRelation } from "./product-evidence.ts";
+import { reviewedRetailerAccess, RetailerRightsError, responseReservesRights, pageReservesRights, type RetailerAccess } from "./rights-policy.ts";
+import { inspectRasterImage, isFullSizeProductPhoto } from "./image-quality.ts";
 
 export async function readBounded(response: Response, maxBytes: number): Promise<Uint8Array> {
   if (!response.body) throw new Error("Missing body");
@@ -57,14 +59,22 @@ class RetailerHttpError extends Error {
 
 // Fixed HTTPS retailer/CDN allowlists and checked redirect hops prevent arbitrary URL fetching.
 // No cookies, user tokens or API keys are forwarded to external sites.
-export async function getRetailerResponse(url: URL, retailer: string, image: boolean, signal: AbortSignal, fetcher: typeof fetch, accept?: string) {
+export async function getRetailerResponse(url: URL, retailer: string, image: boolean, signal: AbortSignal, fetcher: typeof fetch, accept?: string, access: RetailerAccess = reviewedRetailerAccess) {
   let next = url;
   for (let hop = 0; hop <= 3; hop++) {
     if (!retailerUrl(next.href, retailer, image)) throw new Error("Unsupported host");
+    if (!access(retailer,next,image?"wardrobe-photo":"product-metadata")) throw new RetailerRightsError();
+    // A broad reviewed route must not make a redirect to another article
+    // or colour variant acceptable. Permit canonical same-resource redirects.
+    if(!image&&hop>0&&productLinkRelation([next.href],url)!=="exact")throw new ProductImportError("not_a_product");
     const response = await fetcher(next.href, {
-      redirect: "manual", signal,
+      redirect: "manual", credentials:"omit",referrerPolicy:"no-referrer",signal,
       headers: { Accept: accept ?? (image ? "image/jpeg,image/png,image/webp" : "text/html,application/xhtml+xml") },
     });
+    if(responseReservesRights(response.headers,image)){
+      await response.body?.cancel();
+      throw new RetailerRightsError();
+    }
     if ([301, 302, 303, 307, 308].includes(response.status)) {
       const location = response.headers.get("location");
       await response.body?.cancel();
@@ -81,12 +91,6 @@ export async function getRetailerResponse(url: URL, retailer: string, image: boo
   throw new Error("Too many redirects");
 }
 
-function imageMime(bytes: Uint8Array): string | undefined {
-  if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return "image/jpeg";
-  if (bytes.length >= 8 && [137,80,78,71,13,10,26,10].every((n, i) => bytes[i] === n)) return "image/png";
-  if (bytes.length >= 12 && String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" && String.fromCharCode(...bytes.slice(8, 12)) === "WEBP") return "image/webp";
-  return undefined;
-}
 function base64(bytes: Uint8Array): string {
   let value = "";
   for (let i = 0; i < bytes.length; i += 8192) value += String.fromCharCode(...bytes.subarray(i, i + 8192));
@@ -99,20 +103,24 @@ export class ProductImportError extends Error {
   constructor(code: "not_a_product") { super(code); this.code = code; }
 }
 
-export async function fetchRetailerProduct(target: { url: URL; retailer: string }, fetcher: typeof fetch = fetch) {
+export async function fetchRetailerProduct(target: { url: URL; retailer: string }, fetcher: typeof fetch = fetch, access:RetailerAccess=reviewedRetailerAccess,options:{includePhoto?:boolean}={}) {
+  if(!access(target.retailer,target.url,"product-metadata"))throw new RetailerRightsError();
   const signal = AbortSignal.timeout(14000);
   let pageUrl = target.url;
   let product: ReturnType<typeof parseProduct> = null;
-  const endpoint = shopifyProductEndpoint(target.url, target.retailer);
+  let photoAllowed=options.includePhoto!==false;
+  const proposedEndpoint = shopifyProductEndpoint(target.url, target.retailer);
+  const endpoint=proposedEndpoint&&access(target.retailer,proposedEndpoint,"product-metadata")?proposedEndpoint:null;
   if (endpoint) {
     // Some official shops expose HTML product pages but not the optional
     // Ajax endpoint. Fall back only if the endpoint is explicitly absent.
     // Never retry access-denied or rate-limited requests using another route.
-    const data = await getRetailerResponse(endpoint, target.retailer, false, signal, fetcher, "application/json").catch(error => {
+    const data = await getRetailerResponse(endpoint, target.retailer, false, signal, fetcher, "application/json",access).catch(error => {
       if (error instanceof RetailerHttpError && [404,405,415].includes(error.status)) return null;
       throw error;
     });
     if (data) {
+    if(responseReservesRights(data.response.headers,true))photoAllowed=false;
     const contentType = data.response.headers.get("content-type") ?? "";
     // Shopify's documented .js endpoint sometimes serves strict JSON with
     // a JavaScript MIME type. Parse as JSON only; never execute the response.
@@ -126,33 +134,67 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
     }
   }
   if (!product) {
-    const page = await getRetailerResponse(target.url, target.retailer, false, signal, fetcher);
+    const page = await getRetailerResponse(target.url, target.retailer, false, signal, fetcher,undefined,access);
     pageUrl = page.url;
+    if(responseReservesRights(page.response.headers,true))photoAllowed=false;
     const type = page.response.headers.get("content-type") ?? "";
     if (!/^(text\/html|application\/xhtml\+xml)(;|$)/i.test(type)) {
       await page.response.body?.cancel();
       throw new ProductImportError("not_a_product");
     }
     const { bytes, truncated } = await readBoundedPrefix(page.response, 2_500_000);
-    product = parseProduct(new TextDecoder().decode(bytes), page.url, { requireExplicitIdentity: truncated });
+    const html=new TextDecoder().decode(bytes);
+    const reservations=pageReservesRights(html);
+    if(reservations.metadata)throw new RetailerRightsError();
+    if(reservations.photo)photoAllowed=false;
+    product = parseProduct(html, page.url, { requireExplicitIdentity: truncated });
   }
   if (!product) throw new ProductImportError("not_a_product");
+  // Scotch & Soda's HTML route has more reliable product metadata but can
+  // publish only an on-body primary image. After a successful exact-article
+  // HTML parse, optionally enrich ONLY its colour-matching studio photos from
+  // the public Product Ajax gallery. This is not a fallback for a blocked
+  // or unproven product, and never overwrites the existing metadata.
+  const scotchEndpoint=photoAllowed&&target.retailer==="scotchsoda"&&needsScotchPhotoGallery(product.imageUrls,pageUrl)?scotchPhotoGalleryEndpoint(pageUrl):null;
+  if(scotchEndpoint&&!signal.aborted&&access(target.retailer,scotchEndpoint,"product-metadata")){
+    try{
+      const extraSignal=AbortSignal.any([signal,AbortSignal.timeout(3000)]);
+      const {response}=await getRetailerResponse(scotchEndpoint,target.retailer,false,extraSignal,fetcher,"application/json",access);
+      if(responseReservesRights(response.headers,true)){
+        photoAllowed=false;
+        await response.body?.cancel();
+        throw new RetailerRightsError();
+      }
+      const type=response.headers.get("content-type")??"";
+      if(/^(?:application\/(?:json|javascript|x-javascript)|text\/(?:javascript|json))(?:;|$)/i.test(type)){
+        const value=JSON.parse(new TextDecoder().decode(await readBounded(response,1_500_000)));
+        const gallery=parseShopifyProduct(value,pageUrl);
+        const studio=(gallery?.imageUrls??[]).filter(url=>isScotchStudioPhoto(url,pageUrl));
+        product={...product,imageUrls:[...new Set([...studio,...product.imageUrls])].slice(0,8)};
+      }else await response.body?.cancel();
+    }catch{/* preserve the proven HTML result on any optional gallery failure */}
+  }
     const { imageUrls, ...details } = product;
     const images: { contentType: string; base64: string }[] = [];
     // Try at most three distinct candidates; keep one verified, bounded image.
-    for (const candidate of imageUrls.filter((url) => retailerUrl(url, target.retailer, true)).slice(0, 3)) {
+    for (const candidate of (photoAllowed?imageUrls:[]).filter((url) => retailerUrl(url, target.retailer, true)&&access(target.retailer,new URL(url),"wardrobe-photo")).slice(0, 3)) {
       try {
-        const image = await getRetailerResponse(new URL(candidate), target.retailer, true, signal, fetcher);
+        const image = await getRetailerResponse(new URL(candidate), target.retailer, true, signal, fetcher,undefined,access);
+        if(!isProductPhotoResponse(image.url,pageUrl,new URL(candidate))){await image.response.body?.cancel();continue;}
         const declaredMime = (image.response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
         // e5 and some CDNs use a legacy alias. The JPEG magic bytes must
         // still match; a misleading content type is never sufficient.
         const mime = ["image/jpg", "image/pjpeg"].includes(declaredMime) ? "image/jpeg" : declaredMime;
         if (!["image/jpeg", "image/png", "image/webp"].includes(mime)) { await image.response.body?.cancel(); continue; }
         const bytes = await readBounded(image.response, 2_000_000);
-        if (imageMime(bytes) !== mime) continue;
+        const raster=inspectRasterImage(bytes);
+        if (raster?.contentType !== mime || !isFullSizeProductPhoto(raster)) continue;
         images.push({ contentType: mime, base64: base64(bytes) });
         break;
-      } catch { /* metadata is still useful if a shop blocks its images */ }
+      } catch(error) {
+        // Do not try another image to work around an explicit access or rights denial.
+        if(error instanceof RetailerRightsError||error instanceof RetailerHttpError&&[401,403,429,451].includes(error.status))break;
+      }
     }
     // Store a shareable product path, not tracking parameters or tokens from the pasted link.
     const source = productSourceUrl(pageUrl.href);

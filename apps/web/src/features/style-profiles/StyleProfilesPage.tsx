@@ -1,3 +1,4 @@
+import { Icon } from "../../components/Icon";
 import { useEffect,useRef,useState,type FormEvent } from "react";
 import { useI18n,translateCategory } from "../../lib/i18n";
 import { supabase } from "../../lib/supabase";
@@ -85,10 +86,10 @@ export default function StyleProfilesPage({accountId}:{accountId:string}){
           {profile.preferred_colours.length>0&&<div className="style-colours" aria-label={m("colours")}>{profile.preferred_colours.map(c=><span key={c} title={c} style={{backgroundColor:c}}/>)}</div>}
         </div><div className="style-actions"><button type="button" disabled={disabled} onClick={()=>edit(profile)}>{m("edit")}</button><button type="button" disabled={disabled} onClick={()=>void remove(profile.id)}>{m("remove")}</button></div>
       </article>)}
-      <p><a href="/outfits">{t("Outfits")} ↗</a> · <a href="/weekly-planner">{t("Weekly planner")} ↗</a></p>
+      <p><a href="/outfits">{t("Outfits")} <Icon name="arrow-up-right"/></a> · <a href="/weekly-planner">{t("Weekly planner")} <Icon name="arrow-up-right"/></a></p>
     </section>
     <section className="style-panel">
-     {!draft?<><h2>{m("preset")}</h2><div className="style-presets">{PRESETS.map(preset=><button type="button" key={preset} disabled={disabled||state.profiles.length>=PROFILE_LIMIT} onClick={()=>start(preset)}>{m(preset)} <span aria-hidden="true">→</span></button>)}</div></>:<form className="style-editor" onSubmit={save}>
+     {!draft?<><h2>{m("preset")}</h2><div className="style-presets">{PRESETS.map(preset=><button type="button" key={preset} disabled={disabled||state.profiles.length>=PROFILE_LIMIT} onClick={()=>start(preset)}>{m(preset)} <span aria-hidden="true"><Icon name="arrow-right"/></span></button>)}</div></>:<form className="style-editor" onSubmit={save}>
        <h2>{m(editId?"edit":"create")}</h2>
        <label>{m("name")}<input value={draft.name} required maxLength={48} disabled={disabled} onChange={event=>patch({name:event.target.value})}/></label>
        <label>{m("formality")}<select value={draft.formality} disabled={disabled} onChange={event=>patch({formality:event.target.value as ProfileInput["formality"]})}>{PROFILE_FORMALITIES.map(level=><option key={level} value={level}>{m(level)}</option>)}</select></label>

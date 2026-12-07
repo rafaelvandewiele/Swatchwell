@@ -37,3 +37,8 @@
 - Consumer mediation: https://consumentenombudsdienst.be/
 
 This checklist is a release gate, not evidence that the underlying controls are already implemented. Do not make live changes to billing or data providers as part of this copy-only PR.
+
+## Current-base reconciliation (7 December)
+- Preserves the current production hero photo, vector arrows, responsive navigation disclosure, both domains and current browser security headers. New editorial colour layout uses a separate CSS class. The existing sitemap remains restricted to approved marketing routes.
+- The previously operator-confirmed name, address and contact from #29 are copied into the private draft's central fields. Legal form, enterprise number, VAT status, phone, processing/retention and tax fields remain unresolved. No final legal approval is implied; the draft readiness flag remains false. No publication or production deployment is authorized by this rebase.
+- Actual automatic product photo collection is blocked until source rights are reviewed; copy must not imply broad live importer coverage. Billing UI #88 is live; backend #42/#43 passed isolated synthetic-provider integration in #90 but are not released. The withdrawal intake remains a separate disabled draft #45.

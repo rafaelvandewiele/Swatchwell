@@ -35,7 +35,9 @@ describe("legal policy drafts",()=>{
   });
   it("keeps all drafts explicitly incomplete and never fabricates operator data",()=>{
     expect(legalReady()).toBe(false);
-    expect(LEGAL_DETAILS.name).toBe("");
+    for(const key of ["name","address","email"] as const)expect(LEGAL_DETAILS[key].trim()).not.toBe("");
+    expect(LEGAL_DETAILS.legalForm).toBe("");
+    expect(LEGAL_DETAILS.vatNumber).toBe("");
     expect(LEGAL_DETAILS.enterpriseNumber).toBe("");
     for(const link of LEGAL_LINKS){
       const html=renderToStaticMarkup(createElement(I18nProvider,{children:createElement(LegalPage,{kind:link.kind})}));

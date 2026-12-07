@@ -1,0 +1,58 @@
+import {describe,it,expect} from "vitest";
+import {suggestProductFromLink} from "./product-link-hints";
+import {normalizePrivateImportRequestUrl} from "./product-source";
+import {normalizePrivateImportRequestUrl as edgeRequestUrl} from "../../../supabase/functions/import-wardrobe-product/product-evidence.ts";
+describe("local product URL hints (no network)",()=>{
+  it("uses readable exact retailer product routes and strips tracking",()=>{
+    expect(suggestProductFromLink("https://www.charlestyrwhitt.com/eu/en_IE/pure-merino-zip-neck-jumper---olive-green/KNJ0432OLV.html?utm_source=x")).toMatchObject({
+      name:"Pure merino zip neck jumper olive green",brand:"Charles Tyrwhitt",category:"Sweaters",color:"#687348",
+      sourceUrl:"https://www.charlestyrwhitt.com/eu/en_IE/pure-merino-zip-neck-jumper---olive-green/KNJ0432OLV.html"
+    });
+    expect(suggestProductFromLink("https://no-excess.com/products/sedoc-travel-shirt-dark-brown")).toMatchObject({name:"Sedoc travel shirt dark brown",brand:"No Excess",category:"Shirts",color:"#4D372A"});
+    expect(suggestProductFromLink("https://www.scotchandsoda.com/fr-fr/products/cotton-seersucker-check-relaxed-shirt-185088-270-eggnog-check")).toMatchObject({category:"Shirts",pattern:"checked"});
+    expect(suggestProductFromLink("https://www.brooklyn.be/nl/twelve-ounce-lichtblauw-the-oxford-hemd-blauw-201887186-1264")).toMatchObject({category:"Shirts",brand:undefined});
+  });
+  it("uses only unambiguous colour text, not an opaque variant or conflicting colours",()=>{
+    const page="https://no-excess.com/products/sedoc-travel-shirt-dark-brown";
+    expect(suggestProductFromLink(page+"?color=navy")?.color).toBe("#172D50");
+    for(const query of ["?variant=123","?color=999","?color=blue&color=red","?variant=123&color=navy"])
+      expect(suggestProductFromLink(page+query)?.color).toBeUndefined();
+  });
+  it("does not mistake collections, fake hosts, redirects or opaque routes for garment facts",()=>{
+    for(const url of [
+      "https://no-excess.com/collections/blue-shirts","https://no-excess.com/products/shirts",
+      "https://no-excess.com/products/gift-card-shirt","https://no-excess.com.evil.example/products/blue-shirt",
+      "https://example.com/products/blue-shirt","https://www.uniqlo.com/eu/products/E486578-000/00",
+      "https://no-excess.com/products/blue%2Fshirt","https://user:secret@no-excess.com/products/blue-shirt",
+      "http://no-excess.com/products/blue-shirt","javascript:alert(1)"
+    ])expect(suggestProductFromLink(url)).toBeNull();
+  });
+});
+
+
+describe("native import request sanitisation",()=>{
+  const page="https://no-excess.com/products/sedoc-travel-shirt-dark-brown";
+  it("preserves explicit variant selectors, strips known trackers only",()=>{
+    expect(normalizePrivateImportRequestUrl(page+"?utm_source=secret&variant=123&fbclid=tracking")).toBe(page+"?variant=123");
+    expect(normalizePrivateImportRequestUrl(page+"?color=dark-blue")).toBe(page+"?color=dark-blue");
+  });
+  it("does not silently remove unknown variant selectors or credentials",()=>{
+    for(const suffix of ["?token=secret","?colour_code=42","?variant=1&variant=2","?variant=1&VARIANT=2","?variant="+ "x".repeat(101),"#variant-red","?color=../other"]){
+      expect(normalizePrivateImportRequestUrl(page+suffix)).toBeNull();
+      expect(suggestProductFromLink(page+suffix)?.color).toBeUndefined();
+    }
+  });
+});
+
+
+it("keeps the web/mobile and Edge request-normalisation contracts in sync",()=>{
+  for(const link of [
+    "https://no-excess.com/products/blue-shirt?utm_medium=email&variant=42",
+    "https://no-excess.com/products/blue-shirt?color=light%20blue",
+    "https://no-excess.com/products/blue-shirt?token=secret",
+    "https://no-excess.com/products/blue-shirt?variant=1&variant=2",
+    "https://no-excess.com/products/blue-shirt#red",
+    "https://no-excess.com/products/blue%2fshirt",
+    "https://user:password@no-excess.com/products/blue-shirt"
+  ])expect(normalizePrivateImportRequestUrl(link)).toBe(edgeRequestUrl(link));
+});

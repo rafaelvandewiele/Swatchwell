@@ -1,0 +1,13 @@
+# Atomic wear history — production release 6 December 2026
+
+- #50 merged at `7ca7ae9e88a8b10051b81ed05ac84fdb44c75528`; Cloudflare canonical production deployment confirmed successful before migration.
+- Production Edge `wear-history-mutate` version 1 installed before migration, both source files compared exactly to tested code.
+- Native cutover run [#323](https://github.com/rafaelvandewiele/Swatchwell/actions/runs/47634981902) passed four rehearsal groups and all five native integration groups, including the write-pause and forward recovery.
+- Browser run [#320](https://github.com/rafaelvandewiele/Swatchwell/actions/runs/47633117915) passed all six browser groups plus the five native groups. Final normal CI [#325](https://github.com/rafaelvandewiele/Swatchwell/actions/runs/47635371221) passed the anonymous production endpoint smoke, 406 tests, web build and mobile TypeScript (108 opt-in tests skipped).
+- Live migration `20261206095438_atomic_wear_history_release.sql` successfully applied. It adds transactional integrity comparisons, lock/statement timeouts, legacy provenance flags, RLS/service-only RPCs and the operator-controlled write pause, and removes old direct write access.
+- Postflight: 5 weekly plans, 8 garment wears, 5 outfit wears; all historical fields preserved by the migration's transaction assertion. No guessed legacy relationships. Three Premium profiles' revision/page RPCs return all existing records under service role, without exposing record contents in logs. Authenticated direct wear writes/RPC execution denied. One active subscriber and one verified Premium admin unchanged.
+- The production anonymous endpoint was tested; no real customer's authenticated browser mutation was performed. Local real-browser and native tests used synthetic accounts only. Old tabs should reload. In case of a failure, pause new mutations with `update public.wear_history_release_control set writes_enabled=false where singleton;` and forward-fix. Resume with `true` only after verification. Never restore the old direct write grants after provenance records exist.
+- Security advisor categories remain service-only RLS informational findings, intentionally restricted authenticated security-definer RPC warnings and free-plan leaked-password protection limitation. See https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy and https://supabase.com/docs/guides/database/database-linter?lint=0029_authenticated_security_definer_function_executable.
+- No GitHub-hosted CI, Stripe modifications, paid service activation or synthetic live accounts. Ordinary CI keeps the new anonymous deployment probe opt-in only.
+
+The exact live migration is recorded in this PR. Do not apply it a second time.

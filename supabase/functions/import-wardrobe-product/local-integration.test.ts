@@ -1,6 +1,7 @@
+import { jpegFixture } from "./image-fixtures";
 import { describe, expect, it } from "vitest";
 import { createClient } from "@supabase/supabase-js";
-import { createImportHandler } from "./handler";
+import { createImportHandler as createWithRights } from "./handler";
 import { normalizeImportedProduct } from "@swatchwell/shared";
 
 // Runs exclusively against a disposable local Supabase stack, never a cloud project.
@@ -31,9 +32,9 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION !== "1")("local Supabas
     }
     const [client, other] = clients;
     const url = "https://www.charlestyrwhitt.com/eu/shirt.html";
-    const imageUrl = "https://www.charlestyrwhitt.com/front.png";
+    const imageUrl = "https://www.charlestyrwhitt.com/front.jpg";
     // A valid small PNG fixture; no external retailer or personal image is accessed.
-    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZsAAAAASUVORK5CYII=", "base64");
+    const jpeg = jpegFixture();
     let retailerRequests = 0;
     const fetcher: typeof fetch = async (input, init) => {
       const target = new URL(String(input));
@@ -44,25 +45,25 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION !== "1")("local Supabas
       if (target.href === url) return new Response('<script type="application/ld+json">' + JSON.stringify({
         "@type":"Product", name:"Blue striped Oxford shirt", color:"Light blue / white", brand:"Test retailer", image:imageUrl,
       }) + "</script>", {headers:{"content-type":"text/html"}});
-      if (target.href === imageUrl) return new Response(new Uint8Array(png), {headers:{"content-type":"image/png"}});
+      if (target.href === imageUrl) return new Response(new Uint8Array(jpeg), {headers:{"content-type":"image/jpeg"}});
       throw new Error("Unexpected external request");
     };
     const handler = createImportHandler({projectUrl, anonKey, serviceKey}, fetcher);
     const makeRequest = (token?: string) => new Request(projectUrl+"/functions/v1/import-wardrobe-product", {
-      method:"POST", headers:{"content-type":"application/json", ...(token ? {authorization:"Bearer "+token}: {})}, body:JSON.stringify({url}),
+      method:"POST", headers:{"content-type":"application/json", ...(token ? {authorization:"Bearer "+token}: {})}, body:JSON.stringify({url,purpose:"private-wardrobe-v1",privateUse:true,includePhoto:true}),
     });
     expect((await handler(makeRequest())).status).toBe(401);
     expect(retailerRequests).toBe(0);
     const response = await handler(makeRequest(tokens[0]));
     expect(response.status).toBe(200);
     const product = normalizeImportedProduct(await response.json());
-    expect(product).toMatchObject({name:"Blue striped Oxford shirt", category:"Shirts", colors:["#A9C9E9","#FFFFFF"], pattern:"striped", sourceUrl:url, image:{contentType:"image/png"}});
+    expect(product).toMatchObject({name:"Blue striped Oxford shirt", category:"Shirts", colors:["#A9C9E9","#FFFFFF"], pattern:"striped", sourceUrl:url, image:{contentType:"image/jpeg"}});
     expect(retailerRequests).toBe(2);
 
     const itemId = crypto.randomUUID();
     const path = ids[0]+"/"+itemId;
     const image = new Uint8Array(Buffer.from(product!.image!.base64, "base64"));
-    const upload = await client.storage.from("wardrobe-photos").upload(path, image, {contentType:"image/png",upsert:true});
+    const upload = await client.storage.from("wardrobe-photos").upload(path, image, {contentType:"image/jpeg",upsert:true});
     expect(upload.error).toBeNull();
     const item = {id:itemId, name:product!.name, category:product!.category, brand:product!.brand, color:product!.colors[0], extraColors:product!.colors.slice(1), pattern:product!.pattern, sourceUrl:product!.sourceUrl, imageKey:path, notes:"", createdAt:Date.now()};
     const saved = await client.from("user_style_data").insert({user_id:ids[0],wardrobe:[item]});
@@ -90,3 +91,7 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION !== "1")("local Supabas
     expect(retailerRequests).toBe(2);
   }, 60_000);
 });
+
+
+// Synthetic local fixtures only. The production index never passes this permission.
+function createImportHandler(config:Parameters<typeof createWithRights>[0],fetcher:typeof fetch){return createWithRights(config,fetcher,()=>true);}
