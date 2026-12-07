@@ -4,7 +4,8 @@ import {useFocusEffect} from 'expo-router';
 import {supabase} from './supabase';
 
 let sequence=0;
-export function useNativeStyleRefresh(accountId:string|null,reload:()=>void|Promise<void>,paused=false){
+export function useNativeStyleRefresh(accountId:string|null,reload:()=>void|Promise<void>,paused=false,tables:readonly string[]=['user_style_data']){
+  const tableKey=[...new Set(tables)].sort().join(',');
   const latest=useRef(reload),busy=useRef(paused),focused=useRef(false);
   const flushRef=useRef<()=>void>(()=>{}),requestRef=useRef<()=>void>(()=>{});
   useFocusEffect(useCallback(()=>{
@@ -29,11 +30,13 @@ export function useNativeStyleRefresh(accountId:string|null,reload:()=>void|Prom
     }
     function request(){pending=true;flush();}
     flushRef.current=flush;requestRef.current=request;
-    const channel=client.channel('mobile-style-refresh-'+accountId+'-'+(++sequence))
-      .on('postgres_changes',{event:'INSERT',schema:'public',table:'user_style_data',filter:'user_id=eq.'+accountId},request)
-      .on('postgres_changes',{event:'UPDATE',schema:'public',table:'user_style_data',filter:'user_id=eq.'+accountId},request)
-      .subscribe(status=>{if(status==='SUBSCRIBED')request();});
+    const channel=client.channel('mobile-style-refresh-'+accountId+'-'+(++sequence));
+    for(const table of tableKey.split(',').filter(Boolean)){
+      channel.on('postgres_changes',{event:'INSERT',schema:'public',table,filter:'user_id=eq.'+accountId},request);
+      channel.on('postgres_changes',{event:'UPDATE',schema:'public',table,filter:'user_id=eq.'+accountId},request);
+    }
+    channel.subscribe(status=>{if(status==='SUBSCRIBED')request();});
     const appState=AppState.addEventListener('change',state=>{if(state==='active')request();});
     return()=>{active=false;flushRef.current=()=>{};requestRef.current=()=>{};if(timer!==undefined)clearTimeout(timer);appState.remove();void client.removeChannel(channel);};
-  },[accountId]);
+  },[accountId,tableKey]);
 }
