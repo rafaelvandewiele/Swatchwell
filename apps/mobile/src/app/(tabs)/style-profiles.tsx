@@ -100,7 +100,7 @@ function ProfilesContent({accountId,editor,setEditor,nextEditorKey}:{accountId:s
       refreshing={resource.loading} onRefresh={resource.busy?undefined:()=>void resource.reload()}>
       <View style={shared.card}>
         <View style={styles.heading}><Text accessibilityRole="header" style={shared.cardTitle}>Your style profiles</Text><Text style={styles.count}>{profiles.length} / {PROFILE_LIMIT}</Text></View>
-        <Text style={shared.body}>Choose a saved profile in your weekly planner. Your profiles are shared with the website.</Text>
+        <Text style={shared.body}>Choose a saved profile in Outfits or your weekly planner. Your profiles are shared with the website.</Text>
         <NativeButton label="New profile" disabled={actionsDisabled||profiles.length>=PROFILE_LIMIT} onPress={()=>start()}/>
         {profiles.length>=PROFILE_LIMIT&&<Text style={shared.body}>You have reached the {PROFILE_LIMIT}-profile limit. Edit or remove an existing profile to make room.</Text>}
       </View>
@@ -134,6 +134,7 @@ function ProfilesContent({accountId,editor,setEditor,nextEditorKey}:{accountId:s
         <Text accessibilityRole="header" style={shared.cardTitle}>Start from a template</Text>
         {PRESETS.map(preset=><NativeButton key={preset} secondary label={presetLabels[preset]} disabled={actionsDisabled||profiles.length>=PROFILE_LIMIT} onPress={()=>start(preset)}/>)}
       </View>}
+      <NativeButton secondary label="Open outfits" disabled={resource.busy||Boolean(editor)} onPress={()=>router.navigate('/(tabs)/outfits')}/>
       <NativeButton secondary label="Open weekly planner" disabled={resource.busy||Boolean(editor)} onPress={()=>router.navigate('/(tabs)/planner')}/>
       <Text style={shared.body}>Preferences affect new suggestions. Pinned outfits, worn days and your wardrobe stay in place. Pull down to refresh changes made on another device.</Text>
     </Screen>

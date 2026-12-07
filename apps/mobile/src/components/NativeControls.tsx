@@ -22,7 +22,7 @@ const styles=StyleSheet.create({
   group:{gap:8},
   label:{fontSize:12,fontWeight:'600',color:'#756B5C'},
   choices:{flexDirection:'row',flexWrap:'wrap',gap:7},
-  choice:{minHeight:44,justifyContent:'center',paddingHorizontal:12,paddingVertical:8,backgroundColor:'#FFFEFA',borderWidth:1,borderColor:'#DED9CE',borderRadius:6},
+  choice:{minHeight:44,maxWidth:'100%',justifyContent:'center',paddingHorizontal:12,paddingVertical:8,backgroundColor:'#FFFEFA',borderWidth:1,borderColor:'#DED9CE',borderRadius:6},
   selected:{backgroundColor:'#243247',borderColor:'#243247'},
   choiceText:{fontSize:13,color:'#243247'},
   selectedText:{color:'#FFFFFF',fontWeight:'500'},
