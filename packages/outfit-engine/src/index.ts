@@ -300,3 +300,4 @@ export * from './weekly-planner';
 export * from './wardrobe-insights';
 export * from './shopping-check';
 export * from './travel';
+export * from './outfit-rotation';
