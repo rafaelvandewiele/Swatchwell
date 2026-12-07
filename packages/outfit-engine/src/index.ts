@@ -298,3 +298,4 @@ export { reconcileFavouriteOutfits, type StoredFavourite } from "./favourites";
 export * from './style-profiles';
 export * from './weekly-planner';
 export * from './wardrobe-insights';
+export * from './shopping-check';
