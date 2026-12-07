@@ -24,6 +24,7 @@ export interface NativeGarment {
   categoryLabel:string;
   brand:string;
   imageKey:string;
+  purchasePrice?:number;
 }
 export function normalizeNativeWardrobe(raw:readonly unknown[]):NativeGarment[]{
   const result:NativeGarment[]=[];
@@ -40,6 +41,7 @@ export function normalizeNativeWardrobe(raw:readonly unknown[]):NativeGarment[]{
         ...(pattern?{pattern}:{}),...(extraColors.length?{extraColors}:{})},
       categoryLabel:entry.category,brand:typeof entry.brand==='string'?entry.brand:'',
       imageKey:typeof entry.imageKey==='string'?entry.imageKey:'',
+      ...(typeof entry.purchasePrice==='number'&&Number.isFinite(entry.purchasePrice)&&entry.purchasePrice>=0?{purchasePrice:entry.purchasePrice}:{}),
     });
     seen.add(entry.id);
   }
