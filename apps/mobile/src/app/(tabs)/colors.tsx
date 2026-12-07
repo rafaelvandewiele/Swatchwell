@@ -22,6 +22,7 @@ import {
 
 import Screen, { styles as shared } from '../../components/Screen';
 import { supabase } from '../../lib/supabase';
+import { useNativeStyleRefresh } from '../../lib/use-native-style-refresh';
 
 interface StoredColorProfile {
   profile: SeasonalProfile;
@@ -71,6 +72,10 @@ function readStoredProfile(value: unknown): StoredColorProfile | null {
 
 export default function ColorsScreen() {
   const loadVersion = useRef(0);
+  const owner=useRef<string|null>(null),saveBusy=useRef(false),dirtyRef=useRef(false);
+  const [dirty,setDirty]=useState(false);
+  const [ready,setReady]=useState(false);
+  function setDraftDirty(value:boolean){dirtyRef.current=value;setDirty(value);}
 
   const [profile, setProfile] = useState<SeasonalProfile>(INITIAL_PROFILE);
   const [storedProfile, setStoredProfile] =
@@ -98,6 +103,7 @@ export default function ColorsScreen() {
   );
 
   const loadData = useCallback(async () => {
+    if(saveBusy.current||dirtyRef.current)return;
     const client = supabase;
     const version = ++loadVersion.current;
     const isCurrent = () => version === loadVersion.current;
@@ -112,7 +118,7 @@ export default function ColorsScreen() {
     }
 
     try {
-      setLoading(true);
+      setLoading(true);setReady(false);
 
       const {
         data: { user },
@@ -122,9 +128,11 @@ export default function ColorsScreen() {
       if (authError) throw authError;
       if (!isCurrent()) return;
 
-      setUserId(user?.id ?? null);
+      const id=user?.email_confirmed_at?user.id:null;
+      if(owner.current!==id){owner.current=id;setStoredProfile(null);setProfile(INITIAL_PROFILE);setStep(0);}
+      setUserId(id);
 
-      if (!user) {
+      if (!user||!id) {
         setStoredProfile(null);
         setProfile(INITIAL_PROFILE);
         setStep(0);
@@ -147,13 +155,13 @@ export default function ColorsScreen() {
       } = await client.auth.getUser();
 
       if (latestAuthError) throw latestAuthError;
-      if (!isCurrent() || latestUser?.id !== user.id) return;
+      if (!isCurrent() || latestUser?.id !== user.id || !latestUser.email_confirmed_at || owner.current!==id) return;
 
       const restored = readStoredProfile(data?.color_profile);
 
       setStoredProfile(restored);
       setProfile(restored?.profile ?? INITIAL_PROFILE);
-      setStep(0);
+      setStep(0);setReady(true);
       setError('');
     } catch {
       if (isCurrent()) {
@@ -164,57 +172,28 @@ export default function ColorsScreen() {
     }
   }, []);
 
-  useEffect(() => {
+  useEffect(()=>{
+    let active=true;
+    let timer:ReturnType<typeof setTimeout>|undefined;
     void loadData();
-
-    const auth = supabase?.auth.onAuthStateChange((event, session) => {
-      if (event !== 'SIGNED_IN' && event !== 'SIGNED_OUT') return;
-
-      loadVersion.current += 1;
-
-      setUserId(session?.user.id ?? null);
-      setStoredProfile(null);
-      setProfile(INITIAL_PROFILE);
-      setStep(0);
-      setLoading(true);
-      setError('');
-
-      queueMicrotask(() => {
-        void loadData();
-      });
+    const auth=supabase?.auth.onAuthStateChange((_event,session)=>{
+      if(!active)return;
+      const id=session?.user.email_confirmed_at?session.user.id:null;
+      if(id===owner.current)return;
+      owner.current=id;loadVersion.current++;saveBusy.current=false;setDraftDirty(false);
+      setReady(false);setSaving(false);setUserId(id);setStoredProfile(null);setProfile(INITIAL_PROFILE);setStep(0);setLoading(Boolean(id));setError('');
+      if(timer!==undefined)clearTimeout(timer);
+      if(id)timer=setTimeout(()=>{if(active)void loadData();},0);
     });
+    return()=>{active=false;owner.current=null;loadVersion.current++;if(timer!==undefined)clearTimeout(timer);auth?.data.subscription.unsubscribe();};
+  },[loadData]);
 
-    return () => {
-      loadVersion.current += 1;
-      auth?.data.subscription.unsubscribe();
-    };
-  }, [loadData]);
+  useNativeStyleRefresh(userId,loadData,loading||saving||dirty);
 
-  useEffect(() => {
-    if (!supabase || !userId) return;
-
-    const channel = supabase
-      .channel(`mobile-style-data-colors-${userId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'user_style_data',
-          filter: `user_id=eq.${userId}`,
-        },
-        () => {
-          void loadData();
-        },
-      )
-      .subscribe();
-
-    return () => {
-      void supabase?.removeChannel(channel);
-    };
-  }, [userId, loadData]);
 
   function updateAnswer(value: string) {
+    if(saveBusy.current)return;
+    setDraftDirty(true);
     setProfile((current) => ({
       ...current,
       [currentQuestion.key]: value,
@@ -227,14 +206,18 @@ export default function ColorsScreen() {
   async function saveProfile() {
     const client = supabase;
 
-    if (!client || !userId) {
+    if(saveBusy.current||loading)return;
+    if (!client || !userId || !ready || owner.current!==userId) {
       setError('Sign in to save your colour profile.');
       return;
     }
 
     const nextProfile = createStoredProfile(profile);
+    const version=loadVersion.current;
+    const current=()=>version===loadVersion.current&&owner.current===userId;
 
     try {
+      saveBusy.current=true;
       setSaving(true);
       setError('');
 
@@ -244,7 +227,7 @@ export default function ColorsScreen() {
       } = await client.auth.getUser();
 
       if (authError) throw authError;
-      if (!user || user.id !== userId) {
+      if (!user || user.id !== userId || !user.email_confirmed_at || !current()) {
         throw new Error('Your account changed. Please try again.');
       }
 
@@ -290,23 +273,26 @@ export default function ColorsScreen() {
       } = await client.auth.getUser();
 
       if (latestAuthError) throw latestAuthError;
-      if (latestUser?.id !== user.id) return;
+      if (latestUser?.id !== user.id || !latestUser.email_confirmed_at || !current()) return;
 
-      setStoredProfile(nextProfile);
+      setStoredProfile(nextProfile);setDraftDirty(false);
       Alert.alert('Profile saved', 'Your colour profile is now saved to your account.');
     } catch {
-      setError('Your colour profile could not be saved. Please try again.');
+      if(current())setError('Your colour profile could not be saved. Please try again.');
     } finally {
-      setSaving(false);
+      if(current()){saveBusy.current=false;setSaving(false);}
     }
   }
 
   async function resetProfile() {
     const client = supabase;
 
-    if (!client || !userId) return;
+    if (!client || !userId||!ready||saveBusy.current||loading||owner.current!==userId) return;
+    const version=loadVersion.current;
+    const current=()=>version===loadVersion.current&&owner.current===userId;
 
     try {
+      saveBusy.current=true;
       setSaving(true);
       setError('');
 
@@ -316,29 +302,30 @@ export default function ColorsScreen() {
       } = await client.auth.getUser();
 
       if (authError) throw authError;
-      if (!user || user.id !== userId) {
+      if (!user || user.id !== userId || !user.email_confirmed_at || !current()) {
         throw new Error('Your account changed.');
       }
 
-      const { error: resetError } = await client
+      const { data:resetRow,error: resetError } = await client
         .from('user_style_data')
         .update({
           color_profile: null,
           updated_at: new Date().toISOString(),
         })
-        .eq('user_id', user.id);
+        .eq('user_id', user.id).select('user_id').maybeSingle();
 
-      if (resetError) throw resetError;
-
+      if (resetError||!resetRow) throw resetError??new Error('Profile unavailable.');
+      if(!current())return;
+      setDraftDirty(false);
       setStoredProfile(null);
       setProfile(INITIAL_PROFILE);
       setStep(0);
 
       Alert.alert('Profile reset', 'You can complete the questionnaire again.');
     } catch {
-      setError('Your colour profile could not be reset. Please try again.');
+      if(current())setError('Your colour profile could not be reset. Please try again.');
     } finally {
-      setSaving(false);
+      if(current()){saveBusy.current=false;setSaving(false);}
     }
   }
 
@@ -377,6 +364,7 @@ export default function ColorsScreen() {
       title="Your colours"
       subtitle="Understand your colour characteristics and explore your seasonal palette."
     >
+      {error&&!dirty&&userId&&<Pressable style={styles.secondaryButton} disabled={saving} onPress={()=>void loadData()}><Text style={styles.secondaryButtonText}>Reload colour profile</Text></Pressable>}
       {!userId ? (
         <View style={shared.card}>
           <Text style={shared.cardTitle}>Account required</Text>
@@ -404,8 +392,9 @@ export default function ColorsScreen() {
 
             <Pressable
               style={styles.secondaryButton}
-              disabled={saving}
+              disabled={saving||!ready}
               onPress={() => {
+                setDraftDirty(true);
                 setStoredProfile(null);
                 setStep(0);
               }}
@@ -415,7 +404,7 @@ export default function ColorsScreen() {
 
             <Pressable
               style={styles.resetButton}
-              disabled={saving}
+              disabled={saving||!ready}
               onPress={confirmReset}
             >
               <Text style={styles.resetButtonText}>Reset profile</Text>
@@ -499,6 +488,7 @@ export default function ColorsScreen() {
                 <Pressable
                   key={option.value}
                   onPress={() => updateAnswer(option.value)}
+                  disabled={saving}
                   style={[
                     styles.option,
                     selected && styles.optionSelected,
@@ -545,7 +535,8 @@ export default function ColorsScreen() {
               {step < SEASONAL_QUESTIONS.length - 1 ? (
                 <Pressable
                   style={styles.primaryButton}
-                  onPress={() => setStep((current) => current + 1)}
+                  onPress={() => {setDraftDirty(true);setStep((current) => current + 1);}}
+                  disabled={saving}
                 >
                   <Text style={styles.primaryButtonText}>Continue</Text>
                 </Pressable>
@@ -556,7 +547,7 @@ export default function ColorsScreen() {
                     saving && styles.disabledButton,
                   ]}
                   onPress={() => void saveProfile()}
-                  disabled={saving}
+                  disabled={saving||!ready}
                 >
                   <Text style={styles.primaryButtonText}>
                     {saving ? 'Saving…' : 'Save colour profile'}
@@ -564,6 +555,7 @@ export default function ColorsScreen() {
                 </Pressable>
               )}
             </View>
+            {dirty&&<Pressable style={styles.secondaryButton} disabled={saving} onPress={()=>{setDraftDirty(false);void loadData();}}><Text style={styles.secondaryButtonText}>Discard unsaved changes</Text></Pressable>}
           </View>
 
           <Text style={styles.disclaimer}>

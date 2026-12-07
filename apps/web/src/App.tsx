@@ -29,6 +29,7 @@ import SettingsPage from "./features/settings/SettingsPage";
 import LegalPage from "./features/legal/LegalPage";
 import { supabase, initialAuthLink } from "./lib/supabase";
 import { loadUserStyleData } from "./lib/user-style-data";
+import { reconcileSavedOutfits } from "./features/outfits/saved-outfits";
 import { useStyleDataRefresh } from "./lib/use-style-data-refresh";
 import type { StoredColorProfile } from "./features/color-profile/color-profile";
 import { getWardrobePhotoUrl } from "./lib/wardrobe-photos";
@@ -303,7 +304,7 @@ function App() {
         if(data?.userId!==userId)throw new Error("Cloud account unavailable");
         const items = data.wardrobe as DashboardWardrobeItem[];
         setDashboardItems(items);
-        setSavedOutfitCount(data.savedOutfits.length);
+        setSavedOutfitCount(reconcileSavedOutfits(data.savedOutfits,items,data.colorProfile?.analysis?.season).length);
         setColorProfile(data.colorProfile);
         setDashboardReady(true);
         const photos: Record<string, string> = {};

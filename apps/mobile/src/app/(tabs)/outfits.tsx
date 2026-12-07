@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { normalizeGarmentPattern, PATTERN_LABELS, type ClothingCategory, type ClothingItem } from '@swatchwell/shared';
-import { generateOutfits, type OutfitRecommendation } from '@swatchwell/outfit-engine';
+import { generateOutfits, reconcileFavouriteOutfits, type OutfitRecommendation } from '@swatchwell/outfit-engine';
+import type { ColorSeason } from '@swatchwell/color-engine';
+import { saveFavouriteChange } from '../../lib/favourite-sync';
+import { useNativeStyleRefresh } from '../../lib/use-native-style-refresh';
 import Screen, { styles } from '../../components/Screen';
 import { supabase } from '../../lib/supabase';
-
-type StoredOutfit = { outfit: OutfitRecommendation };
 
 const CATEGORY_MAP: Record<string, ClothingCategory | undefined> = {
   Shirts: 'shirt',
@@ -19,34 +20,30 @@ const CATEGORY_MAP: Record<string, ClothingCategory | undefined> = {
   Accessories: 'accessory',
 };
 
-function isStoredOutfit(value: unknown): value is StoredOutfit {
-  if (!value || typeof value !== 'object') return false;
-  const outfit = (value as { outfit?: unknown }).outfit;
-  return Boolean(
-    outfit &&
-    typeof outfit === 'object' &&
-    typeof (outfit as OutfitRecommendation).id === 'string' &&
-    Array.isArray((outfit as OutfitRecommendation).items),
-  );
-}
-
 export default function OutfitsScreen() {
   const loadVersion = useRef(0);
   const [wardrobe, setWardrobe] = useState<ClothingItem[]>([]);
-  const [savedOutfits, setSavedOutfits] = useState<StoredOutfit[]>([]);
+  const [rawFavourites,setRawFavourites]=useState<unknown[]>([]);
+  const [season,setSeason]=useState<ColorSeason|undefined>(undefined);
+  const [ready,setReady]=useState(false);
+  const [saving,setSaving]=useState(false);
+  const owner=useRef<string|null>(null);
+  const saveBusy=useRef(false);
+  const savedOutfits=useMemo(()=>reconcileFavouriteOutfits(rawFavourites,wardrobe,season),[rawFavourites,wardrobe,season]);
   const [loading, setLoading] = useState(true);
   const [userId, setUserId] = useState<string | null>(null);
   const [error, setError] = useState('');
 
   const generatedOutfits = useMemo(() => {
     try {
-      return generateOutfits(wardrobe, { limit: 10 });
+      return generateOutfits(wardrobe, { limit: 10, requireCompleteLayers:true, ...(season?{season}:{}) });
     } catch {
       return [];
     }
-  }, [wardrobe]);
+  }, [wardrobe,season]);
 
   const loadData = useCallback(async () => {
+    if(saveBusy.current)return;
     const client = supabase;
     const requestVersion = ++loadVersion.current;
     const isCurrent = () => requestVersion === loadVersion.current;
@@ -55,37 +52,40 @@ export default function OutfitsScreen() {
       setError('Supabase is not configured.');
       setUserId(null);
       setWardrobe([]);
-      setSavedOutfits([]);
+      setRawFavourites([]);setSeason(undefined);setReady(false);
       setLoading(false);
       return;
     }
 
     try {
-      setLoading(true);
+      setLoading(true);setReady(false);
 
       const { data: { user }, error: authError } = await client.auth.getUser();
       if (authError) throw authError;
       if (!isCurrent()) return;
 
-      setUserId(user?.id ?? null);
+      const verified=user?.email_confirmed_at?user.id:null;
+      if(owner.current!==verified){owner.current=verified;setWardrobe([]);setRawFavourites([]);setSeason(undefined);}
+      setUserId(verified);
 
-      if (!user) {
+      if (!user||!verified) {
         setWardrobe([]);
-        setSavedOutfits([]);
+        setRawFavourites([]);setSeason(undefined);setReady(false);
         setError('');
         return;
       }
 
       const { data, error: dataError } = await client
         .from('user_style_data')
-        .select('wardrobe, saved_outfits')
+        .select('wardrobe, saved_outfits, color_profile')
         .eq('user_id', user.id)
         .maybeSingle();
 
       if (dataError) throw dataError;
       if (!isCurrent()) return;
 
-      const rawWardrobe = Array.isArray(data?.wardrobe) ? data.wardrobe : [];
+      if(data&&(!Array.isArray(data.wardrobe)||!Array.isArray(data.saved_outfits)))throw new Error('Invalid cloud style data.');
+      const rawWardrobe:unknown[] = data?.wardrobe ?? [];
 
       const mapped: ClothingItem[] = rawWardrobe.flatMap((entry: any) => {
         const category = CATEGORY_MAP[entry?.category];
@@ -99,8 +99,8 @@ export default function OutfitsScreen() {
           name: String(entry.name),
           category,
           color: String(entry.color),
-          pattern: normalizeGarmentPattern(entry.pattern),
-          ...(Array.isArray(entry.extraColors)
+          ...(normalizeGarmentPattern(entry.pattern)?{pattern:normalizeGarmentPattern(entry.pattern)}:{}),
+          ...(Array.isArray(entry.extraColors)&&entry.extraColors.length
             ? { extraColors: entry.extraColors }
             : {}),
         }];
@@ -110,13 +110,13 @@ export default function OutfitsScreen() {
         await client.auth.getUser();
 
       if (latestAuthError) throw latestAuthError;
-      if (!isCurrent() || latestUser?.id !== user.id) return;
+      if (!isCurrent() || latestUser?.id !== user.id || !latestUser.email_confirmed_at || owner.current!==user.id) return;
 
       setWardrobe(mapped);
-      setSavedOutfits(
-        (Array.isArray(data?.saved_outfits) ? data.saved_outfits : [])
-          .filter(isStoredOutfit),
-      );
+      setRawFavourites(data?.saved_outfits??[]);
+      const candidate=data?.color_profile?.analysis?.season;
+      setSeason(candidate==='spring'||candidate==='summer'||candidate==='autumn'||candidate==='winter'?candidate:undefined);
+      setReady(Boolean(data));
       setError('');
     } catch {
       if (isCurrent()) {
@@ -127,113 +127,47 @@ export default function OutfitsScreen() {
     }
   }, []);
 
-  useEffect(() => {
+  useEffect(()=>{
+    let active=true;
+    let timer:ReturnType<typeof setTimeout>|undefined;
     void loadData();
-
-    const auth = supabase?.auth.onAuthStateChange((event, session) => {
-      if (event !== 'SIGNED_IN' && event !== 'SIGNED_OUT') return;
-
-      // Invalideer onmiddellijk alle lopende laadopdrachten.
-      loadVersion.current += 1;
-      setUserId(session?.user.id ?? null);
-      setWardrobe([]);
-      setSavedOutfits([]);
-      setLoading(true);
-      setError('');
-
-      // Supabase-aanroepen buiten de auth-callback uitvoeren.
-      queueMicrotask(() => {
-        void loadData();
-      });
+    const auth=supabase?.auth.onAuthStateChange((_event,session)=>{
+      if(!active)return;
+      const next=session?.user.email_confirmed_at?session.user.id:null;
+      if(next===owner.current)return;
+      owner.current=next;
+      loadVersion.current++;
+      saveBusy.current=false;
+      setSaving(false);setReady(false);setUserId(next);setWardrobe([]);setRawFavourites([]);setSeason(undefined);setError('');setLoading(Boolean(next));
+      if(timer!==undefined)clearTimeout(timer);
+      if(next)timer=setTimeout(()=>{if(active)void loadData();},0);
     });
+    return()=>{active=false;owner.current=null;loadVersion.current++;if(timer!==undefined)clearTimeout(timer);auth?.data.subscription.unsubscribe();};
+  },[loadData]);
 
-    return () => {
-      loadVersion.current += 1;
-      auth?.data.subscription.unsubscribe();
-    };
-  }, [loadData]);
+  useNativeStyleRefresh(userId,loadData,loading||saving);
 
-  useEffect(() => {
-    if (!supabase || !userId) return;
-
-    const channel = supabase
-      .channel(`mobile-style-data-outfits-${userId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'user_style_data',
-          filter: `user_id=eq.${userId}`,
-        },
-        () => {
-          void loadData();
-        },
-      )
-      .subscribe();
-
-    return () => {
-      void supabase?.removeChannel(channel);
-    };
-  }, [userId, loadData]);
-
-  async function toggleSaved(outfit: OutfitRecommendation) {
-    const client = supabase;
-
-    if (!client || !userId) {
-      Alert.alert('Sign in required', 'Sign in to save your favourite outfits.');
-      return;
-    }
-
-    const exists = savedOutfits.some(
-      (entry) => entry.outfit.id === outfit.id,
-    );
-
-    const next = exists
-      ? savedOutfits.filter((entry) => entry.outfit.id !== outfit.id)
-      : [...savedOutfits, { outfit }];
-
-    try {
-      const { data: updated, error: updateError } = await client
-        .from('user_style_data')
-        .update({
-          saved_outfits: next,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('user_id', userId)
-        .select('user_id')
-        .maybeSingle();
-      if (updateError) throw updateError;
-      if (!updated) {
-        const { error: insertError } = await client
-          .from('user_style_data')
-          .insert({ user_id: userId, saved_outfits: next });
-        if (insertError && insertError.code === '23505') {
-          const { error: retryError } = await client
-            .from('user_style_data')
-            .update({
-              saved_outfits: next,
-              updated_at: new Date().toISOString(),
-            })
-            .eq('user_id', userId);
-          if (retryError) throw retryError;
-        } else if (insertError) {
-          throw insertError;
-        }
-      }
-      setSavedOutfits(next);
-    } catch {
-      Alert.alert('Save error', 'Your favourite outfit could not be saved.');
-    }
+  async function toggleSaved(outfit:OutfitRecommendation){
+    const id=userId;
+    if(!id||owner.current!==id||!ready||loading||saveBusy.current)return;
+    const exists=savedOutfits.some(entry=>entry.outfit.id===outfit.id);
+    const version=loadVersion.current;
+    const current=()=>owner.current===id&&loadVersion.current===version;
+    saveBusy.current=true;setSaving(true);
+    try{
+      const merged=await saveFavouriteChange(id,{outfitId:outfit.id,entry:exists?null:{outfit}});
+      if(current()){setRawFavourites(merged);setError('');}
+    }catch{if(current())Alert.alert('Save error','Your favourite outfit could not be saved. Refresh and try again.');}
+    finally{if(current()){saveBusy.current=false;setSaving(false);}}
   }
 
-  function renderOutfit(outfit: OutfitRecommendation) {
+  function renderOutfit(outfit: OutfitRecommendation, section='suggested') {
     const saved = savedOutfits.some(
       (entry) => entry.outfit.id === outfit.id,
     );
 
     return (
-      <View key={outfit.id} style={styles.card}>
+      <View key={section+':'+outfit.id} style={styles.card}>
         <Text style={styles.cardTitle}>
           {outfit.items.map((item) => item.name + (item.pattern && PATTERN_LABELS[item.pattern] ? ' (' + PATTERN_LABELS[item.pattern] + ')' : '')).join(' · ')}
         </Text>
@@ -249,7 +183,10 @@ export default function OutfitsScreen() {
 
         <Pressable
           onPress={() => void toggleSaved(outfit)}
-          style={{ paddingVertical: 10 }}
+          disabled={!ready||loading||saving}
+          accessibilityRole="button"
+          accessibilityState={{disabled:!ready||loading||saving}}
+          style={{ paddingVertical: 10, opacity:!ready||loading||saving ? .55:1 }}
         >
           <Text style={{ color: '#243B53', fontWeight: '600' }}>
             {saved ? '★  Remove from favourites' : '☆  Save outfit'}
@@ -272,16 +209,18 @@ export default function OutfitsScreen() {
         <Text style={styles.body}>
           {loading
             ? 'Loading your wardrobe...'
+            : !userId ? 'Sign in with your existing Swatchwell account.'
+            : error&&!ready ? 'Your cloud wardrobe could not be loaded. Refresh and try again.'
             : wardrobe.length === 0
               ? 'Your account wardrobe is empty. Add clothes in Wardrobe to get started.'
               : generatedOutfits.length === 0
-                ? 'Add at least one shirt, T-shirt or polo and one pair of trousers to generate outfits.'
+                ? 'Add a shirt, T-shirt or polo, a sweater, trousers and shoes to generate a complete outfit.'
                 : `${generatedOutfits.length} combinations generated from your ${wardrobe.length} garments.`}
         </Text>
 
         <Pressable
           onPress={() => void loadData()}
-          disabled={loading}
+          disabled={loading||saving}
           style={{ paddingVertical: 10 }}
         >
           <Text style={{ color: '#243B53', fontWeight: '600' }}>
@@ -290,7 +229,7 @@ export default function OutfitsScreen() {
         </Pressable>
       </View>
 
-      {generatedOutfits.map(renderOutfit)}
+      {generatedOutfits.map(outfit=>renderOutfit(outfit))}
 
       <View style={styles.card}>
         <Text style={styles.cardTitle}>
@@ -303,7 +242,8 @@ export default function OutfitsScreen() {
         ) : null}
       </View>
 
-      {savedOutfits.map(({ outfit }) => renderOutfit(outfit))}
+      {ready&&rawFavourites.length>savedOutfits.length&&<Text style={styles.body}>Some saved outfits are unavailable because their garments are missing or incomplete. Your saved data has not been deleted.</Text>}
+      {savedOutfits.map(({ outfit }) => renderOutfit(outfit,'saved'))}
     </Screen>
   );
 }

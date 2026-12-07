@@ -127,3 +127,5 @@ export interface ClothingItem {
 }
 
 export { commitWardrobeMutation, mergeWardrobeMutation, WardrobeSyncConflict, type WardrobeMutation, type WardrobeStore, type WardrobeSnapshot } from "./wardrobe-sync";
+
+export { favouriteId, favouriteItemIds, applyFavouriteChange, commitFavouriteChange, type FavouriteChange, type FavouriteStore, type FavouriteSnapshot } from "./favourite-sync";
