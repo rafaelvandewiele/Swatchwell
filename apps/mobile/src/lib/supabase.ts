@@ -18,7 +18,8 @@ export const supabase = isSupabaseConfigured
         storage: Platform.OS === 'web' ? undefined : AsyncStorage,
         autoRefreshToken: true,
         persistSession: true,
-        detectSessionInUrl: Platform.OS === 'web',
+        // Expo Router's explicit callback route performs the one PKCE exchange.
+        detectSessionInUrl: false,
         flowType: 'pkce',
       },
     })

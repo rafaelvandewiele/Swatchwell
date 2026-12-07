@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {useRouter} from 'expo-router';
 
 import {
   ActivityIndicator,
@@ -71,6 +72,7 @@ function readStoredProfile(value: unknown): StoredColorProfile | null {
 }
 
 export default function ColorsScreen() {
+  const router=useRouter();
   const loadVersion = useRef(0);
   const owner=useRef<string|null>(null),saveBusy=useRef(false),dirtyRef=useRef(false);
   const [dirty,setDirty]=useState(false);
@@ -120,10 +122,9 @@ export default function ColorsScreen() {
     try {
       setLoading(true);setReady(false);
 
-      const {
-        data: { user },
-        error: authError,
-      } = await client.auth.getUser();
+      const {data:sessionData,error:sessionError}=await client.auth.getSession();
+      if(sessionError)throw sessionError;
+      const {data:{user},error:authError}=sessionData.session?await client.auth.getUser():{data:{user:null},error:null};
 
       if (authError) throw authError;
       if (!isCurrent()) return;
@@ -344,7 +345,7 @@ export default function ColorsScreen() {
     );
   }
 
-  if (loading) {
+  if (loading&&!storedProfile) {
     return (
       <Screen
         eyebrow="PERSONAL COLOUR ANALYSIS"
@@ -371,6 +372,7 @@ export default function ColorsScreen() {
           <Text style={shared.body}>
             Sign in to create and save a personal colour profile.
           </Text>
+          <Pressable accessibilityRole="button" style={styles.primaryButton} onPress={()=>router.navigate('/(tabs)/account')}><Text style={styles.primaryButtonText}>Sign in</Text></Pressable>
         </View>
       ) : storedProfile && result && palette ? (
         <>
