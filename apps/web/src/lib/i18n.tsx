@@ -14,6 +14,7 @@ type Dictionary = Record<string, string>
 
 const translations: Record<Language, Dictionary> = {
   en: {
+    "Some saved outfits are unavailable because their garments are missing or incomplete. Your saved data has not been deleted.": "Some saved outfits are unavailable because their garments are missing or incomplete. Your saved data has not been deleted.",
     "Sign in with the same account on both Swatchwell websites to access your existing wardrobe.": "Sign in with the same account on both Swatchwell websites to access your existing wardrobe.",
     "Refreshing wardrobe…": "Refreshing wardrobe…",
     "This piece changed on another device. Close the editor and refresh your wardrobe before trying again.": "This piece changed on another device. Close the editor and refresh your wardrobe before trying again.",
@@ -169,6 +170,7 @@ const translations: Record<Language, Dictionary> = {
     "Trips can be planned for up to 31 days.": "Trips can be planned for up to 31 days.",
   },
   nl: {
+    "Some saved outfits are unavailable because their garments are missing or incomplete. Your saved data has not been deleted.": "Sommige opgeslagen outfits zijn niet beschikbaar omdat kledingstukken ontbreken of de outfit onvolledig is. Je opgeslagen gegevens zijn niet verwijderd.",
     "Sign in with the same account on both Swatchwell websites to access your existing wardrobe.": "Meld je op beide Swatchwell-websites aan met hetzelfde account om je bestaande kledingkast te openen.",
     "Refreshing wardrobe…": "Kledingkast vernieuwen…",
     "This piece changed on another device. Close the editor and refresh your wardrobe before trying again.": "Dit kledingstuk is gewijzigd op een ander apparaat. Sluit de editor en vernieuw je kledingkast voordat je het opnieuw probeert.",
@@ -936,6 +938,7 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Wordt alleen gebruikt voor je persoonlijke inzichten over kostprijs per draagbeurt.",
   },
   fr: {
+    "Some saved outfits are unavailable because their garments are missing or incomplete. Your saved data has not been deleted.": "Certaines tenues enregistrées sont indisponibles, car des vêtements manquent ou la tenue est incomplète. Vos données enregistrées n’ont pas été supprimées.",
     "Sign in with the same account on both Swatchwell websites to access your existing wardrobe.": "Connectez-vous avec le même compte sur les deux sites Swatchwell pour retrouver votre garde-robe.",
     "Refreshing wardrobe…": "Actualisation de la garde-robe…",
     "This piece changed on another device. Close the editor and refresh your wardrobe before trying again.": "Ce vêtement a été modifié sur un autre appareil. Fermez l’éditeur et actualisez votre garde-robe avant de réessayer.",
@@ -1702,6 +1705,7 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Utilisé uniquement pour vos analyses privées du coût par port.",
   },
   de: {
+    "Some saved outfits are unavailable because their garments are missing or incomplete. Your saved data has not been deleted.": "Einige gespeicherte Outfits sind nicht verfügbar, weil Kleidungsstücke fehlen oder das Outfit unvollständig ist. Deine gespeicherten Daten wurden nicht gelöscht.",
     "Sign in with the same account on both Swatchwell websites to access your existing wardrobe.": "Melde dich auf beiden Swatchwell-Websites mit demselben Konto an, um auf deinen bestehenden Kleiderschrank zuzugreifen.",
     "Refreshing wardrobe…": "Kleiderschrank wird aktualisiert…",
     "This piece changed on another device. Close the editor and refresh your wardrobe before trying again.": "Dieses Kleidungsstück wurde auf einem anderen Gerät geändert. Schließe den Editor und aktualisiere deinen Kleiderschrank, bevor du es erneut versuchst.",
