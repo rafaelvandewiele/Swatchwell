@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {useWearHistory,wearMessage} from "../outfit-history/useWearHistory";
 import { generateOutfits } from "@swatchwell/outfit-engine";
 import { supabase } from "../../lib/supabase";
 import { useI18n, translateCategory } from "../../lib/i18n";
 import { loadUserStyleData } from "../../lib/user-style-data";
+import { useStyleDataRefresh } from "../../lib/use-style-data-refresh";
 import { getWardrobePhotoUrl } from "../../lib/wardrobe-photos";
 import { toGeneratorWardrobe, type WardrobeGarment } from "../wardrobe/wardrobe-adapter";
 import {
@@ -43,6 +44,7 @@ export default function WardrobeInsights({ isPremium, onSignIn, accountId }: Pro
   const [busyItem, setBusyItem] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const reloadRef=useRef<()=>Promise<void>>(async()=>{});
 
   useEffect(() => {
     if (!isPremium || !supabase) {
@@ -58,10 +60,11 @@ export default function WardrobeInsights({ isPremium, onSignIn, accountId }: Pro
       setError("");
       try {
         const { data: auth, error: authError } = await supabase!.auth.getUser();
-        if (authError || !auth.user?.email_confirmed_at) {
+        if (!active||current!==generation)return;
+        if (authError || !auth.user?.email_confirmed_at || auth.user.id!==accountId) {
           if (active) {
             setUserId(null);
-            setWardrobe([]);
+            setWardrobe([]);setPhotos({});
           }
           return;
         }
@@ -93,16 +96,22 @@ export default function WardrobeInsights({ isPremium, onSignIn, accountId }: Pro
       }
     };
 
+    reloadRef.current=load;
     void load();
-    const { data: authListener } = supabase.auth.onAuthStateChange(() => {
-      queueMicrotask(() => { if (active) void load(); });
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event,session) => {
+      if(!active)return;
+      if(session?.user.id===accountId&&session.user.email_confirmed_at)return;
+      generation++;setUserId(null);setWardrobe([]);setPhotos({});setLoading(false);
     });
     return () => {
       active = false;
       generation++;
+      reloadRef.current=async()=>{};
       authListener.subscription.unsubscribe();
     };
-  }, [isPremium, t]);
+  }, [isPremium, accountId, t]);
+
+  useStyleDataRefresh(isPremium&&userId===accountId?userId:null,()=>reloadRef.current(),loading||Boolean(busyItem)||wear.busy);
 
   const insights = useMemo(() => buildGarmentInsights(wardrobe, events), [wardrobe, events]);
   const sortedByWear = useMemo(() => [...insights].sort((a, b) => b.wearCount - a.wearCount || a.item.name.localeCompare(b.item.name)), [insights]);

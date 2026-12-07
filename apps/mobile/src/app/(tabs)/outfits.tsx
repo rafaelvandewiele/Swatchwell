@@ -43,6 +43,7 @@ export default function OutfitsScreen() {
   }, [wardrobe,season]);
 
   const loadData = useCallback(async () => {
+    if(saveBusy.current)return;
     const client = supabase;
     const requestVersion = ++loadVersion.current;
     const isCurrent = () => requestVersion === loadVersion.current;
@@ -57,7 +58,6 @@ export default function OutfitsScreen() {
     }
 
     try {
-      if(saveBusy.current)return;
       setLoading(true);setReady(false);
 
       const { data: { user }, error: authError } = await client.auth.getUser();
@@ -151,12 +151,14 @@ export default function OutfitsScreen() {
     const id=userId;
     if(!id||owner.current!==id||!ready||loading||saveBusy.current)return;
     const exists=savedOutfits.some(entry=>entry.outfit.id===outfit.id);
+    const version=loadVersion.current;
+    const current=()=>owner.current===id&&loadVersion.current===version;
     saveBusy.current=true;setSaving(true);
     try{
       const merged=await saveFavouriteChange(id,{outfitId:outfit.id,entry:exists?null:{outfit}});
-      if(owner.current===id){setRawFavourites(merged);setError('');}
-    }catch{if(owner.current===id)Alert.alert('Save error','Your favourite outfit could not be saved. Refresh and try again.');}
-    finally{if(owner.current===id){saveBusy.current=false;setSaving(false);}}
+      if(current()){setRawFavourites(merged);setError('');}
+    }catch{if(current())Alert.alert('Save error','Your favourite outfit could not be saved. Refresh and try again.');}
+    finally{if(current()){saveBusy.current=false;setSaving(false);}}
   }
 
   function renderOutfit(outfit: OutfitRecommendation, section='suggested') {

@@ -14,6 +14,8 @@ type Dictionary = Record<string, string>
 
 const translations: Record<Language, Dictionary> = {
   en: {
+    "Reload colour profile": "Reload colour profile",
+    "Discard unsaved changes": "Discard unsaved changes",
     "Some saved outfits are unavailable because their garments are missing or incomplete. Your saved data has not been deleted.": "Some saved outfits are unavailable because their garments are missing or incomplete. Your saved data has not been deleted.",
     "Sign in with the same account on both Swatchwell websites to access your existing wardrobe.": "Sign in with the same account on both Swatchwell websites to access your existing wardrobe.",
     "Refreshing wardrobe…": "Refreshing wardrobe…",
@@ -170,6 +172,8 @@ const translations: Record<Language, Dictionary> = {
     "Trips can be planned for up to 31 days.": "Trips can be planned for up to 31 days.",
   },
   nl: {
+    "Reload colour profile": "Kleurprofiel vernieuwen",
+    "Discard unsaved changes": "Niet-opgeslagen wijzigingen verwerpen",
     "Some saved outfits are unavailable because their garments are missing or incomplete. Your saved data has not been deleted.": "Sommige opgeslagen outfits zijn niet beschikbaar omdat kledingstukken ontbreken of de outfit onvolledig is. Je opgeslagen gegevens zijn niet verwijderd.",
     "Sign in with the same account on both Swatchwell websites to access your existing wardrobe.": "Meld je op beide Swatchwell-websites aan met hetzelfde account om je bestaande kledingkast te openen.",
     "Refreshing wardrobe…": "Kledingkast vernieuwen…",
@@ -938,6 +942,8 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Wordt alleen gebruikt voor je persoonlijke inzichten over kostprijs per draagbeurt.",
   },
   fr: {
+    "Reload colour profile": "Actualiser le profil de couleurs",
+    "Discard unsaved changes": "Annuler les modifications non enregistrées",
     "Some saved outfits are unavailable because their garments are missing or incomplete. Your saved data has not been deleted.": "Certaines tenues enregistrées sont indisponibles, car des vêtements manquent ou la tenue est incomplète. Vos données enregistrées n’ont pas été supprimées.",
     "Sign in with the same account on both Swatchwell websites to access your existing wardrobe.": "Connectez-vous avec le même compte sur les deux sites Swatchwell pour retrouver votre garde-robe.",
     "Refreshing wardrobe…": "Actualisation de la garde-robe…",
@@ -1705,6 +1711,8 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Utilisé uniquement pour vos analyses privées du coût par port.",
   },
   de: {
+    "Reload colour profile": "Farbprofil aktualisieren",
+    "Discard unsaved changes": "Ungespeicherte Änderungen verwerfen",
     "Some saved outfits are unavailable because their garments are missing or incomplete. Your saved data has not been deleted.": "Einige gespeicherte Outfits sind nicht verfügbar, weil Kleidungsstücke fehlen oder das Outfit unvollständig ist. Deine gespeicherten Daten wurden nicht gelöscht.",
     "Sign in with the same account on both Swatchwell websites to access your existing wardrobe.": "Melde dich auf beiden Swatchwell-Websites mit demselben Konto an, um auf deinen bestehenden Kleiderschrank zuzugreifen.",
     "Refreshing wardrobe…": "Kleiderschrank wird aktualisiert…",

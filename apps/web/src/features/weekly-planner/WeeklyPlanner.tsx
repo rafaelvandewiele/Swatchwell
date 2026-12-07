@@ -9,6 +9,7 @@ import { prepareStyleGeneration, resolveProfile } from "../style-profiles/profil
 import { profileText } from "../style-profiles/profile-copy";
 import { supabase } from "../../lib/supabase";
 import { loadUserStyleData } from "../../lib/user-style-data";
+import { useStyleDataRefresh } from "../../lib/use-style-data-refresh";
 import { getWardrobePhotoUrl } from "../../lib/wardrobe-photos";
 import { toGeneratorWardrobe, sortOutfitLayers, type WardrobeGarment } from "../wardrobe/wardrobe-adapter";
 import {
@@ -281,6 +282,12 @@ export default function WeeklyPlanner({ isPremium, onSignIn, onOpenWardrobe, acc
       .subscribe();
     return () => {active=false;void supabase.removeChannel(channel);};
   }, [isPremium, userId, weekStart,loadWeek]);
+
+  useStyleDataRefresh(isPremium&&userId===accountId?userId:null,async()=>{
+    if(!userId||!mounted.current)return;
+    if(writeBusy.current){pendingPlanRefresh.current=true;return;}
+    await loadWeek(userId,weekStart,()=>mounted.current);
+  },loading||saving||generating||wear.busy);
 
   const changeDay = async (index: number, patch: Partial<PlannedDay>) => {
     if(!planLoaded||writeBusy.current)return;

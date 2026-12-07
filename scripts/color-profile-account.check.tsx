@@ -11,7 +11,7 @@ const { JSDOM } = createRequire(resolve(runtime, 'package.json'))('jsdom');
 
 const fake = vi.hoisted(() => ({
   user: { id: 'account-a', email_confirmed_at: '2026-01-01' } as { id: string; email_confirmed_at: string } | null,
-  listeners: new Set<(event: string) => void>(),
+  listeners: new Set<(event: string, session: {user: {id:string;email_confirmed_at:string}}|null) => void>(),
   getUser: vi.fn(),
   writes: [] as { userId: string; patch: any }[],
   profiles: new Map<string, any>(),
@@ -23,11 +23,13 @@ vi.mock('../apps/web/src/lib/supabase.ts', () => ({
   supabase: {
     auth: {
       getUser: fake.getUser,
-      onAuthStateChange: (listener: (event: string) => void) => {
+      onAuthStateChange: (listener: (event: string, session: {user: {id:string;email_confirmed_at:string}}|null) => void) => {
         fake.listeners.add(listener);
         return { data: { subscription: { unsubscribe: () => fake.listeners.delete(listener) } } };
       },
     },
+    channel: () => {const channel={on:()=>channel,subscribe:()=>channel};return channel;},
+    removeChannel: async()=>{},
     from: (table: string) => {
       if (table !== 'user_style_data') throw new Error('Unexpected table: ' + table);
       let userId = '';
@@ -73,7 +75,7 @@ async function mount() { await act(async () => { root.render(createElement(Color
 async function completeWizard() {
   for (let i = 0; i < 10 && !container.textContent?.includes('Save colour profile'); i++) await click('Continue');
 }
-function emit(event: string) { for (const listener of fake.listeners) listener(event); }
+function emit(event: string) { for (const listener of fake.listeners) listener(event,fake.user?{user:fake.user}:null); }
 
 beforeEach(() => {
   dom = new JSDOM('<div id="root"></div>', { url: 'https://swatchwell.test' });
@@ -169,6 +171,14 @@ describe('colour profile account isolation using the actual component and storag
     await completeWizard();
     fake.user = { id: 'account-b', email_confirmed_at: '2026-01-01' };
     await click('Save colour profile');
+    expect(fake.writes).toEqual([]);
+  });
+
+  it('keeps unsaved answers when the same account receives SIGNED_IN', async () => {
+    await mount();await click('Continue');
+    expect(container.textContent).toContain('STEP 2 OF');
+    await act(async()=>{emit('SIGNED_IN');await tick();});
+    expect(container.textContent).toContain('STEP 2 OF');
     expect(fake.writes).toEqual([]);
   });
 
