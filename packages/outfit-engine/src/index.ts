@@ -299,3 +299,4 @@ export * from './style-profiles';
 export * from './weekly-planner';
 export * from './wardrobe-insights';
 export * from './shopping-check';
+export * from './travel';
