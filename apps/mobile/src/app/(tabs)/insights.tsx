@@ -1,5 +1,6 @@
 import {useCallback,useMemo,useState} from 'react';
 import {ActivityIndicator,StyleSheet,Text,View} from 'react-native';
+import {useRouter} from 'expo-router';
 import {buildGarmentInsights,getCategoryDistribution,getColourDistribution,buildOutfitUsage,type GarmentInsight} from '@swatchwell/outfit-engine';
 import NativePremiumGate from '../../components/NativePremiumGate';
 import Screen,{styles as shared} from '../../components/Screen';
@@ -14,6 +15,7 @@ export default function InsightsScreen(){
   return <NativePremiumGate feature="Wardrobe insights" description={description}>{accountId=><InsightsContent key={accountId} accountId={accountId}/>}</NativePremiumGate>;
 }
 function InsightsContent({accountId}:{accountId:string}){
+  const router=useRouter();
   const loader=useCallback((current:()=>boolean)=>loadNativeInsights(accountId,current),[accountId]);
   const resource=useNativePremiumResource(accountId,'insights',loader,tables);
   const snapshot=resource.data;
@@ -79,7 +81,8 @@ function InsightsContent({accountId}:{accountId:string}){
         <Text style={shared.body}>{outfitDays.length} days with at least two garments logged. This is a grouping of recorded garments by date, not a count of confirmed outfits.</Text>
         {outfitDays.slice(0,5).map(value=><View key={value.date} style={styles.categoryHeading}><Text style={styles.garmentName}>{value.date}</Text><Text style={styles.small}>{value.count} garments</Text></View>)}
       </View>
-      <Text style={shared.body}>Insights reflect the same account data used by the website. You can record wear directly from the native weekly planner; detailed history editing remains on the website for now.</Text>
+      <NativeButton secondary label="Manage wear history" onPress={()=>router.navigate('/(tabs)/wear-history')}/>
+      <Text style={shared.body}>Insights reflect the same account data used by the website. Record wear in Weekly Planner or Wear history, and return here to see your updated statistics.</Text>
     </>}
   </Screen>;
 }
