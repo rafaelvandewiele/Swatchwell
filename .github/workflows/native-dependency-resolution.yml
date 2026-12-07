@@ -1,0 +1,46 @@
+name: Native dependency resolution (temporary)
+# One-off read-only SDK-compatible lockfile resolution on this reviewed branch.
+on:
+  pull_request:
+    types: [opened]
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  resolve-native-dependencies:
+    if: github.event.pull_request.head.ref == 'chore/native-secure-session' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: sengi-basic-2-ubuntu-2404
+    timeout-minutes: 8
+    steps:
+      - name: Confirm external runner
+        run: test "$RUNNER_ENVIRONMENT" = self-hosted
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Resolve SDK-compatible Expo modules
+        working-directory: apps/mobile
+        env:
+          CI: '1'
+          EXPO_NO_TELEMETRY: '1'
+        run: |
+          cp ../../package-lock.json "$RUNNER_TEMP/lock-before.json"
+          npx --no-install expo install expo-crypto expo-secure-store --npm
+          node --input-type=module - <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const before=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/lock-before.json','utf8'));
+          const after=JSON.parse(fs.readFileSync('../../package-lock.json','utf8'));
+          const mobile=JSON.parse(fs.readFileSync('package.json','utf8'));
+          assert.ok(mobile.dependencies['expo-crypto']);
+          assert.ok(mobile.dependencies['expo-secure-store']);
+          console.log('NATIVE_MANIFEST '+JSON.stringify(mobile));
+          console.log('NATIVE_LOCK_META '+JSON.stringify(Object.fromEntries(Object.entries(after).filter(([key])=>key!=='packages'))));
+          for(const [key,value] of Object.entries(after.packages)) {
+            if(JSON.stringify(value)!==JSON.stringify(before.packages[key]))console.log('NATIVE_LOCK_SET '+JSON.stringify([key,value]));
+          }
+          for(const key of Object.keys(before.packages))if(!(key in after.packages))console.log('NATIVE_LOCK_REMOVE '+JSON.stringify(key));
+          console.log('NATIVE_LOCK_DONE '+Object.keys(after.packages).length);
+          NODE
