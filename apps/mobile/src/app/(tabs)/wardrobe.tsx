@@ -22,7 +22,8 @@ import {useNativeStyleRefresh} from '../../lib/use-native-style-refresh';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import { supabase } from '../../lib/supabase';
 import { assertWardrobeItemCurrent, saveWardrobeMutation } from '../../lib/wardrobe-sync';
-import { WardrobeSyncConflict } from '@swatchwell/shared';
+import { WardrobeSyncConflict, type WardrobeMutation } from '@swatchwell/shared';
+import {buildNativeWardrobeMutation,captureNativeWardrobeDraft,type NativeWardrobeDraft} from '../../lib/native-wardrobe-details';
 import { useRouter } from 'expo-router';
 
 
@@ -109,6 +110,10 @@ const EMPTY_FORM = {
   imageUri: null as string | null,
   pattern: '' as GarmentPattern | '',
   sourceUrl: '',
+  purchasePrice: '',
+  notes: '',
+  priceChanged: false,
+  notesChanged: false,
 };
 
 function normalizeHex(value: string): string | null {
@@ -175,6 +180,8 @@ function serializeGarment(item:Garment) {
 export default function WardrobeScreen() {
   const router=useRouter();
   const rawWardrobe=useRef<unknown[]>([]);
+  const editDraft=useRef<(NativeWardrobeDraft&{createdAt:number})|null>(null);
+  const initialForm=useRef(EMPTY_FORM);
   const [accountEmail,setAccountEmail]=useState('');
   const [loadError,setLoadError]=useState(false);
   const loadVersion = useRef(0);
@@ -198,6 +205,7 @@ export default function WardrobeScreen() {
   const [modalVisible, setModalVisible] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [formError,setFormError]=useState('');
   const editingItem = items.find(item => item.id === editingId);
   const [localPhotoInfo, setLocalPhotoInfo] = useState<{ uri: string; width: number; height: number; mimeType?:string } | null>(null);
   const [colorPickerTarget, setColorPickerTarget] = useState<'main' | number | null>(null);
@@ -262,6 +270,7 @@ export default function WardrobeScreen() {
       importVersion.current += 1;
       ownerRef.current = null;
       rawWardrobe.current = [];
+      editDraft.current = null;
       readyRef.current = false;
       loadVersion.current += 1;
       authListener?.data.subscription.unsubscribe();
@@ -350,21 +359,19 @@ export default function WardrobeScreen() {
     }
   }
 
-  async function persistItems(nextItems:Garment[],expectedUserId:string|null,changedId:string,touch=false):Promise<boolean> {
+  async function persistChange(expectedUserId:string|null,change:WardrobeMutation,isCurrent:()=>boolean):Promise<unknown[]|null> {
     try {
-      if(!expectedUserId||!readyRef.current||ownerRef.current!==expectedUserId)throw new Error('Wardrobe is not loaded.');
-      const previous=rawItem(rawWardrobe.current,changedId);
-      const next=nextItems.find(item=>item.id===changedId);
-      const merged=await saveWardrobeMutation(expectedUserId,{id:changedId,previous,next:next?serializeGarment(next):null,touch});
-      if(ownerRef.current!==expectedUserId)return false;
+      if(!expectedUserId||!readyRef.current||ownerRef.current!==expectedUserId||!isCurrent())throw new Error('Wardrobe is not loaded.');
+      const merged=await saveWardrobeMutation(expectedUserId,change);
+      if(ownerRef.current!==expectedUserId||!isCurrent())return null;
       rawWardrobe.current=merged;
       setItems(normalizeStoredWardrobe(merged));
-      return true;
+      return merged;
     } catch(error) {
-      if(ownerRef.current===expectedUserId)Alert.alert('Save error',error instanceof WardrobeSyncConflict
+      if(ownerRef.current===expectedUserId&&isCurrent())Alert.alert('Save error',error instanceof WardrobeSyncConflict
         ? 'This garment changed on another device. Close the editor and refresh before trying again.'
         : 'Your cloud changes could not be saved. Please try again.');
-      return false;
+      return null;
     }
   }
 
@@ -378,6 +385,7 @@ export default function WardrobeScreen() {
         !query ||
         item.name.toLowerCase().includes(query) ||
         item.brand.toLowerCase().includes(query) ||
+        item.notes.toLowerCase().includes(query) ||
         item.category.toLowerCase().includes(query) ||
         (item.pattern ? PATTERN_LABELS[item.pattern].toLowerCase().includes(query) : false);
 
@@ -386,6 +394,9 @@ export default function WardrobeScreen() {
   }, [items, selectedCategory, search]);
 
   function resetImport() {
+    editDraft.current=null;
+    initialForm.current=EMPTY_FORM;
+    setFormError('');
     importVersion.current += 1;
     setImporting(false);
     setImportNotice('');
@@ -399,6 +410,20 @@ export default function WardrobeScreen() {
     setModalVisible(false);
     setForm(EMPTY_FORM);
     setEditingId(null);
+  }
+
+  function requestCloseModal(){
+    if(saving)return;
+    if(JSON.stringify(form)===JSON.stringify(initialForm.current)&&!productLink.trim()){
+      closeModal();return;
+    }
+    const draft=editDraft.current,generation=importVersion.current;
+    Alert.alert('Discard changes?','Your unsaved garment changes will be lost.',[
+      {text:'Keep editing',style:'cancel'},
+      {text:'Discard',style:'destructive',onPress:()=>{
+        if(editDraft.current===draft&&importVersion.current===generation)closeModal();
+      }},
+    ]);
   }
 
   function keepProductLink() {
@@ -461,18 +486,25 @@ export default function WardrobeScreen() {
   }
 
   function openNewItem() {
-    if (!wardrobeReady || !readyRef.current || loading || saving) return;
+    if (!currentUserId || ownerRef.current!==currentUserId || !wardrobeReady || !readyRef.current || loading || saving) return;
     resetImport();
+    const createdAt=Date.now();
+    const id=`${createdAt}-${Math.random().toString(36).slice(2,8)}`;
+    editDraft.current={...captureNativeWardrobeDraft(currentUserId,id,null),createdAt};
     setEditingId(null);
     setForm(EMPTY_FORM);
     setModalVisible(true);
   }
 
   function openEditItem(item: Garment) {
-    if (!wardrobeReady || !readyRef.current || loading || saving) return;
+    if (!currentUserId || ownerRef.current!==currentUserId || !wardrobeReady || !readyRef.current || loading || saving) return;
+    const previous=rawItem(rawWardrobe.current,item.id);
+    if(!previous)return;
     resetImport();
+    const draft=captureNativeWardrobeDraft(currentUserId,item.id,previous);
+    editDraft.current={...draft,createdAt:item.createdAt};
     setEditingId(item.id);
-    setForm({
+    const nextForm:typeof EMPTY_FORM={
       name: item.name,
       category: item.category,
       brand: item.brand,
@@ -481,7 +513,13 @@ export default function WardrobeScreen() {
       pattern: item.pattern ?? '',
       sourceUrl: item.sourceUrl ?? '',
       imageUri: photoUrls[item.id] ?? null,
-    });
+      purchasePrice: draft.priceText,
+      notes: draft.notesText,
+      priceChanged: false,
+      notesChanged: false,
+    };
+    initialForm.current=nextForm;
+    setForm(nextForm);
     setModalVisible(true);
   }
 
@@ -489,7 +527,11 @@ export default function WardrobeScreen() {
     key: K,
     value: (typeof EMPTY_FORM)[K],
   ) {
-    setForm((current) => ({ ...current, [key]: value }));
+    setFormError('');
+    setForm((current) => ({ ...current, [key]: value,
+      ...(key==='purchasePrice'?{priceChanged:true}:{}),
+      ...(key==='notes'?{notesChanged:true}:{}),
+    }));
   }
 
   function addExtraColor() {
@@ -549,6 +591,10 @@ export default function WardrobeScreen() {
   async function saveItem() {
     if (importing || saving || loading || !readyRef.current || !currentUserId || ownerRef.current !== currentUserId) return;
     const expectedUserId = currentUserId;
+    const draft=editDraft.current;
+    if(!draft||draft.ownerId!==expectedUserId||(editingId!==null&&draft.id!==editingId))return;
+    const isCurrent=()=>ownerRef.current===expectedUserId&&editDraft.current===draft;
+    setFormError('');
     const name = form.name.trim();
     const mainColor = normalizeHex(form.color);
     const extraColors = form.extraColors.map(normalizeHex);
@@ -568,10 +614,21 @@ export default function WardrobeScreen() {
       return;
     }
 
-    const id = editingId ?? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const existingItem = items.find((item) => item.id === id);
-    let imageKey = existingItem?.imageKey ?? '';
-    let photoChanged=false;
+    const id=draft.id;
+    const garment:Garment={
+      id,name,category:form.category,brand:form.brand.trim(),color:mainColor,
+      extraColors:extraColors.filter((color):color is string=>Boolean(color)),
+      pattern:form.pattern||undefined,sourceUrl:form.sourceUrl||undefined,
+      imageUri:null,imageKey:typeof draft.previous?.imageKey==='string'?draft.previous.imageKey:'',
+      notes:form.notes,createdAt:draft.createdAt,
+    };
+    let change:WardrobeMutation;
+    try {
+      change=buildNativeWardrobeMutation(draft,serializeGarment(garment),form);
+    }catch(error){
+      setFormError(error instanceof Error?error.message:'Review the purchase price and notes.');
+      return;
+    }
 
     setSaving(true);
     try {
@@ -580,8 +637,8 @@ export default function WardrobeScreen() {
 
       const { data: { user }, error: userError } = await client.auth.getUser();
       if (userError) throw userError;
-      if (!user || !user.email_confirmed_at || user.id !== expectedUserId || ownerRef.current !== expectedUserId) {
-        setSaving(false);
+      if (!user || !user.email_confirmed_at || user.id !== expectedUserId || !isCurrent()) {
+        if(isCurrent())setSaving(false);
         return;
       }
 
@@ -607,51 +664,31 @@ export default function WardrobeScreen() {
             extension === 'heic' ? 'image/heic' : 'image/jpeg');
         }
         if (fileData.byteLength > 10 * 1024 * 1024) throw new Error('Choose a photo under 10 MB.');
-        if (ownerRef.current !== expectedUserId) { setSaving(false); return; }
+        if(!isCurrent())return;
 
-        if(existingItem)await assertWardrobeItemCurrent(expectedUserId,id,rawItem(rawWardrobe.current,id));
+        // A new draft also requires absence before uploading to its retained ID.
+        await assertWardrobeItemCurrent(expectedUserId,id,draft.previous);
+        if(!isCurrent())return;
         const path = `${user.id}/${id}`;
         const { error: uploadError } = await client.storage
           .from('wardrobe-photos')
           .upload(path, fileData, { upsert: true, contentType });
 
         if (uploadError) throw uploadError;
-        imageKey = path;
-        photoChanged=true;
+        change={...change,next:{...(change.next as Record<string,unknown>),imageKey:path},touch:true};
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'The garment photo could not be uploaded.';
-      if (ownerRef.current === expectedUserId) {
+      if(isCurrent()){
         Alert.alert('Photo upload failed', message);
         setSaving(false);
       }
       return;
     }
 
-    const garment: Garment = {
-      id,
-      name,
-      category: form.category,
-      brand: form.brand.trim(),
-      color: mainColor,
-      extraColors: extraColors.filter((color): color is string => Boolean(color)),
-      pattern: form.pattern || undefined,
-      sourceUrl: form.sourceUrl || undefined,
-      purchasePrice: existingItem?.purchasePrice,
-      imageUri: null,
-      imageKey,
-      notes: items.find((item) => item.id === editingId)?.notes ?? '',
-      createdAt: editingId
-        ? items.find((item) => item.id === editingId)?.createdAt ?? Date.now()
-        : Date.now(),
-    };
-
-    const nextItems = editingId
-      ? items.map((item) => item.id === editingId ? garment : item)
-      : [garment, ...items];
-
-    const saved = await persistItems(nextItems, expectedUserId,id,photoChanged);
-    if (ownerRef.current !== expectedUserId) return;
+    if(!isCurrent())return;
+    const saved=await persistChange(expectedUserId,change,isCurrent);
+    if(!isCurrent())return;
     setSaving(false);
     if (saved) {
       closeModal();
@@ -663,25 +700,41 @@ export default function WardrobeScreen() {
     if (!currentUserId || ownerRef.current !== currentUserId || !readyRef.current || loading || saving || importing) return;
     const owner=currentUserId;
     const generation=importVersion.current;
+    const draft=editDraft.current;
+    if(!draft||draft.ownerId!==owner||draft.id!==item.id||draft.previous===null)return;
+    const isCurrent=()=>ownerRef.current===owner&&importVersion.current===generation&&editDraft.current===draft;
+    const change:WardrobeMutation={id:item.id,previous:draft.previous,next:{...draft.previous,imageKey:REMOVED_WARDROBE_PHOTO_KEY}};
     Alert.alert('Remove stored photo','Remove the saved photo? The garment and product link will be kept.',[
       {text:'Cancel',style:'cancel'},
       {text:'Remove photo',style:'destructive',onPress:()=>{void (async()=>{
         const client=supabase;
-        if(!client||ownerRef.current!==owner||importVersion.current!==generation||!readyRef.current)return;
+        if(!client||ownerRef.current!==owner||importVersion.current!==generation||editDraft.current!==draft||!readyRef.current)return;
         setSaving(true);
         try {
-          await assertWardrobeItemCurrent(owner,item.id,rawItem(rawWardrobe.current,item.id));
+          await assertWardrobeItemCurrent(owner,item.id,draft.previous);
+          if(ownerRef.current!==owner||importVersion.current!==generation||editDraft.current!==draft)return;
           const {error}=await client.storage.from('wardrobe-photos').remove([owner+'/'+item.id]);
           if(error)throw error;
-          if(ownerRef.current!==owner)return;
+          if(ownerRef.current!==owner||importVersion.current!==generation||editDraft.current!==draft)return;
           setPhotoUrls(current=>{const next={...current};delete next[item.id];return next;});
           setLocalPhotoInfo(null);
           setForm(previous=>({...previous,imageUri:null}));
-          const saved=await persistItems(items.map(entry=>entry.id===item.id?{...entry,imageKey:REMOVED_WARDROBE_PHOTO_KEY,imageUri:null}:entry),owner,item.id);
-          if(saved&&ownerRef.current===owner)void loadItems();
-        }catch{
-          if(ownerRef.current===owner)Alert.alert('Photo removal failed','Photo removal could not be completed. Please try again.');
-        }finally{if(ownerRef.current===owner)setSaving(false);}
+          const saved=await persistChange(owner,change,isCurrent);
+          if(saved&&isCurrent()){
+            // Rebase only onto the acknowledged local photo change, never a later refresh.
+            const previous=rawItem(saved,item.id);
+            if(previous){
+              setSaving(false);
+              initialForm.current={...initialForm.current,imageUri:null};
+              editDraft.current={...captureNativeWardrobeDraft(owner,item.id,previous),createdAt:draft.createdAt};
+            }
+            void loadItems();
+          }
+        }catch(error){
+          if(isCurrent())Alert.alert('Photo removal failed',error instanceof WardrobeSyncConflict
+            ?'This garment changed on another device. Close the editor and refresh before trying again.'
+            :'Photo removal could not be completed. Please try again.');
+        }finally{if(isCurrent())setSaving(false);}
       })();}}
     ]);
   }
@@ -689,6 +742,12 @@ export default function WardrobeScreen() {
   function deleteItem(item: Garment) {
     if (!currentUserId || !readyRef.current || loading || saving) return;
     const owner = currentUserId;
+    const generation=importVersion.current;
+    const isCurrent=()=>ownerRef.current===owner&&importVersion.current===generation;
+    const draft=editDraft.current;
+    const previous=draft?.ownerId===owner&&draft.id===item.id?draft.previous:rawItem(rawWardrobe.current,item.id);
+    if(!previous)return;
+    const snapshot=captureNativeWardrobeDraft(owner,item.id,previous);
     Alert.alert(
       'Delete garment',
       `Remove "${item.name}" from your wardrobe?`,
@@ -700,24 +759,27 @@ export default function WardrobeScreen() {
           onPress: () => {
             void (async () => {
               const client = supabase;
-              if (!client || ownerRef.current !== owner || !readyRef.current) return;
+              if (!client || ownerRef.current !== owner || importVersion.current!==generation || !readyRef.current) return;
               setSaving(true);
               try {
-                await assertWardrobeItemCurrent(owner,item.id,rawItem(rawWardrobe.current,item.id));
+                await assertWardrobeItemCurrent(owner,item.id,snapshot.previous);
+                if(ownerRef.current!==owner||importVersion.current!==generation)return;
                 const {error:photoError} = await client.storage.from('wardrobe-photos').remove([`${owner}/${item.id}`]);
                 if (photoError) throw photoError;
-                if (ownerRef.current !== owner) return;
-                if (ownerRef.current !== owner) return;
+                if (ownerRef.current !== owner || importVersion.current!==generation) return;
                 setPhotoUrls((current) => {
                   const next = { ...current };
                   delete next[item.id];
                   return next;
                 });
-                await persistItems(items.filter((entry) => entry.id !== item.id), owner,item.id);
-              } catch {
-                if(ownerRef.current===owner)Alert.alert('Delete failed','Could not remove this piece. Please try again.');
+                const saved=await persistChange(owner,{id:item.id,previous:snapshot.previous,next:null},isCurrent);
+                if(saved&&isCurrent()&&editDraft.current?.id===item.id){setSaving(false);closeModal();}
+              } catch(error) {
+                if(isCurrent())Alert.alert('Delete failed',error instanceof WardrobeSyncConflict
+                  ?'This garment changed on another device. Close the editor and refresh before trying again.'
+                  :'Could not remove this piece. Please try again.');
               } finally {
-                if (ownerRef.current === owner) setSaving(false);
+                if(isCurrent())setSaving(false);
               }
             })();
           },
@@ -767,7 +829,7 @@ export default function WardrobeScreen() {
 
         <TextInput
           style={styles.search}
-          placeholder="Search your wardrobe..."
+          placeholder="Search clothes, brands or notes..."
           placeholderTextColor="#99968D"
           value={search}
           onChangeText={setSearch}
@@ -846,6 +908,7 @@ export default function WardrobeScreen() {
                       {item.brand}
                     </Text>
                   ) : null}
+                  {item.notes?<Text style={styles.garmentNotes} numberOfLines={2}>{item.notes}</Text>:null}
                   <View style={styles.swatches}>
                     {[item.color, ...item.extraColors].map((color, index) => (
                       <View
@@ -870,7 +933,7 @@ export default function WardrobeScreen() {
         visible={modalVisible}
         animationType="slide"
         presentationStyle="pageSheet"
-        onRequestClose={() => { if (!saving) closeModal(); }}
+        onRequestClose={requestCloseModal}
       >
         <SafeAreaView style={styles.modalBackground} edges={['top','bottom','left','right']}>
         <KeyboardAvoidingView
@@ -882,13 +945,13 @@ export default function WardrobeScreen() {
             keyboardShouldPersistTaps="handled"
           >
             <View style={styles.modalHeader}>
-              <View>
+              <View style={styles.modalHeading}>
                 <Text style={styles.modalEyebrow}>YOUR COLLECTION</Text>
                 <Text style={styles.modalTitle}>
                   {editingId ? 'Edit garment' : 'New garment'}
                 </Text>
               </View>
-              <Pressable disabled={saving} onPress={closeModal}>
+              <Pressable style={styles.closeEditorButton} accessibilityRole="button" accessibilityLabel="Close garment editor" disabled={saving} onPress={requestCloseModal}>
                 <Text style={styles.closeButton}>✕</Text>
               </Pressable>
             </View>
@@ -1091,6 +1154,51 @@ export default function WardrobeScreen() {
               </View>
             )}
 
+            <Text style={styles.fieldLabel}>PURCHASE PRICE (EUR, OPTIONAL)</Text>
+            <TextInput
+              style={styles.input}
+              value={form.purchasePrice}
+              onChangeText={value=>updateForm('purchasePrice',value)}
+              accessibilityLabel="Purchase price in euros, optional"
+              accessibilityHint="Leave blank if unknown. Zero is a valid price."
+              keyboardType="decimal-pad"
+              autoCapitalize="none"
+              autoCorrect={false}
+              editable={!importing&&!saving&&!loading}
+              placeholder="e.g. 29.95"
+              placeholderTextColor="#99968D"
+            />
+            <Text style={styles.fieldHint}>Used for your private cost-per-wear insights. You can use a comma or a dot for decimals.</Text>
+            {!form.priceChanged&&editDraft.current?.priceNeedsReview&&<Text style={styles.fieldHint}>
+              Your saved price uses an older format. It will be kept as it is unless you change or clear it.
+            </Text>}
+            {(form.purchasePrice!==''||(!form.priceChanged&&editDraft.current?.priceNeedsReview))&&<Pressable
+              accessibilityRole="button" disabled={importing||saving||loading}
+              style={styles.clearDetail} onPress={()=>updateForm('purchasePrice','')}>
+              <Text style={styles.importSecondaryText}>Clear price</Text>
+            </Pressable>}
+
+            <Text style={styles.fieldLabel}>NOTES (OPTIONAL)</Text>
+            <TextInput
+              style={[styles.input,styles.notesInput]}
+              value={form.notes}
+              onChangeText={value=>updateForm('notes',value)}
+              accessibilityLabel="Garment notes, optional"
+              accessibilityHint="Fit, material, occasion or care details. Up to 300 characters."
+              multiline
+              editable={!importing&&!saving&&!loading}
+              placeholder="Fit, material, occasion or anything worth remembering…"
+              placeholderTextColor="#99968D"
+            />
+            <Text style={styles.fieldHint}>{form.notes.length} / 300 characters</Text>
+            {!form.notesChanged&&editDraft.current?.notesNeedReview&&<>
+              <Text style={styles.fieldHint}>Your saved notes exceed the current limit or use an older format. They will be kept unless you edit or clear them.</Text>
+              <Pressable accessibilityRole="button" disabled={importing||saving||loading}
+                style={styles.clearDetail} onPress={()=>updateForm('notes','')}>
+                <Text style={styles.importSecondaryText}>Clear saved notes</Text>
+              </Pressable>
+            </>}
+
             <Text style={styles.fieldLabel}>GARMENT PHOTO</Text>
             <Text style={styles.helperText}>Only add photos you are legally allowed to copy and keep in your private wardrobe, such as your own photos or a permitted private copy. Avoid identifiable people unless you have the appropriate rights.</Text>
             <Pressable style={styles.photoButton} disabled={importing || saving || loading} onPress={choosePhoto}>
@@ -1118,6 +1226,7 @@ export default function WardrobeScreen() {
               </View>
             )}
 
+            {formError!==''&&<Text accessibilityRole="alert" style={styles.syncError}>{formError}</Text>}
             <Pressable style={styles.saveButton} disabled={importing || saving || loading || !wardrobeReady} onPress={saveItem}>
               <Text style={styles.saveButtonText}>
                 {saving ? 'Saving…' : editingId ? 'Save changes' : 'Add to wardrobe'}
@@ -1131,7 +1240,6 @@ export default function WardrobeScreen() {
                 onPress={() => {
                   const item = items.find((entry) => entry.id === editingId);
                   if (item) {
-                    setModalVisible(false);
                     deleteItem(item);
                   }
                 }}
@@ -1149,6 +1257,12 @@ export default function WardrobeScreen() {
 }
 
 const styles = StyleSheet.create({
+  modalHeading:{flex:1,minWidth:0},
+  closeEditorButton:{minWidth:44,minHeight:44,alignItems:'center',justifyContent:'center'},
+  garmentNotes:{fontSize:12,lineHeight:17,color:'#696B64'},
+  fieldHint:{fontSize:12,lineHeight:18,color:'#696B64'},
+  notesInput:{minHeight:100,textAlignVertical:'top'},
+  clearDetail:{minHeight:44,alignSelf:'flex-start',justifyContent:'center',paddingHorizontal:6},
   syncRow:{gap:8,flexDirection:'row',flexWrap:'wrap',alignItems:'center',justifyContent:'space-between'},
   syncAccount:{flex:1,fontSize:12,color:'#696B64'},
   syncButton:{paddingHorizontal:12,minHeight:44,justifyContent:'center',borderWidth:1,borderColor:'#DED9CE',borderRadius:6},
@@ -1388,7 +1502,7 @@ const styles = StyleSheet.create({
     padding: 8,
   },
   fieldLabel: {
-    color: '#77776F',
+    color: '#696B64',
     fontSize: 9,
     fontWeight: '700',
     letterSpacing: 1.4,
