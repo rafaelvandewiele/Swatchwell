@@ -82,7 +82,7 @@ const reviewedScopes:readonly ReviewedRetailerScope[]=Object.freeze([{
   allowedQueryKeys:["variant"],purpose:"product-metadata",basis:"reviewed-facts",
   evidenceRef:"docs/retailer-factual-pilot.md",validUntil:"2027-01-07T00:00:00Z",
 }]);
-const scopedRetailerAccess=createReviewedRetailerAccess(reviewedGrants,Date.now,reviewedScopes);
+const scopedRetailerAccess=createReviewedRetailerAccess(reviewedGrants,()=>Date.now(),reviewedScopes);
 export const reviewedRetailerAccess:RetailerAccess=(retailer,url,purpose)=>{
   if(retailer==="dstrezzed"&&purpose==="product-metadata"&&!/^(?:\?variant=[0-9]{1,20})?$/.test(url.search))return false;
   return scopedRetailerAccess(retailer,url,purpose);

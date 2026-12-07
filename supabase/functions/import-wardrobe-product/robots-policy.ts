@@ -18,6 +18,18 @@ function matches(pattern:string,path:string):boolean{
   }
   return true;
 }
+// RFC-style percent escapes: decode only unreserved ASCII; keep reserved
+// and non-ASCII bytes encoded. Shopify publishes encoded collection rules
+// that must not inadvertently disable unrelated product pages.
+function normalizedRule(value:string):string|null{
+  if(!value.startsWith("/")||value.length>500||/\s/.test(value)||value.slice(0,-1).includes("$")||/%(?![0-9a-f]{2})/i.test(value))return null;
+  try{
+    return [...value].map(c=>c.charCodeAt(0)>127?encodeURIComponent(c):c).join("").replace(/%([a-f0-9]{2})/gi,(_,hex:string)=>{
+      const decoded=String.fromCharCode(parseInt(hex,16));
+      return /^[A-Za-z0-9._~-]$/.test(decoded)?decoded:"%"+hex.toUpperCase();
+    });
+  }catch{return null;}
+}
 export function robotsAllows(source:string,path:string):boolean{
   if(!source||source.length>131072||!/^\/[A-Za-z0-9/_?=.-]+$/.test(path)||/[\u0000\uFFFD]/.test(source))return false;
   const groups:Group[]=[];let group:Group|undefined;let sawRule=false;
@@ -36,8 +48,9 @@ export function robotsAllows(source:string,path:string):boolean{
     if(key==="allow"||key==="disallow"){
       sawRule=true;
       if(!value)continue;
-      if(!value.startsWith("/")||value.length>500||/[^\x21-\x7e]/.test(value)||value.includes("%")||value.slice(0,-1).includes("$"))group.unsupported=true;
-      else group.rules.push({allow:key==="allow",pattern:value});
+      const pattern=normalizedRule(value);
+      if(pattern===null)group.unsupported=true;
+      else group.rules.push({allow:key==="allow",pattern});
     }else if(key==="crawl-delay"||key==="request-rate"||key==="visit-time"){
       sawRule=true;if(value)group.unsupported=true;
     }

@@ -1,4 +1,4 @@
-import {describe,it,expect,vi} from "vitest";
+import {describe,it,expect,vi,beforeEach,afterEach} from "vitest";
 import {robotsAllows,IMPORT_AGENT} from "./robots-policy.ts";
 import {reviewedRetailerAccess} from "./rights-policy.ts";
 import {retailerUrl} from "./product.ts";
@@ -8,13 +8,17 @@ const target=retailerUrl(url)!;
 const robots=(body:string)=>new Response(body,{headers:{"content-type":"text/plain; charset=utf-8"}});
 const html=()=>new Response('<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Blue shirt",url,brand:"Dstrezzed",color:"Blue",image:"https://cdn.shopify.com/s/files/example.jpg"})+'</script>',{headers:{"content-type":"text/html"}});
 describe("bounded facts-only pilot",()=>{
+  beforeEach(()=>{vi.spyOn(Date,"now").mockReturnValue(Date.parse("2026-12-07T12:00:00Z"));});
+  afterEach(()=>{vi.restoreAllMocks();});
   it("uses explicit robots rules, including query strings and wildcard end anchors",()=>{
     expect(robotsAllows("User-agent: *\nDisallow: /account\nDisallow: /products/*?variant=999$","/products/shirt?variant=123")).toBe(true);
     expect(robotsAllows("User-agent: *\nDisallow: /products/*?variant=999$","/products/shirt?variant=999")).toBe(false);
     expect(robotsAllows("User-agent: *\nDisallow: /products/\nAllow: /products/shirt$","/products/shirt")).toBe(true);
     expect(robotsAllows("User-agent: *\nDisallow: /products/\nAllow: /products/shirt$","/products/shirt-other")).toBe(false);
     expect(robotsAllows("User-agent: *\nDisallow: /\nUser-agent: SwatchwellProductImport\nDisallow: /products/","/products/shirt")).toBe(false);
-    for(const value of ["","<html>not robots</html>","User-agent: Other\nAllow: /","User-agent: *\nCrawl-delay: 10\nAllow: /","User-agent: *\nDisallow: /products/%61","User-agent: *\nDisallow: /","User-agent: *\nAllow: /\nDisallow: /"])
+    expect(robotsAllows("User-agent: *\nDisallow: /collections/*%2B*\nDisallow: /products/%73hirt$","/products/shirt")).toBe(false);
+    expect(robotsAllows("User-agent: *\nDisallow: /collections/*%2B*\nDisallow: /products/%73hirt$","/products/blue-shirt")).toBe(true);
+    for(const value of ["","<html>not robots</html>","User-agent: Other\nAllow: /","User-agent: *\nCrawl-delay: 10\nAllow: /","User-agent: *\nDisallow: /products/%xx","User-agent: *\nDisallow: /","User-agent: *\nAllow: /\nDisallow: /"])
       expect(robotsAllows(value,"/products/shirt")).toBe(false);
   });
   it("limits the production pilot to exact factual routes and never grants image rights",()=>{
@@ -23,6 +27,8 @@ describe("bounded facts-only pilot",()=>{
       expect(reviewedRetailerAccess("dstrezzed",new URL(value),"product-metadata")).toBe(false);
     expect(reviewedRetailerAccess("dstrezzed",new URL(url),"wardrobe-photo")).toBe(false);
     expect(reviewedRetailerAccess("dstrezzed",new URL("https://cdn.shopify.com/s/files/example.jpg"),"wardrobe-photo")).toBe(false);
+    vi.spyOn(Date,"now").mockReturnValue(Date.parse("2027-01-07T00:00:00Z"));
+    expect(reviewedRetailerAccess("dstrezzed",new URL(url),"product-metadata")).toBe(false);
   });
   it("checks robots before reading the product and never fetches a photo or optional API",async()=>{
     const request=vi.fn<typeof fetch>().mockResolvedValueOnce(robots("User-agent: *\nAllow: /products/")).mockResolvedValueOnce(html());
