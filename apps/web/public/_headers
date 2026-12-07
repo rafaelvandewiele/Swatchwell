@@ -168,3 +168,61 @@ https://:version.swatchwell.pages.dev/*
 /style-profiles/*
   X-Robots-Tag: noindex, nofollow
   Cache-Control: no-store
+
+# Legal policy drafts are not approved for indexing or shared caching.
+/privacy
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+
+/privacy/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+
+/terms
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+
+/terms/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+
+/cookies
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+
+/cookies/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+
+/subscription-policy
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+
+/subscription-policy/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+
+/acceptable-use
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+
+/acceptable-use/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+
+/legal-notice
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+
+/legal-notice/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+
+# A withdrawal declaration is never an indexed or cached page.
+/withdraw
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+
+/withdraw/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store

@@ -11,9 +11,11 @@ concurrency:
   cancel-in-progress: true
 jobs:
   local-supabase:
-    if: github.event_name == 'workflow_dispatch' || (github.event.label.name == 'run-local-supabase' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.event_name == 'workflow_dispatch' || ((github.event.label.name == 'run-local-supabase' || github.event.label.name == 'run-local-withdrawal') && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: sengi-basic-4-ubuntu-2404
     timeout-minutes: 12
+    env:
+      SWATCHWELL_WITHDRAWAL_ONLY: ${{ github.event_name == 'pull_request' && github.event.label.name == 'run-local-withdrawal' }}
     steps:
       - name: Confirm external runner
         shell: bash
@@ -44,6 +46,16 @@ jobs:
           for migration in 20261104000100_user_profiles_and_admin.sql 20261105000100_user_style_data.sql 20261106000100_shared_wardrobe_storage.sql 20261106000200_color_profile_storage.sql 20261205123102_wardrobe_import_daily_quota.sql 20261205141946_premium_shopping_shortlist.sql 20261205143213_premium_style_profiles_atomic.sql 20261205143505_bind_style_profile_save_to_account.sql; do
             cp "$GITHUB_WORKSPACE/supabase/migrations/$migration" supabase/migrations/
           done
+          if [ "$SWATCHWELL_WITHDRAWAL_ONLY" = "true" ]; then
+            # The review schema stays outside production migrations. Generate
+            # a temporary migration only inside this disposable local stack.
+            supabase migration new --help >/dev/null
+            supabase migration new withdrawal_review_fixture
+            fixture=(supabase/migrations/*_withdrawal_review_fixture.sql)
+            test "${#fixture[@]}" -eq 1
+            test -f "${fixture[0]}"
+            cp "$GITHUB_WORKSPACE/supabase/review/withdrawal-intake.sql" "${fixture[0]}"
+          fi
           supabase start
       - name: Test local Auth, storage, shortlist and style profile ownership
         shell: bash
@@ -54,7 +66,12 @@ jobs:
           source "$RUNNER_TEMP/swatchwell-local.env"
           set +a
           cd "$GITHUB_WORKSPACE"
-          SWATCHWELL_LOCAL_INTEGRATION=1 SWATCHWELL_LOCAL_URL="$API_URL" SWATCHWELL_LOCAL_ANON_KEY="$ANON_KEY" SWATCHWELL_LOCAL_SERVICE_KEY="$SERVICE_ROLE_KEY" npm test -- supabase/functions/import-wardrobe-product/local-integration.test.ts supabase/tests/shopping-local-integration.test.ts supabase/tests/style-profiles-local-integration.test.ts supabase/tests/colour-sync-local-integration.test.ts
+          export SWATCHWELL_LOCAL_INTEGRATION=1 SWATCHWELL_LOCAL_URL="$API_URL" SWATCHWELL_LOCAL_ANON_KEY="$ANON_KEY" SWATCHWELL_LOCAL_SERVICE_KEY="$SERVICE_ROLE_KEY"
+          if [ "$SWATCHWELL_WITHDRAWAL_ONLY" = "true" ]; then
+            SWATCHWELL_LOCAL_WITHDRAWAL=1 npm test -- supabase/tests/withdrawal-local-integration.test.ts
+          else
+            npm test -- supabase/functions/import-wardrobe-product/local-integration.test.ts supabase/tests/shopping-local-integration.test.ts supabase/tests/style-profiles-local-integration.test.ts supabase/tests/colour-sync-local-integration.test.ts
+          fi
       - name: Stop disposable stack
         if: always()
         shell: bash

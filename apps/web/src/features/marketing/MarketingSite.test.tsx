@@ -23,6 +23,14 @@ describe("public marketing site",()=>{
     expect(html).toContain('href="/login"');
     expect(html).toContain('href="/register"');
     expect(html).not.toContain('class="app-shell"');
+    expect(html).toContain('id="how-it-works"');
+    expect(html).toContain("Understand the combination");
+    expect(html).toContain("A useful wardrobe foundation");
+    expect(html).toContain("Good to know before you start");
+    expect(html).toContain("€2.99");
+    expect(html).toContain('href="/shopping-check"');
+    expect(html).toContain('href="/travel-capsule"');
+    expect((html.match(/<h1(?:\s|>)/g)??[]).length).toBe(1);
   });
   it("renders a closed, keyboard-accessible navigation disclosure and vector arrows",()=>{
     const html=render("Home");
@@ -56,7 +64,8 @@ describe("public marketing site",()=>{
     expect(render("Product")).toContain('href="/weekly-planner"');
     expect(render("Solutions")).toContain('href="/travel-capsule"');
     expect(render("Resources")).toContain("<details>");
-    expect(render("Resources")).toContain('href="/privacy"');
+    const resources=render("Resources");
+    for (const path of ["/privacy","/terms","/cookies","/subscription-policy","/acceptable-use","/legal-notice"]) expect(resources).toContain('href="'+path+'"');
   });
   it("localises public price and navigation copy in all four languages",()=>{
     expect(marketingText("en","premiumPrice")).toBe("€2.99");
