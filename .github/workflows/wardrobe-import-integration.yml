@@ -11,9 +11,11 @@ concurrency:
   cancel-in-progress: true
 jobs:
   local-supabase:
-    if: github.event_name == 'workflow_dispatch' || (github.event.label.name == 'run-local-supabase' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.event_name == 'workflow_dispatch' || ((github.event.label.name == 'run-local-supabase' || github.event.label.name == 'run-local-billing') && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: sengi-basic-4-ubuntu-2404
     timeout-minutes: 12
+    env:
+      SWATCHWELL_BILLING_ONLY: ${{ github.event_name == 'pull_request' && github.event.label.name == 'run-local-billing' }}
     steps:
       - name: Confirm external runner
         shell: bash
@@ -44,6 +46,11 @@ jobs:
           for migration in 20261104000100_user_profiles_and_admin.sql 20261105000100_user_style_data.sql 20261106000100_shared_wardrobe_storage.sql 20261106000200_color_profile_storage.sql 20261205123102_wardrobe_import_daily_quota.sql 20261205141946_premium_shopping_shortlist.sql 20261205143213_premium_style_profiles_atomic.sql 20261205143505_bind_style_profile_save_to_account.sql; do
             cp "$GITHUB_WORKSPACE/supabase/migrations/$migration" supabase/migrations/
           done
+          if [ "$SWATCHWELL_BILLING_ONLY" = "true" ]; then
+            for migration in 20261106000300_profile_names.sql 20261107000100_profile_language_and_settings.sql 20261108000100_account_deletion_requests.sql 20261111000100_stripe_subscriptions.sql 20261205160228_require_existing_profile_for_wardrobe_storage.sql 20261205160438_atomic_billing_projection.sql 20261205160727_guard_billing_reminder_marker.sql 20261206091351_require_verified_email_for_admin_privileges.sql; do
+              cp "$GITHUB_WORKSPACE/supabase/migrations/$migration" supabase/migrations/
+            done
+          fi
           supabase start
       - name: Test local Auth, storage, shortlist and style profile ownership
         shell: bash
@@ -54,7 +61,12 @@ jobs:
           source "$RUNNER_TEMP/swatchwell-local.env"
           set +a
           cd "$GITHUB_WORKSPACE"
-          SWATCHWELL_LOCAL_INTEGRATION=1 SWATCHWELL_LOCAL_URL="$API_URL" SWATCHWELL_LOCAL_ANON_KEY="$ANON_KEY" SWATCHWELL_LOCAL_SERVICE_KEY="$SERVICE_ROLE_KEY" npm test -- supabase/functions/import-wardrobe-product/local-integration.test.ts supabase/tests/shopping-local-integration.test.ts supabase/tests/style-profiles-local-integration.test.ts supabase/tests/colour-sync-local-integration.test.ts
+          export SWATCHWELL_LOCAL_INTEGRATION=1 SWATCHWELL_LOCAL_URL="$API_URL" SWATCHWELL_LOCAL_ANON_KEY="$ANON_KEY" SWATCHWELL_LOCAL_SERVICE_KEY="$SERVICE_ROLE_KEY"
+          if [ "$SWATCHWELL_BILLING_ONLY" = "true" ]; then
+            SWATCHWELL_LOCAL_BILLING=1 npm test -- supabase/tests/billing-local-integration.test.ts
+          else
+            npm test -- supabase/functions/import-wardrobe-product/local-integration.test.ts supabase/tests/shopping-local-integration.test.ts supabase/tests/style-profiles-local-integration.test.ts supabase/tests/colour-sync-local-integration.test.ts
+          fi
       - name: Stop disposable stack
         if: always()
         shell: bash
