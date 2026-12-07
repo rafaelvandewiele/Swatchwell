@@ -146,3 +146,18 @@ export async function deleteWardrobePhoto(
 
   if (error) throw error
 }
+
+// Delete only legacy cache entries explicitly scoped to the confirmed owner.
+export async function clearScopedWardrobePhotoCache(userId:string):Promise<void>{
+  if(!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(userId)||typeof indexedDB==='undefined')return
+  const db=await openPhotoDatabase()
+  try{
+    if(!db.objectStoreNames.contains(STORE_NAME))return
+    await new Promise<void>((resolve,reject)=>{
+      const tx=db.transaction(STORE_NAME,'readwrite'),store=tx.objectStore(STORE_NAME)
+      tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error??new Error('Photo cache cleanup aborted'))
+      const cursor=store.openKeyCursor()
+      cursor.onsuccess=()=>{const entry=cursor.result;if(!entry)return;if(typeof entry.primaryKey==='string'&&entry.primaryKey.startsWith(userId+':'))store.delete(entry.primaryKey);entry.continue()}
+    })
+  }finally{db.close()}
+}

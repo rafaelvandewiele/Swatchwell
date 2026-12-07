@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { verifiedAccountToken } from '@swatchwell/shared';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import Constants from 'expo-constants';
 import { ActivityIndicator, Alert, Linking, KeyboardAvoidingView, Platform, ScrollView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -118,9 +119,8 @@ export default function AccountScreen(){
     const attempt=++epoch.current;operation.current=true;setBusy(true);setError('');setMessage('');
     const current=()=>mounted.current&&epoch.current===attempt&&isCurrentAccount(id);
     try{
-      const {data:{user},error:authError}=await client.auth.getUser();
-      if(authError||user?.id!==id||!user.email_confirmed_at||!current())throw new Error('Account changed');
-      const {data,error:invokeError}=await client.functions.invoke('account-deletion',{body:{action:'request'}});
+      const token=await verifiedAccountToken(client.auth,id,current);
+      const {data,error:invokeError}=await client.functions.invoke('account-deletion',{body:{action:'request',expectedUserId:id},headers:{Authorization:'Bearer '+token}});
       if(invokeError||data?.success!==true)throw invokeError??new Error('Request failed');
       if(current())setMessage('Check your email to confirm account deletion. Nothing has been deleted yet.');
     }catch{if(current())setError('Could not send the confirmation email. Try again later.');}
@@ -175,7 +175,7 @@ export default function AccountScreen(){
           <Text style={styles.label}>{mode==='update'?'NEW PASSWORD':'PASSWORD'}</Text><TextInput accessibilityLabel={mode==='update'?'New password':'Password'} style={styles.input} value={password} onChangeText={setPassword} placeholder={mode==='login'?'Your password':'At least 8 characters'} placeholderTextColor="#8B887D" secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete={mode==='login'?'current-password':'new-password'} editable={!busy}/>
         </>}
         {mode==='register'&&<Pressable accessibilityRole="checkbox" accessibilityState={{checked:accepted,disabled:busy}} disabled={busy} style={styles.consent} onPress={()=>setAccepted(value=>!value)}>
-          <View style={[styles.checkbox,accepted&&styles.checked]}>{accepted&&<Text style={styles.checkmark}>✓</Text>}</View><Text style={styles.consentText}>I have accept the terms and acknowledge the privacy policy.</Text>
+          <View style={[styles.checkbox,accepted&&styles.checked]}>{accepted&&<Text style={styles.checkmark}>✓</Text>}</View><Text style={styles.consentText}>I accept the terms and acknowledge the privacy policy.</Text>
         </Pressable>}
         <Pressable accessibilityRole="button" style={[styles.primaryButton,(busy||(mode==='update'&&!accountReady))&&styles.disabled]} disabled={busy||(mode==='update'&&!accountReady)} onPress={()=>void submit()}>
           {busy?<ActivityIndicator color="#FFFFFF"/>:<Text style={styles.primaryText}>{mode==='register'?'Create account':mode==='forgot'?'Send reset link':mode==='update'?'Update password':'Sign in'}</Text>}
