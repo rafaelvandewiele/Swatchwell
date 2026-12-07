@@ -53,7 +53,7 @@ export async function readBoundedPrefix(response: Response, maxBytes: number): P
   return { bytes, truncated };
 }
 
-class RetailerHttpError extends Error {
+export class RetailerHttpError extends Error {
   constructor(public readonly status: number) { super("Retailer unavailable"); }
 }
 
