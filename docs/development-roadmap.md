@@ -1,8 +1,15 @@
 # Working development roadmap
 
-Last updated: 2026-12-05. This is a working tracker reconstructed from the open GitHub issues and the current implementation; it is not a replacement for any separate original development plan. Review the issue acceptance criteria before implementation. The current [development and CI budget](development-budget.md) applies to every batch.
+Last updated: 2026-12-07. This is a working tracker reconstructed from the open GitHub issues and the current implementation; it is not a replacement for any separate original development plan. Review the issue acceptance criteria before implementation. The current [development and CI budget](development-budget.md) applies to every batch.
 
-## Current batch: Occasion-based style profiles (#23)
+## Current batch: synchronization, security and release verification (7 December)
+
+- Main at `90c2955` already contains web dual-domain wardrobe/favourites fixes (#71–72) and native app preparation, account-secure storage, all seven Premium tools, profile preferences, shopping, travel, wear history, outfit rotation, colour illustrations and purchase details (#73–85). Do not rebuild these features. App-store binaries and signed-in device tests remain separate release gates.
+- Web colour-profile conflict/recovery and npm advisory reporting are combined in #86 with the previously separate #87 test changes. Use one Basic 2 run for ordinary CI and the optional real React DOM regression. Before production merge, also verify the isolated PostgREST conditional-write test; do not infer a live two-client pass from mocked stores or browser DOM tests.
+- Triage actual high/critical npm advisories before changing versions. Keep importer photo access behind the reviewed rights gate. No production billing, migrations or live retailer requests in this batch.
+- Finish remaining #19/#22 acceptance against existing implementation; #32 remains open for lawful, verified product links and photo rights. Keep older billing, legal and importer PRs separate until their specific release gates are satisfied. Do not merge superseded diffs just to close issues.
+
+## Previous batch: Occasion-based style profiles (#23)
 
 - Dedicated seventh Premium page at /style-profiles with five editable templates, optional default, colour/category/formality preferences and explicit garment exclusions. All four locales supported.
 - Exclusions precede candidate generation, preference bonus ranks candidates without changing colour harmony scores. Preserve available owned pieces, complete layers, recent-repeat avoidance and pinned/worn weekly outfits. Temporary page choice, one-outfit preview and one-day refresh override do not alter the saved default.

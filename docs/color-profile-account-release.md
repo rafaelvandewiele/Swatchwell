@@ -67,3 +67,15 @@ No code has been deployed solely by creating this patch. Account switching
 while a write is already accepted by the server may still finish that write
 for its original account; the change prevents rebinding it to another
 account and prevents stale results from changing the current view.
+
+## Cross-client profile version checks
+
+The web form now captures the exact raw cloud profile after the existing account/legacy-data load and uses the same shared conditional-write core as native. A stale draft or reset cannot use an unconditional row update; the form retains the user's answers, and discarding them or resetting the saved profile requires confirmation. All new messages have EN/NL/FR/DE translations. This does not change legacy wardrobe migration or other callers of `saveUserStyleData`.
+
+The optional DOM suite now simulates exact row revision and raw profile filters and adds stale-save, stale-reset and cancelled-discard cases. The new `supabase/tests/colour-sync-local-integration.test.ts` uses a disposable loopback stack to exercise the actual PostgREST JSONB and SQL NULL predicates, same-account concurrent sessions, unchanged wardrobe data and foreign-account rejection. It is included in the existing explicit opt-in Local Supabase integration workflow; do not enable it against production or run it without checking the Sengi credit budget. Normal CI uses mock store tests only. A successful mock suite does not establish real browser/device behavior.
+
+
+Initial profile loading now distinguishes a verified account with unavailable or mismatched cloud data from a signed-out state. Transient first-load failures expose a retry even before an account baseline has been assigned, and disable wizard edits until a successful read. Two optional DOM regressions cover a failed first auth read and an invalid initial snapshot. These tests require the existing temporary DOM runtime; they are not yet executed.
+
+
+The existing temporary DOM check is available in ordinary Sengi CI when the PR has the `verify-colour-dom` label, or through manual `verify_colour_dom`. It installs the pinned direct jsdom runtime in runner temporary storage only; it is not a new app dependency or a real browser/device test. The standard dependency audit and both offline importer suites from #87 share this CI run.

@@ -14,6 +14,9 @@ type Dictionary = Record<string, string>
 
 const translations: Record<Language, Dictionary> = {
   en: {
+    "Your colour profile changed on another device. Reload the latest profile before trying again.": "Your colour profile changed on another device. Reload the latest profile before trying again.",
+    "Reset your saved colour profile?": "Reset your saved colour profile?",
+    "Discard unsaved answers and reload the latest profile?": "Discard unsaved answers and reload the latest profile?",
     "Reload colour profile": "Reload colour profile",
     "Discard unsaved changes": "Discard unsaved changes",
     "Some saved outfits are unavailable because their garments are missing or incomplete. Your saved data has not been deleted.": "Some saved outfits are unavailable because their garments are missing or incomplete. Your saved data has not been deleted.",
@@ -172,6 +175,9 @@ const translations: Record<Language, Dictionary> = {
     "Trips can be planned for up to 31 days.": "Trips can be planned for up to 31 days.",
   },
   nl: {
+    "Your colour profile changed on another device. Reload the latest profile before trying again.": "Je kleurprofiel is gewijzigd op een ander toestel. Laad het nieuwste profiel opnieuw voordat je het nog eens probeert.",
+    "Reset your saved colour profile?": "Je opgeslagen kleurprofiel opnieuw instellen?",
+    "Discard unsaved answers and reload the latest profile?": "Niet-opgeslagen antwoorden verwijderen en het nieuwste profiel laden?",
     "Reload colour profile": "Kleurprofiel vernieuwen",
     "Discard unsaved changes": "Niet-opgeslagen wijzigingen verwerpen",
     "Some saved outfits are unavailable because their garments are missing or incomplete. Your saved data has not been deleted.": "Sommige opgeslagen outfits zijn niet beschikbaar omdat kledingstukken ontbreken of de outfit onvolledig is. Je opgeslagen gegevens zijn niet verwijderd.",
@@ -942,6 +948,9 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Wordt alleen gebruikt voor je persoonlijke inzichten over kostprijs per draagbeurt.",
   },
   fr: {
+    "Your colour profile changed on another device. Reload the latest profile before trying again.": "Votre profil de couleurs a été modifié sur un autre appareil. Rechargez le profil le plus récent avant de réessayer.",
+    "Reset your saved colour profile?": "Réinitialiser votre profil de couleurs enregistré ?",
+    "Discard unsaved answers and reload the latest profile?": "Abandonner les réponses non enregistrées et recharger le profil le plus récent ?",
     "Reload colour profile": "Actualiser le profil de couleurs",
     "Discard unsaved changes": "Annuler les modifications non enregistrées",
     "Some saved outfits are unavailable because their garments are missing or incomplete. Your saved data has not been deleted.": "Certaines tenues enregistrées sont indisponibles, car des vêtements manquent ou la tenue est incomplète. Vos données enregistrées n’ont pas été supprimées.",
@@ -1711,6 +1720,9 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Utilisé uniquement pour vos analyses privées du coût par port.",
   },
   de: {
+    "Your colour profile changed on another device. Reload the latest profile before trying again.": "Dein Farbprofil wurde auf einem anderen Gerät geändert. Lade das neueste Profil, bevor du es erneut versuchst.",
+    "Reset your saved colour profile?": "Dein gespeichertes Farbprofil zurücksetzen?",
+    "Discard unsaved answers and reload the latest profile?": "Nicht gespeicherte Antworten verwerfen und das neueste Profil laden?",
     "Reload colour profile": "Farbprofil aktualisieren",
     "Discard unsaved changes": "Ungespeicherte Änderungen verwerfen",
     "Some saved outfits are unavailable because their garments are missing or incomplete. Your saved data has not been deleted.": "Einige gespeicherte Outfits sind nicht verfügbar, weil Kleidungsstücke fehlen oder das Outfit unvollständig ist. Deine gespeicherten Daten wurden nicht gelöscht.",
