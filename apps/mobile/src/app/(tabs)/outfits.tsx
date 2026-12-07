@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import {useRouter} from 'expo-router';
 import NativeOutfitCard from '../../components/NativeOutfitCard';
+import {ChoiceGroup,NativeButton} from '../../components/NativeControls';
 import {readNativeStyleData} from '../../lib/native-style-data';
 import {loadNativeWardrobePhotos} from '../../lib/wardrobe-photos';
 import type { ClothingItem } from '@swatchwell/shared';
-import { generateOutfits, reconcileFavouriteOutfits, type OutfitRecommendation } from '@swatchwell/outfit-engine';
+import { reconcileFavouriteOutfits, type OutfitRecommendation } from '@swatchwell/outfit-engine';
 import type { ColorSeason } from '@swatchwell/color-engine';
 import { saveFavouriteChange } from '../../lib/favourite-sync';
 import { useNativeStyleRefresh } from '../../lib/use-native-style-refresh';
 import Screen, { styles } from '../../components/Screen';
 import { supabase } from '../../lib/supabase';
+import {buildNativeOutfitSuggestions,loadNativeOutfitPreferences,type NativeOutfitPreferences} from '../../lib/native-outfit-profiles';
+
+const refreshTables=['user_style_data','user_style_profiles','user_garment_statuses'];
 
 export default function OutfitsScreen() {
   const router=useRouter();
@@ -27,14 +31,19 @@ export default function OutfitsScreen() {
   const [loading, setLoading] = useState(true);
   const [userId, setUserId] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [preferences,setPreferences]=useState<{accountId:string;value:NativeOutfitPreferences}|null>(null);
+  const [profileSelection,setProfileSelection]=useState<string|null>(null);
+  const currentPreferences=preferences?.accountId===userId?preferences.value:null;
 
-  const generatedOutfits = useMemo(() => {
+  const generation = useMemo(() => {
+    if(!userId||!ready||loading||error)return {result:null,error:false};
     try {
-      return generateOutfits(wardrobe, { limit: 10, requireCompleteLayers:true, ...(season?{season}:{}) });
+      return {result:buildNativeOutfitSuggestions(wardrobe,season,currentPreferences??{status:'unavailable'},profileSelection),error:false};
     } catch {
-      return [];
+      return {result:null,error:true};
     }
-  }, [wardrobe,season]);
+  }, [userId,ready,loading,error,wardrobe,season,currentPreferences,profileSelection]);
+  const generatedOutfits=generation.result?.outfits??[];
 
   const loadData = useCallback(async () => {
     if(saveBusy.current)return;
@@ -47,6 +56,7 @@ export default function OutfitsScreen() {
       setUserId(null);
       setWardrobe([]);setPhotos({});
       setRawFavourites([]);setSeason(undefined);setReady(false);
+      setPreferences(null);setProfileSelection(null);
       setLoading(false);
       return;
     }
@@ -61,24 +71,27 @@ export default function OutfitsScreen() {
       if (!isCurrent()) return;
 
       const verified=user?.email_confirmed_at?user.id:null;
-      if(owner.current!==verified){owner.current=verified;setWardrobe([]);setPhotos({});setRawFavourites([]);setSeason(undefined);}
+      if(owner.current!==verified){owner.current=verified;setWardrobe([]);setPhotos({});setRawFavourites([]);setSeason(undefined);setPreferences(null);setProfileSelection(null);}
       setUserId(verified);
 
       if (!user||!verified) {
         setWardrobe([]);setPhotos({});
         setRawFavourites([]);setSeason(undefined);setReady(false);
+        setPreferences(null);setProfileSelection(null);
         setError('');
         return;
       }
 
-      const { data, error: dataError } = await client
-        .from('user_style_data')
-        .select('wardrobe, saved_outfits, color_profile')
-        .eq('user_id', user.id)
-        .maybeSingle();
+      const [styleResult,loadedPreferences]=await Promise.all([
+        client.from('user_style_data').select('user_id,wardrobe,saved_outfits,color_profile').eq('user_id',user.id).maybeSingle(),
+        loadNativeOutfitPreferences(user.id,()=>isCurrent()&&owner.current===user.id)
+          .catch(():NativeOutfitPreferences=>({status:'unavailable'})),
+      ]);
+      const {data,error:dataError}=styleResult;
 
       if (dataError) throw dataError;
       if (!isCurrent()) return;
+      if(data&&data.user_id!==user.id)throw new Error('Account changed.');
 
       const parsed=readNativeStyleData(data);
       const mapped=parsed.wardrobe.map(garment=>garment.item);
@@ -94,6 +107,8 @@ export default function OutfitsScreen() {
       setWardrobe(mapped);setPhotos(photoUrls);
       setRawFavourites(parsed.savedOutfits);
       setSeason(parsed.analysis?.season);
+      setPreferences({accountId:user.id,value:loadedPreferences});
+      if(loadedPreferences.status==='free')setProfileSelection(null);
       setReady(Boolean(data));
       setError('');
     } catch {
@@ -116,14 +131,14 @@ export default function OutfitsScreen() {
       owner.current=next;
       loadVersion.current++;
       saveBusy.current=false;
-      setSaving(false);setReady(false);setUserId(next);setWardrobe([]);setPhotos({});setRawFavourites([]);setSeason(undefined);setError('');setLoading(Boolean(next));
+      setSaving(false);setReady(false);setUserId(next);setWardrobe([]);setPhotos({});setRawFavourites([]);setSeason(undefined);setPreferences(null);setProfileSelection(null);setError('');setLoading(Boolean(next));
       if(timer!==undefined)clearTimeout(timer);
       if(next)timer=setTimeout(()=>{if(active)void loadData();},0);
     });
     return()=>{active=false;owner.current=null;loadVersion.current++;if(timer!==undefined)clearTimeout(timer);auth?.data.subscription.unsubscribe();};
   },[loadData]);
 
-  useNativeStyleRefresh(userId,loadData,loading||saving);
+  useNativeStyleRefresh(userId,loadData,loading||saving,refreshTables);
 
   async function toggleSaved(outfit:OutfitRecommendation){
     const id=userId;
@@ -140,7 +155,8 @@ export default function OutfitsScreen() {
   }
 
   function renderOutfit(outfit:OutfitRecommendation,section='suggested'){
-    return <NativeOutfitCard key={section+':'+outfit.id} outfit={outfit} photos={photos} saved={savedOutfits.some(entry=>entry.outfit.id===outfit.id)} disabled={!ready||loading||saving} onToggle={()=>void toggleSaved(outfit)}/>;
+    return <NativeOutfitCard key={section+':'+outfit.id} outfit={outfit} photos={photos} saved={savedOutfits.some(entry=>entry.outfit.id===outfit.id)} disabled={!ready||loading||saving}
+      profile={section==='suggested'?generation.result?.profile:null} onToggle={()=>void toggleSaved(outfit)}/>;
   }
 
   return (
@@ -151,7 +167,7 @@ export default function OutfitsScreen() {
       onRefresh={userId&&!saving?()=>void loadData():undefined}
       refreshing={Boolean(userId&&loading)}
     >
-      {error ? <Text style={styles.body}>{error}</Text> : null}
+      {error ? <Text accessibilityRole="alert" style={local.error}>{error}</Text> : null}
 
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Your next outfit</Text>
@@ -162,15 +178,23 @@ export default function OutfitsScreen() {
             : error&&!ready ? 'Your cloud wardrobe could not be loaded. Refresh and try again.'
             : wardrobe.length === 0
               ? 'Your account wardrobe is empty. Add clothes in Wardrobe to get started.'
+              : generation.error ? 'Outfit suggestions could not be generated. Refresh to try again.'
+              : generation.result?.state==='preferences-unavailable' ? 'Reload your style preferences before generating new suggestions. Your saved outfits remain available.'
+              : generation.result?.state==='missing-profile' ? 'Your selected style profile is no longer available. Choose another profile or turn preferences off.'
+              : generation.result?.state==='no-matches'
+                ? generation.result.profile ? 'No complete outfits fit your current profile and garment availability. Try another profile or review the availability of your clothes.'
+                  : 'No complete outfits are currently available. Review which clothes are in laundry, repair or unavailable.'
               : generatedOutfits.length === 0
                 ? 'Add a shirt, T-shirt or polo, a sweater, trousers and shoes to generate a complete outfit.'
-                : `${generatedOutfits.length} combinations generated from your ${wardrobe.length} garments.`}
+                : `${generatedOutfits.length} combinations generated from your wardrobe.`}
         </Text>
 
         <Pressable
+          accessibilityRole="button"
+          accessibilityState={{disabled:loading||saving}}
           onPress={() => void loadData()}
           disabled={loading||saving}
-          style={{ paddingVertical: 10 }}
+          style={{ minHeight:44,justifyContent:'center',paddingVertical:10 }}
         >
           <Text style={{ color: '#243B53', fontWeight: '600' }}>
             Refresh outfits
@@ -179,6 +203,21 @@ export default function OutfitsScreen() {
       </View>
 
       {!userId&&!loading&&<Pressable accessibilityRole="button" style={{minHeight:48,backgroundColor:'#243247',borderRadius:6,justifyContent:'center',alignItems:'center'}} onPress={()=>router.navigate('/(tabs)/account')}><Text style={{color:'#FFFFFF',fontWeight:'600'}}>Sign in</Text></Pressable>}
+      {ready&&!loading&&currentPreferences?.status==='ready'&&<View style={styles.card}>
+        <Text style={local.eyebrow}>SWATCHWELL PREMIUM</Text>
+        <ChoiceGroup label="Style preference" value={profileSelection===null?'default':profileSelection}
+          options={[{value:'default',label:'Saved default'+(currentPreferences.profiles.some(profile=>profile.is_default)?' · '+currentPreferences.profiles.find(profile=>profile.is_default)!.name:'')},
+            {value:'',label:'No profile'},...currentPreferences.profiles.map(profile=>({value:profile.id,label:profile.name}))]}
+          disabled={saving} onChange={value=>setProfileSelection(value==='default'?null:value)}/>
+        {generation.result?.state==='missing-profile'&&<Text accessibilityRole="alert" style={local.error}>This profile was removed. Select the saved default, another profile or No profile.</Text>}
+        <Text style={styles.body}>This choice applies to this page. Your saved default and favourites stay the same.</Text>
+        <Text style={styles.body}>New suggestions use available clothes. Style preferences influence the order of suggestions; colour harmony scores stay the same.</Text>
+        <NativeButton secondary label="Manage style profiles" disabled={saving} onPress={()=>router.navigate('/(tabs)/style-profiles')}/>
+      </View>}
+      {ready&&!loading&&currentPreferences?.status==='unavailable'&&<View style={styles.card}>
+        <Text accessibilityRole="alert" style={local.error}>Style preferences and garment availability could not be verified. Reload to generate new suggestions. Your saved outfits remain available.</Text>
+        <NativeButton secondary label="Reload preferences" disabled={saving} onPress={()=>void loadData()}/>
+      </View>}
       {generatedOutfits.map(outfit=>renderOutfit(outfit))}
 
       <View style={styles.card}>
@@ -192,8 +231,14 @@ export default function OutfitsScreen() {
         ) : null}
       </View>
 
+      {ready&&currentPreferences?.status==='ready'&&savedOutfits.length>0&&<Text style={styles.body}>Favourites keep their original pieces, including those excluded by your current profile or marked unavailable.</Text>}
       {ready&&rawFavourites.length>savedOutfits.length&&<Text style={styles.body}>Some saved outfits are unavailable because their garments are missing or incomplete. Your saved data has not been deleted.</Text>}
       {savedOutfits.map(({ outfit }) => renderOutfit(outfit,'saved'))}
     </Screen>
   );
 }
+
+const local=StyleSheet.create({
+  eyebrow:{color:'#756B5C',fontSize:10,fontWeight:'600',letterSpacing:1.4},
+  error:{color:'#9B3C32',fontSize:14,lineHeight:21},
+});

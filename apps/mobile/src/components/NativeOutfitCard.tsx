@@ -1,12 +1,13 @@
 import {memo,useState} from 'react';
 import {Pressable,StyleSheet,Text,View} from 'react-native';
-import type {OutfitRecommendation} from '@swatchwell/outfit-engine';
+import {profileMatch,type OutfitRecommendation,type StyleProfile} from '@swatchwell/outfit-engine';
 import {PATTERN_LABELS} from '@swatchwell/shared';
 import {CATEGORY_LABELS,sortNativeOutfitLayers} from '../lib/native-style-data';
 import GarmentPhoto from './GarmentPhoto';
 
-export default memo(function NativeOutfitCard({outfit,photos,saved,disabled,onToggle}:{outfit:OutfitRecommendation;photos:Record<string,string>;saved:boolean;disabled:boolean;onToggle:()=>void}){
+export default memo(function NativeOutfitCard({outfit,photos,saved,disabled,onToggle,profile}:{outfit:OutfitRecommendation;photos:Record<string,string>;saved:boolean;disabled:boolean;onToggle:()=>void;profile?:StyleProfile|null}){
   const [details,setDetails]=useState(false);
+  const match=profile?profileMatch(outfit.items,profile):null;
   return <View style={styles.card}>
     <View style={styles.heading}>
       <View style={styles.headingCopy}>
@@ -26,6 +27,12 @@ export default memo(function NativeOutfitCard({outfit,photos,saved,disabled,onTo
         </View>
       </View>)}
     </View>
+    {profile&&match&&<View style={styles.profile}>
+      <Text style={styles.profileName}>{profile.name}</Text>
+      {profile.preferred_categories.length>0&&<Text style={styles.body}>Preferred categories matched: {match.categories}/{match.total}</Text>}
+      {profile.preferred_colours.length>0&&<Text style={styles.body}>Preferred colours matched: {match.colours}/{match.total}</Text>}
+      <Text style={styles.body}>Formality: {match.formality>0?'supports your chosen level':match.formality<0?'less aligned with your chosen level':'mixed or neutral'}</Text>
+    </View>}
     <Pressable accessibilityRole="button" accessibilityState={{expanded:details}} style={styles.details} onPress={()=>setDetails(value=>!value)}>
       <Text style={styles.detailsText}>{details?'Hide styling notes':'Why this works'}</Text>
       <View style={[styles.chevron,details&&styles.chevronUp]}/>
@@ -58,6 +65,8 @@ const styles=StyleSheet.create({
   chevron:{height:8,width:8,borderBottomWidth:1.5,borderRightWidth:1.5,borderColor:'#756B5C',transform:[{rotate:'45deg'}]},
   chevronUp:{transform:[{rotate:'225deg'}]},
   notes:{gap:6},
+  profile:{padding:12,borderRadius:6,backgroundColor:'#F7F6F1',gap:5},
+  profileName:{fontSize:14,fontWeight:'600',color:'#243247'},
   body:{fontSize:13,lineHeight:20,color:'#696B64'},
   save:{minHeight:46,justifyContent:'center',alignItems:'center',padding:12,borderRadius:6,backgroundColor:'#243247',borderWidth:1,borderColor:'#243247'},
   saved:{backgroundColor:'#FFFEFA',borderColor:'#DED9CE'},

@@ -83,7 +83,7 @@ export default function NativeProfileEditor(props:EditorProps){
       <View style={styles.topbar}><Text style={styles.eyebrow}>SWATCHWELL</Text><NativeButton secondary label="Close" disabled={busy} onPress={requestClose}/></View>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS==='ios'?'padding':'height'}>
         <Screen eyebrow="Style preferences" title={original?'Edit your profile.':'Make it your own.'}
-          subtitle="Use these preferences in your weekly planner and on the website."
+          subtitle="Use these preferences in Outfits and your weekly planner."
           refreshing={loading} onRefresh={busy?undefined:props.onReload}>
           {discarding?<View style={shared.card}>
             <Text accessibilityRole="header" style={shared.cardTitle}>Discard this draft?</Text>
@@ -113,7 +113,7 @@ export default function NativeProfileEditor(props:EditorProps){
               <ChoiceGroup label="Formality" options={PROFILE_FORMALITIES.map(value=>({value,label:FORMALITY_LABELS[value]}))}
                 value={draft.formality} disabled={editingDisabled} onChange={formality=>patch({formality})}/>
               <Toggle label="Use as my default" checked={draft.is_default} disabled={editingDisabled} onChange={()=>patch({is_default:!draft.is_default})}
-                detail="Used when you choose Saved default in the weekly planner."/>
+                detail="Used when you choose Saved default in Outfits or the weekly planner."/>
             </View>
             <View style={shared.card}>
               <Text accessibilityRole="header" style={shared.cardTitle}>Preferred categories</Text>
