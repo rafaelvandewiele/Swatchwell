@@ -13,7 +13,7 @@ import {secureWearEntryId} from '../../lib/native-uuid';
 import {useNativePremiumResource} from '../../lib/use-native-premium-resource';
 
 const subtitle='Seven days of considered outfits, selected from the pieces you already own.';
-const tables=['user_style_data','user_weekly_plans','user_garment_statuses','user_outfit_wear_events','user_garment_wear_events'];
+const tables=['user_style_data','user_style_profiles','user_weekly_plans','user_garment_statuses','user_outfit_wear_events','user_garment_wear_events'];
 function formatDate(date:string,options:Intl.DateTimeFormatOptions){return new Intl.DateTimeFormat('en-GB',options).format(parseLocalDate(date));}
 function weekLabel(week:string){
   const end=parseLocalDate(week);end.setDate(end.getDate()+6);
@@ -156,9 +156,10 @@ function PlannerContent({accountId}:{accountId:string}){
         <View style={styles.progress}><View style={[styles.progressFill,{width:`${assigned/7*100}%`}]}/></View>
         <ChoiceGroup label="Avoid recent repeats" value={String(plan.repeatWeeks)} options={[{value:'0',label:'Off'},{value:'2',label:'2 weeks'},{value:'4',label:'4 weeks'}]} disabled={disabled}
           onChange={value=>void edit(days=>days,'Repeat preference saved.',Number(value) as RepeatWeeks)}/>
-        {profiles.length>0&&<ChoiceGroup label="Style preferences" value={profileSelection} options={[{value:'default',label:'Saved default'},{value:'',label:'No profile'},...profiles.map(value=>({value:value.id,label:value.name}))]}
+        {(profiles.length>0||profileMissing)&&<ChoiceGroup label="Style preferences" value={profileSelection} options={[{value:'default',label:'Saved default'},{value:'',label:'No profile'},...profiles.map(value=>({value:value.id,label:value.name}))]}
           onChange={value=>{setProfileSelection(value);setPicker(false);}} disabled={disabled}/>}
         {profileMissing&&<Text accessibilityRole="alert" style={styles.error}>The selected style profile is unavailable. Choose the saved default or no profile.</Text>}
+        <NativeButton secondary label="Manage style profiles" disabled={resource.busy} onPress={()=>router.navigate('/(tabs)/style-profiles')}/>
         <NativeButton label={resource.busy?'Updating your week…':'Generate my week'} disabled={disabled||!hasComplete||profileMissing} onPress={()=>void generate()}/>
       </>}
     </View>

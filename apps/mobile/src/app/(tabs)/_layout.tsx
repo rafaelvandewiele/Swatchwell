@@ -10,6 +10,7 @@ const destinations = [
   { title: 'Outfits', path: '/(tabs)/outfits' },
   { title: 'Colour combinations', path: '/(tabs)/combinations' },
   { title: 'Weekly planner', path: '/(tabs)/planner' },
+  { title: 'Style profiles', path: '/(tabs)/style-profiles' },
   { title: 'Wardrobe insights', path: '/(tabs)/insights' },
   { title: 'Account', path: '/(tabs)/account' },
 ] as const;
@@ -38,7 +39,7 @@ export default function TabLayout() {
         </View>
       </SafeAreaView>
       <Tabs tabBar={() => null} screenOptions={{ headerShown: false }}>
-        {['index','wardrobe','colors','outfits','combinations','planner','insights','account'].map((name,index) => <Tabs.Screen key={name} name={name} options={{title:destinations[index].title}}/>)}
+        {['index','wardrobe','colors','outfits','combinations','planner','style-profiles','insights','account'].map((name,index) => <Tabs.Screen key={name} name={name} options={{title:destinations[index].title}}/>)}
       </Tabs>
       <Modal visible={open} transparent animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={() => setOpen(false)}>
         <View style={styles.overlay}>
@@ -50,7 +51,7 @@ export default function TabLayout() {
                 {destinations.map(({title,path}) => {
                   const active = pathname === path.replace('/(tabs)', '') || (title === 'Home' && pathname === '/');
                   return <Pressable key={path} accessibilityRole="button" accessibilityState={{selected:active}} style={[styles.item,active && styles.active]} onPress={() => {setOpen(false);router.navigate(path);}}>
-                    <Text style={styles.itemText}>{title}</Text>{(['Colour combinations','Weekly planner','Wardrobe insights'] as string[]).includes(title)&&<Text style={styles.premiumLabel}>Premium</Text>}<View style={styles.chevron}/>
+                    <Text style={styles.itemText}>{title}</Text>{(['Colour combinations','Weekly planner','Style profiles','Wardrobe insights'] as string[]).includes(title)&&<Text style={styles.premiumLabel}>Premium</Text>}<View style={styles.chevron}/>
                   </Pressable>;
                 })}
               </ScrollView>
