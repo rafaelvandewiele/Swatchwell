@@ -2,6 +2,10 @@
 
 Last updated: 2026-12-07. This is a working tracker reconstructed from the open GitHub issues and the current implementation; it is not a replacement for any separate original development plan. Review the issue acceptance criteria before implementation. The current [development and CI budget](development-budget.md) applies to every batch.
 
+## ASICS production incident (7 December)
+
+- An actual ASICS GEL-1130 request returned 422 after the restored import deployment. Official indexed product evidence confirms article 1203A609-115, White/Storm Cloud, separate full-product and colour-swatch URLs. Extend the exact ASICS product/gallery parser for extensionless Scene7 assets, prefer the same observed original, preserve the raster quality gate, and support local model/brand/category suggestions without guessing colour. Log only retailer and bounded error category/status, never URLs, tokens or user IDs. Live upstream reachability is separate from parser tests; do not claim a denied or timed-out request works.
+
 ## Priority correction: restore user-directed product link import (7 December)
 
 - #32: operator requested full product details and photo import rather than a facts-only pilot. PR #92 replaces the temporary Dstrezzed scope with the established retailer/CDN allowlist and explicit user-directed handler. Keep authentication, private-use confirmation, existing per-user/global quotas, exact product/variant checks, HTTP/rights stop signals and full-size photo validation. Make full import the primary action on both clients; keep local suggestions as fallback. Verify the exact tested tree and Edge deployment; actual retailer availability remains variable.

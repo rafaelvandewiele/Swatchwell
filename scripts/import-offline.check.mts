@@ -138,3 +138,27 @@ test("opaque image filenames use local graph references and inert gallery labels
 
 // Offline synthetic responses, not permission to contact a real retailer.
 function fetchRetailerProduct(target:Parameters<typeof importWithRights>[0],fetcher:typeof fetch){return importWithRights(target,fetcher,userDirectedRetailerAccess);}
+
+// ASICS uses extensionless Scene7 asset names and query presets, not JPEG
+// filenames. Exact article/colour matching excludes the tiny swatch and other variants.
+const asicsPage=new URL("https://www.asics.com/be/nl-be/gel-1130/p/1203A609-115.html");
+const asicsAsset="https://images.asics.com/is/image/asics/1203A609_115_SL_LT_GLB";
+const asicsCanonical='<link rel="canonical" href="'+asicsPage.href+'">';
+const asicsMarkup=asicsCanonical+'<title>GEL-1130 | Unisex | White/Storm Cloud | Unisex SportStyle schoenen | ASICS BE</title><img src="'+asicsAsset+'?$colourSwatch$"><img src="'+asicsAsset+'?$sfcc-product$"><img src="https://images.asics.com/is/image/asics/1203A609_999_SL_LT_GLB?$sfcc-product$">';
+test("ASICS exact product and colour, high resolution, no swatch",()=>{
+ const parsed=parseProduct(asicsMarkup,asicsPage,{requireExplicitIdentity:true});
+ assert.ok(parsed);assert.equal(parsed.name,"GEL-1130");assert.equal(parsed.brand,"ASICS");assert.equal(parsed.category,"Shoes");assert.deepEqual(parsed.colors,["#FFFFFF","#34465B"]);assert.equal(parsed.imageUrls[0],asicsAsset+"?scl=1&fmt=jpg");
+ assert.ok(parsed.imageUrls.every(value=>new URL(value).pathname===new URL(asicsAsset).pathname&&!/swatch/i.test(value)));
+ assert.equal(parseProduct(asicsMarkup.replace(asicsCanonical,""),asicsPage),null);
+ assert.equal(parseProduct(asicsMarkup.replace(asicsCanonical,'<link rel="canonical" href="'+asicsPage.href.replace("-115","-999")+'">'),asicsPage),null);
+ assert.equal(parseProduct(asicsMarkup.replaceAll("?$sfcc-product$","?$colourSwatch$"),asicsPage),null);
+});
+test("ASICS full import retrieves exact original and keeps quality checks",async()=>{
+ const calls:string[]=[];
+ const result=await fetchRetailerProduct(retailerUrl(asicsPage.href)!,async(input,init)=>{
+  const value=String(input);calls.push(value);assert.equal(init?.credentials,"omit");
+  if(value===asicsPage.href)return htmlResponse(asicsMarkup);
+  assert.equal(value,asicsAsset+"?scl=1&fmt=jpg");return new Response(jpegFixture(),{headers:{"content-type":"image/jpeg"}});
+ });
+ assert.equal(result.image?.contentType,"image/jpeg");assert.equal(result.sourceUrl,asicsPage.href);assert.equal(calls.length,2);
+});

@@ -56,3 +56,11 @@ it("keeps the web/mobile and Edge request-normalisation contracts in sync",()=>{
     "https://user:password@no-excess.com/products/blue-shirt"
   ])expect(normalizePrivateImportRequestUrl(link)).toBe(edgeRequestUrl(link));
 });
+
+it("recognises exact ASICS model links without inventing their colour",()=>{
+ const page="https://www.asics.com/be/nl-be/gel-1130/p/1203A609-115.html";
+ expect(suggestProductFromLink(page)).toEqual({sourceUrl:page,name:"GEL-1130",brand:"ASICS",category:"Shoes"});
+ expect(suggestProductFromLink(page+"?utm_source=x")?.name).toBe("GEL-1130");
+ for(const value of [page+"?color=999",page+"?token=secret",page.replace("www.asics.com","www.asics.com.evil.example"),page.replace("1203A609-115","unknown"),"https://www.asics.com/be/nl-be/gel-1130"])
+  expect(suggestProductFromLink(value)).toBeNull();
+});

@@ -71,6 +71,7 @@ const colourNames: [string, string][] = [
   ["dark brown|donkerbruin(?:e)?|dunkelbraun|marron fonce", "#4D372A"],
   ["ochre|oker|ocker|ocre", "#C19A35"],
   ["light grey|light gray|lichtgrijs(?:e)?|lichtgrijze|hellgrau|gris clair", "#C7C9CC"],
+  ["storm cloud", "#34465B"],
   ["dark grey|dark gray|charcoal|donkergrijs(?:e)?|donkergrijze|dunkelgrau|gris fonce|anthracite|antraciet", "#45474D"],
   ["off[- ]white|ecru|ivory|ivoor|el fenbein|elfenbein|cream|creme|broken white|gebroken wit|panna|avorio|marfil|eggnog", "#F2EBDD"],
   ["burgundy|bordeaux|wine red|wijnrood|weinrot", "#762C41"],
@@ -169,6 +170,7 @@ function isNonClothing(name: string, category?: string): boolean {
 function productDetailPath(page: URL): boolean {
   const shop = retailerUrl(page.href)?.retailer;
   const path = page.pathname;
+  if (shop === "asics") return !!asicsProductKey(page);
   if (shop === "tyrwhitt") return /\/[a-z]{3}\d{4}[a-z0-9]{3}\.html$/i.test(path);
   if (shop === "massimo") return /-l\d{7,10}\/?$/i.test(path);
   if (shop === "zara") return /-p\d{6,10}\.html$/i.test(path);
@@ -558,8 +560,75 @@ function auditedPhotoLabel(url:URL,page:URL):string{
     file==="1264_0009_ec27.jpg"&&brooklynPhotoSource(url,page))return "brand logo";
   return "";
 }
+// ASICS product URLs encode the exact article AND colour. Its published
+// Scene7 gallery assets use an underscore between the two codes. Never
+// derive or guess a new asset name; select only URLs observed in the page.
+function asicsProductKey(page:URL):string|null{
+  if(!retailerUrl(page.href,"asics")||[...page.searchParams.keys()].some(isProductVariantParameter))return null;
+  const match=page.pathname.match(/^\/[a-z]{2}\/[a-z]{2}-[a-z]{2}\/([a-z0-9][a-z0-9-]{1,160})\/p\/([0-9]{4}[a-z][0-9]{3})-([0-9]{3})\.html$/i);
+  return match?(match[2]+"_"+match[3]).toLowerCase():null;
+}
+function asicsPhotoAsset(url:URL,page:URL):boolean{
+  const key=asicsProductKey(page);
+  if(!key||url.hostname!=="images.asics.com"||url.protocol!=="https:"||url.port||url.username||url.password||url.hash)return false;
+  const asset=url.pathname.match(/^\/is\/image\/asics\/([0-9]{4}[a-z][0-9]{3}_[0-9]{3})_([a-z0-9_]{2,45})$/i);
+  if(!asset||asset[1].toLowerCase()!==key)return false;
+  const view=asset[2].toLowerCase();
+  if(/(?:^|_)(?:swatch|thumb|thumbnail|logo|detail|model|lifestyle)(?:_|$)/.test(view))return false;
+  // Limit Scene7 commands to published product presets and ordinary sizing.
+  // Never send composite/layer/remote-resource commands supplied by HTML.
+  for(const [name,value] of url.searchParams){
+    if(url.searchParams.getAll(name).length!==1)return false;
+    if(/^\$(?:sfcc-product(?:-zoom|-large)?|product(?:-zoom|-large)?)\$/i.test(name)&&value==="")continue;
+    if(/^(?:wid|hei)$/.test(name)&&/^[1-9][0-9]{0,3}$/.test(value)&&Number(value)<=2400)continue;
+    if(name==="scl"&&value==="1")continue;
+    if(name==="fmt"&&/^(?:jpeg|jpg|png|webp)$/i.test(value))continue;
+    if(name==="qlt"&&/^(?:[4-9][0-9]|100)$/.test(value))continue;
+    return false;
+  }
+  return ![...url.searchParams.keys()].some(name=>/swatch|thumb/i.test(name));
+}
+function asicsOriginal(url:URL,page:URL):URL|null{
+  if(!asicsPhotoAsset(url,page))return null;
+  // Adobe Image Serving scl=1 returns the original asset without scaling.
+  // Same observed asset, no change of article/colour/view. Avoid upscaling.
+  const source=new URL(url.origin+url.pathname);
+  source.searchParams.set("scl","1");
+  source.searchParams.set("fmt","jpg");
+  return source;
+}
+function asicsGallery(html:string,page:URL):string[]{
+  if(!asicsProductKey(page))return [];
+  const found=new Set<string>();
+  for(const raw of galleryImageValues(html)){
+    try{const u=new URL(raw,page);if(asicsPhotoAsset(u,page))found.add(u.href);}catch{/* invalid */}
+    if(found.size>=60)break;
+  }
+  return [...found];
+}
+function asicsPhotoLabel(url:URL,page:URL):string{
+  if(!asicsPhotoAsset(url,page))return "";
+  return /_SL_LT_GLB$/i.test(url.pathname)?"product only side view":"";
+}
+function asicsProductFallback(html:string,page:URL,meta:Map<string,string>){
+  if(!asicsProductKey(page))return null;
+  // Accept only an explicitly identified product page. A generic homepage,
+  // challenge page, unrelated recommendation or colour chip cannot qualify.
+  const canonical=[...html.matchAll(/<link\b[^>]*>/gi)].map(m=>attributes(m[0])).filter(a=>a.rel?.toLowerCase()==="canonical").map(a=>a.href);
+  const links=[meta.get("og:url"),...canonical].filter(Boolean);
+  if(!links.length||links.some(value=>productLinkRelation([value],page)!=="exact"))return null;
+  const title=clean(meta.get("og:title")??html.match(/<title\b[^>]*>([\s\S]{1,400}?)<\/title>/i)?.[1]);
+  const category=inferCategory(title);
+  const gallery=asicsGallery(html,page);
+  if(!title||!category||!gallery.length)return null;
+  const parts=title.split("|").map(part=>part.trim());
+  const name=parts[0];
+  const colorText=parts.find(part=>part.includes("/")&&inferColors(part).length)??"";
+  return {name,brand:"ASICS",category,colorText,images:gallery};
+}
+
 function retailerPhotoLabel(url:URL,page:URL):string{
-  return scotchPhotoLabel(url,page)||auditedPhotoLabel(url,page);
+  return asicsPhotoLabel(url,page)||scotchPhotoLabel(url,page)||auditedPhotoLabel(url,page);
 }
 export function scotchPhotoGalleryEndpoint(page:URL):URL|null{
   return scotchGalleryKey(page)?new URL(page.pathname.replace(/\/$/,"")+".js",page.origin):null;
@@ -577,6 +646,7 @@ export function needsScotchPhotoGallery(imageUrls:readonly string[],page:URL):bo
 export function isProductPhotoResponse(url:URL,page:URL,requested:URL):boolean{
   if(explicitThumbnail(url))return false;
   const retailer=retailerUrl(page.href)?.retailer;
+  if(retailer==="asics"&&asicsProductKey(page))return asicsPhotoAsset(url,page)&&asicsPhotoAsset(requested,page)&&url.pathname===requested.pathname;
   const sku=retailer==="tyrwhitt"?exactSku(page):undefined;
   if(retailer==="brooklyn"){
     const expected=brooklynPhotoSource(requested,page),actual=brooklynPhotoSource(url,page);
@@ -619,6 +689,7 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
       const allowed = retailerUrl(url.href, retailer, true);
       if (!allowed) continue;
       if (sku && !skuMatchesImage(allowed.url, sku)) continue;
+      if(retailer==="asics"&&asicsProductKey(page)&&!asicsPhotoAsset(allowed.url,page))continue;
       // On UNIQLO's public image CDN, colour-specific "goods_XX" assets
       // must match the selected colour, rather than a default variant.
       const brooklynSource=retailer==="brooklyn"?brooklynPhotoSource(allowed.url,page):null;
@@ -646,14 +717,14 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
       const original=retailer==="tyrwhitt"&&sku?tyrwhittOriginal(allowed.url):
         retailer==="uniqlo"&&colour===uniqloCode?uniqloOriginal(allowed.url,uniqloId,colour):
         retailer==="belbo"?belboOriginal(allowed.url):
-        retailer==="brooklyn"?brooklynSource:null;
+        retailer==="brooklyn"?brooklynSource:retailer==="asics"?asicsOriginal(allowed.url,page):null;
       const candidate=original&&retailerUrl(original.href,retailer,true)?original:allowed.url;
       if(explicitThumbnail(candidate))continue;
       candidates.push({url: candidate, score, colourProof: uniqloCode && colour === uniqloCode ? 1 : 0, resolution: pmeAsset?.resolution??(originalStatic(candidate)||original&&(retailer==="uniqlo"||retailer==="belbo"||retailer==="brooklyn")?Number.MAX_SAFE_INTEGER:imageResolution(candidate)), index});
       // If the original is unavailable or too large, retain the exact
       // published Magento rendition as a fallback; the resolution gate
       // still rejects its 265x265 colour tile.
-      if((retailer==="belbo"||retailer==="brooklyn")&&original&&candidate.href!==allowed.url.href&&!explicitThumbnail(allowed.url)){
+      if((retailer==="belbo"||retailer==="brooklyn"||retailer==="asics")&&original&&candidate.href!==allowed.url.href&&!explicitThumbnail(allowed.url)){
         candidates.push({url:allowed.url,score,colourProof:0,resolution:imageResolution(allowed.url),index:index+0.5});
       }
     } catch { /* Invalid image URL. */ }
@@ -984,20 +1055,21 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const product = selection.product;
   const group = selection.group;
   const skuFallback = skuProductFallback(html, page);
+  const asicsFallback=shopId==="asics"?asicsProductFallback(html,page,meta):null;
   const ogTitle = clean(meta.get("og:title"), 300);
   const ogProduct = /^product(?:[.:][a-z]+)?$/i.test(meta.get("og:type") ?? "") || meta.has("product:price:amount") || meta.has("product:retailer_item_id");
   const exactOgProduct = ogProduct && !!ogTitle && productLinkRelation([meta.get("og:url")], page, ignoreParameter) === "exact";
   // A list or an unrelated product is not proof of this page's garment.
-  if (!product && candidates.length && !skuFallback && !exactOgProduct) return null;
+  if (!product && candidates.length && !skuFallback && !exactOgProduct && !asicsFallback) return null;
   const trustMicro = candidates.length === 0 || !!product;
   const pathProduct = productDetailPath(page) && !!inferCategory(ogTitle) && images.some(Boolean);
-  const isProduct = !!product || ogProduct || (trustMicro && productScopes === 1 && (micro.has("name") || !!ogTitle)) || pathProduct || !!skuFallback;
+  const isProduct = !!product || ogProduct || (trustMicro && productScopes === 1 && (micro.has("name") || !!ogTitle)) || pathProduct || !!skuFallback || !!asicsFallback;
   if (!isProduct) return null;
   // If the HTML exceeded the existing byte cap, accept only explicit product
   // identity from complete metadata within the bounded prefix.
-  if (options.requireExplicitIdentity && !(product && selection.relation === "exact") && !exactOgProduct) return null;
+  if (options.requireExplicitIdentity && !(product && selection.relation === "exact") && !exactOgProduct && !asicsFallback) return null;
   const uniqlo = retailerUrl(page.href)?.retailer === "uniqlo";
-  const rawName = clean(product?.name ?? group?.name ?? (trustMicro ? micro.get("name") : undefined) ?? (ogTitle || skuFallback?.title), 300);
+  const rawName = clean(product?.name ?? group?.name ?? (trustMicro ? micro.get("name") : undefined) ?? (asicsFallback?.name || ogTitle || skuFallback?.title), 300);
   const fullName = uniqlo ? rawName.replace(/\s*\|\s*UNIQLO(?:\s+[A-Z]{2})?$/i, "").trim() : rawName;
   const name = fullName.slice(0, 70);
   if (!name) return null;
@@ -1007,9 +1079,9 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const ownMetadataOnly = selection.matchedVariant;
   const microValue = (key: string) => trustMicro && !ownMetadataOnly ? micro.get(key) : undefined;
   const metaValue = (key: string) => !ownMetadataOnly ? meta.get(key) : undefined;
-  const brandValue = product?.brand ?? group?.brand ?? microValue("brand") ?? metaValue("product:brand") ?? property(/^(brand|merk|marque|marke|marca)$/) ?? skuFallback?.brand;
+  const brandValue = product?.brand ?? group?.brand ?? microValue("brand") ?? metaValue("product:brand") ?? property(/^(brand|merk|marque|marke|marca)$/) ?? skuFallback?.brand ?? asicsFallback?.brand;
   const brand = clean(record(brandValue)?.name ?? brandValue, 50) || (uniqlo ? "UNIQLO" : retailer?.ownBrand ? retailer.name : "");
-  const colorText = list(product?.color ?? product?.colour ?? property(/^(colou?r|kleur(?:detail)?|couleur|farbe|colore|coloris)$/) ?? microValue("color") ?? metaValue("product:color") ?? metaValue("product:colour")).map(color => clean(record(color)?.name ?? color,150)).filter(Boolean).join(" ");
+  const colorText = list(product?.color ?? product?.colour ?? property(/^(colou?r|kleur(?:detail)?|couleur|farbe|colore|coloris)$/) ?? microValue("color") ?? metaValue("product:color") ?? metaValue("product:colour") ?? asicsFallback?.colorText).map(color => clean(record(color)?.name ?? color,150)).filter(Boolean).join(" ");
   const categoryText = list(product?.category ?? group?.category ?? microValue("category") ?? metaValue("product:category") ?? property(/^(category|categorie|kategorie|categoria|product type|producttype)$/)).map(category => clean(record(category)?.name ?? category)).join(" ");
   const patternText = clean(product?.pattern ?? property(/^(pattern|patroon|print|motif|muster|fantasia)$/) ?? microValue("pattern"));
   const explicitColors = inferColors(colorText);
@@ -1025,7 +1097,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
     ? inferColors(slug.replace(/-/g," ")) : [];
   const colors = selectedColors.length ? selectedColors : selection.ambiguous || unresolvedVariant ? [] : explicitColors.length
     ? refineColors(explicitColors, titleColors, shopId) : titleColors.length ? titleColors : slugColors;
-  const category = inferCategory(fullName) ?? inferCategory(categoryText);
+  const category = inferCategory(fullName) ?? inferCategory(categoryText) ?? asicsFallback?.category;
   if (isNonClothing(fullName, category)) return null;
   const imageObjects = list(product?.image).map(value=>resolveLinkedImage(value,page,linkedImages));
   const imageValues = imageObjects.map(imageValue);
@@ -1085,7 +1157,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   }):[];
   const extraImageValues=extraViews.map(imageValue);
   const rawImages = selection.ambiguous ? [] : matchedVariant ? [...imageValues,...extraImageValues] : unresolvedVariant ? gallery :
-    [...imageValues, ...(skuFallback?.images ?? []), ...gallery, ...extraImageValues, ...exactGallery, ...(trustMicro ? microImages : []), ...images];
+    [...imageValues, ...(skuFallback?.images ?? []), ...(asicsFallback?.images??[]), ...gallery, ...extraImageValues, ...exactGallery, ...(trustMicro ? microImages : []), ...images];
   const acceptedIdentities=new Set(rawImages.map(value=>candidateIdentity(value,page)).filter(Boolean));
   const responsive=galleryImageValues(html).filter(value=>{const key=candidateIdentity(value,page);return !!key&&acceptedIdentities.has(key);});
   const sizedImages=[...rawImages,...responsive];

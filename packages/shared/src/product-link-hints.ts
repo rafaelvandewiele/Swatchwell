@@ -69,6 +69,13 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
   if(/%2f|%5c|%00|%2e/i.test(url.pathname))return null;
   let slug:string|undefined,brand:string|undefined;
   const path=url.pathname;
+  if(host==="asics.com"){
+    // GEL and GT numbered shoe lines are recognisable from ASICS's exact
+    // article route. The numeric colour code is opaque: never guess a colour.
+    const match=path.match(/^\/[a-z]{2}\/[a-z]{2}-[a-z]{2}\/(gel-[a-z0-9-]{2,90}|gt-[0-9][a-z0-9-]{1,30})\/p\/[0-9]{4}[a-z][0-9]{3}-[0-9]{3}\.html$/i);
+    if(match&&normalizePrivateImportRequestUrl(input)&&!url.search)return {sourceUrl,name:match[1].toUpperCase(),brand:"ASICS",category:"Shoes"};
+    return null;
+  }
   if(Object.prototype.hasOwnProperty.call(shopify,host)){
     slug=path.match(/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:collections\/[a-z0-9-]+\/)?products\/([a-z0-9-]{3,180})\/?$/i)?.[1];
     brand=shopify[host]||undefined;
