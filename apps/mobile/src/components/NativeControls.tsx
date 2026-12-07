@@ -1,6 +1,6 @@
 import {Pressable,StyleSheet,Text,View,type StyleProp,type ViewStyle} from 'react-native';
-export function NativeButton({label,onPress,disabled=false,secondary=false,style}:{label:string;onPress:()=>void;disabled?:boolean;secondary?:boolean;style?:StyleProp<ViewStyle>}){
-  return <Pressable accessibilityRole="button" accessibilityState={{disabled}} disabled={disabled} onPress={onPress}
+export function NativeButton({label,accessibilityLabel,onPress,disabled=false,secondary=false,style}:{label:string;accessibilityLabel?:string;onPress:()=>void;disabled?:boolean;secondary?:boolean;style?:StyleProp<ViewStyle>}){
+  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel??label} accessibilityState={{disabled}} disabled={disabled} onPress={onPress}
     style={({pressed})=>[styles.button,secondary&&styles.secondary,style,(pressed||disabled)&&styles.muted]}>
     <Text style={[styles.buttonText,secondary&&styles.secondaryText]}>{label}</Text>
   </Pressable>;
