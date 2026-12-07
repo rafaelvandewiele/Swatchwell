@@ -8,6 +8,9 @@ const destinations = [
   { title: 'Wardrobe', path: '/(tabs)/wardrobe' },
   { title: 'Colors', path: '/(tabs)/colors' },
   { title: 'Outfits', path: '/(tabs)/outfits' },
+  { title: 'Colour combinations', path: '/(tabs)/combinations' },
+  { title: 'Weekly planner', path: '/(tabs)/planner' },
+  { title: 'Wardrobe insights', path: '/(tabs)/insights' },
   { title: 'Account', path: '/(tabs)/account' },
 ] as const;
 
@@ -35,7 +38,7 @@ export default function TabLayout() {
         </View>
       </SafeAreaView>
       <Tabs tabBar={() => null} screenOptions={{ headerShown: false }}>
-        {['index','wardrobe','colors','outfits','account'].map((name,index) => <Tabs.Screen key={name} name={name} options={{title:destinations[index].title}}/>)}
+        {['index','wardrobe','colors','outfits','combinations','planner','insights','account'].map((name,index) => <Tabs.Screen key={name} name={name} options={{title:destinations[index].title}}/>)}
       </Tabs>
       <Modal visible={open} transparent animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={() => setOpen(false)}>
         <View style={styles.overlay}>
@@ -47,7 +50,7 @@ export default function TabLayout() {
                 {destinations.map(({title,path}) => {
                   const active = pathname === path.replace('/(tabs)', '') || (title === 'Home' && pathname === '/');
                   return <Pressable key={path} accessibilityRole="button" accessibilityState={{selected:active}} style={[styles.item,active && styles.active]} onPress={() => {setOpen(false);router.navigate(path);}}>
-                    <Text style={styles.itemText}>{title}</Text><View style={styles.chevron}/>
+                    <Text style={styles.itemText}>{title}</Text>{(['Colour combinations','Weekly planner','Wardrobe insights'] as string[]).includes(title)&&<Text style={styles.premiumLabel}>Premium</Text>}<View style={styles.chevron}/>
                   </Pressable>;
                 })}
               </ScrollView>
@@ -75,6 +78,7 @@ const styles = StyleSheet.create({
   closeText:{fontSize:28,color:'#243247'},
   item:{minHeight:50,paddingHorizontal:14,flexDirection:'row',alignItems:'center',justifyContent:'space-between',borderRadius:6},
   active:{backgroundColor:'#EEEAE2'},
-  itemText:{fontSize:15,color:'#243247',fontWeight:'500'},
+  itemText:{fontSize:15,color:'#243247',fontWeight:'500',flex:1,flexShrink:1},
+  premiumLabel:{fontSize:10,color:'#756B5C',marginHorizontal:9},
   chevron:{height:8,width:8,borderTopWidth:1.5,borderRightWidth:1.5,borderColor:'#8C806D',transform:[{rotate:'45deg'}]},
 });

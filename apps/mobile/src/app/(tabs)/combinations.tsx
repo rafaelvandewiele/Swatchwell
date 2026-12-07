@@ -1,0 +1,87 @@
+import {useMemo,useState} from 'react';
+import {Pressable,StyleSheet,Text,View} from 'react-native';
+import {getFirstColourOptions,getMatchingShirtColours,getMatchingThirdColours,getApprovedCombinations,type FirstGarment,type GarmentColour} from '@swatchwell/color-engine';
+import NativePremiumGate from '../../components/NativePremiumGate';
+import Screen,{styles as shared} from '../../components/Screen';
+import {ChoiceGroup,NativeButton} from '../../components/NativeControls';
+
+const description='Discover a considered palette, one garment at a time.';
+export default function CombinationsScreen(){
+  return <NativePremiumGate feature="Colour combinations" description={description}>{accountId=><ColourWizard key={accountId}/>}</NativePremiumGate>;
+}
+
+function ColourWizard(){
+  const [start,setStart]=useState<FirstGarment>('upper');
+  const [first,setFirst]=useState<GarmentColour|null>(null);
+  const [shirt,setShirt]=useState<GarmentColour|null>(null);
+  const [third,setThird]=useState<GarmentColour|null>(null);
+  const [step,setStep]=useState(0);
+  const firstOptions=useMemo(()=>getFirstColourOptions(start),[start]);
+  const shirtOptions=useMemo(()=>first?getMatchingShirtColours(start,first.hex):[],[start,first]);
+  const thirdOptions=useMemo(()=>first&&shirt?getMatchingThirdColours(start,first.hex,shirt.hex):[],[start,first,shirt]);
+  const result=first&&shirt&&third?getApprovedCombinations(start,first.hex,shirt.hex).find(c=>(start==='upper'?c.trousers.hex:c.upper.hex)===third.hex):undefined;
+  const upper=start==='upper'?first:third,trousers=start==='trousers'?first:third;
+  const options=step===1?firstOptions:step===2?shirtOptions:step===3?thirdOptions:[];
+  const selection=step===1?first:step===2?shirt:third;
+  const label=step===1?(start==='upper'?'Upper layer':'Trousers'):step===2?'Shirt':(start==='upper'?'Trousers':'Upper layer');
+  function reset(next:FirstGarment=start){setStart(next);setFirst(null);setShirt(null);setThird(null);setStep(0);}
+  function choose(colour:GarmentColour){
+    if(step===1){if(first?.hex!==colour.hex){setFirst(colour);setShirt(null);setThird(null);}}
+    if(step===2){if(shirt?.hex!==colour.hex){setShirt(colour);setThird(null);}}
+    if(step===3)setThird(colour);
+  }
+  return <Screen eyebrow="Swatchwell Premium" title="Colours, in harmony." subtitle={description}>
+    <View style={styles.progress} accessibilityLabel={'Step '+Math.min(step+1,4)+' of 4'}>
+      {[0,1,2,3].map(index=><View key={index} style={[styles.segment,index<=step&&styles.activeSegment]}/>)}
+    </View>
+    <View style={[shared.card,styles.preview]}>
+      <Text style={styles.kicker}>YOUR PALETTE</Text>
+      <View style={styles.previewRows}>
+        {([{label:'Upper layer',colour:upper},{label:'Shirt',colour:shirt},{label:'Trousers',colour:trousers}]).map(row=><View key={row.label} style={styles.previewRow}>
+          <View style={[styles.previewSwatch,{backgroundColor:row.colour?.hex??'#E1DBCF'}]}><View style={styles.detailLine}/></View>
+          <View style={styles.previewCopy}><Text style={styles.kicker}>{row.label}</Text><Text style={styles.name}>{row.colour?.name??'Not selected'}</Text></View>
+        </View>)}
+      </View>
+      <Text style={shared.body}>Colour study · actual fabrics and lighting may vary.</Text>
+    </View>
+    <View style={shared.card}>
+      {step===0?<><Text style={shared.cardTitle}>Choose your starting piece</Text>
+        <Text style={shared.body}>The following choices are restricted to curated combinations that work together.</Text>
+        <ChoiceGroup label="Start with" value={start} options={[{value:'upper',label:'Upper layer'},{value:'trousers',label:'Trousers'}]} onChange={value=>reset(value)}/>
+        <NativeButton label="Choose a colour" onPress={()=>setStep(1)}/>
+      </>:step===4&&result?<><Text style={shared.cardTitle}>Your complete combination</Text><Text style={shared.body}>{result.note}</Text>
+        <NativeButton label="Create another combination" onPress={()=>reset()}/><NativeButton secondary label="Previous" onPress={()=>setStep(3)}/>
+      </>:<>
+        <Text style={shared.cardTitle}>{label}</Text>
+        <Text style={shared.body}>{step===1?'Choose the colour you want to build around.':step===2?'Only shirt colours that complement your first choice remain.':'Only colours completing an approved outfit remain.'}</Text>
+        <View style={styles.options}>{options.map(colour=><Pressable key={colour.hex} accessibilityRole="radio" accessibilityState={{checked:selection?.hex===colour.hex}} accessibilityLabel={colour.name+', '+colour.hex} onPress={()=>choose(colour)} style={({pressed})=>[styles.option,selection?.hex===colour.hex&&styles.selected,pressed&&styles.pressed]}>
+          <View style={[styles.swatch,{backgroundColor:colour.hex}]}/><Text style={styles.optionName}>{colour.name}</Text>
+        </Pressable>)}</View>
+        <View style={styles.actions}><NativeButton style={styles.flex} secondary label="Previous" onPress={()=>setStep(Math.max(0,step-1))}/><NativeButton style={styles.flex} label={step===3?'View combination':'Continue'} disabled={!selection} onPress={()=>setStep(step+1)}/></View>
+        <NativeButton secondary label="Start over" onPress={()=>reset()}/>
+      </>}
+    </View>
+  </Screen>;
+}
+
+const styles=StyleSheet.create({
+  progress:{flexDirection:'row',gap:6},
+  segment:{flex:1,height:4,borderRadius:2,backgroundColor:'#DED9CE'},
+  activeSegment:{backgroundColor:'#243247'},
+  preview:{backgroundColor:'#EEE9DF',borderColor:'#DDD5C7',gap:13},
+  kicker:{fontSize:11,fontWeight:'600',color:'#756B5C',letterSpacing:.6},
+  previewRows:{gap:7},
+  previewRow:{flexDirection:'row',alignItems:'center',gap:12},
+  previewSwatch:{width:88,height:52,borderRadius:5,borderWidth:1,borderColor:'#D0C8BC',justifyContent:'center',padding:9},
+  detailLine:{height:1,backgroundColor:'rgba(100,90,75,.22)'},
+  previewCopy:{flex:1,gap:5},
+  name:{fontSize:15,color:'#243247',fontWeight:'500'},
+  options:{flexDirection:'row',flexWrap:'wrap',gap:8},
+  option:{width:'48%',flexGrow:1,minHeight:77,alignItems:'center',gap:6,padding:8,borderRadius:6,borderWidth:1,borderColor:'#DED9CE',backgroundColor:'#FBFAF7'},
+  selected:{borderWidth:2,borderColor:'#243247',padding:7},
+  pressed:{opacity:.7},
+  swatch:{height:42,width:'100%',borderRadius:4,borderWidth:1,borderColor:'#DED6C8'},
+  optionName:{fontSize:12,fontWeight:'500',textAlign:'center',color:'#243247'},
+  actions:{flexDirection:'row',gap:8},
+  flex:{flex:1},
+});

@@ -295,3 +295,6 @@ export function analyzeOutfitHarmony(
 export * from "./generator";
 
 export { reconcileFavouriteOutfits, type StoredFavourite } from "./favourites";
+export * from './style-profiles';
+export * from './weekly-planner';
+export * from './wardrobe-insights';
