@@ -54,31 +54,10 @@ jobs:
         run: npm ci
       # Record advisory identities, not just npm ci's aggregate counts.
       # Report-only until existing high/critical findings have been triaged.
+      - name: Test audit reporting without dependencies
+        run: node --test scripts/report-npm-audit.check.mjs
       - name: Report dependency audit (full and production)
-        shell: bash
-        run: |
-          for scope in all production; do
-            args=()
-            if [ "$scope" = production ]; then args+=(--omit=dev); fi
-            report="$RUNNER_TEMP/swatchwell-npm-audit-$scope.json"
-            status=0
-            npm audit "${args[@]}" --json > "$report" || status=$?
-            node --input-type=module - "$scope" "$report" "$status" <<'NODE'
-          import { readFileSync } from 'node:fs';
-          const [scope, path, status] = process.argv.slice(2);
-          let report;
-          try { report = JSON.parse(readFileSync(path, 'utf8')); }
-          catch { console.warn(scope + ': audit response unavailable (exit ' + status + ')'); process.exit(0); }
-          if (report.error || !report.vulnerabilities || !report.metadata?.vulnerabilities) {
-            console.warn(scope + ': audit report unavailable (exit ' + status + ')'); process.exit(0);
-          }
-          console.log(scope + ': ' + JSON.stringify(report.metadata.vulnerabilities));
-          for (const [name, finding] of Object.entries(report.vulnerabilities)) {
-            const advisories = (finding.via ?? []).map(v => typeof v === 'string' ? v : { title: v.title, url: v.url, severity: v.severity, range: v.range });
-            console.log(JSON.stringify({name, severity: finding.severity, direct: finding.isDirect, range: finding.range, via: advisories, nodes: finding.nodes, fixAvailable: finding.fixAvailable}));
-          }
-          NODE
-          done
+        run: node scripts/report-npm-audit.mjs
       - name: Check security headers for both production domains
         run: node --test scripts/check-web-security.mjs
       - name: Run unit tests
