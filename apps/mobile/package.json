@@ -33,7 +33,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint --config eslint.config.mjs src",
+    "lint": "node ../web/scripts/lint-mobile.mjs",
     "export:ios": "expo export --platform ios --output-dir dist/ios --max-workers 2",
     "export:android": "expo export --platform android --output-dir dist/android --max-workers 2"
   },
