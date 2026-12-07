@@ -1,7 +1,8 @@
 import { parseProduct, parseShopifyProduct, retailerUrl, shopifyProductEndpoint, isProductPhotoResponse, scotchPhotoGalleryEndpoint, needsScotchPhotoGallery, isScotchStudioPhoto } from "./product.ts";
 import { productSourceUrl, productLinkRelation } from "./product-evidence.ts";
-import { reviewedRetailerAccess, RetailerRightsError, responseReservesRights, pageReservesRights, type RetailerAccess } from "./rights-policy.ts";
+import { reviewedRetailerAccess, RetailerRightsError, responseReservesRights, pageReservesRights, factualPilot, type RetailerAccess } from "./rights-policy.ts";
 import { inspectRasterImage, isFullSizeProductPhoto } from "./image-quality.ts";
+import { IMPORT_AGENT, robotsAllows } from "./robots-policy.ts";
 
 export async function readBounded(response: Response, maxBytes: number): Promise<Uint8Array> {
   if (!response.body) throw new Error("Missing body");
@@ -67,9 +68,23 @@ export async function getRetailerResponse(url: URL, retailer: string, image: boo
     // A broad reviewed route must not make a redirect to another article
     // or colour variant acceptable. Permit canonical same-resource redirects.
     if(!image&&hop>0&&productLinkRelation([next.href],url)!=="exact")throw new ProductImportError("not_a_product");
+    const pilot=factualPilot(retailer,access);
+    if(pilot){
+      if(image||next.origin!=="https://www.dstrezzed.com")throw new RetailerRightsError();
+      try{
+        const robots=await fetcher(next.origin+"/robots.txt",{
+          redirect:"manual",credentials:"omit",referrerPolicy:"no-referrer",signal,
+          headers:{Accept:"text/plain","User-Agent":IMPORT_AGENT},
+        });
+        if(!robots.ok||responseReservesRights(robots.headers,false)||!/^text\/plain(?:;|$)/i.test(robots.headers.get("content-type")??"")){
+          await robots.body?.cancel();throw new RetailerRightsError();
+        }
+        if(!robotsAllows(new TextDecoder("utf-8",{fatal:true}).decode(await readBounded(robots,131072)),next.pathname+next.search))throw new RetailerRightsError();
+      }catch{throw new RetailerRightsError();}
+    }
     const response = await fetcher(next.href, {
       redirect: "manual", credentials:"omit",referrerPolicy:"no-referrer",signal,
-      headers: { Accept: accept ?? (image ? "image/jpeg,image/png,image/webp" : "text/html,application/xhtml+xml") },
+      headers: { Accept: accept ?? (image ? "image/jpeg,image/png,image/webp" : "text/html,application/xhtml+xml"),...(pilot?{"User-Agent":IMPORT_AGENT}:{}) },
     });
     if(responseReservesRights(response.headers,image)){
       await response.body?.cancel();
@@ -108,7 +123,7 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
   const signal = AbortSignal.timeout(14000);
   let pageUrl = target.url;
   let product: ReturnType<typeof parseProduct> = null;
-  let photoAllowed=options.includePhoto!==false;
+  let photoAllowed=options.includePhoto!==false&&!factualPilot(target.retailer,access);
   const proposedEndpoint = shopifyProductEndpoint(target.url, target.retailer);
   const endpoint=proposedEndpoint&&access(target.retailer,proposedEndpoint,"product-metadata")?proposedEndpoint:null;
   if (endpoint) {
