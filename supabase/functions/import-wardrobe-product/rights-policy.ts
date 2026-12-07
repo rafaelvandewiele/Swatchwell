@@ -69,27 +69,14 @@ export function createReviewedRetailerAccess(grants:readonly ReviewedRetailerGra
   };
 }
 
-// Automatic photo copying remains disabled. A documented licence OR an applicable, reviewed legal
+// No source-specific reviewed legal basis for automatic retrieval has yet
+// been recorded. A documented licence OR an applicable, reviewed legal
 // exception may support a bounded route. Neither a checkbox nor public
 // accessibility constitutes that review. Page/API/CDN/redirect scope and
 // copying/storing the selected photo must be evaluated separately.
 const reviewedGrants:readonly ReviewedRetailerGrant[]=Object.freeze([]);
-// Bounded factual-only pilot; see docs/retailer-factual-pilot.md.
-// This is an operator-requested technical assessment, not a photo licence.
-const reviewedScopes:readonly ReviewedRetailerScope[]=Object.freeze([{
-  retailer:"dstrezzed",origin:"https://www.dstrezzed.com",
-  pathPattern:/^(?:\/nl)?\/products\/[a-z0-9][a-z0-9-]{0,159}\/?$/,
-  allowedQueryKeys:["variant"],purpose:"product-metadata",basis:"reviewed-facts",
-  evidenceRef:"docs/retailer-factual-pilot.md",validUntil:"2027-01-07T00:00:00Z",
-}]);
-const scopedRetailerAccess=createReviewedRetailerAccess(reviewedGrants,()=>Date.now(),reviewedScopes);
-export const reviewedRetailerAccess:RetailerAccess=(retailer,url,purpose)=>{
-  if(retailer==="dstrezzed"&&purpose==="product-metadata"&&!/^(?:\?variant=[0-9]{1,20})?$/.test(url.search))return false;
-  return scopedRetailerAccess(retailer,url,purpose);
-};
-export function factualPilot(retailer:string,access:RetailerAccess):boolean{
-  return retailer==="dstrezzed"&&access===reviewedRetailerAccess;
-}
+const reviewedScopes:readonly ReviewedRetailerScope[]=Object.freeze([]);
+export const reviewedRetailerAccess=createReviewedRetailerAccess(reviewedGrants,Date.now,reviewedScopes);
 export class RetailerRightsError extends Error{
   constructor(){super("rights_not_verified");}
 }

@@ -651,20 +651,20 @@ export default function Wardrobe() {
                   <input type="text" inputMode="url" placeholder="https://…" value={productLink}
                     disabled={importing || saving} onChange={(event) => { setProductLink(event.target.value); setPrivateUse(false); setImportNotice('') }} />
                 </label>
-                <button type="button" className="primary-button" disabled={!manualProductSource || importing || saving || loading || !wardrobeReady || (!!draft.sourceUrl && draft.sourceUrl !== manualProductSource)} onClick={keepProductLink}>
-                  {t("Use details from link only")}
-                </button>
                 <label className="wardrobe-private-use"><input type="checkbox" checked={privateUse} disabled={importing || saving} onChange={event => setPrivateUse(event.target.checked)} /><span>{t("I am importing this garment for my own lawful private use.")}</span></label>
-                <button type="button" className="wardrobe-import-secondary" disabled={!manualProductSource || !privateUse || importing || saving || loading || !wardrobeReady || (!!draft.sourceUrl && draft.sourceUrl !== manualProductSource)} onClick={() => void handleImport()}>
+                <button type="button" className="primary-button" disabled={!normalizePrivateImportRequestUrl(productLink) || !privateUse || importing || saving || loading || !wardrobeReady || (!!draft.sourceUrl && draft.sourceUrl !== manualProductSource)} onClick={() => void handleImport()}>
                   {t(importing ? 'Importing product…' : 'Import product')}
                 </button>
+                <button type="button" className="wardrobe-import-secondary" disabled={!manualProductSource || importing || saving || loading || !wardrobeReady || (!!draft.sourceUrl && draft.sourceUrl !== manualProductSource)} onClick={keepProductLink}>
+                  {t("Use details from link only")}
+                </button>
                 <p className="wardrobe-field-hint">{t("Paste a product link. Where automatic access is allowed, import its details and photo. Otherwise Swatchwell can suggest details from the link itself, without contacting the shop.")}</p>
-                <p className="wardrobe-field-hint">{t("Automatic shop imports are currently unavailable for unreviewed sources. Local link suggestions and manual photos remain available.")}</p>
+                <p className="wardrobe-field-hint">{t("Choose Import product to retrieve details and a product photo when available. Check the result before saving.")}</p>
 
                 {normalizePrivateImportRequestUrl(productLink) && <a className="wardrobe-import-secondary" href={normalizePrivateImportRequestUrl(productLink) ?? undefined} target="_blank" rel="noopener noreferrer">{t("Open original product page")}</a>}
                 <details className="wardrobe-retailer-details">
                   <summary>{t('Recognised shops')} ({IMPORT_RETAILER_NAMES.length})</summary>
-                  <p className="wardrobe-field-hint">{t('Recognised shops are not necessarily authorised for automatic import. You can always keep the link and add the item manually.')}</p>
+                  <p className="wardrobe-field-hint">{t('Import availability varies by shop and product. You can always keep the link and add the item manually.')}</p>
                   <div className="wardrobe-retailer-list">{IMPORT_RETAILER_NAMES.join(' · ')}</div>
                 </details>
                 {importNotice && <p className="wardrobe-field-hint" role="status" aria-live="polite">{importNotice}</p>}

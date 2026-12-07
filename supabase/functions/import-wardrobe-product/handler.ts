@@ -25,6 +25,19 @@ export interface ImportConfig {
   serviceKey?: string;
 }
 
+// User-directed mode restores one explicit product import at a time.
+// It is not a general fetch proxy or a statement of retailer permission.
+// The independent transport checks, response restrictions, exact variants,
+// verified account, consent, quotas and photo validation all remain active.
+export const userDirectedRetailerAccess:RetailerAccess=(retailer,url,purpose)=>{
+  if(purpose!=="product-metadata"&&purpose!=="wardrobe-photo")return false;
+  return !url.hash&&Boolean(retailerUrl(url.href,retailer,purpose==="wardrobe-photo"));
+};
+export function createUserDirectedImportHandler(config:ImportConfig,fetcher:typeof fetch=fetch){
+  return createImportHandler(config,fetcher,userDirectedRetailerAccess);
+}
+
+// Retain the independently reviewed mode for source-specific policies/tests.
 export function createImportHandler(config: ImportConfig, fetcher: typeof fetch = fetch, access:RetailerAccess=reviewedRetailerAccess) {
   const reserveImport = createImportLimiter();
   return async (req: Request): Promise<Response> => {
@@ -62,9 +75,9 @@ export function createImportHandler(config: ImportConfig, fetcher: typeof fetch 
   if(!normalized)return json(origin,{error:"invalid_url"},400);
   const target=retailerUrl(normalized);
   if (!target) return json(origin, { error: "unsupported_retailer" }, 400);
-  // Refuse unreviewed sources before reserving quota or contacting the shop.
+  // Enforce the selected server-side access policy before reserving quota or contacting the shop.
   if(!access(target.retailer,target.url,"product-metadata"))return json(origin,{error:"rights_not_verified"},403);
-  // A confirmation describes the user's purpose; it cannot grant retailer access.
+  // Require explicit user intent before any external product request.
   if(!privateUse)return json(origin,{error:"private_use_required"},400);
   const release = reserveImport(userId);
   if (!release) return json(origin, { error: "rate_limited" }, 429);
