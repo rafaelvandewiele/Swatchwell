@@ -57,11 +57,11 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit
       # Record advisory identities, not just npm ci's aggregate counts.
-      # Report-only until existing high/critical findings have been triaged.
+      # Fail closed on high/critical findings or unavailable audit reports.
       - name: Test audit reporting without dependencies
         run: node --test scripts/report-npm-audit.check.mjs
       - name: Report dependency audit (full and production)
-        run: node scripts/report-npm-audit.mjs
+        run: node scripts/report-npm-audit.mjs --fail-on-high
       - name: Check security headers for both production domains
         run: node --test scripts/check-web-security.mjs
       - name: Run unit tests

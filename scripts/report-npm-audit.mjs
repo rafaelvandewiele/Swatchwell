@@ -44,9 +44,16 @@ export function collectAudit(scope, run = spawnSync) {
   return summarizeAudit(result.stdout, result.status);
 }
 
+// The gate treats an unavailable report as unverified, never as clean.
+export function auditGate(reports) {
+  return reports.length === 2 && reports.every(report => report.available && report.counts.high === 0 && report.counts.critical === 0);
+}
+
 function main() {
+  const reports = [];
   for (const scope of ['all', 'production']) {
     const report = collectAudit(scope);
+    reports.push(report);
     if (!report.available) {
       console.warn('::warning::' + scope + ' dependency audit unavailable: ' + report.reason);
       continue;
@@ -56,6 +63,10 @@ function main() {
     if (report.counts.high || report.counts.critical) {
       console.warn('::warning::' + scope + ' dependency audit contains high/critical findings requiring review.');
     }
+  }
+  if (process.argv.includes('--fail-on-high') && !auditGate(reports)) {
+    console.error('::error::Dependency audit release gate failed: unresolved high/critical findings or unavailable reports.');
+    process.exitCode = 1;
   }
 }
 

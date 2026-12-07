@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { collectAudit, summarizeAudit } from './report-npm-audit.mjs';
+import { auditGate, collectAudit, summarizeAudit } from './report-npm-audit.mjs';
 
 const empty = () => ({ auditReportVersion: 2, vulnerabilities: {}, metadata: { vulnerabilities: {
   info: 0, low: 0, moderate: 0, high: 0, critical: 0, total: 0,
@@ -54,4 +54,16 @@ test('audit scope uses bounded fixed arguments and omits dev only in production'
 test('timeout or spawn failure is reported as unavailable', () => {
   assert.equal(collectAudit('all', () => ({error:new Error('timeout')})).available, false);
   assert.equal(collectAudit('all', () => ({signal:'SIGTERM'})).available, false);
+});
+
+test('release gate requires both available scopes and zero high/critical findings', () => {
+  const clean = summarizeAudit(JSON.stringify(empty()), 0);
+  const critical = summarizeAudit(JSON.stringify(affected()), 1);
+  const high = {...critical, counts: {...critical.counts, high: 1, critical: 0}};
+  const moderate = {...clean, counts: {...clean.counts, moderate: 1, total: 1}};
+  assert.equal(auditGate([clean, moderate]), true);
+  assert.equal(auditGate([clean, critical]), false);
+  assert.equal(auditGate([high, clean]), false);
+  assert.equal(auditGate([clean, {available: false, reason: 'offline'}]), false);
+  assert.equal(auditGate([clean]), false);
 });
