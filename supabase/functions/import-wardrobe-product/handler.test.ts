@@ -1,6 +1,6 @@
 import { jpegFixture } from "./image-fixtures";
 import { describe, expect, it, vi } from "vitest";
-import { createImportHandler as createWithRights } from "./handler";
+import { createUserDirectedImportHandler as createImportHandler, userDirectedRetailerAccess } from "./handler";
 
 const projectUrl = "https://example.supabase.co";
 const userId = "11111111-2222-4333-8444-555555555555";
@@ -101,5 +101,24 @@ describe("wardrobe product import HTTP handler", () => {
 });
 
 
-// Synthetic local fixtures only. The production index never passes this permission.
-function createImportHandler(config:Parameters<typeof createWithRights>[0],fetcher:typeof fetch){return createWithRights(config,fetcher,()=>true);}
+describe("production user-directed import access",()=>{
+  it("permits known product hosts and their configured photo hosts, not an arbitrary proxy",()=>{
+    expect(userDirectedRetailerAccess("dstrezzed",new URL("https://www.dstrezzed.com/products/blue-shirt"),"product-metadata")).toBe(true);
+    expect(userDirectedRetailerAccess("dstrezzed",new URL("https://cdn.shopify.com/s/files/photo.jpg"),"wardrobe-photo")).toBe(true);
+    expect(userDirectedRetailerAccess("dstrezzed",new URL("https://cdn.shopify.com/s/files/photo.jpg"),"product-metadata")).toBe(false);
+    for(const value of ["https://www.dstrezzed.com.attacker.invalid/a","https://127.0.0.1/a","http://www.dstrezzed.com/a","https://user:pass@www.dstrezzed.com/a","https://www.dstrezzed.com:444/a","https://www.dstrezzed.com/a#other","https://www.charlestyrwhitt.com/eu/shirt.html"])
+      expect(userDirectedRetailerAccess("dstrezzed",new URL(value),"product-metadata")).toBe(false);
+  });
+  it("preserves explicit page and image access restrictions",async()=>{
+    const restricted=vi.fn<typeof fetch>().mockResolvedValueOnce(auth()).mockResolvedValueOnce(quota(true)).mockResolvedValueOnce(new Response(null,{headers:{"tdm-reservation":"1"}}));
+    const denied=await createImportHandler(config,restricted)(request());
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).toEqual({error:"rights_not_verified"});
+    expect(restricted).toHaveBeenCalledTimes(3);
+    const photoDenied=vi.fn<typeof fetch>().mockResolvedValueOnce(auth()).mockResolvedValueOnce(quota(true)).mockResolvedValueOnce(html()).mockResolvedValueOnce(new Response(null,{status:403}));
+    const partial=await createImportHandler(config,photoDenied)(request());
+    expect(partial.status).toBe(200);
+    expect(await partial.json()).toMatchObject({name:"Blue striped shirt",image:null});
+    expect(photoDenied).toHaveBeenCalledTimes(4);
+  });
+});

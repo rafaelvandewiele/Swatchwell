@@ -2,6 +2,11 @@
 
 Last updated: 2026-12-07. This is a working tracker reconstructed from the open GitHub issues and the current implementation; it is not a replacement for any separate original development plan. Review the issue acceptance criteria before implementation. The current [development and CI budget](development-budget.md) applies to every batch.
 
+## Priority correction: restore user-directed product link import (7 December)
+
+- #32: operator requested full product details and photo import rather than a facts-only pilot. PR #92 replaces the temporary Dstrezzed scope with the established retailer/CDN allowlist and explicit user-directed handler. Keep authentication, private-use confirmation, existing per-user/global quotas, exact product/variant checks, HTTP/rights stop signals and full-size photo validation. Make full import the primary action on both clients; keep local suggestions as fallback. Verify the exact tested tree and Edge deployment; actual retailer availability remains variable.
+- The previous automatic photo pause below is historical. Do not enable live gallery QA, bulk collection or other unrelated workflows.
+
 ## Current batch: account and billing release safety (7 December)
 
 - #86 and #87 were merged and deployed; exact Sengi CI and isolated PostgREST integration passed. Full and production npm audits showed 0 high/critical; 12 moderate findings (4 in production dependencies) remain. Do not downgrade Expo to fix transitive tooling advisories.

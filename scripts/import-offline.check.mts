@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseProduct, parseShopifyProduct, retailerUrl, inferColors, inferTitleColors } from '../supabase/functions/import-wardrobe-product/product.ts';
 import { fetchRetailerProduct as importWithRights, readBoundedPrefix } from '../supabase/functions/import-wardrobe-product/fetch-product.ts';
+import { userDirectedRetailerAccess } from '../supabase/functions/import-wardrobe-product/handler.ts';
 import { retailers } from '../supabase/functions/import-wardrobe-product/retailers.ts';
 import { IMPORT_RETAILER_NAMES } from '../packages/shared/src/retailer-directory.ts';
 import { normalizeProductSourceUrl } from '../packages/shared/src/product-source.ts';
@@ -136,4 +137,4 @@ test("opaque image filenames use local graph references and inert gallery labels
 
 
 // Offline synthetic responses, not permission to contact a real retailer.
-function fetchRetailerProduct(target:Parameters<typeof importWithRights>[0],fetcher:typeof fetch){return importWithRights(target,fetcher,()=>true);}
+function fetchRetailerProduct(target:Parameters<typeof importWithRights>[0],fetcher:typeof fetch){return importWithRights(target,fetcher,userDirectedRetailerAccess);}

@@ -1,5 +1,9 @@
 # Retailer content rights and visual analysis — release checklist
 
+## Current operator decision (7 December 2026)
+
+The operator explicitly requested restoring user-directed product details and photos for the existing technical retailer allowlist. The production Edge entrypoint uses the user-directed handler instead of the empty reviewed-access registry. This does not assert any new retailer grant or legal clearance. The reviewed-access implementation remains available for a stricter deployment. Explicit response/page restrictions, verified account/private-use confirmation, fixed host checks, exact variant/redirect identity, bounded requests, durable quotas, raster checks and the model-free/full-size preference remain unchanged. No bulk crawl, gallery QA, image-training dataset or public photo catalogue is enabled. The historical review below documents the earlier paused configuration and outstanding legal questions, not the current runtime selection.
+
 **Status, 6 December 2026: no retailer usage grants verified.** A supported-domain list is a technical security control, not a licence. The importer denies all unreviewed sources and manual entry is available. Do not reactivate it based solely on a user's request, retailer product availability, an affiliate programme, a publicly accessible API, a permissive robots.txt, or the absence of a machine-readable opt-out.
 
 ## Operator review before each permission is entered
