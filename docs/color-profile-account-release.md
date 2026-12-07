@@ -67,3 +67,9 @@ No code has been deployed solely by creating this patch. Account switching
 while a write is already accepted by the server may still finish that write
 for its original account; the change prevents rebinding it to another
 account and prevents stale results from changing the current view.
+
+## Cross-client profile version checks
+
+The web form now captures the exact raw cloud profile after the existing account/legacy-data load and uses the same shared conditional-write core as native. A stale draft or reset cannot use an unconditional row update; the form retains the user's answers, and discarding them or resetting the saved profile requires confirmation. All new messages have EN/NL/FR/DE translations. This does not change legacy wardrobe migration or other callers of `saveUserStyleData`.
+
+The optional DOM suite now simulates exact row revision and raw profile filters and adds stale-save, stale-reset and cancelled-discard cases. The new `supabase/tests/colour-sync-local-integration.test.ts` uses a disposable loopback stack to exercise the actual PostgREST JSONB and SQL NULL predicates, same-account concurrent sessions, unchanged wardrobe data and foreign-account rejection. It is included in the existing explicit opt-in Local Supabase integration workflow; do not enable it against production or run it without checking the Sengi credit budget. Normal CI uses mock store tests only. A successful mock suite does not establish real browser/device behavior.

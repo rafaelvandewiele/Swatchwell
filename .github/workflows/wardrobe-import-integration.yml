@@ -54,7 +54,7 @@ jobs:
           source "$RUNNER_TEMP/swatchwell-local.env"
           set +a
           cd "$GITHUB_WORKSPACE"
-          SWATCHWELL_LOCAL_INTEGRATION=1 SWATCHWELL_LOCAL_URL="$API_URL" SWATCHWELL_LOCAL_ANON_KEY="$ANON_KEY" SWATCHWELL_LOCAL_SERVICE_KEY="$SERVICE_ROLE_KEY" npm test -- supabase/functions/import-wardrobe-product/local-integration.test.ts supabase/tests/shopping-local-integration.test.ts supabase/tests/style-profiles-local-integration.test.ts
+          SWATCHWELL_LOCAL_INTEGRATION=1 SWATCHWELL_LOCAL_URL="$API_URL" SWATCHWELL_LOCAL_ANON_KEY="$ANON_KEY" SWATCHWELL_LOCAL_SERVICE_KEY="$SERVICE_ROLE_KEY" npm test -- supabase/functions/import-wardrobe-product/local-integration.test.ts supabase/tests/shopping-local-integration.test.ts supabase/tests/style-profiles-local-integration.test.ts supabase/tests/colour-sync-local-integration.test.ts
       - name: Stop disposable stack
         if: always()
         shell: bash

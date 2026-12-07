@@ -23,6 +23,7 @@ vi.mock('../apps/web/src/lib/supabase.ts', () => ({
   supabase: {
     auth: {
       getUser: fake.getUser,
+      getSession: async()=>({data:{session:fake.user?{user:fake.user,access_token:'synthetic'}:null},error:null}),
       onAuthStateChange: (listener: (event: string, session: {user: {id:string;email_confirmed_at:string}}|null) => void) => {
         fake.listeners.add(listener);
         return { data: { subscription: { unsubscribe: () => fake.listeners.delete(listener) } } };
@@ -34,16 +35,21 @@ vi.mock('../apps/web/src/lib/supabase.ts', () => ({
       if (table !== 'user_style_data') throw new Error('Unexpected table: ' + table);
       let userId = '';
       let patch: any = null;
+      let revision:string|undefined;
+      let profileFilter:string|undefined;
       const builder = {
         select: () => builder,
-        eq: (key: string, value: string) => { if (key !== 'user_id') throw new Error('Unexpected filter'); userId = value; return builder; },
+        eq: (key: string, value: string) => { if(key==='user_id')userId=value;else if(key==='updated_at')revision=value;else if(key==='color_profile')profileFilter=value;else throw new Error('Unexpected filter');return builder; },
+        is:(key:string,value:null)=>{if(key!=='color_profile'||value!==null)throw new Error('Unexpected filter');profileFilter='null';return builder;},
         update: (value: any) => { patch = value; return builder; },
         maybeSingle: async () => {
           if (patch) {
+            const existing=fake.profiles.get(userId);
+            if(!existing||existing.updated_at!==revision||JSON.stringify(existing.color_profile)!==profileFilter)return {data:null,error:null};
             fake.writes.push({ userId, patch });
             if (fake.pendingWrite) return fake.pendingWrite;
-            fake.profiles.set(userId, { ...fake.profiles.get(userId), ...patch });
-            return { data: { user_id: userId }, error: null };
+            const updated={...existing,...patch};fake.profiles.set(userId,updated);
+            return { data: updated, error: null };
           }
           return { data: fake.profiles.get(userId), error: null };
         },
@@ -79,6 +85,7 @@ function emit(event: string) { for (const listener of fake.listeners) listener(e
 
 beforeEach(() => {
   dom = new JSDOM('<div id="root"></div>', { url: 'https://swatchwell.test' });
+  dom.window.confirm=()=>true;
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, localStorage: dom.window.localStorage, IS_REACT_ACT_ENVIRONMENT: true });
   container = document.getElementById('root') as HTMLDivElement;
   root = createRoot(container);
@@ -87,8 +94,8 @@ beforeEach(() => {
   fake.writes.length = 0;
   fake.pendingWrite = null;
   fake.profiles.clear();
-  fake.profiles.set('account-a', { wardrobe: [], saved_outfits: [], color_profile: null });
-  fake.profiles.set('account-b', { wardrobe: [], saved_outfits: [], color_profile: null });
+  fake.profiles.set('account-a', { user_id:'account-a',updated_at:'2026-01-01T00:00:00Z',wardrobe: [], saved_outfits: [], color_profile: null });
+  fake.profiles.set('account-b', { user_id:'account-b',updated_at:'2026-01-01T00:00:00Z',wardrobe: [], saved_outfits: [], color_profile: null });
   fake.getUser.mockReset().mockImplementation(async () => ({ data: { user: fake.user }, error: null }));
 });
 
@@ -180,6 +187,35 @@ describe('colour profile account isolation using the actual component and storag
     await act(async()=>{emit('SIGNED_IN');await tick();});
     expect(container.textContent).toContain('STEP 2 OF');
     expect(fake.writes).toEqual([]);
+  });
+
+  it('preserves a draft when the same account has saved a different cloud profile',async()=>{
+    await mount();await completeWizard();
+    const newer=createColorProfile({undertone:'cool',value:'deep',chroma:'clear',contrast:'high'});
+    fake.profiles.get('account-a').color_profile=newer;
+    await click('Save colour profile');
+    expect(fake.writes).toEqual([]);
+    expect(container.querySelector('[role=alert]')?.textContent).toContain('changed on another device');
+    expect(container.textContent).toContain('Save colour profile');
+    dom.window.confirm=()=>false;
+    await click('Discard unsaved changes');
+    expect(container.textContent).toContain('Save colour profile');
+    dom.window.confirm=()=>true;
+    await click('Discard unsaved changes');
+    expect(container.textContent).toContain('YOUR CURRENT PROFILE');
+    expect(fake.profiles.get('account-a').color_profile).toEqual(newer);
+  });
+  it('refuses to reset a newer cloud profile and allows cancelling the confirmation',async()=>{
+    fake.profiles.get('account-a').color_profile=createColorProfile({undertone:'warm',value:'light',chroma:'clear',contrast:'low'});
+    await mount();
+    dom.window.confirm=()=>false;await click('Reset profile');expect(fake.writes).toEqual([]);
+    dom.window.confirm=()=>true;
+    const newer=createColorProfile({undertone:'cool',value:'deep',chroma:'clear',contrast:'high'});
+    fake.profiles.get('account-a').color_profile=newer;
+    await click('Reset profile');
+    expect(fake.writes).toEqual([]);
+    expect(container.querySelector('[role=alert]')?.textContent).toContain('changed on another device');
+    expect(fake.profiles.get('account-a').color_profile).toEqual(newer);
   });
 
   it('defers auth reads until the task after the auth-state callback', async () => {

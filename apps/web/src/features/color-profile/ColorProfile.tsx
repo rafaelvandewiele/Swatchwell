@@ -14,7 +14,9 @@ import { COLOUR_CLARITY_SWATCHES, SEASONAL_QUESTIONS as QUESTIONS } from "@swatc
 
 import { createColorProfile } from "./color-profile";
 import { supabase } from "../../lib/supabase";
-import { loadUserStyleData, saveUserStyleData } from "../../lib/user-style-data";
+import { loadUserStyleData } from "../../lib/user-style-data";
+import { readWebColourSnapshot, saveWebColourChange, ColourSyncConflict, type ColourSnapshot } from "../../lib/colour-sync";
+import type { StoredColorProfile } from "./color-profile";
 import { useStyleDataRefresh } from "../../lib/use-style-data-refresh";
 
 import { useI18n } from "../../lib/i18n";
@@ -139,6 +141,7 @@ export default function ColorProfile() {
   const [step, setStep] = useState(0);
   const [error, setError] = useState("");
   const loadVersion = useRef(0);
+  const baseline = useRef<ColourSnapshot | null>(null);
   const ownerId = useRef<string | null>(null);
   const [account,setAccount]=useState<string|null>(null);
   const [dirty,setDirty]=useState(false);
@@ -159,6 +162,7 @@ export default function ColorProfile() {
     async function loadProfile(){
       if(!active||dirtyRef.current||saveBusy.current)return;
       const version=++loadVersion.current;
+      baseline.current=null;
       const current=()=>active&&version===loadVersion.current;
       setLoading(true);setReady(false);
       try{
@@ -171,8 +175,13 @@ export default function ColorProfile() {
           setError(t("Sign in to create and save your personal colour profile."));
           return;
         }
-        ownerId.current=data.userId;requestedAccount=data.userId;setAccount(data.userId);
-        const candidate=data.colorProfile;
+        requestedAccount=data.userId;
+        const snapshot=await readWebColourSnapshot(data.userId,current);
+        if(!current())return;
+        baseline.current=snapshot;
+        ownerId.current=data.userId;setAccount(data.userId);
+        const candidate=snapshot.value&&typeof snapshot.value==='object'&&!Array.isArray(snapshot.value)
+          ?snapshot.value as Partial<StoredColorProfile>:null;
         if(candidate?.profile&&typeof candidate.profile==="object"){
           const restored=createColorProfile(candidate.profile);
           setStoredProfile({...restored,updatedAt:typeof candidate.updatedAt==="string"?candidate.updatedAt:restored.updatedAt});
@@ -193,14 +202,14 @@ export default function ColorProfile() {
         }
         return;
       }
-      requestedAccount=id;loadVersion.current++;ownerId.current=null;saveBusy.current=false;setDraftDirty(false);
+      requestedAccount=id;loadVersion.current++;baseline.current=null;ownerId.current=null;saveBusy.current=false;setDraftDirty(false);
       setAccount(null);setReady(false);setStoredProfile(null);setProfile(INITIAL_PROFILE);setSaved(false);setSaving(false);setStep(0);setError("");setLoading(Boolean(id));
       if(timer!==undefined)clearTimeout(timer);
       if(id)timer=setTimeout(()=>{if(active)void loadProfile();},0);
       else setError(t("Sign in to create and save your personal colour profile."));
     });
     void loadProfile();
-    return()=>{active=false;loadVersion.current++;ownerId.current=null;reloadRef.current=async()=>{};if(timer!==undefined)clearTimeout(timer);listener.subscription.unsubscribe();};
+    return()=>{active=false;loadVersion.current++;baseline.current=null;ownerId.current=null;reloadRef.current=async()=>{};if(timer!==undefined)clearTimeout(timer);listener.subscription.unsubscribe();};
   },[]);
 
   useStyleDataRefresh(account,()=>reloadRef.current(),loading||saving||dirty);
@@ -218,67 +227,47 @@ export default function ColorProfile() {
     setError("");
   }
 
-  async function saveProfile() {
-    if (!supabase) {
-      setError(t("Account storage is not configured."));
-      return;
-    }
-
-    const userId = ownerId.current;
-    const version = loadVersion.current;
-    if(saveBusy.current||loading)return;
-    if (!userId||!ready) {
-      setError(t("Sign in to create and save your personal colour profile."));
-      return;
-    }
-
-    try {
-      saveBusy.current=true;
-      setSaving(true);
-      setError("");
-      const nextProfile = createColorProfile(profile);
-      await saveUserStyleData({ colorProfile: nextProfile }, userId);
-      if (version !== loadVersion.current || ownerId.current !== userId) return;
-
-      setStoredProfile(nextProfile);
-      setSaved(true);
-      setDraftDirty(false);
-    } catch {
-      if (version === loadVersion.current && ownerId.current === userId) {
-        setError(t("Your profile could not be saved. Check your connection and sign-in status."));
-      }
-    } finally {
-      if (version === loadVersion.current && ownerId.current === userId) {saveBusy.current=false;setSaving(false);}
+  async function changeProfile(next:StoredColorProfile|null,expected:ColourSnapshot,version:number){
+    const userId=expected.owner;
+    const current=()=>version===loadVersion.current&&ownerId.current===userId&&baseline.current===expected;
+    if(!current()||saveBusy.current||loading||!ready)return;
+    try{
+      saveBusy.current=true;setSaving(true);setError("");
+      const confirmed=await saveWebColourChange(userId,expected,next,current);
+      if(!current())return;
+      baseline.current=confirmed;
+      setStoredProfile(next);setSaved(next!==null);setDraftDirty(false);
+      if(next===null){setProfile(INITIAL_PROFILE);setStep(0);}
+    }catch(error){
+      if(current())setError(t(error instanceof ColourSyncConflict
+        ?"Your colour profile changed on another device. Reload the latest profile before trying again."
+        :next===null?"Your profile could not be removed. Please try again."
+        :"Your profile could not be saved. Check your connection and sign-in status."));
+    }finally{
+      if(version===loadVersion.current&&ownerId.current===userId){saveBusy.current=false;setSaving(false);}
     }
   }
 
-  async function resetProfile() {
-    const userId = ownerId.current;
-    const version = loadVersion.current;
-    if(saveBusy.current||loading)return;
-    if (!userId||!ready) {
-      setError(t("Sign in to create and save your personal colour profile."));
+  async function saveProfile(){
+    const expected=baseline.current;
+    if(!expected||expected.owner!==ownerId.current||!ready||loading||saveBusy.current){
+      if(!loading&&!saveBusy.current)setError(t("Sign in to create and save your personal colour profile."));
       return;
     }
+    await changeProfile(createColorProfile(profile),expected,loadVersion.current);
+  }
 
-    try {
-      saveBusy.current=true;
-      setSaving(true);
-      setError("");
-      await saveUserStyleData({ colorProfile: null }, userId);
-      if (version !== loadVersion.current || ownerId.current !== userId) return;
-      setProfile(INITIAL_PROFILE);
-      setStoredProfile(null);
-      setSaved(false);
-      setStep(0);
-      setDraftDirty(false);
-    } catch {
-      if (version === loadVersion.current && ownerId.current === userId) {
-        setError(t("Your profile could not be removed. Please try again."));
-      }
-    } finally {
-      if (version === loadVersion.current && ownerId.current === userId) {saveBusy.current=false;setSaving(false);}
-    }
+  function confirmReset(){
+    const expected=baseline.current;
+    const version=loadVersion.current;
+    if(!expected||expected.owner!==ownerId.current||!ready||loading||saveBusy.current)return;
+    if(window.confirm(t("Reset your saved colour profile?")))void changeProfile(null,expected,version);
+  }
+
+  function discardAnswers(){
+    if(!dirtyRef.current||saveBusy.current)return;
+    if(!window.confirm(t("Discard unsaved answers and reload the latest profile?")))return;
+    setDraftDirty(false);void reloadRef.current();
   }
 
   return (
@@ -351,7 +340,7 @@ export default function ColorProfile() {
               <button
                 className="profile-reset-button"
                 type="button"
-                onClick={() => void resetProfile()}
+                onClick={confirmReset}
                 disabled={saving||!ready}
               >
                 {t("Reset profile")}
@@ -454,7 +443,7 @@ export default function ColorProfile() {
               </button>
             )}
           </div>
-          {dirty&&account&&<button className="profile-reset-button" type="button" disabled={saving} onClick={()=>{setDraftDirty(false);void reloadRef.current();}}>{t("Discard unsaved changes")}</button>}
+          {dirty&&account&&<button className="profile-reset-button" type="button" disabled={saving} onClick={discardAnswers}>{t("Discard unsaved changes")}</button>}
         </section>
       )}
 
