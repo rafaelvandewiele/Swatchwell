@@ -153,7 +153,7 @@ function PlannerContent({accountId}:{accountId:string}){
       <NativeButton label="This week" secondary disabled={resource.busy} onPress={changeWeekToCurrent}/>
       {plan&&<>
         <View style={styles.sectionHeading}><Text style={shared.cardTitle}>{assigned} / 7 days</Text><Text style={styles.small}>PLANNED</Text></View>
-        <View style={styles.progress}><View style={[styles.progressFill,{width:(assigned/7*100)+'%'}]}/></View>
+        <View style={styles.progress}><View style={[styles.progressFill,{width:`${assigned/7*100}%`}]}/></View>
         <ChoiceGroup label="Avoid recent repeats" value={String(plan.repeatWeeks)} options={[{value:'0',label:'Off'},{value:'2',label:'2 weeks'},{value:'4',label:'4 weeks'}]} disabled={disabled}
           onChange={value=>void edit(days=>days,'Repeat preference saved.',Number(value) as RepeatWeeks)}/>
         {profiles.length>0&&<ChoiceGroup label="Style preferences" value={profileSelection} options={[{value:'default',label:'Saved default'},{value:'',label:'No profile'},...profiles.map(value=>({value:value.id,label:value.name}))]}
@@ -189,7 +189,7 @@ function PlannerContent({accountId}:{accountId:string}){
           <Text style={shared.body}>{day.wornAt?'Historical wear record preserved. Some original garments are no longer in your wardrobe.':day.itemIds?.length?'This saved outfit is incomplete or contains removed garments. Refresh or clear the day to change it.':'No outfit assigned. Generate your week or refresh this day.'}</Text>
         </View>}
         <View style={styles.buttonRow}>
-          {!dayLocked&&<NativeButton style={styles.flex} secondary label={day.pinned?'Unpin outfit':'Pin outfit'} disabled={disabled||!validItems} onPress={()=>patchDay({pinned:!day.pinned})}/>}
+          {!dayLocked&&<NativeButton style={styles.flex} secondary label={day.pinned?'Unpin outfit':'Pin outfit'} disabled={disabled||(!day.pinned&&!validItems)} onPress={()=>patchDay({pinned:!day.pinned})}/>}
           <NativeButton style={styles.flex} secondary label={day.wornAt?'Undo worn':'Mark as worn'} disabled={disabled||!plan.stamp||snapshot?.wearRevision===null||(!day.wornAt&&(!validItems||day.date>today))} onPress={()=>void toggleWear()}/>
         </View>
         {snapshot?.wearRevision===null&&<Text style={shared.body}>Wear logging is unavailable in this session. Reload the plan to try again.</Text>}

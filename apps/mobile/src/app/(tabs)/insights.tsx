@@ -57,7 +57,7 @@ function InsightsContent({accountId}:{accountId:string}){
           <Text style={shared.cardTitle}>Collection by category</Text>
           {categories.map(category=><View key={category.category} style={styles.categoryRow}>
             <View style={styles.categoryHeading}><Text style={styles.garmentName}>{category.category}</Text><Text style={styles.small}>{category.count}</Text></View>
-            <View style={styles.track}><View style={[styles.fill,{width:(category.count/wardrobe.length*100)+'%'}]}/></View>
+            <View style={styles.track}><View style={[styles.fill,{width:`${category.count/wardrobe.length*100}%`}]}/></View>
           </View>)}
         </View>
         <View style={shared.card}>
@@ -68,7 +68,7 @@ function InsightsContent({accountId}:{accountId:string}){
         </View>
         <View style={shared.card}>
           <Text style={shared.cardTitle}>Garment insights</Text>
-          <ChoiceGroup label="View" value={sort} options={[{value:'most',label:'Most worn'},{value:'least',label:'Least logged'},{value:'cost',label:'Cost per wear'}]} onChange={value=>{setSort(value);setShowAll(false);}}/>
+          <ChoiceGroup<'most'|'least'|'cost'> label="View" value={sort} options={[{value:'most',label:'Most worn'},{value:'least',label:'Least logged'},{value:'cost',label:'Cost per wear'}]} onChange={value=>{setSort(value);setShowAll(false);}}/>
           {sort==='cost'&&<Text style={shared.body}>Only items with a saved purchase price and at least one recorded wear can be compared.</Text>}
           {ranked.length===0?<Text style={shared.body}>There is not enough recorded information for this view yet.</Text>:ranked.slice(0,showAll?ranked.length:6).map(garmentRow)}
           {ranked.length>6&&<NativeButton secondary label={showAll?'Show fewer':'Show all '+ranked.length+' garments'} onPress={()=>setShowAll(value=>!value)}/>}

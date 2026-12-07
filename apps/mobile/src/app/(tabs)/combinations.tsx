@@ -47,7 +47,7 @@ function ColourWizard(){
     <View style={shared.card}>
       {step===0?<><Text style={shared.cardTitle}>Choose your starting piece</Text>
         <Text style={shared.body}>The following choices are restricted to curated combinations that work together.</Text>
-        <ChoiceGroup label="Start with" value={start} options={[{value:'upper',label:'Upper layer'},{value:'trousers',label:'Trousers'}]} onChange={value=>reset(value)}/>
+        <ChoiceGroup<FirstGarment> label="Start with" value={start} options={[{value:'upper',label:'Upper layer'},{value:'trousers',label:'Trousers'}]} onChange={value=>reset(value)}/>
         <NativeButton label="Choose a colour" onPress={()=>setStep(1)}/>
       </>:step===4&&result?<><Text style={shared.cardTitle}>Your complete combination</Text><Text style={shared.body}>{result.note}</Text>
         <NativeButton label="Create another combination" onPress={()=>reset()}/><NativeButton secondary label="Previous" onPress={()=>setStep(3)}/>
