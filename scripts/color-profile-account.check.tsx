@@ -181,6 +181,34 @@ describe('colour profile account isolation using the actual component and storag
     expect(fake.writes).toEqual([]);
   });
 
+  it('offers a retry after an initial transient auth read without allowing an unbound draft',async()=>{
+    fake.getUser.mockResolvedValueOnce({data:{user:null},error:new Error('Temporary connection failure')});
+    await mount();
+    expect(container.querySelector('[role=alert]')?.textContent).toContain('could not be loaded');
+    expect(button('Continue').disabled).toBe(true);
+    expect(button('Reload colour profile').disabled).toBe(false);
+    await click('Continue');
+    expect(container.textContent).toContain('STEP 1 OF');
+    await click('Reload colour profile');
+    expect(container.querySelector('[role=alert]')).toBeNull();
+    expect(button('Continue').disabled).toBe(false);
+    await completeWizard();await click('Save colour profile');
+    expect(fake.writes.map(write=>write.userId)).toEqual(['account-a']);
+  });
+
+  it('offers a retry even when the first raw snapshot is invalid',async()=>{
+    const row=fake.profiles.get('account-a');
+    row.updated_at='invalid-revision';
+    await mount();
+    expect(button('Reload colour profile').disabled).toBe(false);
+    expect(button('Continue').disabled).toBe(true);
+    row.updated_at='2026-01-01T00:00:00Z';
+    await click('Reload colour profile');
+    expect(container.querySelector('[role=alert]')).toBeNull();
+    expect(button('Continue').disabled).toBe(false);
+    expect(fake.writes).toEqual([]);
+  });
+
   it('keeps unsaved answers when the same account receives SIGNED_IN', async () => {
     await mount();await click('Continue');
     expect(container.textContent).toContain('STEP 2 OF');
