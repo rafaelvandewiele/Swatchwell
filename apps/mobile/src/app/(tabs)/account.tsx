@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import Constants from 'expo-constants';
 import { ActivityIndicator, Alert, Linking, KeyboardAvoidingView, Platform, ScrollView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { supabase } from '../../lib/supabase';
 import { useNativeAccount } from '../../lib/native-account';
@@ -56,12 +57,13 @@ export default function AccountScreen(){
     if(operation.current)return;
     setError('');setMessage('');setPassword('');setAccepted(false);
     setMode(next);
-    if(recovery==='1'&&next!=='update')router.setParams({recovery:undefined});
+    if(recovery==='1'&&next!=='update')router.replace('/(tabs)/account');
   }
 
   async function submit(){
     const client=supabase;
     if(!client||operation.current)return;
+    if((mode==='register'||mode==='forgot')&&(Constants.appOwnership==='expo'||Platform.OS==='web')){setError('Email links require an installed native build. Use the Swatchwell website for registration or password recovery in this preview.');return;}
     if(mode!=='update'&&!/^\S+@\S+\.\S+$/.test(email.trim())){setError('Enter a valid email address.');return;}
     if(mode==='register'&&(!firstName.trim()||!lastName.trim())){setError('Enter both your first name and surname.');return;}
     if(mode==='register'&&!accepted){setError('Please read and accept the terms and privacy policy.');return;}
@@ -92,7 +94,7 @@ export default function AccountScreen(){
         if(updateError)throw updateError;
         if(current()&&isCurrentAccount(accountId)){
           setPassword('');setMode('account');setMessage('Your password has been updated.');
-          if(recovery==='1')router.setParams({recovery:undefined});
+          if(recovery==='1')router.replace('/(tabs)/account');
         }
       }
     }catch(e){if(current())setError(authMessage(e));}

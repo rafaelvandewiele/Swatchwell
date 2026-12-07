@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
-import { normalizeGarmentPattern, PATTERN_LABELS, type ClothingCategory, type ClothingItem } from '@swatchwell/shared';
+import {useRouter} from 'expo-router';
+import NativeOutfitCard from '../../components/NativeOutfitCard';
+import {readNativeStyleData} from '../../lib/native-style-data';
+import {loadNativeWardrobePhotos} from '../../lib/wardrobe-photos';
+import type { ClothingItem } from '@swatchwell/shared';
 import { generateOutfits, reconcileFavouriteOutfits, type OutfitRecommendation } from '@swatchwell/outfit-engine';
 import type { ColorSeason } from '@swatchwell/color-engine';
 import { saveFavouriteChange } from '../../lib/favourite-sync';
@@ -8,20 +12,10 @@ import { useNativeStyleRefresh } from '../../lib/use-native-style-refresh';
 import Screen, { styles } from '../../components/Screen';
 import { supabase } from '../../lib/supabase';
 
-const CATEGORY_MAP: Record<string, ClothingCategory | undefined> = {
-  Shirts: 'shirt',
-  'T-shirts': 'tshirt',
-  'Polo shirts': 'polo',
-  Sweaters: 'sweater',
-  Knitwear: 'sweater',
-  Trousers: 'pants',
-  Outerwear: 'jacket',
-  Shoes: 'shoes',
-  Accessories: 'accessory',
-};
-
 export default function OutfitsScreen() {
+  const router=useRouter();
   const loadVersion = useRef(0);
+  const [photos,setPhotos]=useState<Record<string,string>>({});
   const [wardrobe, setWardrobe] = useState<ClothingItem[]>([]);
   const [rawFavourites,setRawFavourites]=useState<unknown[]>([]);
   const [season,setSeason]=useState<ColorSeason|undefined>(undefined);
@@ -51,7 +45,7 @@ export default function OutfitsScreen() {
     if (!client) {
       setError('Supabase is not configured.');
       setUserId(null);
-      setWardrobe([]);
+      setWardrobe([]);setPhotos({});
       setRawFavourites([]);setSeason(undefined);setReady(false);
       setLoading(false);
       return;
@@ -60,16 +54,18 @@ export default function OutfitsScreen() {
     try {
       setLoading(true);setReady(false);
 
-      const { data: { user }, error: authError } = await client.auth.getUser();
+      const {data:sessionData,error:sessionError}=await client.auth.getSession();
+      if(sessionError)throw sessionError;
+      const { data: { user }, error: authError } = sessionData.session?await client.auth.getUser():{data:{user:null},error:null};
       if (authError) throw authError;
       if (!isCurrent()) return;
 
       const verified=user?.email_confirmed_at?user.id:null;
-      if(owner.current!==verified){owner.current=verified;setWardrobe([]);setRawFavourites([]);setSeason(undefined);}
+      if(owner.current!==verified){owner.current=verified;setWardrobe([]);setPhotos({});setRawFavourites([]);setSeason(undefined);}
       setUserId(verified);
 
       if (!user||!verified) {
-        setWardrobe([]);
+        setWardrobe([]);setPhotos({});
         setRawFavourites([]);setSeason(undefined);setReady(false);
         setError('');
         return;
@@ -84,27 +80,10 @@ export default function OutfitsScreen() {
       if (dataError) throw dataError;
       if (!isCurrent()) return;
 
-      if(data&&(!Array.isArray(data.wardrobe)||!Array.isArray(data.saved_outfits)))throw new Error('Invalid cloud style data.');
-      const rawWardrobe:unknown[] = data?.wardrobe ?? [];
-
-      const mapped: ClothingItem[] = rawWardrobe.flatMap((entry: any) => {
-        const category = CATEGORY_MAP[entry?.category];
-
-        if (!category || !entry?.id || !entry?.name || !entry?.color) {
-          return [];
-        }
-
-        return [{
-          id: String(entry.id),
-          name: String(entry.name),
-          category,
-          color: String(entry.color),
-          ...(normalizeGarmentPattern(entry.pattern)?{pattern:normalizeGarmentPattern(entry.pattern)}:{}),
-          ...(Array.isArray(entry.extraColors)&&entry.extraColors.length
-            ? { extraColors: entry.extraColors }
-            : {}),
-        }];
-      });
+      const parsed=readNativeStyleData(data);
+      const mapped=parsed.wardrobe.map(garment=>garment.item);
+      const photoUrls=await loadNativeWardrobePhotos(user.id,parsed.wardrobe.map(garment=>({id:garment.item.id,imageKey:garment.imageKey})));
+      if(!isCurrent())return;
 
       const { data: { user: latestUser }, error: latestAuthError } =
         await client.auth.getUser();
@@ -112,10 +91,9 @@ export default function OutfitsScreen() {
       if (latestAuthError) throw latestAuthError;
       if (!isCurrent() || latestUser?.id !== user.id || !latestUser.email_confirmed_at || owner.current!==user.id) return;
 
-      setWardrobe(mapped);
-      setRawFavourites(data?.saved_outfits??[]);
-      const candidate=data?.color_profile?.analysis?.season;
-      setSeason(candidate==='spring'||candidate==='summer'||candidate==='autumn'||candidate==='winter'?candidate:undefined);
+      setWardrobe(mapped);setPhotos(photoUrls);
+      setRawFavourites(parsed.savedOutfits);
+      setSeason(parsed.analysis?.season);
       setReady(Boolean(data));
       setError('');
     } catch {
@@ -138,7 +116,7 @@ export default function OutfitsScreen() {
       owner.current=next;
       loadVersion.current++;
       saveBusy.current=false;
-      setSaving(false);setReady(false);setUserId(next);setWardrobe([]);setRawFavourites([]);setSeason(undefined);setError('');setLoading(Boolean(next));
+      setSaving(false);setReady(false);setUserId(next);setWardrobe([]);setPhotos({});setRawFavourites([]);setSeason(undefined);setError('');setLoading(Boolean(next));
       if(timer!==undefined)clearTimeout(timer);
       if(next)timer=setTimeout(()=>{if(active)void loadData();},0);
     });
@@ -161,39 +139,8 @@ export default function OutfitsScreen() {
     finally{if(current()){saveBusy.current=false;setSaving(false);}}
   }
 
-  function renderOutfit(outfit: OutfitRecommendation, section='suggested') {
-    const saved = savedOutfits.some(
-      (entry) => entry.outfit.id === outfit.id,
-    );
-
-    return (
-      <View key={section+':'+outfit.id} style={styles.card}>
-        <Text style={styles.cardTitle}>
-          {outfit.items.map((item) => item.name + (item.pattern && PATTERN_LABELS[item.pattern] ? ' (' + PATTERN_LABELS[item.pattern] + ')' : '')).join(' · ')}
-        </Text>
-        <Text style={styles.body}>
-          {outfit.rating.toUpperCase()} · {outfit.score}/100
-        </Text>
-
-        {outfit.explanation.map((line, index) => (
-          <Text key={`${outfit.id}-${index}`} style={styles.body}>
-            {line}
-          </Text>
-        ))}
-
-        <Pressable
-          onPress={() => void toggleSaved(outfit)}
-          disabled={!ready||loading||saving}
-          accessibilityRole="button"
-          accessibilityState={{disabled:!ready||loading||saving}}
-          style={{ paddingVertical: 10, opacity:!ready||loading||saving ? .55:1 }}
-        >
-          <Text style={{ color: '#243B53', fontWeight: '600' }}>
-            {saved ? '★  Remove from favourites' : '☆  Save outfit'}
-          </Text>
-        </Pressable>
-      </View>
-    );
+  function renderOutfit(outfit:OutfitRecommendation,section='suggested'){
+    return <NativeOutfitCard key={section+':'+outfit.id} outfit={outfit} photos={photos} saved={savedOutfits.some(entry=>entry.outfit.id===outfit.id)} disabled={!ready||loading||saving} onToggle={()=>void toggleSaved(outfit)}/>;
   }
 
   return (
@@ -201,6 +148,8 @@ export default function OutfitsScreen() {
       eyebrow="Made for your wardrobe"
       title="Outfits"
       subtitle="Discover combinations from the clothes you already own."
+      onRefresh={userId&&!saving?()=>void loadData():undefined}
+      refreshing={Boolean(userId&&loading)}
     >
       {error ? <Text style={styles.body}>{error}</Text> : null}
 
@@ -224,11 +173,12 @@ export default function OutfitsScreen() {
           style={{ paddingVertical: 10 }}
         >
           <Text style={{ color: '#243B53', fontWeight: '600' }}>
-            ↻  Refresh outfits
+            Refresh outfits
           </Text>
         </Pressable>
       </View>
 
+      {!userId&&!loading&&<Pressable accessibilityRole="button" style={{minHeight:48,backgroundColor:'#243247',borderRadius:6,justifyContent:'center',alignItems:'center'}} onPress={()=>router.navigate('/(tabs)/account')}><Text style={{color:'#FFFFFF',fontWeight:'600'}}>Sign in</Text></Pressable>}
       {generatedOutfits.map(outfit=>renderOutfit(outfit))}
 
       <View style={styles.card}>

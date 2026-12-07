@@ -4,7 +4,6 @@ import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
-  AppState,
   Image,
   KeyboardAvoidingView,
   Modal,
@@ -17,6 +16,10 @@ import {
   View,
 } from 'react-native';
 import Screen from '../../components/Screen';
+import GarmentPhoto from '../../components/GarmentPhoto';
+import {loadNativeWardrobePhotos} from '../../lib/wardrobe-photos';
+import {useNativeStyleRefresh} from '../../lib/use-native-style-refresh';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import { supabase } from '../../lib/supabase';
 import { assertWardrobeItemCurrent, saveWardrobeMutation } from '../../lib/wardrobe-sync';
 import { WardrobeSyncConflict } from '@swatchwell/shared';
@@ -172,9 +175,6 @@ function serializeGarment(item:Garment) {
 export default function WardrobeScreen() {
   const router=useRouter();
   const rawWardrobe=useRef<unknown[]>([]);
-  const pendingRefresh=useRef(false);
-  const refreshBusy=useRef(true);
-  const requestRefresh=useRef<()=>void>(()=>{});
   const [accountEmail,setAccountEmail]=useState('');
   const [loadError,setLoadError]=useState(false);
   const loadVersion = useRef(0);
@@ -268,42 +268,7 @@ export default function WardrobeScreen() {
     };
   }, []);
 
-  useEffect(()=>{
-    refreshBusy.current=loading||modalVisible||saving||importing;
-    if(!refreshBusy.current&&pendingRefresh.current&&currentUserId)requestRefresh.current();
-  },[loading,modalVisible,saving,importing,currentUserId]);
-
-  useEffect(() => {
-    const client=supabase;
-    if (!currentUserId || !client) return;
-    let active=true;
-    let timer:ReturnType<typeof setTimeout>|null=null;
-    function request() {
-      if(!active||ownerRef.current!==currentUserId)return;
-      pendingRefresh.current=true;
-      if(refreshBusy.current||timer!==null)return;
-      timer=setTimeout(()=>{
-        timer=null;
-        if(!active||ownerRef.current!==currentUserId||refreshBusy.current)return;
-        pendingRefresh.current=false;
-        void loadItems();
-      },160);
-    }
-    requestRefresh.current=request;
-    const channel=client.channel(`mobile-wardrobe-${currentUserId}`)
-      .on('postgres_changes',{event:'INSERT',schema:'public',table:'user_style_data',filter:`user_id=eq.${currentUserId}`},request)
-      .on('postgres_changes',{event:'UPDATE',schema:'public',table:'user_style_data',filter:`user_id=eq.${currentUserId}`},request)
-      .subscribe(status=>{if(status==='SUBSCRIBED')request();});
-    const foreground=AppState.addEventListener('change',state=>{if(state==='active')request();});
-    return ()=>{
-      active=false;
-      pendingRefresh.current=false;
-      requestRefresh.current=()=>{};
-      if(timer!==null)clearTimeout(timer);
-      foreground.remove();
-      void client.removeChannel(channel);
-    };
-  },[currentUserId]);
+  useNativeStyleRefresh(currentUserId,loadItems,loading||modalVisible||saving||importing);
 
   async function loadItems() {
     const client = supabase;
@@ -312,13 +277,14 @@ export default function WardrobeScreen() {
 
     try {
       if (!client) throw new Error('Supabase is not configured.');
-      refreshBusy.current = true;
       readyRef.current = false;
       setWardrobeReady(false);
       setLoading(true);
       setLoadError(false);
 
-      const { data: { user }, error: userError } = await client.auth.getUser();
+      const {data:sessionData,error:sessionError}=await client.auth.getSession();
+      if(sessionError)throw sessionError;
+      const { data: { user }, error: userError } = sessionData.session?await client.auth.getUser():{data:{user:null},error:null};
       if (userError) throw userError;
       if (!isCurrent()) return;
 
@@ -363,23 +329,12 @@ export default function WardrobeScreen() {
       const stored:unknown[] = data?.wardrobe ?? [];
       const garments = normalizeStoredWardrobe(stored);
 
-      const urls: Record<string, string> = {};
-      await Promise.all(garments.map(async (item) => {
-        if (isRemovedWardrobePhoto(item.imageKey)) return;
-        const path = `${user.id}/${item.id}`;
-        const { data: signed, error: photoError } = await client.storage
-          .from('wardrobe-photos')
-          .createSignedUrl(path, 3600);
-
-        if (!photoError && signed?.signedUrl) {
-          urls[item.id] = signed.signedUrl;
-        }
-      }));
+      const urls=await loadNativeWardrobePhotos(user.id,garments);
 
       if (!isCurrent()) return;
 
       const { data: { user: latestUser } } = await client.auth.getUser();
-      if (!isCurrent() || latestUser?.id !== user.id) return;
+      if (!isCurrent() || latestUser?.id !== user.id || !latestUser.email_confirmed_at || ownerRef.current!==user.id) return;
 
       rawWardrobe.current=stored;
       setItems(garments);
@@ -668,8 +623,7 @@ export default function WardrobeScreen() {
         photoChanged=true;
       }
     } catch (error) {
-      console.error('Swatchwell garment photo upload failed:', error);
-      const message = error instanceof Error ? error.message : String(error);
+      const message = error instanceof Error ? error.message : 'The garment photo could not be uploaded.';
       if (ownerRef.current === expectedUserId) {
         Alert.alert('Photo upload failed', message);
         setSaving(false);
@@ -781,14 +735,16 @@ export default function WardrobeScreen() {
         eyebrow="Your collection"
         title="Wardrobe"
         subtitle="Your clothes, colours and combinations in one place."
+        onRefresh={currentUserId&&!saving&&!importing&&!modalVisible?()=>void loadItems():undefined}
+        refreshing={Boolean(currentUserId&&loading)}
       >
         {accountEmail!==''&&<View style={styles.syncRow}>
           <Text style={styles.syncAccount}>Signed in as {accountEmail}</Text>
-          <Pressable accessibilityRole="button" disabled={loading||saving||importing||modalVisible} onPress={()=>requestRefresh.current()} style={styles.syncButton}>
+          <Pressable accessibilityRole="button" disabled={loading||saving||importing||modalVisible} onPress={()=>void loadItems()} style={styles.syncButton}>
             <Text style={styles.syncButtonText}>{loading?'Refreshing…':'Refresh wardrobe'}</Text>
           </Pressable>
         </View>}
-        {loadError&&<Text accessibilityRole="alert" style={styles.syncError}>Your cloud wardrobe could not be loaded. Refresh and try again.</Text>}
+        {loadError&&<View style={styles.emptyCard}><Text accessibilityRole="alert" style={styles.syncError}>Your cloud wardrobe could not be loaded. {items.length?'Showing your last confirmed collection.':'Refresh and try again.'}</Text><Pressable accessibilityRole="button" style={styles.syncButton} disabled={loading||saving} onPress={()=>void loadItems()}><Text style={styles.syncButtonText}>Retry</Text></Pressable></View>}
         <View style={styles.statsRow}>
           <View style={styles.statCard}>
             <Text style={styles.statNumber}>{items.length}</Text>
@@ -809,7 +765,7 @@ export default function WardrobeScreen() {
         </View>
 
         <Pressable style={styles.addButton} disabled={loading || !currentUserId || !wardrobeReady || saving} onPress={openNewItem}>
-          <Text style={styles.addButtonText}>＋  Add garment</Text>
+          <Text style={styles.addButtonText}>+ Add garment</Text>
         </Pressable>
 
         <TextInput
@@ -848,7 +804,7 @@ export default function WardrobeScreen() {
           <Text style={styles.count}>{filteredItems.length} ITEMS</Text>
         </View>
 
-        {loading ? (
+        {loading&&items.length===0 ? (
           <Text style={styles.emptyText}>Loading wardrobe...</Text>
         ) : !currentUserId ? (
           <View style={styles.emptyCard}><Text style={styles.emptyTitle}>Sign in to your existing account</Text><Text style={styles.emptyText}>Use the same Swatchwell account to access your wardrobe on both websites and the app.</Text><Pressable style={styles.emptyButton} onPress={()=>router.navigate('/(tabs)/account')}><Text style={styles.emptyButtonText}>Sign in</Text></Pressable></View>
@@ -875,24 +831,16 @@ export default function WardrobeScreen() {
             {filteredItems.map((item) => (
               <Pressable
                 key={item.id}
-                style={styles.garmentCard}
+                style={({pressed})=>[styles.garmentCard,pressed&&styles.garmentPressed]}
+                accessibilityRole="button"
+                accessibilityLabel={'Edit '+item.name}
+                disabled={loading||saving||!wardrobeReady}
                 onPress={() => openEditItem(item)}
                 onLongPress={() => deleteItem(item)}
               >
-                {photoUrls[item.id] ? (
-                  <Image source={{ uri: photoUrls[item.id] }} style={styles.garmentImage} />
-                ) : (
-                  <View style={[styles.garmentImage, styles.imagePlaceholder]}>
-                    <View
-                      style={[
-                        styles.placeholderSwatch,
-                        { backgroundColor: item.color },
-                      ]}
-                    />
-                  </View>
-                )}
+                <GarmentPhoto url={photoUrls[item.id]} color={item.color} label={item.category} style={styles.garmentImage}/>
                 <View style={styles.garmentInfo}>
-                  <Text style={styles.garmentName} numberOfLines={1}>
+                  <Text style={styles.garmentName}>
                     {item.name}
                   </Text>
                   <Text style={styles.garmentCategory}>{item.category}{item.pattern ? ' · ' + PATTERN_LABELS[item.pattern] : ''}</Text>
@@ -927,6 +875,7 @@ export default function WardrobeScreen() {
         presentationStyle="pageSheet"
         onRequestClose={() => { if (!saving) closeModal(); }}
       >
+        <SafeAreaView style={styles.modalBackground} edges={['top','bottom','left','right']}>
         <KeyboardAvoidingView
           style={styles.modalBackground}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -1195,6 +1144,7 @@ export default function WardrobeScreen() {
             )}
           </ScrollView>
         </KeyboardAvoidingView>
+        </SafeAreaView>
       </Modal>
 
     </>
@@ -1295,9 +1245,10 @@ const styles = StyleSheet.create({
   grid: {
     gap: 12,
   },
+  garmentPressed:{backgroundColor:'#EEEAE2'},
   garmentCard: {
     backgroundColor: '#FFFEFA',
-    borderRadius: 16,
+    borderRadius: 10,
     padding: 11,
     borderWidth: 1,
     borderColor: '#ECE9E1',
@@ -1306,9 +1257,9 @@ const styles = StyleSheet.create({
     gap: 13,
   },
   garmentImage: {
-    width: 83,
-    height: 93,
-    borderRadius: 11,
+    width: 92,
+    height: 104,
+    borderRadius: 6,
   },
   imagePlaceholder: {
     backgroundColor: '#F0EEE7',
@@ -1323,7 +1274,7 @@ const styles = StyleSheet.create({
     borderColor: '#FFFFFF',
   },
   garmentInfo: {
-    flex: 1,
+    flex: 1,minWidth:0,
     gap: 4,
   },
   garmentName: {
@@ -1333,14 +1284,14 @@ const styles = StyleSheet.create({
   },
   garmentCategory: {
     color: '#77776F',
-    fontSize: 11,
+    fontSize: 12,
   },
   garmentBrand: {
     color: '#969184',
-    fontSize: 10,
+    fontSize: 11,
   },
   swatches: {
-    flexDirection: 'row',
+    flexDirection: 'row',flexWrap:'wrap',
     gap: 5,
     marginTop: 5,
   },
