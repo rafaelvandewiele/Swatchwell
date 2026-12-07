@@ -9,7 +9,7 @@ import {ChoiceGroup,NativeButton} from '../../components/NativeControls';
 import {CATEGORY_LABELS,sortNativeOutfitLayers} from '../../lib/native-style-data';
 import {loadNativeWeek,saveNativeWear,saveNativeWeek} from '../../lib/native-week-store';
 import {preserveLockedDays,recentWeeklyHistory,type RepeatWeeks} from '../../lib/native-week-model';
-import {secureWearEntryId} from '../../lib/native-wear-history';
+import {secureWearEntryId} from '../../lib/native-uuid';
 import {useNativePremiumResource} from '../../lib/use-native-premium-resource';
 
 const subtitle='Seven days of considered outfits, selected from the pieces you already own.';
