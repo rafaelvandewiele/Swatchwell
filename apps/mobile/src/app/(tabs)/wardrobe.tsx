@@ -1,5 +1,5 @@
 import { File } from 'expo-file-system';
-import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, normalizeImportedProduct, readProductImportError, productImportErrorCode, PRODUCT_IMPORT_MESSAGES, normalizeProductSourceUrl, IMPORT_RETAILER_NAMES, photoDimensionQuality, REMOVED_WARDROBE_PHOTO_KEY, isRemovedWardrobePhoto, type GarmentPattern } from '@swatchwell/shared';
+import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, normalizeImportedProduct, readProductImportError, productImportErrorCode, PRODUCT_IMPORT_MESSAGES, normalizeProductSourceUrl, normalizePrivateImportRequestUrl, suggestProductFromLink, IMPORT_RETAILER_NAMES, photoDimensionQuality, REMOVED_WARDROBE_PHOTO_KEY, isRemovedWardrobePhoto, type GarmentPattern } from '@swatchwell/shared';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -188,6 +188,7 @@ export default function WardrobeScreen() {
   const importVersion = useRef(0);
   const ownerRef = useRef<string | null>(null);
   const [productLink, setProductLink] = useState('');
+  const [privateUse, setPrivateUse] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importNotice, setImportNotice] = useState('');
   const [showRetailers, setShowRetailers] = useState(false);
@@ -401,6 +402,7 @@ export default function WardrobeScreen() {
     setImporting(false);
     setImportNotice('');
     setProductLink('');
+    setPrivateUse(false);
     setShowRetailers(false);
     setLocalPhotoInfo(null);
   }
@@ -426,27 +428,49 @@ export default function WardrobeScreen() {
     ]);
   }
 
+  function applyLinkHints(source:string) {
+    const hints=suggestProductFromLink(productLink);
+    setForm(previous=>{
+      if(previous.sourceUrl&&previous.sourceUrl!==source)return previous;
+      const blank=!previous.name.trim();
+      return {...previous,sourceUrl:source,
+        name:blank&&hints?hints.name:previous.name,
+        brand:previous.brand||hints?.brand||'',
+        category:blank&&previous.category===EMPTY_FORM.category&&hints?hints.category:previous.category,
+        color:blank&&previous.color===EMPTY_FORM.color&&!previous.extraColors.length?hints?.color??previous.color:previous.color,
+        pattern:previous.pattern||hints?.pattern||''
+      };
+    });
+    return hints?'Suggestions are based only on the text of the link, not on the shop page. Review all details and add a lawful photo.':
+      'Product link saved. No reliable garment details could be inferred from the link; enter them manually.';
+  }
+
   function keepProductLink() {
     if (!currentUserId || ownerRef.current !== currentUserId || !readyRef.current || loading || importing || saving) return;
     const source = normalizeProductSourceUrl(productLink);
-    if (!source || (form.sourceUrl && form.sourceUrl !== source)) return;
-    setForm(previous => ({ ...previous, sourceUrl: source }));
-    setImportNotice('Product link saved. Enter the garment details manually.');
+    if (!source) return;
+    if(form.sourceUrl&&form.sourceUrl!==source){setImportNotice('This link is different from the saved product link. Remove the saved link before importing another garment.');return;}
+    setImportNotice(applyLinkHints(source));
   }
 
   async function importProduct() {
     if (!supabase || !currentUserId || ownerRef.current !== currentUserId || !readyRef.current || loading || !productLink.trim() || importing || saving) return;
-    if (!normalizeProductSourceUrl(productLink)) {
+    const source=normalizeProductSourceUrl(productLink);
+    if (!source) {
       setImportNotice(PRODUCT_IMPORT_MESSAGES.invalid_url);
       return;
     }
+    const requestUrl=normalizePrivateImportRequestUrl(productLink);
+    if(!requestUrl){setImportNotice('This link contains an unrecognised product selector. Use local link details or open the original page.');return;}
+    if(!privateUse){setImportNotice(PRODUCT_IMPORT_MESSAGES.private_use_required);return;}
+    if(form.sourceUrl&&form.sourceUrl!==source){setImportNotice('This link is different from the saved product link. Remove the saved link before importing another garment.');return;}
     const owner = currentUserId;
     const generation = ++importVersion.current;
     const current = () => generation === importVersion.current && ownerRef.current === owner;
     setImporting(true);
     setImportNotice('');
     try {
-      const { data: raw, error } = await supabase.functions.invoke<unknown>('import-wardrobe-product', { body: { url: productLink.trim() } });
+      const { data: raw, error } = await supabase.functions.invoke<unknown>('import-wardrobe-product', { body: { url: requestUrl,purpose:"private-wardrobe-v1",privateUse:true,includePhoto:true } });
       if (error) throw new Error(await readProductImportError(error));
       const data = normalizeImportedProduct(raw);
       if (!data) throw new Error('import_failed');
@@ -463,7 +487,7 @@ export default function WardrobeScreen() {
         extraColors: colors.slice(1, 6),
         pattern: normalizeGarmentPattern(data.pattern) ?? '',
         sourceUrl: data.sourceUrl,
-        imageUri: photo ?? (previous.sourceUrl && previous.sourceUrl !== data.sourceUrl ? null : previous.imageUri),
+        imageUri: photo ?? (previous.sourceUrl === data.sourceUrl ? previous.imageUri : null),
       }));
       setImportNotice([
         'Review the imported details before saving. Colours and patterns are estimates.',
@@ -474,11 +498,9 @@ export default function WardrobeScreen() {
     } catch (error) {
       if (current()) {
         const code = productImportErrorCode(error instanceof Error ? error.message : '');
-        if (code === 'rights_not_verified') {
-          const source = normalizeProductSourceUrl(productLink);
-          if (source) setForm(previous => ({ ...previous, sourceUrl: previous.sourceUrl || source }));
-        }
-        setImportNotice(PRODUCT_IMPORT_MESSAGES[code]);
+        if (['rights_not_verified','unsupported_retailer','retailer_unavailable','not_a_product','import_unavailable','daily_limit','rate_limited'].includes(code))
+          setImportNotice(PRODUCT_IMPORT_MESSAGES[code]+' '+applyLinkHints(source));
+        else setImportNotice(PRODUCT_IMPORT_MESSAGES[code]);
       }
     } finally {
       if (current()) setImporting(false);
@@ -959,15 +981,23 @@ export default function WardrobeScreen() {
             {!editingId && (
               <>
                 <Text style={styles.fieldLabel}>IMPORT FROM A PRODUCT LINK</Text>
-                <TextInput style={styles.input} value={productLink} onChangeText={(value) => { setProductLink(value); setImportNotice(''); }}
+                <TextInput style={styles.input} value={productLink} onChangeText={(value) => { setProductLink(value); setPrivateUse(false); setImportNotice(''); }}
                   keyboardType="url" autoCapitalize="none" autoCorrect={false} editable={!importing && !saving} placeholder="https://…" />
-                <Pressable style={styles.addButton} disabled={!productLink.trim() || importing || saving || loading || !wardrobeReady} onPress={() => void importProduct()}>
-                  <Text style={styles.addButtonText}>{importing ? 'Importing product…' : 'Import product'}</Text>
+                <Pressable accessibilityRole="button" style={styles.addButton} disabled={!manualProductSource || importing || saving || loading || !wardrobeReady || (!!form.sourceUrl && form.sourceUrl !== manualProductSource)} onPress={keepProductLink}>
+                  <Text style={styles.addButtonText}>Use details from link only</Text>
                 </Pressable>
-                <Text style={styles.helperText}>Automatic shop imports are currently paused while usage rights are being reviewed. Keep the product link and add your own or authorised photo.</Text>
-                <Pressable accessibilityRole="button" disabled={!manualProductSource || importing || saving || loading || !wardrobeReady || (!!form.sourceUrl && form.sourceUrl !== manualProductSource)} onPress={keepProductLink}>
-                  <Text style={[styles.importSecondaryText, (!manualProductSource || importing || saving || loading || !wardrobeReady || (!!form.sourceUrl && form.sourceUrl !== manualProductSource)) && styles.importSecondaryDisabled]}>Keep link for manual entry</Text>
+                <Pressable accessibilityRole="checkbox" accessibilityState={{checked:privateUse,disabled:importing||saving}} disabled={importing||saving} onPress={()=>setPrivateUse(value=>!value)} style={{flexDirection:'row',alignItems:'center',gap:8}}>
+                  <View style={{width:18,height:18,borderWidth:1,borderColor:'#9A968A',borderRadius:3,alignItems:'center',justifyContent:'center'}}>
+                    {privateUse&&<View style={{width:10,height:10,borderRadius:1,backgroundColor:'#404A3D'}} />}
+                  </View>
+                  <Text style={[styles.helperText,{flex:1}]}>I am importing this garment for my own lawful private use.</Text>
                 </Pressable>
+                <Pressable accessibilityRole="button" disabled={!manualProductSource || !privateUse || importing || saving || loading || !wardrobeReady || (!!form.sourceUrl && form.sourceUrl !== manualProductSource)} onPress={() => void importProduct()}>
+                  <Text style={[styles.importSecondaryText,(!manualProductSource || !privateUse || importing || saving || loading || !wardrobeReady || (!!form.sourceUrl && form.sourceUrl !== manualProductSource)) && styles.importSecondaryDisabled]}>{importing ? 'Importing product…' : 'Import product'}</Text>
+                </Pressable>
+                <Text style={styles.helperText}>Paste a product link. Where automatic access is allowed, import its details and photo. Otherwise Swatchwell can suggest details from the link itself, without contacting the shop.</Text>
+                <Text style={styles.helperText}>Automatic shop imports are currently unavailable for unreviewed sources. Local link suggestions and manual photos remain available.</Text>
+
                 <Pressable accessibilityRole="button" accessibilityState={{expanded: showRetailers}} onPress={() => setShowRetailers(value => !value)}>
                   <Text style={styles.importSecondaryText}>Recognised shops ({IMPORT_RETAILER_NAMES.length}) {showRetailers ? '−' : '+'}</Text>
                 </Pressable>

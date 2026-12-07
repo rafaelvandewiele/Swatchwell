@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from "vitest";
-import {createReviewedRetailerAccess,reviewedRetailerAccess,responseReservesRights,type ReviewedRetailerGrant} from "./rights-policy";
+import {createReviewedRetailerAccess,reviewedRetailerAccess,responseReservesRights,pageReservesRights,type ReviewedRetailerGrant,type ReviewedRetailerScope} from "./rights-policy";
 import {retailerUrl} from "./product";
 import {fetchRetailerProduct,getRetailerResponse} from "./fetch-product";
 import {createImportHandler} from "./handler";
@@ -80,4 +80,63 @@ describe("source-specific rights gate",()=>{
     expect(await res.json()).toEqual({error:"rights_not_verified"});
     expect(mock.mock.calls.map(call=>call[0])).toEqual(["https://example.supabase.co/auth/v1/user"]);
   });
+});
+
+
+describe("reviewed private-import route scope",()=>{
+  const scope:ReviewedRetailerScope={
+    retailer:"dstrezzed",origin:"https://www.dstrezzed.com",
+    pathPattern:/^\/products\/[a-z0-9-]{3,100}$/,
+    purpose:"product-metadata",basis:"reviewed-facts",allowedQueryKeys:["variant"],
+    evidenceRef:"synthetic-review-only",validUntil:"2030-01-01T00:00:00Z"
+  };
+  const page=new URL("https://www.dstrezzed.com/products/blue-shirt?variant=123");
+  it("accepts only the independently reviewed route, origin, purpose and query keys",()=>{
+    const access=createReviewedRetailerAccess([],clock,[scope]);
+    expect(access("dstrezzed",page,"product-metadata")).toBe(true);
+    expect(access("dstrezzed",page,"wardrobe-photo")).toBe(false);
+    expect(access("other",page,"product-metadata")).toBe(false);
+    for(const url of ["https://dstrezzed.com/products/blue-shirt","https://www.dstrezzed.com/account","https://www.dstrezzed.com/products/blue%2fshirt","https://www.dstrezzed.com/products/blue-shirt?token=secret","https://www.dstrezzed.com/products/blue-shirt?variant=1&variant=2","https://www.dstrezzed.com/products/blue-shirt#x"])
+      expect(access("dstrezzed",new URL(url),"product-metadata")).toBe(false);
+  });
+  it("does not use a facts review to permit photo copying, expired or broad scopes",()=>{
+    const photo={...scope,purpose:"wardrobe-photo" as const};
+    expect(createReviewedRetailerAccess([],clock,[photo])("dstrezzed",page,"wardrobe-photo")).toBe(false);
+    for(const invalid of [{...scope,revoked:true},{...scope,validUntil:"2020-01-01"},{...scope,evidenceRef:""},{...scope,pathPattern:/^.*$/},{...scope,pathPattern:/products/}]){
+      expect(createReviewedRetailerAccess([],clock,[invalid])("dstrezzed",page,"product-metadata")).toBe(false);
+    }
+    expect(createReviewedRetailerAccess([],clock,[{...photo,basis:"reviewed-private-copy"}])("dstrezzed",page,"wardrobe-photo")).toBe(true);
+  });
+});
+
+
+describe("HTML rights signals",()=>{
+  it("stops automatic copying even when the image host itself has been reviewed",async()=>{
+    expect(pageReservesRights('<meta content="noimageai, noarchive" name="ROBOTS">')).toEqual({metadata:false,photo:true});
+    expect(pageReservesRights('<meta name="tdm-reservation" content="1">')).toEqual({metadata:true,photo:true});
+    expect(pageReservesRights('<meta name="robots" content="index, follow">')).toEqual({metadata:false,photo:false});
+    const body=await html().text();
+    const denied=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response('<meta content="noimageai" name="robots">'+body,{headers:{"content-type":"text/html"}}));
+    expect((await fetchRetailerProduct(target,denied,permit(grant(page,"product-metadata"),grant(photo,"wardrobe-photo")))).image).toBeNull();
+    expect(denied).toHaveBeenCalledTimes(1);
+    const reserved=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response('<meta name="tdm-reservation" content="1">'+body,{headers:{"content-type":"text/html"}}));
+    await expect(fetchRetailerProduct(target,reserved,permit(grant(page,"product-metadata")))).rejects.toThrow("rights_not_verified");
+    expect(reserved).toHaveBeenCalledTimes(1);
+  });
+});
+
+
+it("does not fetch an approved but different product or variant after a redirect",async()=>{
+  for(const changed of [page.replace("shirt.html","other.html"),page+"?variant=123"]){
+    const mock=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null,{status:302,headers:{location:changed}}));
+    await expect(fetchRetailerProduct(target,mock,permit(grant(page,"product-metadata"),grant(changed,"product-metadata")))).rejects.toThrow("not_a_product");
+    expect(mock).toHaveBeenCalledTimes(1);
+  }
+});
+it("respects photo restrictions exposed on the product HTML response headers",async()=>{
+  const body=await html().text();
+  const mock=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(body,{headers:{"content-type":"text/html","x-robots-tag":"noarchive"}}));
+  expect((await fetchRetailerProduct(target,mock,permit(grant(page,"product-metadata"),grant(photo,"wardrobe-photo")))).image).toBeNull();
+  expect(mock).toHaveBeenCalledTimes(1);
+  expect(mock.mock.calls[0][1]).toMatchObject({credentials:"omit",referrerPolicy:"no-referrer",redirect:"manual"});
 });

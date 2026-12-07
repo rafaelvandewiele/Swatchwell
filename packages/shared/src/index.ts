@@ -1,5 +1,6 @@
 import { normalizeProductSourceUrl } from "./product-source";
-export { normalizeProductSourceUrl } from "./product-source";
+export { normalizeProductSourceUrl, normalizePrivateImportRequestUrl } from "./product-source";
+export { suggestProductFromLink, type ProductLinkHints } from "./product-link-hints";
 export { IMPORT_RETAILER_NAMES } from "./retailer-directory";
 export { REMOVED_WARDROBE_PHOTO_KEY, isRemovedWardrobePhoto, scopedLegacyPhotoKeys, hasScopedLegacyPhoto, wardrobePhotoKeyAfterEdit } from "./wardrobe-photo";
 export { screenPhotoComposition, photoDimensionQuality, type PhotoComposition, type PhotoDimensionQuality } from "./photo-composition";
@@ -44,6 +45,7 @@ export interface ImportedProduct {
 }
 
 export const PRODUCT_IMPORT_MESSAGES = {
+  "private_use_required": "Confirm that this import is for your own lawful private use.",
   "daily_limit": "The daily import limit has been reached. You can still add clothes manually.",
   "rate_limited": "Too many import requests. Try again in a minute.",
   "rights_not_verified": "Automatic import is paused for this shop until usage rights are verified. Keep the product link and add your own or authorised photo.",
