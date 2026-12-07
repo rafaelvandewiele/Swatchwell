@@ -27,7 +27,8 @@ import DashboardStart from "./features/dashboard/DashboardStart";
 import { ROUTES, authHref, isPublicPage, isAuthPage, isDashboardPage, pageFromPath, postAuthDestination, readAuthLink, returnPathFromSearch, type Page } from "./lib/routes";
 import SettingsPage from "./features/settings/SettingsPage";
 import LegalPage from "./features/legal/LegalPage";
-import { supabase, initialAuthLink } from "./lib/supabase";
+import { supabase, initialAuthLink, accountDataClient } from "./lib/supabase";
+import { verifiedAccountToken } from "@swatchwell/shared";
 import { loadUserStyleData } from "./lib/user-style-data";
 import { reconcileSavedOutfits } from "./features/outfits/saved-outfits";
 import { useStyleDataRefresh } from "./lib/use-style-data-refresh";
@@ -280,11 +281,13 @@ function App() {
     const accountId = authenticatedUserId;
     if (!client || !accountId) return;
     try {
-      const { data: userData, error: authError } = await client.auth.getUser();
-      if (authError || userData.user?.id !== accountId || !userData.user.email_confirmed_at || authenticatedUserIdRef.current !== accountId) return;
-      const { data: profile, error: profileError } = await client.from("profiles").select("first_name,last_name").eq("id", accountId).maybeSingle();
-      if (profileError || !profile || authenticatedUserIdRef.current !== accountId) return;
-      await client.rpc("update_my_profile", { p_first_name: profile.first_name ?? "", p_last_name: profile.last_name ?? "", p_language: next });
+      const current=()=>authenticatedUserIdRef.current===accountId;
+      const token=await verifiedAccountToken(client.auth,accountId,current);
+      const scoped=accountDataClient(token);
+      const {data:profile,error:profileError}=await scoped.from("profiles").select("first_name,last_name").eq("id",accountId).maybeSingle();
+      if(profileError||!profile||!current())return;
+      const actionToken=await verifiedAccountToken(client.auth,accountId,current);
+      await accountDataClient(actionToken).rpc("update_my_profile",{p_first_name:profile.first_name??"",p_last_name:profile.last_name??"",p_language:next});
     } catch { /* A temporary profile error should not block reading the website. */ }
   }
 
@@ -742,7 +745,7 @@ function App() {
           </PremiumFeatureGate>
         )}
         {page === "Color analysis" && <ColorProfile />}
-        {page === "Settings" && <SettingsPage /> }
+        {page === "Settings" && <SettingsPage accountId={authenticatedUserId} /> }
         {page === "Confirm account deletion" && <SettingsPage confirmDeletion /> }
 
 
