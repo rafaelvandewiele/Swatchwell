@@ -56,16 +56,6 @@ export async function loadNativeGarmentWear(verified:Verified,accountId:string,c
 export type NativePlannerWearCommand=
   |{action:'planner_mark';entryId:string;itemIds:string[];name:string|null;wornOn:string}
   |{action:'planner_undo';wornOn:string};
-export function secureWearEntryId():string{
-  // IDs are generated with the device's secure random source. If that source
-  // is unavailable, do not fabricate one or submit a partial wear operation.
-  if(typeof globalThis.crypto?.randomUUID==='function')return globalThis.crypto.randomUUID();
-  if(typeof globalThis.crypto?.getRandomValues!=='function')throw new Error('Secure wear logging is unavailable on this device build.');
-  const bytes=globalThis.crypto.getRandomValues(new Uint8Array(16));
-  bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;
-  const hex=[...bytes].map(value=>value.toString(16).padStart(2,'0')).join('');
-  return hex.slice(0,8)+'-'+hex.slice(8,12)+'-'+hex.slice(12,16)+'-'+hex.slice(16,20)+'-'+hex.slice(20);
-}
 export function validateWearMutation(value:unknown,expectedRevision:number,entryId:string|null){
   if(!isRecord(value)||value.status!=='applied'||value.revision!==expectedRevision+1||value.entryId!==entryId||typeof value.legacyPreserved!=='boolean')throw new Error('Wear change could not be confirmed.');
   return {legacyPreserved:value.legacyPreserved};

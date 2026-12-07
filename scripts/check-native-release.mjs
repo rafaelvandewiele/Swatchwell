@@ -41,3 +41,14 @@ test('image-picker does not request camera or microphone access',()=>{
   assert.equal(picker[1].microphonePermission,false);
   assert.match(picker[1].photosPermission,/wardrobe/i);
 });
+
+test('native auth uses device-bound encrypted storage and secure UUIDs',()=>{
+  const plugin=app.plugins.find(value=>Array.isArray(value)&&value[0]==='expo-secure-store');
+  assert.equal(plugin?.[1]?.configureAndroidBackup,true);
+  assert.equal(pkg.dependencies['expo-crypto'],'~58.0.9');
+  assert.equal(pkg.dependencies['expo-secure-store'],'~58.0.3');
+  assert.match(read('src/lib/supabase.ts'),/storage: Platform\.OS === 'web' \? undefined : nativeSessionStorage/);
+  assert.match(read('src/lib/native-session-storage.ts'),/WHEN_UNLOCKED_THIS_DEVICE_ONLY/);
+  assert.match(read('src/lib/native-session-storage.ts'),/aesEncryptAsync/);
+  assert.match(read('src/lib/native-uuid.ts'),/import \{randomUUID\} from 'expo-crypto'/);
+});

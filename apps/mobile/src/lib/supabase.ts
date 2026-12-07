@@ -1,6 +1,6 @@
 import 'react-native-url-polyfill/auto'
 
-import AsyncStorage from '@react-native-async-storage/async-storage'
+import { nativeSessionStorage } from './native-session-storage'
 import { AppState, Platform } from 'react-native'
 import { createClient } from '@supabase/supabase-js'
 
@@ -15,7 +15,7 @@ export const isSupabaseConfigured = Boolean(
 export const supabase = isSupabaseConfigured
   ? createClient(supabaseUrl!, supabasePublishableKey!, {
       auth: {
-        storage: Platform.OS === 'web' ? undefined : AsyncStorage,
+        storage: Platform.OS === 'web' ? undefined : nativeSessionStorage,
         autoRefreshToken: true,
         persistSession: true,
         // Expo Router's explicit callback route performs the one PKCE exchange.
