@@ -6,6 +6,7 @@ import Screen,{styles as shared} from '../../components/Screen';
 import {ChoiceGroup,NativeButton} from '../../components/NativeControls';
 
 const description='Discover a considered palette, one garment at a time.';
+const progressSteps=['Starting piece','First colour','Shirt colour','Final colour','Complete'] as const;
 export default function CombinationsScreen(){
   return <NativePremiumGate feature="Colour combinations" description={description}>{accountId=><ColourWizard key={accountId}/>}</NativePremiumGate>;
 }
@@ -16,6 +17,7 @@ function ColourWizard(){
   const [shirt,setShirt]=useState<GarmentColour|null>(null);
   const [third,setThird]=useState<GarmentColour|null>(null);
   const [step,setStep]=useState(0);
+  const progressLabel='Step '+(step+1)+' of '+progressSteps.length+': '+progressSteps[step];
   const firstOptions=useMemo(()=>getFirstColourOptions(start),[start]);
   const shirtOptions=useMemo(()=>first?getMatchingShirtColours(start,first.hex):[],[start,first]);
   const thirdOptions=useMemo(()=>first&&shirt?getMatchingThirdColours(start,first.hex,shirt.hex):[],[start,first,shirt]);
@@ -31,8 +33,9 @@ function ColourWizard(){
     if(step===3)setThird(colour);
   }
   return <Screen eyebrow="Swatchwell Premium" title="Colours, in harmony." subtitle={description}>
-    <View style={styles.progress} accessibilityLabel={'Step '+Math.min(step+1,4)+' of 4'}>
-      {[0,1,2,3].map(index=><View key={index} style={[styles.segment,index<=step&&styles.activeSegment]}/>)}
+    <View style={styles.progress} accessible accessibilityRole="progressbar" accessibilityLabel="Colour combination progress"
+      accessibilityValue={{min:1,max:progressSteps.length,now:step+1,text:progressLabel}}>
+      {progressSteps.map((label,index)=><View key={label} accessible={false} style={[styles.segment,index<=step&&styles.activeSegment]}/>)}
     </View>
     <View style={[shared.card,styles.preview]}>
       <Text style={styles.kicker}>YOUR PALETTE</Text>
