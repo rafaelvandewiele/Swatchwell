@@ -1,5 +1,6 @@
+import { jpegFixture } from "./image-fixtures";
 import { describe, expect, it, vi } from "vitest";
-import { createImportHandler } from "./handler";
+import { createImportHandler as createWithRights } from "./handler";
 
 const projectUrl = "https://example.supabase.co";
 const userId = "11111111-2222-4333-8444-555555555555";
@@ -10,11 +11,11 @@ const quota = (value: boolean) => new Response(JSON.stringify(value));
 const html = () => new Response('<script type="application/ld+json">' + JSON.stringify({
   "@type": "Product", name: "Blue striped shirt", color: "Light blue / white", brand: "Example", image: "/front.jpg",
 }) + "</script>", { headers: { "content-type": "text/html" } });
-const photo = () => new Response(new Uint8Array([255,216,255,1,2]), { headers: { "content-type": "image/jpeg" } });
-function request(body: unknown = { url }, authorization = "Bearer test-user-token", method = "POST") {
+const photo = () => new Response(jpegFixture(), { headers: { "content-type": "image/jpeg" } });
+function request(body: unknown = { url, purpose:"private-wardrobe-v1",privateUse:true,includePhoto:true }, authorization = "Bearer test-user-token", method = "POST", origin = "https://swatchwell.veyca.dev") {
   return new Request("https://example.supabase.co/functions/v1/import-wardrobe-product", {
     method,
-    headers: { Authorization: authorization, Origin: "https://swatchwell.veyca.dev", "Content-Type": "application/json" },
+    headers: { Authorization: authorization, Origin: origin, "Content-Type": "application/json" },
     body: method === "POST" ? JSON.stringify(body) : undefined,
   });
 }
@@ -27,7 +28,7 @@ describe("wardrobe product import HTTP handler", () => {
     expect(response.headers.get("access-control-allow-origin")).toBe("https://swatchwell.veyca.dev");
     expect(await response.json()).toMatchObject({
       name: "Blue striped shirt", brand: "Example", colors: ["#A9C9E9","#FFFFFF"], category: "Shirts",
-      pattern: "striped", sourceUrl: url, image: { contentType: "image/jpeg", base64: "/9j/AQI=" },
+      pattern: "striped", sourceUrl: url, image: { contentType: "image/jpeg", base64: Buffer.from(jpegFixture()).toString("base64") },
     });
     expect(fetcher.mock.calls.map(call => call[0])).toEqual([projectUrl+"/auth/v1/user",projectUrl+"/rest/v1/rpc/reserve_wardrobe_import",url,"https://www.charlestyrwhitt.com/front.jpg"]);
     expect(new Headers(fetcher.mock.calls[0][1]?.headers).get("authorization")).toBe("Bearer test-user-token");
@@ -37,6 +38,18 @@ describe("wardrobe product import HTTP handler", () => {
       expect(new Headers(init?.headers).get("authorization")).toBeNull();
       expect(new Headers(init?.headers).get("apikey")).toBeNull();
     }
+  });
+  it("requires explicit private intent before quota and sends no photo requests in facts-only mode",async()=>{
+    const fetcher=vi.fn<typeof fetch>().mockResolvedValueOnce(auth()).mockResolvedValueOnce(auth()).mockResolvedValueOnce(quota(true)).mockResolvedValueOnce(html());
+    const handler=createImportHandler(config,fetcher);
+    let response=await handler(request({url,privateUse:true}));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({error:"private_use_required"});
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    response=await handler(request({url:url+"?utm_source=tracking&fbclid=secret",purpose:"private-wardrobe-v1",privateUse:true,includePhoto:false}));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({sourceUrl:url,image:null});
+    expect(fetcher.mock.calls.map(call=>call[0])).toEqual([projectUrl+"/auth/v1/user",projectUrl+"/auth/v1/user",projectUrl+"/rest/v1/rpc/reserve_wardrobe_import",url]);
   });
   it("blocks missing, invalid, unverified or anonymous identities before accessing external pages", async () => {
     const fetcher = vi.fn<typeof fetch>();
@@ -54,6 +67,8 @@ describe("wardrobe product import HTTP handler", () => {
     const handler = createImportHandler(config, fetcher);
     expect((await handler(request({url:""}))).status).toBe(400);
     expect((await handler(request({url:"https://127.0.0.1/"}))).status).toBe(400);
+    expect((await handler(request({url:url+"?colour_code=123",purpose:"private-wardrobe-v1",privateUse:true}))).status).toBe(400);
+    expect((await handler(request({url:url+"?token=secret",purpose:"private-wardrobe-v1",privateUse:true}))).status).toBe(400);
     expect((await handler(request({url:"https://www.charlestyrwhitt.com/"+ "a".repeat(4096)}))).status).toBe(400);
     expect(fetcher.mock.calls.every(call => call[0]===projectUrl+"/auth/v1/user")).toBe(true);
   });
@@ -71,10 +86,20 @@ describe("wardrobe product import HTTP handler", () => {
   it("handles preflight and retailer unavailability without exposing credentials or raw HTML", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(auth()).mockResolvedValueOnce(quota(true)).mockResolvedValueOnce(new Response("private response", {status:403}));
     const handler = createImportHandler(config, fetcher);
-    expect((await handler(request(undefined, "", "OPTIONS"))).status).toBe(204);
+    for (const origin of ["https://swatchwell.app","https://swatchwell.veyca.dev"]) {
+      const preflight = await handler(request(undefined, "", "OPTIONS", origin));
+      expect(preflight.status).toBe(204);
+      expect(preflight.headers.get("access-control-allow-origin")).toBe(origin);
+    }
+    const foreign = await handler(request(undefined, "", "OPTIONS", "https://swatchwell.app.attacker.invalid"));
+    expect(foreign.headers.get("access-control-allow-origin")).not.toBe("https://swatchwell.app.attacker.invalid");
     expect(fetcher).not.toHaveBeenCalled();
     const response = await handler(request());
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({error:"retailer_unavailable"});
   });
 });
+
+
+// Synthetic local fixtures only. The production index never passes this permission.
+function createImportHandler(config:Parameters<typeof createWithRights>[0],fetcher:typeof fetch){return createWithRights(config,fetcher,()=>true);}

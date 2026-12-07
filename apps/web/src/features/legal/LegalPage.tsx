@@ -1,4 +1,5 @@
 import { useI18n } from "../../lib/i18n";
+import { Icon } from "../../components/Icon";
 import { LEGAL_LINKS, getLegalDocument, type LegalKind } from "./legal-copy";
 import { LEGAL_DETAILS, legalFieldLabel, legalReady, operatorFields, type LegalField } from "./operator-details";
 import "./LegalPage.css";
@@ -79,7 +80,7 @@ export default function LegalPage({kind}:{kind:LegalKind}){
   const c=ui[language],doc=getLegalDocument(kind,language);
   const fields=[...operatorFields,...extraFields[kind]];
   return <article className="site-container legal-document">
-    <header className="legal-document-header"><a className="site-text-link" href="/">← {c.back}</a><span className="site-kicker">SWATCHWELL / LEGAL</span><h1>{doc.title}</h1><p>{doc.intro}</p>
+    <header className="legal-document-header"><a className="site-text-link" href="/"><Icon name="arrow-left"/> {c.back}</a><span className="site-kicker">SWATCHWELL / LEGAL</span><h1>{doc.title}</h1><p>{doc.intro}</p>
       {!legalReady()?<div className="legal-draft" role="note"><strong>{c.draft}</strong><p>{c.draftBody}</p></div>:<small>{c.date}: {LEGAL_DETAILS.effectiveDate}</small>}
     </header>
     <div className="legal-document-layout">
@@ -93,6 +94,6 @@ export default function LegalPage({kind}:{kind:LegalKind}){
         </div>
       </div>
     </div>
-    <nav className="legal-related" aria-label={c.other}><h2>{c.other}</h2>{LEGAL_LINKS.filter(link=>link.kind!==kind).map(link=><a key={link.kind} href={link.href}>{getLegalDocument(link.kind,language).title} ↗</a>)}</nav>
+    <nav className="legal-related" aria-label={c.other}><h2>{c.other}</h2>{LEGAL_LINKS.filter(link=>link.kind!==kind).map(link=><a key={link.kind} href={link.href}>{getLegalDocument(link.kind,language).title} <Icon name="arrow-up-right"/></a>)}</nav>
   </article>;
 }

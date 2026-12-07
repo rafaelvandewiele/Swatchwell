@@ -1,104 +1,228 @@
+# Baseline browser protections for all Pages static responses.
+# The strict candidate is report-only until browser and integration checks pass.
+# No remote CSP report collector: reports may contain personal URL information.
 /*
-  Referrer-Policy: same-origin
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Permissions-Policy: geolocation=(), microphone=(), usb=(), document-domain=()
+  Content-Security-Policy: base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'
+  Content-Security-Policy-Report-Only: default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https://uafuoobiouxscsqkkcep.supabase.co wss://uafuoobiouxscsqkkcep.supabase.co; frame-src 'none'; worker-src 'self' blob:; manifest-src 'self'; media-src 'self' blob:
 
+# Legacy authentication callbacks may land on the root. Do not retain HTML.
+/
+  Cache-Control: no-store
+
+/index.html
+  Cache-Control: no-store
+
+# Do not index the Pages origin or branch previews. The custom production
+# domain remains indexable on public routes.
+https://swatchwell.pages.dev/*
+  X-Robots-Tag: noindex, nofollow
+
+https://:version.swatchwell.pages.dev/*
+  X-Robots-Tag: noindex, nofollow
+
+# Account and application routes, including trailing slashes.
 /dashboard
   X-Robots-Tag: noindex, nofollow
-  Referrer-Policy: no-referrer
+  Cache-Control: no-store
+
+/dashboard/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
 
 /wardrobe
   X-Robots-Tag: noindex, nofollow
-  Referrer-Policy: no-referrer
+  Cache-Control: no-store
+
+/wardrobe/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
 
 /color-analysis
   X-Robots-Tag: noindex, nofollow
-  Referrer-Policy: no-referrer
+  Cache-Control: no-store
+
+/color-analysis/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
 
 /outfits
   X-Robots-Tag: noindex, nofollow
-  Referrer-Policy: no-referrer
+  Cache-Control: no-store
+
+/outfits/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
 
 /weekly-planner
   X-Robots-Tag: noindex, nofollow
-  Referrer-Policy: no-referrer
+  Cache-Control: no-store
+
+/weekly-planner/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
 
 /wardrobe-insights
   X-Robots-Tag: noindex, nofollow
-  Referrer-Policy: no-referrer
+  Cache-Control: no-store
+
+/wardrobe-insights/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
 
 /travel-capsule
   X-Robots-Tag: noindex, nofollow
-  Referrer-Policy: no-referrer
+  Cache-Control: no-store
+
+/travel-capsule/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
 
 /outfit-history
   X-Robots-Tag: noindex, nofollow
-  Referrer-Policy: no-referrer
+  Cache-Control: no-store
+
+/outfit-history/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
 
 /colour-combinations
   X-Robots-Tag: noindex, nofollow
-  Referrer-Policy: no-referrer
+  Cache-Control: no-store
+
+/colour-combinations/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
 
 /settings
   X-Robots-Tag: noindex, nofollow
-  Referrer-Policy: no-referrer
+  Cache-Control: no-store
+
+/settings/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
 
 /login
   X-Robots-Tag: noindex, nofollow
-  Referrer-Policy: no-referrer
+  Cache-Control: no-store
+
+/login/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
 
 /register
   X-Robots-Tag: noindex, nofollow
-  Referrer-Policy: no-referrer
+  Cache-Control: no-store
+
+/register/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
 
 /forgot-password
   X-Robots-Tag: noindex, nofollow
-  Referrer-Policy: no-referrer
+  Cache-Control: no-store
+
+/forgot-password/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
 
 /account
   X-Robots-Tag: noindex, nofollow
-  Referrer-Policy: no-referrer
+  Cache-Control: no-store
+
+/account/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+
+/auth
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
 
 /auth/*
   X-Robots-Tag: noindex, nofollow
-  Referrer-Policy: no-referrer
+  Cache-Control: no-store
+
+/account-deletion
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
 
 /account-deletion/*
   X-Robots-Tag: noindex, nofollow
-  Referrer-Policy: no-referrer
+  Cache-Control: no-store
 
 /shopping-check
   X-Robots-Tag: noindex, nofollow
-  Referrer-Policy: no-referrer
+  Cache-Control: no-store
+
+/shopping-check/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
 
 /style-profiles
   X-Robots-Tag: noindex, nofollow
-  Referrer-Policy: no-referrer
+  Cache-Control: no-store
 
-# Legal review drafts must not be indexed before operator approval.
+/style-profiles/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+
+# Legal policy drafts are not approved for indexing or shared caching.
 /privacy
   X-Robots-Tag: noindex, nofollow
-  Referrer-Policy: no-referrer
+  Cache-Control: no-store
+
+/privacy/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
 
 /terms
   X-Robots-Tag: noindex, nofollow
-  Referrer-Policy: no-referrer
+  Cache-Control: no-store
+
+/terms/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
 
 /cookies
   X-Robots-Tag: noindex, nofollow
-  Referrer-Policy: no-referrer
+  Cache-Control: no-store
+
+/cookies/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
 
 /subscription-policy
   X-Robots-Tag: noindex, nofollow
-  Referrer-Policy: no-referrer
+  Cache-Control: no-store
+
+/subscription-policy/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
 
 /acceptable-use
   X-Robots-Tag: noindex, nofollow
-  Referrer-Policy: no-referrer
+  Cache-Control: no-store
+
+/acceptable-use/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
 
 /legal-notice
   X-Robots-Tag: noindex, nofollow
-  Referrer-Policy: no-referrer
+  Cache-Control: no-store
 
+/legal-notice/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+
+# A withdrawal declaration is never an indexed or cached page.
 /withdraw
   X-Robots-Tag: noindex, nofollow
-  Referrer-Policy: no-referrer
+  Cache-Control: no-store
+
+/withdraw/*
+  X-Robots-Tag: noindex, nofollow
   Cache-Control: no-store

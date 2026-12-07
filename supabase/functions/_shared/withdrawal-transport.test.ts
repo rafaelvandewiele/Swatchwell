@@ -1,0 +1,30 @@
+import { describe,it,expect,vi } from "vitest";
+import { withdrawalCorsHeaders,submitPublicWithdrawal } from "./withdrawal-transport.mjs";
+describe("withdrawal transport",()=>{
+  it("allows both exact production origins and only an explicit loopback test origin",()=>{
+    for(const origin of ["https://swatchwell.app","https://swatchwell.veyca.dev"])expect(withdrawalCorsHeaders(origin)?.["Access-Control-Allow-Origin"]).toBe(origin);
+    for(const origin of ["null","https://swatchwell.app.attacker.invalid","http://swatchwell.app","https://other.invalid","http://localhost:5173"])expect(withdrawalCorsHeaders(origin)).toBeNull();
+    expect(withdrawalCorsHeaders("http://localhost:5173","http://localhost:5173")?.["Access-Control-Allow-Origin"]).toBe("http://localhost:5173");
+    expect(withdrawalCorsHeaders("https://other.invalid","https://other.invalid")).toBeNull();
+    expect(withdrawalCorsHeaders("")?.["Access-Control-Allow-Origin"]).toBeUndefined();
+  });
+  it("submits without an account token, cookies or redirects",async()=>{
+    const payload={id:"synthetic"};
+    const request=vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({id:payload.id}),{status:200}));
+    expect(await submitPublicWithdrawal("https://project.supabase.co","sb_publishable_fixture",payload,request)).toEqual({id:payload.id});
+    const [url,init]=request.mock.calls[0];
+    expect(String(url)).toBe("https://project.supabase.co/functions/v1/submit-withdrawal");
+    expect(init).toMatchObject({method:"POST",credentials:"omit",cache:"no-store",redirect:"error",body:JSON.stringify(payload)});
+    expect(new Headers(init?.headers).get("apikey")).toBe("sb_publishable_fixture");
+    expect(new Headers(init?.headers).has("Authorization")).toBe(false);
+  });
+  it("rejects unsafe configuration and non-success responses",async()=>{
+    const request=vi.fn<typeof fetch>();
+    for(const base of ["http://external.invalid","https://user:pass@project.supabase.co","https://project.supabase.co/another-path","https://project.supabase.co/?x=1"])
+      await expect(submitPublicWithdrawal(base,"sb_publishable_fixture",{},request)).rejects.toThrow();
+    for(const key of ["","sb_secret_fixture"])await expect(submitPublicWithdrawal("https://project.supabase.co",key,{},request)).rejects.toThrow();
+    expect(request).not.toHaveBeenCalled();
+    request.mockResolvedValue(new Response("unavailable",{status:503}));
+    await expect(submitPublicWithdrawal("https://project.supabase.co","sb_publishable_fixture",{},request)).rejects.toThrow("not confirmed");
+  });
+});

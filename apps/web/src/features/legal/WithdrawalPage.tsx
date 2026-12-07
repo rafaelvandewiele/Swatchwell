@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useI18n } from "../../lib/i18n";
-import { supabase } from "../../lib/supabase";
+import { supabase, accountDataClient, isSupabaseConfigured } from "../../lib/supabase";
+import { verifiedAccountToken } from "@swatchwell/shared";
+import { submitPublicWithdrawal } from "../../../../../supabase/functions/_shared/withdrawal-transport.mjs";
 import { withdrawalCopy, validateWithdrawal, receiptText, type WithdrawalPayload } from "../../../../../supabase/functions/_shared/withdrawal.mjs";
 import "./WithdrawalPage.css";
 
@@ -16,45 +18,59 @@ function verifiedReceipt(value:unknown,expected:string):Receipt|null{
   return r.id===expected&&typeof r.submittedAt==="string"&&Number.isFinite(Date.parse(r.submittedAt))&&
     (r.acknowledgement==="accepted"||r.acknowledgement==="pending")?{id:expected,submittedAt:r.submittedAt,acknowledgement:r.acknowledgement}:null;
 }
-export default function WithdrawalPage({signedIn}:{signedIn:boolean}){
+export default function WithdrawalPage({accountId}:{accountId:string|null}){
   const {language}=useI18n(),c=withdrawalCopy[language];
   const [name,setName]=useState(""),[contract,setContract]=useState(""),[email,setEmail]=useState("");
   const [payload,setPayload]=useState<WithdrawalPayload|null>(null),[receipt,setReceipt]=useState<Receipt|null>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState(""),[accountNotice,setAccountNotice]=useState("");
   const busyRef=useRef(false),mounted=useRef(true),formRef=useRef<HTMLFormElement>(null),heading=useRef<HTMLHeadingElement>(null);
-  const accountVersion=useRef(0);
+  const accountVersion=useRef(0),prefillOwner=useRef<string|null>(null),submitStarted=useRef(false);
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;accountVersion.current++;};},[]);
   useEffect(()=>{if(payload||receipt)heading.current?.focus();},[payload,receipt]);
+  useEffect(()=>{
+    accountVersion.current++;
+    // Do not display another account's unsubmitted autofilled information.
+    // Once submission may have reached the server, keep the same declaration
+    // and request ID so an uncertain response can be retried idempotently.
+    if(prefillOwner.current&&prefillOwner.current!==accountId&&!submitStarted.current){
+      prefillOwner.current=null;setName("");setContract("");setEmail("");setPayload(null);setError("");setAccountNotice("");
+    }
+  },[accountId]);
   // Explicit optional prefill, with no login prerequisite and no account data
   // disclosed by the public withdrawal endpoint.
   async function fillAccount(){
-    if(!supabase||busyRef.current||payload)return;
-    const generation=++accountVersion.current;setAccountNotice("");
+    const client=supabase,expected=accountId;
+    if(!client||!expected||busyRef.current||payload)return;
+    const generation=++accountVersion.current;
+    const current=()=>mounted.current&&generation===accountVersion.current;
+    setAccountNotice("");
     try{
-      const {data:{user},error:authError}=await supabase.auth.getUser();
-      if(authError||!user?.email_confirmed_at||!user.email)throw new Error();
-      const {data:profile,error:profileError}=await supabase.from("profiles").select("first_name,last_name").eq("id",user.id).maybeSingle();
-      const {data:latest}=await supabase.auth.getSession();
-      if(!mounted.current||generation!==accountVersion.current)return;
-      if(profileError||latest.session?.user.id!==user.id)throw new Error();
-      setName([profile?.first_name,profile?.last_name].filter(Boolean).join(" "));
+      const token=await verifiedAccountToken(client.auth,expected,current);
+      const {data:{user},error:authError}=await client.auth.getUser(token);
+      if(authError||user?.id!==expected||!user.email||!current())throw new Error();
+      const {data:profile,error:profileError}=await accountDataClient(token).from("profiles").select("first_name,last_name").eq("id",expected).maybeSingle();
+      if(profileError||!profile)throw new Error();
+      await verifiedAccountToken(client.auth,expected,current);
+      if(!current())return;
+      prefillOwner.current=expected;
+      setName([profile.first_name,profile.last_name].filter(Boolean).join(" "));
       setContract(user.email);setEmail(user.email);
-    }catch{if(mounted.current&&generation===accountVersion.current)setAccountNotice(c.accountUnavailable);}
+    }catch{if(current())setAccountNotice(c.accountUnavailable);}
   }
   function review(event:FormEvent){
     event.preventDefault();accountVersion.current++;setError("");
-    if(!withdrawalEnabled||!supabase)return;
+    if(!withdrawalEnabled||!isSupabaseConfigured)return;
     const value=validateWithdrawal({id:crypto.randomUUID(),language,name,contract,email,confirmed:true});
     if(!value){setError(c.invalid);return;}
     setPayload(value);
   }
   async function submit(){
-    if(!payload||!supabase||!withdrawalEnabled||busyRef.current)return;
-    busyRef.current=true;setBusy(true);setError("");
+    if(!payload||!isSupabaseConfigured||!withdrawalEnabled||busyRef.current)return;
+    submitStarted.current=true;busyRef.current=true;setBusy(true);setError("");
     try{
-      const {data,error:invokeError}=await supabase.functions.invoke("submit-withdrawal",{body:payload});
+      const data=await submitPublicWithdrawal(import.meta.env.VITE_SUPABASE_URL,import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,payload);
       const verified=verifiedReceipt(data,payload.id);
-      if(invokeError||!verified)throw new Error();
+      if(!verified)throw new Error();
       if(receipt&&receipt.submittedAt!==verified.submittedAt)throw new Error();
       if(mounted.current)setReceipt(verified);
     }catch{if(mounted.current)setError(c.error);}
@@ -70,7 +86,7 @@ export default function WithdrawalPage({signedIn}:{signedIn:boolean}){
   const declaration=payload?withdrawalCopy[payload.language]:c;
   return <section className="site-container withdrawal-page">
     <span className="site-kicker">SWATCHWELL / PREMIUM</span><h1>{c.title}</h1><p>{c.intro}</p>
-    {!withdrawalEnabled||!supabase?<div className="withdrawal-panel" role="note">{c.draft}</div>:<>
+    {!withdrawalEnabled||!isSupabaseConfigured?<div className="withdrawal-panel" role="note">{c.draft}</div>:<>
       {receipt&&payload?<div className="withdrawal-panel" aria-live="polite">
         <h2 tabIndex={-1} ref={heading}>{declaration.received}</h2><p>{receipt.acknowledgement==="accepted"?declaration.sent:declaration.pending}</p>
         <dl><dt>{declaration.ref}</dt><dd>{receipt.id}</dd><dt>{declaration.time}</dt><dd>{new Date(receipt.submittedAt).toISOString()}</dd></dl>
@@ -81,7 +97,7 @@ export default function WithdrawalPage({signedIn}:{signedIn:boolean}){
         <dl><dt>{declaration.name}</dt><dd>{payload.name}</dd><dt>{declaration.contract}</dt><dd>{payload.contract}</dd><dt>{declaration.email}</dt><dd>{payload.email}</dd></dl>
         <div className="withdrawal-actions"><button type="button" className="site-button" disabled={busy} onClick={()=>void submit()}>{busy?declaration.busy:declaration.confirm}</button><button type="button" className="site-button site-button-secondary" disabled={busy||!!error} onClick={()=>setPayload(null)}>{declaration.back}</button></div>
       </div>:<form className="withdrawal-panel" ref={formRef} onSubmit={review}>
-        {signedIn&&<button type="button" className="site-button site-button-secondary" onClick={()=>void fillAccount()}>{c.useAccount}</button>}
+        {accountId&&<button type="button" className="site-button site-button-secondary" onClick={()=>void fillAccount()}>{c.useAccount}</button>}
         {accountNotice&&<p role="status">{accountNotice}</p>}
         <label>{c.name}<input required maxLength={120} autoComplete="name" value={name} onChange={e=>{accountVersion.current++;setName(e.target.value)}}/></label>
         <label>{c.contract}<input required maxLength={200} aria-describedby="withdrawal-hint" value={contract} onChange={e=>{accountVersion.current++;setContract(e.target.value)}}/></label><small id="withdrawal-hint">{c.hint}</small>

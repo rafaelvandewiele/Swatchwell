@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Platform, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 interface ScreenProps {
   eyebrow?: string;
@@ -7,6 +7,8 @@ interface ScreenProps {
   title: string;
   subtitle?: string;
   children: ReactNode;
+  refreshing?: boolean;
+  onRefresh?: () => void;
 }
 
 export default function Screen({
@@ -15,12 +17,18 @@ export default function Screen({
   title,
   subtitle,
   children,
+  refreshing = false,
+  onRefresh,
 }: ScreenProps) {
   return (
     <ScrollView
       style={styles.background}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      contentInsetAdjustmentBehavior="never"
+      keyboardDismissMode="on-drag"
+      refreshControl={onRefresh?<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#243247" colors={["#243247"]}/>:undefined}
     >
       <View style={styles.header}>
         {showBrandLogo ? (
@@ -32,7 +40,7 @@ export default function Screen({
           />
         ) : null}
         {eyebrow ? <Text style={styles.eyebrow}>{eyebrow.toUpperCase()}</Text> : null}
-        <Text style={styles.title}>{title}</Text>
+        <Text accessibilityRole="header" style={styles.title}>{title}</Text>
         {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
       </View>
       {children}
@@ -46,10 +54,11 @@ export const styles = StyleSheet.create({
     backgroundColor: '#F7F6F1',
   },
   content: {
-    paddingHorizontal: 23,
-    paddingTop: 66,
-    paddingBottom: 36,
-    gap: 24,
+    width:'100%',maxWidth:720,alignSelf:'center',
+    paddingHorizontal: 20,
+    paddingTop: 28,
+    paddingBottom: 40,
+    gap: 20,
   },
   header: {
     gap: 8,
@@ -61,25 +70,26 @@ export const styles = StyleSheet.create({
     marginBottom: 5,
   },
   eyebrow: {
-    color: '#8B887D',
+    color: '#756B5C',
     fontSize: 10,
     fontWeight: '700',
     letterSpacing: 2.2,
   },
   title: {
     color: '#243B53',
-    fontSize: 34,
-    fontWeight: '600',
+    fontSize: 36,
+    fontFamily: Platform.select({ios:'Georgia',android:'serif',default:'Georgia'}),
+    fontWeight: '400',
     letterSpacing: -1.2,
   },
   subtitle: {
-    color: '#77776F',
+    color: '#696B64',
     fontSize: 14,
     lineHeight: 21,
   },
   card: {
     backgroundColor: '#FFFEFA',
-    borderRadius: 18,
+    borderRadius: 10,
     padding: 20,
     borderWidth: 1,
     borderColor: '#ECE9E1',
@@ -91,8 +101,8 @@ export const styles = StyleSheet.create({
     fontWeight: '600',
   },
   body: {
-    color: '#77776F',
-    fontSize: 13,
-    lineHeight: 20,
+    color: '#696B64',
+    fontSize: 14,
+    lineHeight: 21,
   },
 });

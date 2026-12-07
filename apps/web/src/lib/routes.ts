@@ -1,5 +1,5 @@
-// Public site and application share the existing origin so email callbacks,
-// stored sessions and Stripe return links continue to work.
+// Use relative routes: public site and application share either approved production
+// origin. Authentication callbacks and billing returns must preserve the initiating origin.
 export const ROUTES = {
   "Home": "/",
   "Product": "/product",

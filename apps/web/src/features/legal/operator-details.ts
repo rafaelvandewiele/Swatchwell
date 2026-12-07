@@ -2,12 +2,13 @@ import type { Language } from "../../lib/i18n";
 import { localized } from "./legal-copy";
 
 // The authorised operator fills and verifies these values. Do not guess.
-export const LEGAL_DETAILS: Record<"name"|"address"|"enterpriseNumber"|"vatNumber"|"email"|"phone"|"privacyContact"|"effectiveDate"|"regions"|"transfers"|"retention"|"deviceStorage"|"withdrawalFunction"|"tax",string> = {
-  "name": "",
-  "address": "",
+export const LEGAL_DETAILS: Record<"name"|"legalForm"|"address"|"enterpriseNumber"|"vatNumber"|"email"|"phone"|"privacyContact"|"effectiveDate"|"regions"|"transfers"|"retention"|"deviceStorage"|"withdrawalFunction"|"tax",string> = {
+  "name": "Rafael Van de Wiele",
+  "legalForm": "",
+  "address": "Stas de Richellelaan 27, 9820 Merelbeke-Melle, Belgium",
   "enterpriseNumber": "",
   "vatNumber": "",
-  "email": "",
+  "email": "swatchwell@veyca.dev",
   "phone": "",
   "privacyContact": "",
   "effectiveDate": "",
@@ -21,11 +22,12 @@ export const LEGAL_DETAILS: Record<"name"|"address"|"enterpriseNumber"|"vatNumbe
 export type LegalField=keyof typeof LEGAL_DETAILS;
 const labels={
   "name": [
-    "Legal name and legal form",
-    "Juridische naam en rechtsvorm",
-    "Nom légal et forme juridique",
-    "Rechtsname und Rechtsform"
+    "Legal name",
+    "Juridische naam",
+    "Nom légal",
+    "Rechtsname"
   ],
+  "legalForm": ["Legal form","Rechtsvorm","Forme juridique","Rechtsform"],
   "address": [
     "Establishment / registered address",
     "Vestigingsadres / maatschappelijke zetel",
@@ -105,7 +107,7 @@ const labels={
     "Geprüfter Gesamtpreis / Steuerbehandlung"
   ]
 } as const;
-export const operatorFields=["name","address","enterpriseNumber","vatNumber","email","phone"] as const satisfies readonly LegalField[];
+export const operatorFields=["name","legalForm","address","enterpriseNumber","vatNumber","email","phone"] as const satisfies readonly LegalField[];
 export function legalFieldLabel(key:LegalField,language:Language):string{return localized(labels[key],language);}
 export const LEGAL_REVIEW_COMPLETE=false;
 // Flip only after docs/legal-release-checklist.md is completed and approved.
