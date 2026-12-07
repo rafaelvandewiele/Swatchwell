@@ -53,13 +53,13 @@ describe("product metadata", () => {
     expect(product?.imageUrls).toEqual(["https://www.charlestyrwhitt.com/images/FOH0004LBU/FOH0004LBU_FRONT.jpg"]);
     expect(parseProduct('<title>Blue shirt</title><img src="/images/FOH0001RED_FRONT.jpg">', page)).toBeNull();
   });
-  it("uses the full garment from the same article instead of the retailer's collar-detail metadata", () => {
+  it("prefers an isolated folded garment over a model-front photo of the same article, excluding details", () => {
     const page = new URL("https://www.charlestyrwhitt.com/eu/en_IE/shirt/FOH0004LBU.html");
     const collar = "/on/demandware.static/-/Sites-ctshirts-master/default/dw81239d17/FOH/FOH0004LBU/FOH0004LBU_COLLAR_DETAIL_01.jpg";
     const front = "/dw/image/v2/AAWJ_PRD/on/demandware.static/-/Sites-ctshirts-master/default/dwd891b9bf/FOH/FOH0004LBU/FOH0004LBU_MODEL_FRONT_02.jpg?sh=1200&sw=960";
     const folded = "/FOH/FOH0004LBU/FOH0004LBU_FOLDED_04.jpg";
     const html = '<script type="application/ld+json">' + JSON.stringify({"@type":"Product",name:"Non-Iron Herringbone Stripe Shirt – Light Blue",image:collar}) + '</script><img src="'+collar+'"><img src="'+folded+'"><img data-src="'+front+'"><img src="/FOH/FOH0004RED/FOH0004RED_FRONT.jpg"><img src="/FOH/FOH0004LBU/FOH0004LBU_SWATCH.jpg"><meta property="og:image" content="/images/3-line-logo.png">';
-    expect(parseProduct(html,page)?.imageUrls).toEqual([new URL(front,page).href,new URL(folded,page).href]);
+    expect(parseProduct(html,page)?.imageUrls).toEqual([new URL(folded,page).href,new URL(front.replace(/^\/dw\/image\/v2\/[^/]+/,"").split("?")[0],page).href]);
     expect(parseProduct('<script type="application/ld+json">{"@type":"Product","name":"Blue shirt","image":"'+collar+'"}</script>',page)?.imageUrls).toEqual([]);
   });
   it("prefers an explicitly matching UNIQLO colour asset to a default variant photo", () => {
@@ -177,5 +177,505 @@ describe("product metadata", () => {
     expect(inferCategory("white T-shirt")).toBe("T-shirts");
     expect(inferColors("blackberry")).toEqual([]);
     expect(inferPattern("Oxford shirt")).toBeUndefined();
+  });
+});
+
+describe("model-free product photo preference", () => {
+  const page = new URL("https://www.charlestyrwhitt.com/eu/FOH0004LBU.html");
+  const prefix = "/FOH0004LBU_";
+  const ld = (image: unknown) => '<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Blue shirt",image})+'</script>';
+  const absolute = (value:string) => new URL(value,page).href;
+  it("chooses a model-free front first, then other standalone views, then on-body front", () => {
+    const files = ["MODEL_FRONT.jpg","MANNEQUIN_FRONT.jpg","PACKSHOT_BACK.jpg","FOLDED.jpg","GHOST_MANNEQUIN_FRONT.jpg","FRONT.jpg","DETAIL.jpg"];
+    const result = parseProduct(ld(files.map(file=>prefix+file)),page);
+    expect(result?.imageUrls).toEqual(["GHOST_MANNEQUIN_FRONT.jpg","FOLDED.jpg","PACKSHOT_BACK.jpg","FRONT.jpg","MODEL_FRONT.jpg","MANNEQUIN_FRONT.jpg"].map(file=>absolute(prefix+file)));
+  });
+  it("does not mistake explicit absence phrases or ghost mannequins for visible models", () => {
+    const files = ["MODEL_FRONT.jpg","NO_MODEL_FRONT.jpg","WITHOUT_MANNEQUIN_FRONT.jpg","GHOST_MANNEQUIN_FRONT.jpg","MODEL_FREE_FRONT.jpg"];
+    expect(parseProduct(ld(files.map(file=>prefix+file)),page)?.imageUrls).toEqual(files.slice(1).concat(files[0]).map(file=>absolute(prefix+file)));
+  });
+  it("uses JSON-LD captions and image-object descriptions with opaque filenames", () => {
+    const data = [
+      {contentUrl:prefix+"1.jpg",caption:"Front view worn by a model"},
+      {contentUrl:prefix+"2.jpg",description:"Folded product only"},
+      {contentUrl:prefix+"3.jpg",name:"Flat lay, front view"},
+      {contentUrl:prefix+"4.jpg",caption:"Close-up of the collar"},
+    ];
+    expect(parseProduct(ld(data),page)?.imageUrls).toEqual(["3.jpg","2.jpg","1.jpg"].map(file=>absolute(prefix+file)));
+  });
+  it("uses alt text, lazy attributes, srcset and multilingual image roles for the same asset", () => {
+    const html = ld([prefix+"1.jpg",prefix+"2.jpg",prefix+"3.jpg"])+
+      '<img src="'+prefix+'1.jpg" alt="Gedragen door model, voorkant">'+
+      '<img data-src="'+prefix+'2.jpg" data-image-type="packshot" alt="Achterkant">'+
+      '<img srcset="'+prefix+'3.jpg?width=900 900w, '+prefix+'3.jpg?width=1200 1200w" alt="Sans mannequin, vue de face">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([absolute(prefix+"3.jpg?width=1200"),absolute(prefix+"2.jpg"),absolute(prefix+"1.jpg")]);
+  });
+  it("supports Open Graph image alt and never adds arbitrary recommendation images", () => {
+    const shop = new URL("https://www.brooklyn.be/products/shirt");
+    const html = '<meta property="og:type" content="product"><meta property="og:title" content="Blue shirt">'+
+      '<meta property="og:image" content="/model.jpg"><meta property="og:image:alt" content="Front view on model">'+
+      '<meta property="og:image" content="/opaque.jpg"><meta property="og:image:alt" content="Product only, front view">'+
+      '<img src="/unrelated-packshot-front.jpg" alt="Packshot front">';
+    expect(parseProduct(html,shop)?.imageUrls).toEqual([new URL("/opaque.jpg",shop).href,new URL("/model.jpg",shop).href]);
+  });
+  it("keeps image-selecting query parameters distinct and does not transfer photo labels across them", () => {
+    const shop = new URL("https://www.brooklyn.be/products/shirt");
+    const html = ld(["/asset.jpg?view=1&width=800","/asset.jpg?view=2&width=800"])+
+      '<img src="/asset.jpg?view=1&width=400" alt="Model front view"><img src="/asset.jpg?view=2&width=400" alt="Packshot front view">';
+    expect(parseProduct(html,shop)?.imageUrls).toEqual([new URL("/asset.jpg?view=2&width=800",shop).href,new URL("/asset.jpg?view=1&width=800",shop).href]);
+  });
+  it("does not replace the proven selected colour with a better-looking different article", () => {
+    const html = ld([prefix+"MODEL_FRONT.jpg","/FOH0004RED_PACKSHOT_FRONT.jpg"]);
+    expect(parseProduct(html,page)?.imageUrls).toEqual([absolute(prefix+"MODEL_FRONT.jpg")]);
+  });
+  it("retains a model-only fallback and ranks a front model above a back model", () => {
+    expect(parseProduct(ld([prefix+"MODEL_BACK.jpg",prefix+"MANNEQUIN_FRONT.jpg"]),page)?.imageUrls).toEqual([absolute(prefix+"MANNEQUIN_FRONT.jpg"),absolute(prefix+"MODEL_BACK.jpg")]);
+  });
+  it("does not interpret garment construction words as close-ups", () => {
+    const shop=new URL("https://www.brooklyn.be/products/shirt");
+    expect(parseProduct(ld([{url:"/open-collar-shirt.jpg",caption:"Blue shirt, front pocket and embroidered detail"}]),shop)?.imageUrls).toEqual([new URL("/open-collar-shirt.jpg",shop).href]);
+  });
+  it("treats a contradictory model label conservatively", () => {
+    expect(parseProduct(ld([{url:prefix+"MODEL_FRONT.jpg",caption:"Packshot"},{url:prefix+"FOLDED.jpg"}]),page)?.imageUrls[0]).toBe(absolute(prefix+"FOLDED.jpg"));
+  });
+  it("prioritises a proven UNIQLO colour over an unlabelled-colour packshot", () => {
+    const u=new URL("https://www.uniqlo.com/be/en/products/E486578-000/00?colorDisplayCode=65");
+    const root="https://image.uniqlo.com/UQ/ST3/eu/imagesgoods/486578/item/";
+    const html=ld([root+"goods_01_486578.jpg",root+"packshot_front.jpg",root+"goods_65_model_front.jpg"]);
+    expect(parseProduct(html,u)?.imageUrls[0]).toBe(root+"goods_65_model_front.jpg");
+  });
+});
+
+describe("full-size Charles Tyrwhitt product photos",()=>{
+  const page=new URL("https://www.charlestyrwhitt.com/eu/en_IE/pure-merino-zip-neck-jumper---olive-green/KNJ0432OLV.html");
+  const asset="/on/demandware.static/-/Sites-ctshirts-master/default/dwda047807/KNJ/KNJ0432OLV/KNJ0432OLV";
+  const wrapped="/dw/image/v2/AAWJ_PRD"+asset;
+  const ld=(image:unknown)=>'<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Pure Merino Zip Neck Jumper - Olive Green",url:page.href,image})+'</script>';
+  it("excludes same-SKU colour tiles and opaque previews, preferring the actual original front photo",()=>{
+    const html=ld(asset+"_MODEL_FRONT_01.jpg")+
+      '<img src="'+asset+'.jpg" alt="Olive colour selected">'+
+      '<img src="'+asset+'_SW_01.jpg"><img src="'+asset+'_01.jpg">'+
+      '<img src="'+wrapped+'_FOLDED_02.jpg?sw=80&sh=100">'+
+      '<img src="'+wrapped+'_PACKSHOT_FRONT_03.jpg?sw=120&sh=150">'+
+      '<img src="'+asset+'_FABRIC_DETAIL_04.jpg">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual(["_PACKSHOT_FRONT_03.jpg","_FOLDED_02.jpg","_MODEL_FRONT_01.jpg"].map(s=>new URL(asset+s,page).href));
+  });
+  it("never converts a source with unknown content-selecting parameters into a guessed original",()=>{
+    const url=wrapped+"_FRONT_03.jpg?sw=80&view=colour-tile";
+    expect(parseProduct(ld(url),page)?.imageUrls).toEqual([]);
+  });
+  it("rejects alternate colour, colour option and unknown view even at large dimensions",()=>{
+    const html=ld([asset+"_SWATCH.jpg?width=1800",{url:asset+"_02.jpg",caption:"Olive colour selected"},asset+"_01.jpg",asset.replaceAll("KNJ0432OLV","KNJ0432NAV")+"_FRONT.jpg"]);
+    expect(parseProduct(html,page)?.imageUrls).toEqual([]);
+  });
+  it("uses the highest published size of the same product photo, without inventing a larger URL",()=>{
+    const shop=new URL("https://www.brooklyn.be/products/shirt");
+    const html=ld("/photo-front.jpg?width=320")+'<img srcset="/photo-front.jpg?width=800 800w, /photo-front.jpg?width=2400 2400w"><img src="/other-product-front.jpg?width=2400">';
+    const productHtml=html.replaceAll(page.href,shop.href);
+    expect(parseProduct(productHtml,shop)?.imageUrls).toEqual([new URL("/photo-front.jpg?width=2400",shop).href]);
+  });
+});
+
+
+describe("exact-SKU embedded gallery and distinct photo attempts",()=>{
+  const page=new URL("https://www.charlestyrwhitt.com/eu/KNJ0432OLV.html");
+  const prefix="/KNJ0432OLV_";
+  const ld=(image:unknown)=>'<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Olive merino jumper",url:page.href,image})+'</script>';
+  const absolute=(value:string)=>new URL(value,page).href;
+  it("finds a model-free front published in inert gallery JSON and ignores other colours, hosts and swatches",()=>{
+    const html=ld(prefix+"MODEL_FRONT.jpg")+'<script type="application/json">'+JSON.stringify({gallery:[
+      {url:prefix+"01.jpg",caption:"Product only, front view"},
+      {url:"/KNJ0432NAV_PACKSHOT_FRONT.jpg"},
+      {url:"https://evil.example/KNJ0432OLV_PACKSHOT_FRONT.jpg"},
+      {url:prefix+"SWATCH.jpg",caption:"Front view"}
+    ]})+'</script>';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([absolute(prefix+"01.jpg"),absolute(prefix+"MODEL_FRONT.jpg")]);
+  });
+  it("reads JSON data attributes and direct image data on gallery elements",()=>{
+    const data=JSON.stringify([{src:prefix+"FOLDED.jpg"}]).replaceAll('"',"&quot;");
+    const html=ld(prefix+"MODEL_FRONT.jpg")+'<div data-gallery="'+data+'"></div><button data-image="'+prefix+'02.jpg" data-image-type="packshot" data-view="front"></button>';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([absolute(prefix+"02.jpg"),absolute(prefix+"FOLDED.jpg"),absolute(prefix+"MODEL_FRONT.jpg")]);
+  });
+  it("keeps a second distinct view ahead of alternate model renditions without deleting unknown selectors",()=>{
+    const images=[prefix+"MODEL_FRONT.jpg?view=1",prefix+"MODEL_FRONT.jpg?view=2",prefix+"MODEL_BACK.jpg"];
+    expect(parseProduct(ld(images),page)?.imageUrls).toEqual([images[0],images[2],images[1]].map(absolute));
+  });
+  it("never tries explicitly blurred or tiny-quality direct assets, even at full declared dimensions",()=>{
+    const images=[prefix+"FRONT.jpg?width=1800&blur=8",prefix+"FRONT.jpg?width=1800&quality=1",prefix+"PACKSHOT.jpg?width=1800",prefix+"MODEL_FRONT.jpg"];
+    expect(parseProduct(ld(images),page)?.imageUrls).toEqual(images.slice(2).map(absolute));
+  });
+});
+
+
+describe("Charles Tyrwhitt literal gallery URLs and studio labels",()=>{
+  const page=new URL("https://www.charlestyrwhitt.com/eu/KNJ0432OLV.html");
+  const path="/on/demandware.static/-/Sites-ctshirts-master/default/dw123/KNJ/KNJ0432OLV/KNJ0432OLV";
+  const model=path+"_MODEL_FRONT_01.jpg";
+  const front=path+"_STILL_LIFE_FRONT_02.jpg";
+  const ld='<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Olive merino jumper",url:page.href,image:model})+'</script>';
+  it("finds literal image URLs even in CSS and escaped gallery configuration, not other hosts or variants",()=>{
+    const markup=ld+'<div style="background-image:url(\''+front+'\')"></div>'+
+      '<script>const gallery = ["'+(path+"_FOLDED_03.jpg").replaceAll("/","\\/")+'","https://evil.example'+path+'_PACKSHOT_FRONT.jpg","'+path.replaceAll("KNJ0432OLV","KNJ0432NAV")+'_FRONT.jpg"];</script>';
+    expect(parseProduct(markup,page)?.imageUrls).toEqual([front,path+"_FOLDED_03.jpg",model].map(value=>new URL(value,page).href));
+  });
+  it("ranks a full studio garment photo ahead of an unlabelled front or a model",()=>{
+    const markup=ld+'<img src="'+path+'_FRONT.jpg"><img src="'+path+'_STILL_LIFE.jpg">';
+    expect(parseProduct(markup,page)?.imageUrls).toEqual([path+"_STILL_LIFE.jpg",path+"_FRONT.jpg",model].map(value=>new URL(value,page).href));
+  });
+});
+
+
+describe("Charles Tyrwhitt FULL_04 naming regression from KNJ0432OLV",()=>{
+  const page=new URL("https://www.charlestyrwhitt.com/eu/KNJ0432OLV.html");
+  const prefix="/on/demandware.static/-/Sites-ctshirts-master/default/dw123/KNJ/KNJ0432OLV/KNJ0432OLV_";
+  const model=prefix+"MODEL_FRONT_01.jpg";
+  const full=prefix+"FULL_04.jpg";
+  const ld='<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Olive merino jumper",url:page.href,image:model})+'</script>';
+  it("chooses the exact retailer's FULL_04 studio shot ahead of model images, never a swatch or a detail",()=>{
+    const markup=ld+[model,prefix+"COLLAR_DETAIL_02.jpg",prefix+"MODEL_DETAIL_03.jpg",full,prefix+"FABRIC_DETAIL_05.jpg",prefix+"MODEL_SEATED_06.jpg",prefix+"SWATCH.jpg"].map(src=>'<img data-src="'+src+'" alt="Olive merino jumper">').join("");
+    expect(parseProduct(markup,page)?.imageUrls).toEqual([full,model,prefix+"MODEL_SEATED_06.jpg"].map(value=>new URL(value,page).href));
+  });
+  it("uses the published original rather than a crop of the same FULL_04 view",()=>{
+    const crop="/dw/image/v2/AAWJ_PRD"+full+"?cx=10&cy=10&cw=900&ch=1200&sm=cut&sw=1200";
+    const markup=ld+'<img src="'+crop+'"><img data-src="'+full+'">';
+    expect(parseProduct(markup,page)?.imageUrls[0]).toBe(new URL(full,page).href);
+  });
+  it("does not label MODEL_FULL or a conflicting caption as a studio view",()=>{
+    const markup=ld+'<img src="'+prefix+'MODEL_FULL_02.jpg"><img src="'+full+'" alt="Worn by a model"><img src="'+prefix+'PACKSHOT.jpg">';
+    expect(parseProduct(markup,page)?.imageUrls[0]).toBe(new URL(prefix+"PACKSHOT.jpg",page).href);
+  });
+});
+
+
+describe("cross-retailer same-article gallery evidence",()=>{
+  const page=new URL("https://www.brooklyn.be/products/shirt");
+  const model="/gallery/ART123456_blue_model_front_01.jpg";
+  const front="/gallery/ART123456_blue_packshot_front_02.jpg";
+  const ld=(image:unknown)=>'<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Blue shirt",url:page.href,image})+'</script>';
+  const absolute=(value:string)=>new URL(value,page).href;
+  it("finds related model-free views in inert JSON, retains content selectors, rejects other directories and colours",()=>{
+    const markup=ld(model+"?view=blue")+'<script type="application/json">'+JSON.stringify({gallery:[
+      {imageUrl:front+"?view=blue",viewType:"front",imageType:"product only"},
+      {url:front+"?view=red",alt:"Packshot front"},
+      {url:front.replace("/gallery/","/other/")+"?view=blue"},
+      {url:front.replace("_blue_","_red_")+"?view=blue"}
+    ]})+'</script>';
+    expect(parseProduct(markup,page)?.imageUrls).toEqual([absolute(front+"?view=blue"),absolute(model+"?view=blue")]);
+  });
+  it("does not expand a selected variant using an ambiguous parent SKU",()=>{
+    const data={"@type":"ProductGroup",name:"Shirt",sku:"ART123456",hasVariant:[
+      {"@type":"Product",name:"Red shirt",url:page.href+"?color=red",sku:"ART123456",image:model.replace("_blue_","_red_")},
+      {"@type":"Product",name:"Blue shirt",url:page.href+"?color=blue",sku:"ART123456",image:model}
+    ]};
+    const html='<script type="application/ld+json">'+JSON.stringify(data)+'</script><img src="'+front+'">';
+    expect(parseProduct(html,new URL(page.href+"?color=blue"))?.imageUrls).toEqual([absolute(model)]);
+  });
+  it("expands an exact variant whose explicit unique SKU belongs to the image family",()=>{
+    const data={"@type":"ProductGroup",name:"Shirt",sku:"ART123456",hasVariant:[
+      {"@type":"Product",name:"Red shirt",url:page.href+"?color=red",sku:"ART123456_red",image:model.replace("_blue_","_red_")},
+      {"@type":"Product",name:"Blue shirt",url:page.href+"?color=blue",sku:"ART123456_blue",image:model}
+    ]};
+    const html='<script type="application/ld+json">'+JSON.stringify(data)+'</script><img src="'+front+'"><img src="'+front.replace("_blue_","_red_")+'">';
+    expect(parseProduct(html,new URL(page.href+"?color=blue"))?.imageUrls).toEqual([absolute(front),absolute(model)]);
+  });
+  it("does not introduce generic or opaque numbered assets based on gallery proximity",()=>{
+    const html=ld("/shirt_model_front.jpg")+'<img src="/shirt_packshot_front.jpg"><img src="/ART123456_01.jpg">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([absolute("/shirt_model_front.jpg")]);
+  });
+  it("prefers an unfolded front over a folded front and recognizes off-body and multilingual labels",()=>{
+    const images=[
+      {url:"/a.jpg",caption:"Folded front view"},
+      {url:"/b.jpg",altText:"Off-body front view"},
+      {url:"/c.jpg",caption:"Vista frontal con modelo"},
+      {url:"/d.jpg",caption:"Sin modelo, vista de frente"}
+    ];
+    expect(parseProduct(ld(images),page)?.imageUrls).toEqual(["/b.jpg","/d.jpg","/a.jpg","/c.jpg"].map(absolute));
+  });
+});
+
+
+describe("standalone evidence outranks ambiguous front views",()=>{
+  const page=new URL("https://www.dstrezzed.com/products/ben-polo");
+  const prefix="/406815_107_";
+  const ld=(images:unknown)=>'<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Ben Polo",url:page.href,image:images})+'</script>';
+  const absolute=(name:string)=>new URL(prefix+name,page).href;
+  it("recognises half-body and upper-body labels observed in retailer galleries",()=>{
+    const names=["halfbody_front_1.jpg","fullbody_front_2.jpg","upper_body_front_3.jpg","packshot_back_4.jpg","front_5.jpg","packshot_front_6.jpg"];
+    expect(parseProduct(ld(names.map(absolute)),page)?.imageUrls).toEqual([
+      "packshot_front_6.jpg","packshot_back_4.jpg","front_5.jpg","halfbody_front_1.jpg","fullbody_front_2.jpg","upper_body_front_3.jpg"
+    ].map(absolute));
+  });
+  it("uses a proven folded garment ahead of an ambiguous front and preserves a model-only fallback",()=>{
+    expect(parseProduct(ld([absolute("front_1.jpg"),absolute("folded_2.jpg"),absolute("halfbody_front_3.jpg")]),page)?.imageUrls)
+      .toEqual(["folded_2.jpg","front_1.jpg","halfbody_front_3.jpg"].map(absolute));
+    expect(parseProduct(ld([absolute("halfbody_front_3.jpg")]),page)?.imageUrls).toEqual([absolute("halfbody_front_3.jpg")]);
+  });
+});
+
+
+describe("UNIQLO exact article original resolution",()=>{
+  const page=new URL("https://www.uniqlo.com/be/en/products/E486578-000/00?colorDisplayCode=65");
+  const root="https://image.uniqlo.com/UQ/ST3/eu/imagesgoods/486578/item/";
+  const source=root+"eugoods_65_486578_3x4.jpg";
+  const ld=(images:unknown)=>'<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Oxford shirt",url:page.href,image:images})+'</script>';
+  it("prefers the original published file over its 600px rendition",()=>{
+    expect(parseProduct(ld([source+"?width=600",root+"eugoods_01_486578_3x4.jpg?width=600"]),page)?.imageUrls).toEqual([source]);
+  });
+  it("does not remove unknown content selectors or change the colour and article",()=>{
+    expect(parseProduct(ld([source+"?width=600&view=1"]),page)?.imageUrls).toEqual([source+"?width=600&view=1"]);
+  });
+});
+
+
+describe("Bel&Bo Magento source recovery",()=>{
+  const page=new URL("https://www.bel-bo.be/nl/bruin-jeanshemd-met-strik-en-studs-1203133.html");
+  const original="/media/catalog/product/1/2/1203133-a-1795129921.jpg";
+  const cache=original.replace("/product/","/product/cache/6b78ac9ed927a3c2db42a3c84dab4ce5/");
+  const ld=(image:string)=>'<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Bruin jeanshemd",url:page.href,image})+'</script>';
+  const abs=(value:string)=>new URL(value,page).href;
+  it("tries the same full-resolution source before its observed generated thumbnail",()=>{
+    expect(parseProduct(ld(cache),page)?.imageUrls).toEqual([abs(original),abs(cache)]);
+  });
+  it("does not rewrite an unknown path or a content-selecting query",()=>{
+    expect(parseProduct(ld(cache+"?view=1"),page)?.imageUrls).toEqual([abs(cache+"?view=1")]);
+    expect(parseProduct(ld("https://other.example"+cache),page)?.imageUrls).toEqual([]);
+  });
+});
+
+
+describe("Brooklyn's published encoded Magento source",()=>{
+  const page=new URL("https://www.brooklyn.be/nl/twelve-ounce-lichtblauw-the-oxford-hemd-blauw-201887186-1264");
+  const source=(file:string)=>"https://www.brooklyn.be/media/catalog/product/1/2/"+file;
+  const original=source("1264_0001_720a.jpg");
+  const second=source("1264_0002_ad71.jpg");
+  const proxy=(value:string,size:number,signature="e87ed4522b685549f52c1b1481975b57")=>"https://brooklyn.cdn.amplifydigital.be/"+encodeURIComponent(value)+"?auto=compress%2Cformat&fit=clip&h="+size+"&ixlib=php-3.3.1&s="+signature+"&w="+size;
+  const small=proxy(original,265),large=proxy(original,1400,"36e9588d18cbb3483721b52cedb1c521");
+  const ld=(image:string)=>'<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Lichtblauw The Oxford hemd",url:page.href,image})+'</script>';
+  it("recovers the exact original and largest published signed rendition, not a thumbnail",()=>{
+    const markup=ld(small)+'<img src="'+large+'"><img src="'+proxy(second,1400)+'">';
+    expect(parseProduct(markup,page)?.imageUrls).toEqual([original,large,second,proxy(second,1400)]);
+  });
+  it("shares photo-specific evidence across different signed resolutions",()=>{
+    const markup=ld(small)+'<img src="'+large+'" alt="Front view on model"><img src="'+proxy(second,1400)+'" alt="Product only, front view">';
+    expect(parseProduct(markup,page)?.imageUrls[0]).toBe(second);
+  });
+  it("does not fetch nested external sources, another article ID or unknown crop selectors",()=>{
+    const markup=ld(proxy("https://example.com/media/catalog/product/1/2/1264_0001_720a.jpg",1400))+
+      '<img src="'+proxy(source("1265_0001_720a.jpg"),1400)+'">'+
+      '<img src="'+proxy(second,1400)+'&view=another">';
+    expect(parseProduct(markup,page)?.imageUrls).toEqual([]);
+  });
+  it("keeps an unresolved variant from inheriting the default gallery",()=>{
+    expect(parseProduct(ld(small)+'<img src="'+large+'">',new URL(page.href+"?color=red"))?.imageUrls).toEqual([]);
+  });
+});
+
+describe("PME Legend published high-resolution renditions",()=>{
+  const page=new URL("https://www.pme-legend.com/be/nl/overhemd-obsidian-bruin-psi2606204-9140");
+  const root=page.origin;
+  const source=root+"/media/1772554684/catalog/product/upload/PSI2606204-9140_1.jpg";
+  const second=root+"/media/1772554684/catalog/product/upload/PSI2606204-9140_2.jpg";
+  const large=root+"/thumbnail/1772554684/catalog/product/upload/PSI2606204-9140_1_1920x1920.webp";
+  const small=large.replace("1920x1920","400x400");
+  const ld=(image:unknown)=>'<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Overhemd obsidian bruin",url:page.href,image})+'</script>';
+  it("retains the original and the published large same-view alternative before the next view",()=>{
+    const html=ld([source,second])+'<img src="'+source+'" srcset="'+small+' 400w, '+large+' 1920w"><img src="'+large.replace("9140","9999")+'">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([source,large,second]);
+  });
+  it("does not invent a rendition or accept a different colour, host or unknown query selector",()=>{
+    const html=ld(source)+'<img src="'+large.replace("9140","9999")+'"><img src="'+large+"?view=red"+'"><img src="'+large.replace(root,"https://other.example")+'">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([source]);
+  });
+});
+
+
+describe("PME Legend observed imgproxy public renditions",()=>{
+  const page=new URL("https://www.pme-legend.com/be/nl/overhemd-obsidian-bruin-psi2606204-9140");
+  const source=page.origin+"/media/1772554684/catalog/product/upload/PSI2606204-9140_1.jpg";
+  const second=source.replace("_1.jpg","_2.jpg");
+  const proxy=(value:string,width:number)=>"https://webcdn.justbrands.nl/imgproxy/_/w:"+width+"/plain/"+value;
+  const ld=(image:unknown)=>'<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Overhemd obsidian bruin",url:page.href,image})+'</script>';
+  it("tries the published original and the two largest available same-view files before the next view",()=>{
+    const html=ld([source,second])+'<img srcset="'+proxy(source,600)+' 600w, '+proxy(source,1900)+' 1900w">'+
+      '<script type="application/json">'+JSON.stringify({zoom:proxy(source,1400),another:proxy(second,1900)})+'</script>';
+    expect(parseProduct(html,page)?.imageUrls.slice(0,4)).toEqual([source,proxy(source,1900),proxy(source,1400),proxy(source,600)]);
+  });
+  it("shares photo-specific evidence with the rendition, never guesses another source or crop",()=>{
+    const html=ld([{url:source,caption:"Model front view"},{url:second,caption:"Product only, front view"}])+
+      '<img src="'+proxy(source,1900)+'"><img src="'+proxy(second,1900)+'">'+
+      '<img src="'+proxy(source.replace("9140","9999"),1900)+'"><img src="'+proxy(source.replace(page.origin,"https://other.example"),1900)+'">'+
+      '<img src="'+proxy(source,1900).replace("/plain/","/h:1900/plain/")+'">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([second,proxy(second,1900),source,proxy(source,1900)]);
+  });
+});
+
+
+describe("opaque retailer gallery photo evidence",()=>{
+  const page=new URL("https://www.brooklyn.be/products/oxford-shirt");
+  const url=(name:string)=>new URL("/gallery/"+name,page).href;
+  const ld=(value:unknown)=>'<script type="application/ld+json">'+JSON.stringify(value)+'</script>';
+  const json=(value:unknown)=>'<script type="application/json">'+JSON.stringify(value)+'</script>';
+  const garment=(images:unknown)=>({"@type":"Product",name:"Blue Oxford shirt",url:page.href,image:images});
+  it("uses explicit image metadata in inert JSON even for opaque filenames",()=>{
+    const first=url("img-aaa.jpg"),second=url("img-bbb.jpg"),third=url("img-ccc.jpg");
+    const html=ld(garment([first,second,third]))+json({gallery:[
+      {src:first,shot_type:"model front"},
+      {image_url:second,view_type:"front",image_type:"packshot"},
+      {original_src:third,alt_text:"close-up of the fabric"},
+      {src:url("unrelated-packshot.jpg"),alt:"Product only, front view"},
+    ]});
+    expect(parseProduct(html,page)?.imageUrls).toEqual([second,first]);
+  });
+  it("shares labels across sizing only, not a different content selector, and reads gallery data attributes",()=>{
+    const first=url("opaque-a.jpg?view=blue"),second=url("opaque-b.jpg?view=blue");
+    const attr=JSON.stringify([{src:first+"&width=1200",alt_text:"On model"},
+      {src:second+"&width=1200",shot_type:"flatshot",view:"front"},
+      {src:second.replace("blue","red"),alt:"Model front"}]).replaceAll('"',"&quot;");
+    const html=ld(garment([first,second]))+'<section data-product-gallery="'+attr+'"></section>';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([second,first]);
+  });
+  it("does not apply one ambiguous record's caption to multiple assets or a video preview",()=>{
+    const first=url("opaque-1.jpg"),second=url("opaque-2.jpg");
+    const html=ld(garment([first,second]))+json({gallery:[
+      {src:second,original:first,shot_type:"packshot front"},
+      {media_type:"video",preview_image:{src:second,alt_text:"packshot front"}},
+      {"@type":"Product",url:second,name:"Product only",description:"Packshot front",image_type:"packshot"},
+    ]});
+    expect(parseProduct(html,page)?.imageUrls).toEqual([first,second]);
+  });
+  it("finds another explicit view of the same colour-specific asset family",()=>{
+    const model=url("ART123456_blue_halfbody_front_01.jpg");
+    const studio=url("ART123456_blue_flatshot_front_02.jpg");
+    const html=ld(garment(model))+json({gallery:[
+      {src:studio},{src:studio.replace("_blue_","_red_")},{src:studio.replace("123456","123457")}
+    ]});
+    expect(parseProduct(html,page)?.imageUrls).toEqual([studio,model]);
+  });
+});
+
+describe("local JSON-LD ImageObject references",()=>{
+  const page=new URL("https://www.brooklyn.be/products/oxford-shirt");
+  const url=(name:string)=>new URL("/gallery/"+name,page).href;
+  const ld=(graph:unknown[])=>'<script type="application/ld+json">'+JSON.stringify({"@graph":graph})+'</script>';
+  it("resolves only the selected product's explicitly linked image nodes and uses their captions",()=>{
+    const model=url("opaque-01.jpg"),studio=url("opaque-02.jpg");
+    const html=ld([
+      {"@type":"Product",name:"Blue Oxford shirt",url:page.href,image:[{"@id":"#model"},{"@id":page.href+"#studio"}]},
+      {"@type":"ImageObject","@id":"#model",contentUrl:model,caption:"Model front view"},
+      {"@type":"ImageObject","@id":"#studio",contentUrl:studio,caption:"Product only, front view"},
+      {"@type":"ImageObject","@id":"#unrelated",contentUrl:url("red-packshot.jpg"),caption:"Packshot front"},
+    ]);
+    expect(parseProduct(html,page)?.imageUrls).toEqual([studio,model]);
+  });
+  it("never resolves a different variant's graph node, a remote reference or conflicting definitions",()=>{
+    const chosen=new URL(page.href+"?color=blue");
+    const blue=url("opaque-blue.jpg");
+    const html=ld([
+      {"@type":"ProductGroup",name:"Oxford shirt",url:page.href,hasVariant:[
+        {"@type":"Product",name:"Blue Oxford shirt",url:chosen.href,image:[{"@id":"#blue"},{"@id":"#conflict"},{"@id":"https://other.example/#remote"}]},
+        {"@type":"Product",name:"Red Oxford shirt",url:page.href+"?color=red",image:{"@id":"#red"}},
+      ]},
+      {"@type":"ImageObject","@id":"#blue",contentUrl:blue},
+      {"@type":"ImageObject","@id":"#red",contentUrl:url("red-packshot.jpg")},
+      {"@type":"ImageObject","@id":"#conflict",contentUrl:url("wrong.jpg")},
+      {"@type":"ImageObject","@id":"#conflict",contentUrl:url("other.jpg")},
+      {"@type":"ImageObject","@id":"https://other.example/#remote",contentUrl:url("remote.jpg")},
+    ]);
+    expect(parseProduct(html,chosen)?.imageUrls).toEqual([blue]);
+  });
+});
+
+
+describe("explicit photo direction fields",()=>{
+  const page=new URL("https://www.brooklyn.be/products/oxford-shirt");
+  const url=(name:string)=>new URL("/gallery/"+name,page).href;
+  const ld=(images:unknown)=>'<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Blue Oxford shirt",url:page.href,image:images})+'</script>';
+  it("chooses a model-free front over back and side views with opaque filenames",()=>{
+    const back=url("opaque-a.jpg"),side=url("opaque-b.jpg"),front=url("opaque-c.jpg");
+    const gallery='<script type="application/json">'+JSON.stringify([
+      {src:back,image_type:"packshot",view_type:"back"},
+      {src:side,image_type:"packshot",view_type:"side"},
+      {src:front,image_type:"packshot",view_type:"front"}
+    ])+'</script>';
+    expect(parseProduct(ld([back,side,front])+gallery,page)?.imageUrls).toEqual([front,back,side]);
+  });
+  it("uses explicit HTML gallery view labels without treating ordinary garment names as views",()=>{
+    const back=url("opaque-a.jpg"),front=url("opaque-b.jpg");
+    const html=ld([back,front])+'<img src="'+back+'" alt="Product only" data-view="back"><img src="'+front+'" alt="Product only" data-view="front">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([front,back]);
+  });
+  it("does not label multiple different same-article assets as packshots from one gallery record",()=>{
+    const known=url("ART123456_blue_model_front_01.jpg");
+    const front=url("ART123456_blue_front_02.jpg");
+    const back=url("ART123456_blue_back_03.jpg");
+    const data='<script type="application/json">'+JSON.stringify([{src:front,original:back,shot_type:"packshot",view:"front"}])+'</script>';
+    expect(parseProduct(ld(known)+data,page)?.imageUrls).toEqual([front,back,known]);
+  });
+});
+
+
+describe("explicit presentation flags, graph arrays and responsive URL tokens",()=>{
+  const page=new URL("https://www.brooklyn.be/products/oxford-shirt");
+  const abs=(name:string)=>new URL(name,page).href;
+  const ld=(value:unknown)=>'<script type="application/ld+json">'+JSON.stringify(value)+'</script>';
+  const garment=(images:unknown)=>({"@type":"Product",name:"Blue Oxford shirt",url:page.href,image:images});
+  it("uses explicit model and packshot booleans, with visible-model evidence winning over a conflicting packshot flag",()=>{
+    const html=ld(garment([
+      {src:"/opaque-model.jpg",isPackshot:true,isMannequinVisible:true,viewAngle:"front"},
+      {src:"/opaque-rear.jpg",is_flat_lay:true,view_angle:"back"},
+      {src:"/opaque-front.jpg",is_packshot:true,photoType:"product only",imageView:"face avant"},
+      {src:"/opaque-unknown.jpg",isOnModel:false}
+    ]));
+    expect(parseProduct(html,page)?.imageUrls).toEqual(["/opaque-front.jpg","/opaque-rear.jpg","/opaque-unknown.jpg","/opaque-model.jpg"].map(abs));
+  });
+  it("reads the same explicit flags on HTML gallery tags, without promoting an unassociated image",()=>{
+    const html=ld(garment(["/opaque-a.jpg","/opaque-b.jpg"]))+
+      '<img src="/opaque-a.jpg" data-is-on-model="true" data-view-angle="front">'+
+      '<img src="/opaque-b.jpg" data-is-packshot="true" data-view-angle="front">'+
+      '<img src="/wrong-product.jpg" data-is-packshot="true">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual(["/opaque-b.jpg","/opaque-a.jpg"].map(abs));
+  });
+  it("resolves string and object ImageObject references from a top-level JSON-LD array without consuming it during product selection",()=>{
+    const data=[garment(["#model",{"@id":"#studio"},"#unknown","#duplicate"]),
+      {"@type":"ImageObject","@id":"#model",contentUrl:"/opaque-model.jpg",isOnModel:true},
+      {"@type":"ImageObject","@id":"#studio",contentUrl:"/opaque-front.jpg",isPackshot:true,viewAngle:"front"},
+      {"@type":"ImageObject","@id":"#duplicate",contentUrl:"/wrong.jpg"},
+      {"@type":"ImageObject","@id":"#duplicate",contentUrl:"/other.jpg"}
+    ];
+    expect(parseProduct(ld(data),page)?.imageUrls).toEqual(["/opaque-front.jpg","/opaque-model.jpg"].map(abs));
+  });
+  it("preserves literal commas in srcset URLs and uses the largest published same-image rendition",()=>{
+    const small="/ART123456_blue_front.jpg?auto=compress,format&width=800";
+    const large=small.replace("800","1800");
+    const html=ld(garment(small))+'<img srcset="'+small+' 800w, '+large+' 1800w" alt="Product only, front view">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([abs(large)]);
+  });
+});
+
+
+describe("visually verified Scotch & Soda studio codes",()=>{
+  const page=new URL("https://www.scotchandsoda.com/fr-fr/products/cotton-seersucker-check-relaxed-shirt-185088-270-eggnog-check");
+  const model="/cdn/shop/files/185088_270_R_10_FNT_C_6b7cae20-6b6f-403d-9317-3b12171867dc.png";
+  const front="/cdn/shop/files/185088_270_S_10_FNT_61816e11-9e3a-4bf7-a71d-860c28f1825d.png";
+  const back="/cdn/shop/files/185088_270_S_10_BCK_d325d6a7-21e6-4ec5-82a8-f625a224764d.png";
+  const detail="/cdn/shop/files/185088_270_S_10_DTL_7d366c5e-e0e9-4d45-adc5-e594a89109da.png";
+  const ld=(image:unknown)=>'<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Eggnog Check Shirt",url:page.href,image})+'</script>';
+  const abs=(name:string)=>new URL(name,page).href;
+  it("finds the observed exact-article studio front and back before a model, not another colour or a detail",()=>{
+    const html=ld(model)+'<img src="'+front+'"><img src="'+back+'"><img src="'+detail+'"><img src="'+front.replace("_270_","_999_")+'"><img src="'+front.replace("185088","185089")+'">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([front,back,model].map(abs));
+  });
+  it("recognizes the same explicit studio codes for another exact article without assuming arbitrary numeric image suffixes",()=>{
+    const other=new URL(page.href.replace("185088","195123"));
+    const names=[model,front,back].map(name=>name.replace("185088","195123"));
+    const html=ld(names[0]).replace(page.href,other.href)+names.slice(1).map(name=>'<img src="'+name+'">').join("");
+    expect(parseProduct(html,other)?.imageUrls).toEqual([names[1],names[2],names[0]].map(abs));
+  });
+  it("does not use the exact-colour gallery rule on an unresolved variant URL",()=>{
+    expect(parseProduct(ld(model)+'<img src="'+front+'">',new URL(page.href+"?color=red"))?.imageUrls).toEqual([]);
+  });
+  it("does not promote a conflicting visible-model label",()=>{
+    const html=ld([front,back])+'<img src="'+front+'" alt="On model front view">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([back,front].map(abs));
   });
 });

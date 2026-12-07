@@ -8,7 +8,7 @@ import { stripeModeFromSecret, verifiedCheckoutCustomer, stableCustomerMapping }
 import { selectedCheckoutPrice, verifiedCheckoutPrice } from "../_shared/checkout-price.mjs";
 
 const originAllowed = (origin: string) =>
-  origin === "https://swatchwell.veyca.dev" ||
+  origin === "https://swatchwell.app" || origin === "https://swatchwell.veyca.dev" ||
   /^https:\/\/[a-z0-9-]+\.swatchwell\.pages\.dev$/.test(origin) ||
   /^http:\/\/localhost:\d+$/.test(origin);
 const cors = (origin: string) => ({
@@ -22,6 +22,7 @@ const json = (body: unknown, status = 200, origin = "") =>
 
 Deno.serve(async (req) => {
   const origin = req.headers.get("Origin") ?? "";
+  const returnOrigin = origin === "https://swatchwell.app" ? "https://swatchwell.app" : "https://swatchwell.veyca.dev";
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors(origin) });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405, origin);
 
@@ -35,7 +36,21 @@ Deno.serve(async (req) => {
   const authorization = req.headers.get("Authorization") ?? "";
   const userClient = createClient(url, anonKey, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false, autoRefreshToken: false } });
   const { data: { user }, error: authError } = await userClient.auth.getUser();
-  if (authError || !user || !user.email_confirmed_at) return json({ error: "Authentication required." }, 401, origin);
+  if (authError || !user || !user.email_confirmed_at || user.is_anonymous) return json({ error: "Authentication required." }, 401, origin);
+  // New clients bind the intent to an account; retain compatibility with
+  // previously cached checkout clients that send an empty JSON object.
+  if(req.body){
+    try{
+      const raw=await req.text();
+      if(raw.length>1024)throw new Error("Too large");
+      if(raw.trim()){
+        const parsed:unknown=JSON.parse(raw);
+        if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw new Error("Invalid body");
+        if("expectedUserId" in parsed&&parsed.expectedUserId!==user.id)
+          return json({error:"The signed-in account changed. Please retry."},409,origin);
+      }
+    }catch{return json({error:"Invalid request."},400,origin);}
+  }
 
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: profile, error: profileError } = await admin.from("profiles").select("role, language, premium_source").eq("id", user.id).maybeSingle();
@@ -146,8 +161,8 @@ Deno.serve(async (req) => {
     form.set("line_items[0][price]", priceId);
     form.set("line_items[0][quantity]", "1");
     form.set("subscription_data[metadata][user_id]", user.id);
-    form.set("success_url", "https://swatchwell.veyca.dev/settings?billing=success");
-    form.set("cancel_url", "https://swatchwell.veyca.dev/settings?billing=cancelled");
+    form.set("success_url", returnOrigin+"/settings?billing=success");
+    form.set("cancel_url", returnOrigin+"/settings?billing=cancelled");
     form.set("billing_address_collection", "auto");
     form.set("allow_promotion_codes", "true");
 

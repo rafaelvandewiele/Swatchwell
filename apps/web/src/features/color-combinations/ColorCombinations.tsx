@@ -1,3 +1,4 @@
+import { Icon } from "../../components/Icon";
 import { useEffect, useMemo, useState } from 'react';
 import { useI18n } from '../../lib/i18n';
 import {
@@ -245,10 +246,10 @@ export default function ColorCombinations() {
                 onClick={goNext}
                 disabled={!currentSelection}
               >
-                {t('Next')} <span>→</span>
+                {t('Next')} <span><Icon name="arrow-right"/></span>
               </button>
             ) : null}
-            {step === 4 ? <button type="button" className="primary-button" onClick={reset}>{t('Create another combination')} <span>↗</span></button> : null}
+            {step === 4 ? <button type="button" className="primary-button" onClick={reset}>{t('Create another combination')} <span><Icon name="arrow-up-right"/></span></button> : null}
           </div>
         </div>
 

@@ -31,3 +31,7 @@ References: [GitHub skip workflow runs](https://docs.github.com/en/actions/how-t
 ## Dependency-free importer check
 
 Run `npm run test:import:offline` locally with Node.js 22.16 or later. This command uses the built-in Node test runner and actual TypeScript importer modules, with no dependency installation, GitHub runner, external requests or Supabase project. The explicit test filenames use `.check.mts` so they are not picked up as Vitest test files. It checks all recognised retailer host mappings using synthetic product fixtures, variant isolation, redirects, byte limits, JPEG validation and source-URL privacy. It is not a substitute for the full build, the Vitest suite or live retailer verification. When the importer changes, keep the offline fixtures and ordinary tests consistent.
+
+
+## Rights gate takes precedence
+Live retailer diagnostics and gallery contact sheets are paused. The manual retailer coverage workflow and normal CI use only synthetic/offline fixtures. Do not re-enable a previous photo audit workflow or merge a legacy importer branch that bypasses the rights gate. A documented, current source-specific licence/terms and separate visual QA permission are required before any external photo collection. No automatic scraping or training dataset creation from product photos.

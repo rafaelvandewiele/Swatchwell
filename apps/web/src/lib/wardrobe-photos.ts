@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { isRemovedWardrobePhoto, scopedLegacyPhotoKeys, hasScopedLegacyPhoto } from '@swatchwell/shared'
 
 const BUCKET = 'wardrobe-photos'
 const DB_NAME = 'swatchwell-wardrobe'
@@ -10,6 +11,7 @@ function openPhotoDatabase(): Promise<IDBDatabase> {
 
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error)
+    request.onblocked = () => reject(new Error('Local photo database is blocked.'))
   })
 }
 
@@ -41,7 +43,26 @@ async function readLegacyPhoto(keys: string[]): Promise<Blob | null> {
 }
 
 export function wardrobePhotoPath(userId: string, itemId: string): string {
-  return `${userId}/${itemId}`
+  // A wardrobe item identifies one object under its owner's folder.
+  if (!userId || !itemId || /[\/\\\u0000-\u001f]/.test(userId+itemId) || ['.','..'].includes(userId) || ['.','..'].includes(itemId)) {
+    throw new Error('Invalid wardrobe photo path.')
+  }
+  return userId+'/'+itemId
+}
+
+async function clearLegacyPhotos(userId:string,itemId:string,legacyKey?:string):Promise<void> {
+  const db = await openPhotoDatabase()
+  try {
+    if (!db.objectStoreNames.contains(STORE_NAME)) return
+    await new Promise<void>((resolve,reject)=>{
+      const transaction=db.transaction(STORE_NAME,'readwrite')
+      transaction.oncomplete=()=>resolve()
+      transaction.onerror=()=>reject(transaction.error??new Error('Local photo deletion failed.'))
+      transaction.onabort=()=>reject(transaction.error??new Error('Local photo deletion aborted.'))
+      const store=transaction.objectStore(STORE_NAME)
+      for(const key of scopedLegacyPhotoKeys(userId,itemId,legacyKey)) store.delete(key)
+    })
+  } finally { db.close() }
 }
 
 export async function uploadWardrobePhoto(
@@ -70,30 +91,34 @@ export async function getWardrobePhotoUrl(
   itemId: string,
   legacyKey?: string,
 ): Promise<string | null> {
-  if (!supabase) return null
+  if (!supabase || isRemovedWardrobePhoto(legacyKey)) return null
 
   const path = wardrobePhotoPath(userId, itemId)
 
-  const { data: existing } = await supabase.storage
+  const { data: existing, error: signingError } = await supabase.storage
     .from(BUCKET)
     .createSignedUrl(path, 3600)
 
   if (existing?.signedUrl) return existing.signedUrl
 
-  // Migrate a legacy browser photo only when no cloud photo exists.
-  // Only read legacy photos explicitly scoped to this account.
-  const scopedLegacyKey = legacyKey?.startsWith(`${userId}:`)
-    ? legacyKey
-    : ''
+  // A modern path, an explicit removal, or a temporary signing error must
+  // never cause an old browser copy to be uploaded again. Require the exact
+  // account-scoped migration key, a not-found response and a fresh row.
+  if (!hasScopedLegacyPhoto(userId,legacyKey) ||
+      !/^(?:object not found|not found)$/i.test(signingError?.message??'')) return null
+  const {data:latest,error:latestError}=await supabase.from('user_style_data')
+    .select('wardrobe').eq('user_id',userId).maybeSingle()
+  if(latestError||!Array.isArray(latest?.wardrobe)||!latest.wardrobe.some((entry:unknown)=>
+    !!entry&&typeof entry==='object'&&'id' in entry&&entry.id===itemId&&'imageKey' in entry&&entry.imageKey===legacyKey)) return null
+  const legacyPhoto=await readLegacyPhoto(scopedLegacyPhotoKeys(userId,itemId,legacyKey))
+  if(!legacyPhoto)return null
 
-  const legacyPhoto = await readLegacyPhoto([
-    scopedLegacyKey,
-    `${userId}:${itemId}`,
-  ])
-
-  if (!legacyPhoto) return null
-
-  await uploadWardrobePhoto(userId, itemId, legacyPhoto)
+  // Migration is insert-only: do not overwrite a newer photo.
+  const {error:uploadError}=await supabase.storage.from(BUCKET).upload(path,legacyPhoto,{
+    upsert:false,contentType:legacyPhoto.type||'image/jpeg'
+  })
+  if(uploadError)throw uploadError
+  await clearLegacyPhotos(userId,itemId,legacyKey)
 
   const { data, error } = await supabase.storage
     .from(BUCKET)
@@ -107,39 +132,32 @@ export async function getWardrobePhotoUrl(
 export async function deleteWardrobePhoto(
   userId: string,
   itemId: string,
+  legacyKey?: string,
 ): Promise<void> {
   if (!supabase) throw new Error('Supabase is not configured.')
+  const path=wardrobePhotoPath(userId,itemId)
+  // Remove same-account browser copies first. If this fails, keep the cloud
+  // object and report failure; do not silently leave a resurrection source.
+  await clearLegacyPhotos(userId,itemId,legacyKey)
 
   const { error } = await supabase.storage
     .from(BUCKET)
-    .remove([wardrobePhotoPath(userId, itemId)])
+    .remove([path])
 
   if (error) throw error
 }
 
-// Only remove explicitly account-scoped cached blobs. Legacy unowned keys
-// cannot be attributed safely to a deleted account on a shared browser.
-export async function clearScopedWardrobePhotoCache(userId: string): Promise<void> {
-  if (!userId || userId.includes(':') || typeof indexedDB === 'undefined') return
-  const db = await openPhotoDatabase()
-  try {
-    if (!db.objectStoreNames.contains(STORE_NAME)) return
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite')
-      const cursor = tx.objectStore(STORE_NAME).openKeyCursor()
-      cursor.onsuccess = () => {
-        const entry = cursor.result
-        if (!entry) return
-        if (typeof entry.primaryKey === 'string' && entry.primaryKey.startsWith(userId + ':')) {
-          tx.objectStore(STORE_NAME).delete(entry.primaryKey)
-        }
-        entry.continue()
-      }
-      tx.oncomplete = () => resolve()
-      tx.onerror = () => reject(tx.error)
-      tx.onabort = () => reject(tx.error ?? new Error('Photo cache cleanup aborted'))
+// Delete only legacy cache entries explicitly scoped to the confirmed owner.
+export async function clearScopedWardrobePhotoCache(userId:string):Promise<void>{
+  if(!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(userId)||typeof indexedDB==='undefined')return
+  const db=await openPhotoDatabase()
+  try{
+    if(!db.objectStoreNames.contains(STORE_NAME))return
+    await new Promise<void>((resolve,reject)=>{
+      const tx=db.transaction(STORE_NAME,'readwrite'),store=tx.objectStore(STORE_NAME)
+      tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error??new Error('Photo cache cleanup aborted'))
+      const cursor=store.openKeyCursor()
+      cursor.onsuccess=()=>{const entry=cursor.result;if(!entry)return;if(typeof entry.primaryKey==='string'&&entry.primaryKey.startsWith(userId+':'))store.delete(entry.primaryKey);entry.continue()}
     })
-  } finally {
-    db.close()
-  }
+  }finally{db.close()}
 }

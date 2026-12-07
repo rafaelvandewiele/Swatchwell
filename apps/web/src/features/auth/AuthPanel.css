@@ -28,3 +28,5 @@
 .auth-account p { margin:0; color:#686960; font-size:13px; line-height:1.65; overflow-wrap:anywhere; }
 @media(max-width:850px) { .auth-page-main { grid-template-columns:1fr; gap:30px; } .auth-panel { justify-self:center; } .auth-page-editorial { max-width:none; order:2; text-align:center; } .auth-page-editorial .site-preview { display:none; } .auth-page-editorial>h2 { font-size:32px; } .auth-page-editorial>p { margin-inline:auto; } }
 @media(max-width:420px) { .auth-name-row { grid-template-columns:1fr; } .auth-page-header>div { gap:8px; } .auth-page-header>div>a { font-size:11px; } }
+
+.auth-panel .auth-account-note { margin:-12px 0 24px; color:#686960; font-size:13px; line-height:1.6; }

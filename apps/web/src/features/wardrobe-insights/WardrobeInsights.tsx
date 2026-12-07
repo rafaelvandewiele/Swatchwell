@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {useWearHistory,wearMessage} from "../outfit-history/useWearHistory";
 import { generateOutfits } from "@swatchwell/outfit-engine";
-import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "../../lib/supabase";
 import { useI18n, translateCategory } from "../../lib/i18n";
 import { loadUserStyleData } from "../../lib/user-style-data";
+import { useStyleDataRefresh } from "../../lib/use-style-data-refresh";
 import { getWardrobePhotoUrl } from "../../lib/wardrobe-photos";
 import { toGeneratorWardrobe, type WardrobeGarment } from "../wardrobe/wardrobe-adapter";
 import {
@@ -23,6 +24,7 @@ interface StoredGarment extends WardrobeGarment {
 interface Props {
   isPremium: boolean;
   onSignIn: () => void;
+  accountId: string|null;
 }
 
 function todayKey() {
@@ -30,28 +32,19 @@ function todayKey() {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
-export default function WardrobeInsights({ isPremium, onSignIn }: Props) {
+export default function WardrobeInsights({ isPremium, onSignIn, accountId }: Props) {
   const { t, language } = useI18n();
   const [userId, setUserId] = useState<string | null>(null);
   const [wardrobe, setWardrobe] = useState<StoredGarment[]>([]);
-  const [events, setEvents] = useState<GarmentWearEvent[]>([]);
+  const wear=useWearHistory<GarmentWearEvent>(accountId,isPremium,"garment");
+  const events=wear.rows;
   const [photos, setPhotos] = useState<Record<string, string>>({});
   const [logDate, setLogDate] = useState(todayKey);
   const [loading, setLoading] = useState(true);
   const [busyItem, setBusyItem] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-
-  const refreshEvents = useCallback(async (id: string) => {
-    if (!supabase) return;
-    const { data, error: queryError } = await supabase
-      .from("user_garment_wear_events")
-      .select("id,item_id,worn_on")
-      .eq("user_id", id)
-      .order("worn_on", { ascending: false });
-    if (queryError) throw queryError;
-    setEvents((data ?? []) as GarmentWearEvent[]);
-  }, []);
+  const reloadRef=useRef<()=>Promise<void>>(async()=>{});
 
   useEffect(() => {
     if (!isPremium || !supabase) {
@@ -60,7 +53,6 @@ export default function WardrobeInsights({ isPremium, onSignIn }: Props) {
     }
     let active = true;
     let generation = 0;
-    let channel: RealtimeChannel | null = null;
 
     const load = async () => {
       const current = ++generation;
@@ -68,25 +60,20 @@ export default function WardrobeInsights({ isPremium, onSignIn }: Props) {
       setError("");
       try {
         const { data: auth, error: authError } = await supabase!.auth.getUser();
-        if (authError || !auth.user?.email_confirmed_at) {
+        if (!active||current!==generation)return;
+        if (authError || !auth.user?.email_confirmed_at || auth.user.id!==accountId) {
           if (active) {
             setUserId(null);
-            setWardrobe([]);
-            setEvents([]);
+            setWardrobe([]);setPhotos({});
           }
           return;
         }
         const id = auth.user.id;
-        const [style, wearResult] = await Promise.all([
-          loadUserStyleData(),
-          supabase!.from("user_garment_wear_events").select("id,item_id,worn_on").eq("user_id", id).order("worn_on", { ascending: false }),
-        ]);
-        if (wearResult.error) throw wearResult.error;
+        const style = await loadUserStyleData();
         if (!active || current !== generation || style?.userId !== id) return;
         const items = style.wardrobe.filter((item): item is StoredGarment => Boolean(item && typeof item === "object" && "id" in item && "name" in item && "category" in item && "color" in item)) as StoredGarment[];
         setUserId(id);
         setWardrobe(items);
-        setEvents((wearResult.data ?? []) as GarmentWearEvent[]);
         const photoEntries = await Promise.all(items.map(async (item) => {
           if (!item.imageKey) return null;
           try {
@@ -97,11 +84,6 @@ export default function WardrobeInsights({ isPremium, onSignIn }: Props) {
           }
         }));
         if (active && current === generation) setPhotos(Object.fromEntries(photoEntries.filter((entry): entry is NonNullable<typeof entry> => Boolean(entry))));
-        channel = supabase!.channel("wardrobe-insights-" + id).on("postgres_changes", {
-          event: "*", schema: "public", table: "user_garment_wear_events", filter: "user_id=eq." + id,
-        }, () => {
-          void refreshEvents(id).catch((e) => setError(e instanceof Error ? e.message : t("Wear data could not be refreshed.")));
-        }).subscribe();
       } catch (e) {
         if (active && current === generation) {
           const message = e instanceof Error ? e.message : "";
@@ -114,17 +96,22 @@ export default function WardrobeInsights({ isPremium, onSignIn }: Props) {
       }
     };
 
+    reloadRef.current=load;
     void load();
-    const { data: authListener } = supabase.auth.onAuthStateChange(() => {
-      queueMicrotask(() => { if (active) void load(); });
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event,session) => {
+      if(!active)return;
+      if(session?.user.id===accountId&&session.user.email_confirmed_at)return;
+      generation++;setUserId(null);setWardrobe([]);setPhotos({});setLoading(false);
     });
     return () => {
       active = false;
       generation++;
+      reloadRef.current=async()=>{};
       authListener.subscription.unsubscribe();
-      if (channel && supabase) void supabase.removeChannel(channel);
     };
-  }, [isPremium, refreshEvents, t]);
+  }, [isPremium, accountId, t]);
+
+  useStyleDataRefresh(isPremium&&userId===accountId?userId:null,()=>reloadRef.current(),loading||Boolean(busyItem)||wear.busy);
 
   const insights = useMemo(() => buildGarmentInsights(wardrobe, events), [wardrobe, events]);
   const sortedByWear = useMemo(() => [...insights].sort((a, b) => b.wearCount - a.wearCount || a.item.name.localeCompare(b.item.name)), [insights]);
@@ -149,54 +136,22 @@ export default function WardrobeInsights({ isPremium, onSignIn }: Props) {
   const dateLabel = (value: string) => new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" }).format(new Date(value + "T12:00:00"));
 
   const logWear = async (itemId: string) => {
-    if (!supabase || !userId) return;
-    setBusyItem(itemId);
-    setError("");
-    setNotice("");
-    try {
-      const { error: insertError } = await supabase.from("user_garment_wear_events").upsert({
-        user_id: userId, item_id: itemId, worn_on: logDate,
-      }, { onConflict: "user_id,item_id,worn_on", ignoreDuplicates: true });
-      if (insertError) throw insertError;
-      await refreshEvents(userId);
-      setNotice(t("Wear date saved."));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t("Wear date could not be saved."));
-    } finally {
-      setBusyItem(null);
-    }
+    if(!wear.ready||userId!==accountId)return;
+    setBusyItem(itemId);setNotice("");
+    try{if(await wear.mutate({action:"manual_add",itemIds:[itemId],wornOn:logDate}))setNotice(t("Wear date saved."));}
+    finally{setBusyItem(null);}
   };
-
   const deleteEvent = async (event: GarmentWearEvent) => {
-    if (!supabase || !userId) return;
-    setBusyItem(event.id);
-    setError("");
-    try {
-      const { error: deleteError } = await supabase.from("user_garment_wear_events").delete().eq("id", event.id).eq("user_id", userId);
-      if (deleteError) throw deleteError;
-      await refreshEvents(userId);
-      setNotice(t("Wear record removed."));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t("Wear record could not be removed."));
-    } finally {
-      setBusyItem(null);
-    }
+    if(!wear.ready||userId!==accountId)return;
+    setBusyItem(event.id);setNotice("");
+    try{if(await wear.mutate({action:"garment_remove",entryId:event.id}))setNotice(t("Wear record removed."));}
+    finally{setBusyItem(null);}
   };
-
   const resetEvents = async () => {
-    if (!supabase || !userId || !window.confirm(t("Reset all recorded wear dates? This cannot be undone."))) return;
-    setBusyItem("reset");
-    setError("");
-    try {
-      const { error: deleteError } = await supabase.from("user_garment_wear_events").delete().eq("user_id", userId);
-      if (deleteError) throw deleteError;
-      setEvents([]);
-      setNotice(t("All wear records have been reset."));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t("Wear records could not be reset."));
-    } finally {
-      setBusyItem(null);
-    }
+    if(!wear.ready||userId!==accountId||!window.confirm(t("Reset all recorded wear dates? This cannot be undone.")))return;
+    setBusyItem("reset");setNotice("");
+    try{if(await wear.mutate({action:"garment_reset"}))setNotice(t("All wear records have been reset."));}
+    finally{setBusyItem(null);}
   };
 
   if (!userId && !loading) {
@@ -209,7 +164,8 @@ export default function WardrobeInsights({ isPremium, onSignIn }: Props) {
     <header className="insights-intro"><div><span className="eyebrow">SWATCHWELL PREMIUM · YOUR WARDROBE</span><h1>{t("Wardrobe")} <em>{t("insights.")}</em></h1><p>{t("A clearer picture of what you wear, what you reach for less often and the value of the pieces you own.")}</p></div><label className="insights-date-picker"><span>{t("Record wear date")}</span><input type="date" value={logDate} max={todayKey()} onChange={(event) => setLogDate(event.target.value)} /></label></header>
     {error && <p className="insights-message is-error" role="alert">{error}</p>}
     {notice && <p className="insights-message" role="status">{notice}</p>}
-    {loading ? <p>{t("Loading your wardrobe insights...")}</p> : <>
+    {wear.problem&&<p role="alert">{wearMessage(language,wear.problem)} <button type="button" disabled={wear.busy} onClick={wear.reload}>{wearMessage(language,"reload")}</button></p>}
+    {(loading||wear.loading||wear.busy) ? <p>{t("Loading your wardrobe insights...")}</p> : !wear.hasSnapshot ? null : <>
       <div className="insights-stats">
         <article><span>{t("WARDROBE PIECES")}</span><strong>{wardrobe.length}</strong><small>{t("Items in your collection")}</small></article>
         <article><span>{t("RECORDED WEARS")}</span><strong>{totalWearEvents}</strong><small>{t("User-confirmed garment wears")}</small></article>
@@ -223,7 +179,7 @@ export default function WardrobeInsights({ isPremium, onSignIn }: Props) {
         <div className="insights-garment-grid">{[...insights].sort((a, b) => a.wearCount - b.wearCount || (b.daysSinceWorn ?? 9999) - (a.daysSinceWorn ?? 9999)).slice(0, 5).map((entry) => <article className="insights-garment" key={entry.item.id}>{photos[entry.item.id] ? <img src={photos[entry.item.id]} alt="" /> : <span className="insights-swatch" style={{ backgroundColor: entry.item.color }} />}<div><strong>{entry.item.name}</strong><small>{translateCategory(entry.item.category, t)} · {entry.wearCount} {t("wears")}</small><small>{entry.lastWorn ? t("Last worn") + " " + dateLabel(entry.lastWorn) : t("No wear records")}</small></div></article>)}</div>
       </section>
       <section className="insights-section"><div className="insights-section-heading"><div><span className="eyebrow">{t("REDISCOVER YOUR WARDROBE")}</span><h2>{t("Underused pieces")}</h2></div><span>{underused.length} {t("pieces")}</span></div>
-        <div className="insights-garment-grid">{underused.slice(0, 8).map((entry) => <article className="insights-garment insights-underused" key={entry.item.id}>{photos[entry.item.id] ? <img src={photos[entry.item.id]} alt="" /> : <span className="insights-swatch" style={{ backgroundColor: entry.item.color }} />}<div><strong>{entry.item.name}</strong><small>{translateCategory(entry.item.category, t)}</small><small>{entry.wearCount === 0 ? t("No wear records yet") : t("Not recorded in the last 30 days")}</small><button type="button" onClick={() => void logWear(entry.item.id)} disabled={busyItem === entry.item.id}>{busyItem === entry.item.id ? t("Saving...") : t("Log as worn")}</button></div></article>)}</div>
+        <div className="insights-garment-grid">{underused.slice(0, 8).map((entry) => <article className="insights-garment insights-underused" key={entry.item.id}>{photos[entry.item.id] ? <img src={photos[entry.item.id]} alt="" /> : <span className="insights-swatch" style={{ backgroundColor: entry.item.color }} />}<div><strong>{entry.item.name}</strong><small>{translateCategory(entry.item.category, t)}</small><small>{entry.wearCount === 0 ? t("No wear records yet") : t("Not recorded in the last 30 days")}</small><button type="button" onClick={() => void logWear(entry.item.id)} disabled={!wear.ready||busyItem!==null}>{busyItem === entry.item.id ? t("Saving...") : t("Log as worn")}</button></div></article>)}</div>
         {!underused.length && <p className="insights-empty">{t("Your recorded wear dates show that every piece has been worn recently.")}</p>}
       </section>
       <section className="insights-section"><div className="insights-section-heading"><div><span className="eyebrow">{t("COST-PER-WEAR")}</span><h2>{t("Value over time")}</h2></div></div>
@@ -240,9 +196,9 @@ export default function WardrobeInsights({ isPremium, onSignIn }: Props) {
       <section className="insights-section"><div className="insights-section-heading"><div><span className="eyebrow">{t("PERSONAL RECOMMENDATIONS")}</span><h2>{t("Fresh combinations")}</h2></div><span>{t("Using your own pieces")}</span></div>
         {suggestedOutfits.length ? <div className="insights-suggestions">{suggestedOutfits.map((outfit) => <article key={outfit.id}><div>{outfit.items.map((item) => <span key={item.id}>{photos[item.id] ? <img src={photos[item.id]} alt="" /> : <i style={{ backgroundColor: item.color }} />}<small>{item.name}</small></span>)}</div><p>{outfit.underusedCount} {t("underused pieces in this combination")}</p></article>)}</div> : <p className="insights-empty">{t("Add more complete outfit pieces or wear records to receive combinations featuring underused items.")}</p>}
       </section>
-      <section className="insights-section"><div className="insights-section-heading"><div><span className="eyebrow">{t("WEAR LOG")}</span><h2>{t("Correct your records")}</h2></div><button type="button" className="insights-reset" onClick={() => void resetEvents()} disabled={busyItem !== null || events.length === 0}>{t("Reset all wear data")}</button></div>
-        <div className="insights-log-grid">{wardrobe.map((item) => <article key={item.id}><div><strong>{item.name}</strong><small>{translateCategory(item.category, t)}</small></div><button type="button" onClick={() => void logWear(item.id)} disabled={busyItem !== null}>{t("Log as worn")}</button></article>)}</div>
-        {events.length ? <div className="insights-event-list">{events.slice(0, 40).map((event) => <article key={event.id}><time>{dateLabel(event.worn_on)}</time><span>{itemById.get(event.item_id)?.name ?? t("Removed wardrobe item")}</span><button type="button" onClick={() => void deleteEvent(event)} disabled={busyItem === event.id}>{t("Remove")}</button></article>)}</div> : <p className="insights-empty">{t("No wear records have been added yet.")}</p>}
+      <section className="insights-section"><div className="insights-section-heading"><div><span className="eyebrow">{t("WEAR LOG")}</span><h2>{t("Correct your records")}</h2></div><button type="button" className="insights-reset" onClick={() => void resetEvents()} disabled={!wear.ready||busyItem!==null||events.length===0}>{t("Reset all wear data")}</button></div>
+        <div className="insights-log-grid">{wardrobe.map((item) => <article key={item.id}><div><strong>{item.name}</strong><small>{translateCategory(item.category, t)}</small></div><button type="button" onClick={() => void logWear(item.id)} disabled={!wear.ready||busyItem!==null}>{t("Log as worn")}</button></article>)}</div>
+        {events.length ? <div className="insights-event-list">{events.slice(0, 40).map((event) => <article key={event.id}><time>{dateLabel(event.worn_on)}</time><span>{itemById.get(event.item_id)?.name ?? t("Removed wardrobe item")}</span><button type="button" onClick={() => void deleteEvent(event)} disabled={!wear.ready||busyItem!==null}>{t("Remove")}</button></article>)}</div> : <p className="insights-empty">{t("No wear records have been added yet.")}</p>}
       </section>
     </>}
   </main>;

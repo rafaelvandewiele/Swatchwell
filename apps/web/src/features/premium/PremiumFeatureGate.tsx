@@ -1,3 +1,4 @@
+import { Icon } from "../../components/Icon";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useI18n } from "../../lib/i18n";
 import { supabase } from "../../lib/supabase";
@@ -83,8 +84,8 @@ export default function PremiumFeatureGate({ feature, access, accountId, onSignI
         <div className="premium-feature-action">
           {checking ? <p role="status">{t("Checking your Premium access...")}</p> :
             failed ? <><p role="alert">{t("Your Premium access could not be verified. Please try again.")}</p><button className="primary-button" type="button" onClick={onRetry}>{t("Retry access check")}</button></> :
-            access === "signedout" ? <button className="primary-button" type="button" onClick={onSignIn}>{t("Sign in")} <span aria-hidden="true">→</span></button> :
-            <button className="primary-button" type="button" disabled={busy || !accountId || !supabase} onClick={() => void subscribe()}>{busy ? t("Opening secure checkout...") : t("Subscribe to Premium")} <span aria-hidden="true">→</span></button>}
+            access === "signedout" ? <button className="primary-button" type="button" onClick={onSignIn}>{t("Sign in")} <span aria-hidden="true"><Icon name="arrow-right"/></span></button> :
+            <button className="primary-button" type="button" disabled={busy || !accountId || !supabase} onClick={() => void subscribe()}>{busy ? t("Opening secure checkout...") : t("Subscribe to Premium")} <span aria-hidden="true"><Icon name="arrow-right"/></span></button>}
           {checkoutError && !checking && !failed && <p className="premium-feature-error" role="alert">{t("Premium checkout could not be started. Please try again.")}</p>}
         </div>
       </section>

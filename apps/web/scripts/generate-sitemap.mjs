@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const directory = resolve(dirname(fileURLToPath(import.meta.url)), '../public');
-const baseUrl = 'https://swatchwell.veyca.dev';
+const baseUrl = 'https://swatchwell.app';
 
 const routes = ['/', '/product', '/solutions', '/resources', '/pricing'];
 

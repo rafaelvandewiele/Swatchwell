@@ -4,11 +4,18 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { collectStorageObjectPaths } from "../_shared/storage-cleanup.ts";
 import { cleanupStripeAccount } from "../_shared/account-billing-cleanup.ts";
 
-const cors = {
-  "Access-Control-Allow-Origin": "https://swatchwell.veyca.dev",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+const allowedOrigins = new Set([
+  "https://swatchwell.app",
+  "https://swatchwell.veyca.dev",
+  "http://localhost:5173",
+]);
+const corsFor = (origin:string|null) => ({
+  ...(origin&&allowedOrigins.has(origin)?{"Access-Control-Allow-Origin":origin}:{}),
+  "Vary":"Origin",
+  "Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods":"POST, OPTIONS",
+  "Cache-Control":"no-store",
+});
 
 const messages = {
   en: { subject:"Confirm your Swatchwell account deletion", body:"You requested deletion of your Swatchwell account. This link expires in 30 minutes. If you did not make this request, ignore this email.", button:"Confirm account deletion" },
@@ -17,15 +24,18 @@ const messages = {
   de: { subject:"Bestätige die Löschung deines Swatchwell-Kontos", body:"Du hast die Löschung deines Swatchwell-Kontos angefordert. Dieser Link läuft in 30 Minuten ab. Falls du diese Anfrage nicht gestellt hast, ignoriere diese E-Mail.", button:"Kontolöschung bestätigen" },
 };
 
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
-  status, headers: { ...cors, "Content-Type":"application/json" },
-});
 const digest = async (value: string) => {
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2,"0")).join("");
 };
 
 Deno.serve(async (req) => {
+  const origin=req.headers.get("Origin");
+  const cors=corsFor(origin);
+  const returnOrigin=origin==="https://swatchwell.app"?"https://swatchwell.app":"https://swatchwell.veyca.dev";
+  const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{
+    status,headers:{...cors,"Content-Type":"application/json"},
+  });
   if (req.method === "OPTIONS") return new Response("ok", { headers:cors });
   if (req.method !== "POST") return json({ error:"Method not allowed" },405);
   const url = Deno.env.get("SUPABASE_URL");
@@ -48,7 +58,7 @@ Deno.serve(async (req) => {
     const authHeader = req.headers.get("Authorization") ?? "";
     const userClient = createClient(url,anon,{global:{headers:{Authorization:authHeader}}});
     const {data:{user},error:userError}=await userClient.auth.getUser();
-    if(userError || !user || !user.email_confirmed_at || !user.email) return json({error:"Unauthorized"},401);
+    if(userError || !user || !user.email_confirmed_at || !user.email || user.is_anonymous) return json({error:"Unauthorized"},401);
     if(typeof body.expectedUserId!=="string" || body.expectedUserId!==user.id) {
       return json({error:"The signed-in account changed. Please retry."},409);
     }
@@ -79,7 +89,7 @@ Deno.serve(async (req) => {
       user_id:user.id,token_hash:tokenHash,expires_at:new Date(Date.now()+30*60*1000).toISOString()
     });
     if(insertError) return json({error:"Could not create confirmation"},500);
-    const confirmUrl = "https://swatchwell.veyca.dev/account-deletion/confirm?token="+encodeURIComponent(token);
+    const confirmUrl = returnOrigin+"/account-deletion/confirm?token="+encodeURIComponent(token);
     let response: Response;
     try {
       response=await fetch("https://api.resend.com/emails",{
@@ -104,7 +114,7 @@ Deno.serve(async (req) => {
   }
 
   if(body.action==="confirm") {
-    if(typeof body.token!=="string" || body.token.length<32 || body.token.length>200) return json({error:"Invalid token"},400);
+    if(typeof body.token!=="string" || !/^[0-9a-f]{64}$/.test(body.token)) return json({error:"Invalid token"},400);
     const tokenHash=await digest(body.token);
     const {data:request,error:requestError}=await admin.from("account_deletion_requests")
       .select("id,user_id,expires_at").eq("token_hash",tokenHash).maybeSingle();

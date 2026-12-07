@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { cleanupStripeAccount } from "./account-billing-cleanup";
 
-const input = { accountId: "account-a", customerId: "cus_a", subscriptionId: "sub_a", stripeKey: "test-placeholder" };
-const sub = { id:"sub_a",customer:"cus_a" };
-const customer = { id:"cus_a",metadata:{user_id:"account-a"} };
-const deleted = { id:"cus_a",deleted:true };
+const input = { accountId: "account-a", customerId: "cus_a", subscriptionId: "sub_a", stripeKey: "sk_test_fixture" };
+const sub = { object:"subscription",livemode:false,id:"sub_a",customer:"cus_a",metadata:{user_id:"account-a"} };
+const customer = { object:"customer",livemode:false,id:"cus_a",metadata:{user_id:"account-a"} };
+const deleted = { object:"customer",id:"cus_a",deleted:true };
 const reply = (data: unknown, status=200) => new Response(JSON.stringify(data), {status});
 const fake = (...responses: Response[]) => {
   const request = vi.fn<typeof fetch>();
@@ -29,6 +29,16 @@ describe("account billing cleanup", () => {
     const b=fake(reply(sub),reply({...customer,metadata:{user_id:"account-b"}}));
     await expect(cleanupStripeAccount(input,b)).rejects.toThrow("mismatch");
     expect(b).toHaveBeenCalledTimes(2);
+  });
+  it("rejects a provider mode or account mismatch before any destructive call",async()=>{
+    for(const invalid of [{...sub,livemode:true},{...sub,metadata:{user_id:"other"}},{...sub,object:"customer"}]){
+      const request=fake(reply(invalid));
+      await expect(cleanupStripeAccount(input,request)).rejects.toThrow("verify subscription");
+      expect(request).toHaveBeenCalledTimes(1);
+    }
+    const request=fake(reply(sub),reply({...customer,livemode:true}));
+    await expect(cleanupStripeAccount(input,request)).rejects.toThrow("mode mismatch");
+    expect(request).toHaveBeenCalledTimes(2);
   });
   it("supports customer-only accounts and already deleted customer tombstones", async () => {
     const request=fake(reply(deleted));

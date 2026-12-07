@@ -1,7 +1,8 @@
+import { jpegFixture } from "../supabase/functions/import-wardrobe-product/image-fixtures.ts";
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseProduct, parseShopifyProduct, retailerUrl, inferColors, inferTitleColors } from '../supabase/functions/import-wardrobe-product/product.ts';
-import { fetchRetailerProduct, readBoundedPrefix } from '../supabase/functions/import-wardrobe-product/fetch-product.ts';
+import { fetchRetailerProduct as importWithRights, readBoundedPrefix } from '../supabase/functions/import-wardrobe-product/fetch-product.ts';
 import { retailers } from '../supabase/functions/import-wardrobe-product/retailers.ts';
 import { IMPORT_RETAILER_NAMES } from '../packages/shared/src/retailer-directory.ts';
 import { normalizeProductSourceUrl } from '../packages/shared/src/product-source.ts';
@@ -78,7 +79,7 @@ test('shared and server source URL normalization preserve variant and remove tok
 const htmlResponse = (body:string) => new Response(body,{headers:{'content-type':'text/html'}});
 const target = {retailer:'e5',url:new URL('https://www.e5.be/products/shirt')};
 test('legacy image/jpg accepted only if JPEG bytes agree; no cookies or auth forwarded',async()=>{
-  const jpeg = new Uint8Array([255,216,255,1,2]);
+  const jpeg = jpegFixture();
   const urls:string[]=[];
   const mock:typeof fetch = async(input,init)=>{
     const url=String(input); urls.push(url);
@@ -119,3 +120,20 @@ test('no alternate-route retry after Shopify access-denied',async()=>{
   await assert.rejects(fetchRetailerProduct({retailer:'colorfulstandard',url:new URL('https://colorfulstandard.com/products/shirt')},mock),/Retailer unavailable/);
   assert.equal(requests,1);
 });
+
+
+test("opaque image filenames use local graph references and inert gallery labels",()=>{
+  const page = new URL("https://www.brooklyn.be/products/oxford-shirt");
+  const data={"@graph":[
+    {"@type":"Product",name:"Blue Oxford shirt",url:page.href,image:[{"@id":"#a"},{"@id":"#b"}]},
+    {"@type":"ImageObject","@id":"#a",contentUrl:"/opaque-a.jpg"},
+    {"@type":"ImageObject","@id":"#b",contentUrl:"/opaque-b.jpg"},
+    {"@type":"ImageObject","@id":"#other",contentUrl:"/other.jpg"}
+  ]};
+  const gallery='<script type="application/json">'+JSON.stringify([{src:"/opaque-a.jpg",shot_type:"model front"},{src:"/opaque-b.jpg",image_type:"packshot",view_type:"front"}])+'</script>';
+  assert.deepEqual(parseProduct(jsonld(data)+gallery,page)?.imageUrls,["https://www.brooklyn.be/opaque-b.jpg","https://www.brooklyn.be/opaque-a.jpg"]);
+});
+
+
+// Offline synthetic responses, not permission to contact a real retailer.
+function fetchRetailerProduct(target:Parameters<typeof importWithRights>[0],fetcher:typeof fetch){return importWithRights(target,fetcher,()=>true);}
