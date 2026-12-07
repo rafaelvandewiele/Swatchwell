@@ -9,3 +9,6 @@ verify_jwt = false
 
 [functions.import-wardrobe-product]
 verify_jwt = true
+
+[functions.wear-history-mutate]
+verify_jwt = false

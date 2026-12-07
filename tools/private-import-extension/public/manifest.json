@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Swatchwell Private Product Import (Preview)",
+  "version": "0.1.0",
+  "description": "Export one user-opened garment page to a local Swatchwell file. No background collection.",
+  "permissions": [
+    "activeTab",
+    "scripting"
+  ],
+  "action": {
+    "default_title": "Swatchwell private import",
+    "default_popup": "popup.html"
+  },
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; script-src 'self'; object-src 'none'; connect-src 'none'; img-src 'self' blob: data:; style-src 'self'; base-uri 'none'; form-action 'none'"
+  }
+}

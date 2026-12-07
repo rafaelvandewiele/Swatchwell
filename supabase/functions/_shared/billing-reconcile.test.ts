@@ -1,5 +1,5 @@
 import { describe,it,expect } from "vitest";
-import { chooseCurrentSubscription,eventTarget,stripeKeyMode,subscriptionProjection } from "./billing-reconcile.mjs";
+import { chooseCurrentSubscription,eventTarget,stripeKeyMode,subscriptionProjection,reviewedPremiumPrices,verifiedBillingCustomer } from "./billing-reconcile.mjs";
 const now=1800000000000;
 const canceled={id:"sub_old",customer:"cus_a",metadata:{user_id:"u_a"},created:100,status:"canceled",cancel_at_period_end:false,items:{has_more:false,data:[{quantity:1,price:{id:"price_a",currency:"eur",unit_amount:299,recurring:{interval:"month",interval_count:1}},current_period_start:1799990000,current_period_end:1802590000}]}};
 const active={...canceled,id:"sub_new",created:101,status:"active"};
@@ -56,6 +56,27 @@ describe("current Stripe subscription reconciliation",()=>{
     expect(invoice({customer:"cus_a",parent:{subscription_details:{subscription:{id:"sub_new"}}}})?.subscriptionId).toBe("sub_new");
     expect(invoice({customer:"cus_a"})).toBeNull();
     expect(()=>invoice({customer:"cus_a",subscription:"sub_old",parent:{subscription_details:{subscription:"sub_new"}}})).toThrow("conflicting");
+  });
+  it("retains both reviewed live prices but rejects unrelated and sandbox prices",()=>{
+    const legacy="price_1UeLwSET0AdWrKcTRIkVKjz7",current="price_1UagPwET0AdWrKcT9xk02H4R";
+    expect(reviewedPremiumPrices(true)).toEqual([legacy,current]);
+    expect(reviewedPremiumPrices(true,current)).toEqual([legacy,current]);
+    expect(reviewedPremiumPrices(false,"price_sandbox")).toEqual(["price_sandbox"]);
+    for(const value of [null,legacy,current])expect(()=>reviewedPremiumPrices(false,value)).toThrow();
+    expect(()=>reviewedPremiumPrices(true,"price_unrelated")).toThrow();
+    const item=active.items.data[0];
+    for(const id of [legacy,current])expect(subscriptionProjection({...active,items:{has_more:false,data:[{...item,price:{...item.price,id}}]}},null,now,reviewedPremiumPrices(true)).entitled).toBe(true);
+    expect(()=>subscriptionProjection(active,null,now,reviewedPremiumPrices(true))).toThrow("price");
+  });
+  it("rejects cross-mode provider objects and conflicting checkout owner fields",()=>{
+    const customer={object:"customer",id:"cus_a",livemode:false,metadata:{user_id:"u_a"}};
+    expect(verifiedBillingCustomer(customer,"cus_a","u_a",false)).toBe(true);
+    expect(verifiedBillingCustomer(customer,"cus_a","u_a",true)).toBe(false);
+    expect(verifiedBillingCustomer({...customer,metadata:{user_id:"other"}},"cus_a","u_a",false)).toBe(false);
+    const row={...active,object:"subscription",livemode:false};
+    expect(chooseCurrentSubscription(list(row),"u_a","cus_a","sub_new",null,false).id).toBe("sub_new");
+    expect(()=>chooseCurrentSubscription(list(row),"u_a","cus_a","sub_new",null,true)).toThrow("mode");
+    expect(()=>eventTarget({type:"checkout.session.completed",data:{object:{mode:"subscription",subscription:"sub_a",customer:"cus_a",client_reference_id:"u_a",metadata:{user_id:"u_b"}}}})).toThrow("owner");
   });
   it("distinguishes live and sandbox secret keys",()=>{
     expect(stripeKeyMode("sk_test_example")).toBe(false);expect(stripeKeyMode("rk_live_example")).toBe(true);expect(stripeKeyMode("other")).toBeNull();

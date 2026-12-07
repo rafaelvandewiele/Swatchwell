@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { hostedBillingUrl, type BillingDestination } from '@swatchwell/shared'
-import { supabase } from '../../lib/supabase'
+import { verifiedAccountToken, hostedBillingUrl, hasNonterminalSubscription, type BillingDestination } from '@swatchwell/shared'
+import { supabase, accountDataClient } from '../../lib/supabase'
 import { useI18n } from '../../lib/i18n'
 
 type Subscription = {
@@ -24,8 +24,9 @@ const copy = {
   fr: { title:'Swatchwell Premium', intro:'Débloquez les combinaisons de couleurs guidées et les prochaines fonctionnalités Premium.', free:'Offre gratuite', premium:'Premium', price:'2,99 € / mois', subscribe:'S’abonner', manage:'Gérer l’abonnement et les factures', admin:'L’accès administrateur inclut toujours Premium.', cancelAt:'Le renouvellement est désactivé. Votre accès reste actif jusqu’au', loading:'Chargement des informations de facturation…', signIn:'Connectez-vous pour gérer votre abonnement.', error:'Le paiement n’a pas pu démarrer. Veuillez réessayer.', grantSuccess:'L’accès Premium a été mis à jour.', grantFailure:'Impossible de mettre à jour l’accès Premium : ', migrationMissing:'La fonction de gestion Premium n’est pas installée dans la base de données. Appliquez la migration Stripe dans Supabase, puis réessayez.', users:'Gérer les accès utilisateurs', grant:'Accorder Premium', revoke:'Retirer Premium', source:'Source d’accès', active:'Actif', pastDue:'Paiement en retard', cancelled:'Résilié', noSubscription:'Aucun abonnement actif.', cancelNow:'Résilier immédiatement', cancelEnd:'Résilier à la fin de la période', resume:'Reprendre le renouvellement' },
   de: { title:'Swatchwell Premium', intro:'Schalte geführte Farbkombinationen und kommende Premium-Funktionen frei.', free:'Kostenloser Tarif', premium:'Premium', price:'2,99 € / Monat', subscribe:'Abonnieren', manage:'Abonnement und Rechnungen verwalten', admin:'Administratorzugriff beinhaltet immer Premium.', cancelAt:'Die Verlängerung wurde deaktiviert. Dein Zugang bleibt bis zum', loading:'Abrechnungsdaten werden geladen…', signIn:'Melde dich an, um dein Abonnement zu verwalten.', error:'Die Zahlung konnte nicht gestartet werden. Bitte versuche es erneut.', grantSuccess:'Der Premium-Zugang wurde aktualisiert.', grantFailure:'Der Premium-Zugang konnte nicht aktualisiert werden: ', migrationMissing:'Die Premium-Admin-Datenbankfunktion ist nicht installiert. Wende die Stripe-Migration in Supabase an und versuche es erneut.', users:'Benutzerzugriff verwalten', grant:'Premium gewähren', revoke:'Premium entziehen', source:'Zugriffsquelle', active:'Aktiv', pastDue:'Zahlung überfällig', cancelled:'Gekündigt', noSubscription:'Kein aktives Abonnement.', cancelNow:'Sofort kündigen', cancelEnd:'Zum Periodenende kündigen', resume:'Verlängerung fortsetzen' },
 } as const
+const retryText={en:'Try again',nl:'Opnieuw proberen',fr:'Réessayer',de:'Erneut versuchen'} as const
 
-export default function BillingSettings() {
+export default function BillingSettings({accountId}:{accountId:string}) {
   const { language } = useI18n()
   const c = copy[language]
   const [loading, setLoading] = useState(true)
@@ -38,121 +39,125 @@ export default function BillingSettings() {
   const [subscriptions, setSubscriptions] = useState<Record<string, AdminSubscription>>({})
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const mounted = useRef(false)
-  const accountId = useRef<string | null>(null)
-  const refreshVersion = useRef(0)
-  const actionBusy = useRef(false)
 
-  async function refresh() {
-    if (!mounted.current) return
-    const version = ++refreshVersion.current
-    const current = () => mounted.current && version === refreshVersion.current
-    if (!supabase) { setLoading(false); return }
-    try {
-      const { data: { user }, error: authError } = await supabase.auth.getUser()
-      if (!current()) return
-      if (authError || !user?.email_confirmed_at) {
-        accountId.current = null; setSignedIn(false); setUsers([]); setSubscriptions({}); setSubscription(null); setRole('user'); setPremium(false)
-        return
+  const mounted=useRef(false)
+  const refreshVersion=useRef(0)
+  const operation=useRef(false)
+  const current=()=>mounted.current
+
+  async function refresh(){
+    if(!mounted.current)return
+    const version=++refreshVersion.current
+    const valid=()=>mounted.current&&version===refreshVersion.current
+    try{
+      if(!supabase)throw new Error('Account unavailable')
+      const token=await verifiedAccountToken(supabase.auth,accountId,valid)
+      const scoped=accountDataClient(token)
+      const [{data:profile,error:profileError},{data:sub,error:subscriptionError}]=await Promise.all([
+        scoped.from('profiles').select('role,is_premium').eq('id',accountId).maybeSingle(),
+        scoped.from('billing_subscriptions').select('status,current_period_end,cancel_at_period_end').eq('user_id',accountId).maybeSingle(),
+      ])
+      if(profileError||subscriptionError||!profile)throw new Error('Billing unavailable')
+      let adminUsers:AdminUser[]=[]
+      let adminSubscriptions:Record<string,AdminSubscription>={}
+      if(profile.role==='admin'){
+        const [{data:rows,error:rowsError},{data:subs,error:subsError}]=await Promise.all([
+          scoped.from('profiles').select('id,email,role,is_premium,premium_source').order('created_at',{ascending:false}),
+          scoped.from('billing_subscriptions').select('user_id,stripe_subscription_id,status,cancel_at_period_end'),
+        ])
+        if(rowsError||subsError)throw new Error('Admin billing unavailable')
+        adminUsers=(rows??[]) as AdminUser[]
+        adminSubscriptions=Object.fromEntries((subs??[]).map(row=>[row.user_id,{stripe_subscription_id:row.stripe_subscription_id,status:row.status,cancel_at_period_end:row.cancel_at_period_end}]))
       }
-      const { data: profile, error: profileError } = await supabase.from('profiles').select('role,is_premium').eq('id', user.id).maybeSingle()
-      const { data: sub, error: subscriptionError } = await supabase.from('billing_subscriptions').select('status,current_period_end,cancel_at_period_end').eq('user_id', user.id).maybeSingle()
-      if (!current()) return
-      if (profileError || subscriptionError || !profile) throw new Error('Billing details unavailable')
-      let adminUsers: AdminUser[] = []
-      let adminSubscriptions: Record<string, AdminSubscription> = {}
-      if (profile.role === 'admin') {
-        const { data: rows, error: rowsError } = await supabase.from('profiles').select('id,email,role,is_premium,premium_source').order('created_at', { ascending: false })
-        const { data: subscriptionRows, error: subscriptionsError } = await supabase.from('billing_subscriptions').select('user_id,stripe_subscription_id,status,cancel_at_period_end')
-        if (rowsError || subscriptionsError) throw new Error('Admin billing details unavailable')
-        adminUsers = (rows ?? []) as AdminUser[]
-        adminSubscriptions = Object.fromEntries((subscriptionRows ?? []).map(row => [row.user_id, { stripe_subscription_id: row.stripe_subscription_id, status: row.status, cancel_at_period_end: row.cancel_at_period_end }]))
-      }
-      const { data: latest } = await supabase.auth.getSession()
-      if (!current() || latest.session?.user.id !== user.id) return
-      accountId.current = user.id
-      setSignedIn(true); setRole(profile.role); setPremium(Boolean(profile.is_premium)); setSubscription(sub)
-      setUsers(adminUsers); setSubscriptions(adminSubscriptions)
-    } catch {
-      if (!current()) return
-      accountId.current = null; setSignedIn(false); setUsers([]); setSubscriptions({}); setSubscription(null); setRole('user'); setPremium(false); setError(c.error)
-    } finally { if (current()) setLoading(false) }
+      await verifiedAccountToken(supabase.auth,accountId,valid)
+      if(!valid())return
+      setSignedIn(true);setRole(profile.role);setPremium(Boolean(profile.is_premium));setSubscription(sub)
+      setUsers(adminUsers);setSubscriptions(adminSubscriptions)
+    }catch{
+      if(!valid())return
+      setSignedIn(false);setRole('user');setPremium(false);setSubscription(null);setUsers([]);setSubscriptions({});setError(c.error)
+    }finally{if(valid())setLoading(false)}
   }
 
-  useEffect(() => {
-    mounted.current = true
+  useEffect(()=>{
+    mounted.current=true
     void refresh()
-    return () => { mounted.current = false; accountId.current = null; refreshVersion.current++ }
-  }, [])
+    return ()=>{mounted.current=false;refreshVersion.current++}
+  },[accountId])
 
-  async function verifiedBillingSession() {
-    const expected = accountId.current
-    if (!supabase || !mounted.current || !expected) throw new Error('Account changed')
-    const { data: { session }, error: sessionError } = await supabase.auth.getSession()
-    if (sessionError || !session || session.user.id !== expected) throw new Error('Account changed')
-    const { data: { user }, error: authError } = await supabase.auth.getUser(session.access_token)
-    if (authError || user?.id !== expected || !user.email_confirmed_at || !mounted.current || accountId.current !== expected) throw new Error('Account changed')
-    return session
+  async function openBilling(destination:BillingDestination){
+    const client=supabase
+    if(!client||operation.current||!signedIn||role==='admin')return
+    operation.current=true;setBusy(true);setError('')
+    try{
+      const token=await verifiedAccountToken(client.auth,accountId,current)
+      const scoped=accountDataClient(token)
+      const [{data:profile,error:profileError},{data:sub,error:subError}]=await Promise.all([
+        scoped.from('profiles').select('role,is_premium').eq('id',accountId).maybeSingle(),
+        scoped.from('billing_subscriptions').select('status').eq('user_id',accountId).maybeSingle(),
+      ])
+      if(profileError||subError||!profile||profile.role==='admin'||!current())throw new Error('Billing unavailable')
+      if(destination==='checkout'&&(profile.is_premium||(sub&&hasNonterminalSubscription(sub.status))))throw new Error('Existing subscription')
+      const actionToken=await verifiedAccountToken(client.auth,accountId,current)
+      const name=destination==='checkout'?'create-checkout-session':'create-billing-portal'
+      const {data,error:invokeError}=await client.functions.invoke(name,{body:{expectedUserId:accountId},headers:{Authorization:'Bearer '+actionToken}})
+      const url=hostedBillingUrl(data?.url,destination)
+      if(invokeError||!url)throw new Error('Billing unavailable')
+      await verifiedAccountToken(client.auth,accountId,current)
+      if(current())window.location.assign(url)
+    }catch{if(current())setError(c.error)}
+    finally{operation.current=false;if(current())setBusy(false)}
+  }
+  function openCheckout(){return openBilling('checkout')}
+  function openPortal(){return openBilling('portal')}
+
+  async function setUserPremium(userId:string,enabled:boolean){
+    const client=supabase
+    if(!client||operation.current||role!=='admin')return
+    operation.current=true;setBusy(true);setError('');setNotice('')
+    try{
+      const token=await verifiedAccountToken(client.auth,accountId,current)
+      const {error:rpcError}=await accountDataClient(token).rpc('admin_set_premium',{p_user_id:userId,p_enabled:enabled})
+      if(rpcError)throw rpcError
+      await verifiedAccountToken(client.auth,accountId,current)
+      if(current())setNotice(c.grantSuccess)
+    }catch{if(current())setError(c.error)}
+    finally{if(current())await refresh();operation.current=false;if(current())setBusy(false)}
   }
 
-  async function openBilling(destination: BillingDestination) {
-    if (!supabase || actionBusy.current) return
-    actionBusy.current = true; setBusy(true); setError('')
-    try {
-      const session = await verifiedBillingSession()
-      const functionName = destination === 'portal' ? 'create-billing-portal' : 'create-checkout-session'
-      const { data, error: invokeError } = await supabase.functions.invoke(functionName, { body: {}, headers: { Authorization: 'Bearer ' + session.access_token } })
-      const url = hostedBillingUrl(data?.url, destination)
-      if (invokeError || !url) throw new Error('Billing could not be opened')
-      const latest = await verifiedBillingSession()
-      if (latest.user.id !== session.user.id || !mounted.current) return
-      window.location.assign(url)
-    } catch { if (mounted.current) setError(c.error) }
-    finally { actionBusy.current = false; if (mounted.current) setBusy(false) }
+  async function updateSubscription(userId:string,action:'cancel_now'|'cancel_at_period_end'|'resume'){
+    const client=supabase
+    const expected= subscriptions[userId]?.stripe_subscription_id
+    if(!client||operation.current||role!=='admin'||!expected)return
+    if(action==='cancel_now'&&!window.confirm('Cancel this Stripe subscription immediately?'))return
+    operation.current=true;setBusy(true);setError('');setNotice('')
+    try{
+      const token=await verifiedAccountToken(client.auth,accountId,current)
+      const {data:sub,error:subError}=await accountDataClient(token).from('billing_subscriptions').select('stripe_subscription_id').eq('user_id',userId).maybeSingle()
+      if(subError||sub?.stripe_subscription_id!==expected)throw new Error('Subscription changed')
+      const actionToken=await verifiedAccountToken(client.auth,accountId,current)
+      const {data,error:invokeError}=await client.functions.invoke('admin-update-subscription',{
+        body:{userId,action,expectedActorId:accountId,expectedSubscriptionId:expected},
+        headers:{Authorization:'Bearer '+actionToken},
+      })
+      if(invokeError||data?.success!==true)throw new Error('Billing unavailable')
+      await verifiedAccountToken(client.auth,accountId,current)
+    }catch{if(current())setError(c.error)}
+    finally{if(current())await refresh();operation.current=false;if(current())setBusy(false)}
   }
 
-  function openCheckout() { return openBilling('checkout') }
-  function openPortal() { return openBilling('portal') }
-
-  async function setUserPremium(userId: string, enabled: boolean) {
-    if (!supabase || actionBusy.current || role !== 'admin') return
-    actionBusy.current = true; setBusy(true); setError(''); setNotice('')
-    try { await verifiedBillingSession() } catch { actionBusy.current = false; if (mounted.current) { setError(c.error); setBusy(false) }; return }
-    const { error: rpcError } = await supabase.rpc('admin_set_premium', { p_user_id: userId, p_enabled: enabled })
-    if (!mounted.current) { actionBusy.current = false; return }
-    if (rpcError) {
-      const missingFunction = rpcError.code === 'PGRST202' || rpcError.message.toLowerCase().includes('admin_set_premium')
-      setError(missingFunction ? c.migrationMissing : c.grantFailure + rpcError.message)
-    } else {
-      setNotice(c.grantSuccess)
-    }
-    await refresh()
-    actionBusy.current = false; if (mounted.current) setBusy(false)
-  }
-
-  async function updateSubscription(userId: string, action: 'cancel_now' | 'cancel_at_period_end' | 'resume') {
-    if (!supabase || actionBusy.current || role !== 'admin' || !subscriptions[userId]?.stripe_subscription_id) return
-    const expectedSubscriptionId = subscriptions[userId].stripe_subscription_id
-    if (action === 'cancel_now' && !window.confirm('Cancel this Stripe subscription immediately?')) return
-    actionBusy.current = true; setBusy(true); setError(''); setNotice('')
-    try {
-      const session = await verifiedBillingSession()
-      const { error: invokeError } = await supabase.functions.invoke('admin-update-subscription', { body: { userId, action, expectedSubscriptionId, expectedActorId: session.user.id }, headers: { Authorization: 'Bearer ' + session.access_token } })
-      if (invokeError) throw invokeError
-    } catch { if (mounted.current) setError(c.error) }
-    finally { await refresh(); actionBusy.current = false; if (mounted.current) setBusy(false) }
-  }
+  const manageExisting=Boolean(subscription&&hasNonterminalSubscription(subscription.status))
 
   if (loading) return <section className="settings-card"><p>{c.loading}</p></section>
-  if (!signedIn) return <section className="settings-card"><h2>{c.title}</h2><p>{error || c.signIn}</p></section>
+  if (!signedIn) return <section className="settings-card"><h2>{c.title}</h2><p role="alert">{error||c.signIn}</p><button type="button" className="settings-secondary" disabled={busy} onClick={()=>{setError('');setLoading(true);void refresh()}}>{retryText[language]}</button></section>
 
   return <section className="settings-card billing-settings">
     <h2>{c.title}</h2>
     <p>{c.intro}</p>
     <div className="billing-plan">
       <div><strong>{role === 'admin' || premium ? c.premium : c.free}</strong><p>{role === 'admin' ? c.admin : c.price}</p></div>
-      {role !== 'admin' && !premium && <button type="button" className="settings-primary" disabled={busy} onClick={() => void openCheckout()}>{c.subscribe}</button>}
-      {role !== 'admin' && premium && <button type="button" className="settings-primary" disabled={busy} onClick={() => void openPortal()}>{c.manage}</button>}
+      {role !== 'admin' && !premium && !manageExisting && <button type="button" className="settings-primary" disabled={busy} onClick={() => void openCheckout()}>{c.subscribe}</button>}
+      {role !== 'admin' && (premium||manageExisting) && <button type="button" className="settings-primary" disabled={busy} onClick={() => void openPortal()}>{c.manage}</button>}
     </div>
     {subscription && <div className="billing-status">
       <p>{subscription.status === 'active' ? c.active : subscription.status === 'past_due' ? c.pastDue : subscription.status === 'canceled' ? c.cancelled : subscription.status}</p>

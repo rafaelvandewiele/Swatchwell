@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Swatchwell private import</title></head>
+<body><main>
+<header><span class="eyebrow">SWATCHWELL · PREVIEW</span><h1>Private product import</h1></header>
+<p>Read only the product page you opened. No server requests, background collection or AI training.</p>
+<label class="consent"><input id="private-use" type="checkbox"> I am importing this garment for my own private wardrobe and will only copy content I may lawfully use. I will not bypass access restrictions.</label>
+<button id="capture" disabled>Read this product page</button>
+<section id="product" hidden>
+<h2 id="name"></h2><p id="details"></p>
+<label id="photo-label" hidden>Published photo suggestion <select id="photos"></select></label>
+<p id="photo-hint" hidden>Ranking uses the shop's metadata, not visual detection. Check that the selected photo is the correct colour, full garment and free of models where possible.</p>
+<button id="copy-photo" hidden>Copy selected photo locally</button>
+<img id="preview" alt="Selected product photo" hidden>
+<button id="remove-photo" hidden>Remove selected photo</button>
+<p id="dimensions" class="muted"></p>
+<button id="export" disabled>Save local product file</button>
+<p class="muted">Open Swatchwell → Wardrobe → Add piece → Private browser import, then select the saved file. Review before saving. Keep the local file private and delete it when no longer needed.</p>
+</section>
+<p id="status" role="status" aria-live="polite"></p>
+</main><script type="module" src="./popup.js"></script></body></html>

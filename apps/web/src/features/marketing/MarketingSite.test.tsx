@@ -16,11 +16,22 @@ describe("public marketing site",()=>{
     expect(html).toContain("Wear more of what");
     expect(html).toContain("you already own.");
     expect(html).toContain("ILLUSTRATIVE WARDROBE");
+    expect(html).toContain('src="/style-editorial.jpg"');
+    expect(html).toContain('class="navigation-disclosure site-mobile-disclosure');
     expect(html).toContain('href="/product"');
     expect(html).toContain('href="/pricing"');
     expect(html).toContain('href="/login"');
     expect(html).toContain('href="/register"');
     expect(html).not.toContain('class="app-shell"');
+  });
+  it("renders a closed, keyboard-accessible navigation disclosure and vector arrows",()=>{
+    const html=render("Home");
+    expect(html).toContain('aria-expanded="false"');
+    const panelId=html.match(/aria-controls="([^"]+)"/)?.[1];
+    expect(panelId).toBeTruthy();
+    expect(html).toContain('id="'+panelId+'" class="disclosure-panel" hidden=""');
+    expect(html).toContain('class="ui-icon"');
+    expect(html).not.toContain("↗");
   });
   it("replaces login and registration actions with dashboard navigation when signed in",()=>{
     for(const page of ["Home","Product","Solutions","Resources","Pricing"] as const){

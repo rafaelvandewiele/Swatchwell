@@ -1,8 +1,8 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-const allowed = (origin: string) => origin === "https://swatchwell.veyca.dev" || /^https:\/\/[a-z0-9-]+\.swatchwell\.pages\.dev$/.test(origin) || /^http:\/\/localhost:\d+$/.test(origin);
+const allowed = (origin: string) => origin === "https://swatchwell.app" || origin === "https://swatchwell.veyca.dev" || /^https:\/\/[a-z0-9-]+\.swatchwell\.pages\.dev$/.test(origin) || /^http:\/\/localhost:\d+$/.test(origin);
 const cors = (origin: string) => ({ "Access-Control-Allow-Origin": allowed(origin) ? origin : "https://swatchwell.veyca.dev", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin" });
-const json = (body: unknown, status = 200, origin = "") => new Response(JSON.stringify(body), { status, headers: { ...cors(origin), "Content-Type": "application/json" } });
+const json = (body: unknown, status = 200, origin = "") => new Response(JSON.stringify(body), { status, headers: { ...cors(origin), "Content-Type": "application/json", "Cache-Control":"no-store" } });
 
 import { record, stripeKeyMode } from "../_shared/billing-reconcile.mjs";
 import { readBillingSnapshot, reconcileBilling, stripeJson } from "../_shared/billing-sync.mjs";
@@ -16,7 +16,7 @@ Deno.serve(async (req) => {
   if(!url||!anon||!service||!stripeKey||stripeKeyMode(stripeKey)===null)return json({error:"Billing is not configured."},503,origin);
   const userClient=createClient(url,anon,{global:{headers:{Authorization:req.headers.get("Authorization")??""}},auth:{persistSession:false,autoRefreshToken:false}});
   const {data:{user},error:authError}=await userClient.auth.getUser();
-  if(authError||!user||!user.email_confirmed_at)return json({error:"Authentication required."},401,origin);
+  if(authError||!user||!user.email_confirmed_at||user.is_anonymous)return json({error:"Authentication required."},401,origin);
   const admin=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
   const {data:actor,error:actorError}=await admin.from("profiles").select("role").eq("id",user.id).maybeSingle();
   if(actorError)return json({error:"Could not verify access."},500,origin);
@@ -50,7 +50,7 @@ Deno.serve(async (req) => {
       stripeAccepted=true;
     }
     const customer=typeof response.customer==="string"?response.customer:record(response.customer)?.id;
-    if(response.id!==expected||customer!==mapping.stripe_customer_id)throw new Error("stripe_response_identity_mismatch");
+    if(response.object!=="subscription"||response.livemode!==stripeKeyMode(stripeKey)||response.id!==expected||customer!==mapping.stripe_customer_id)throw new Error("stripe_response_identity_mismatch");
     const updated=await reconcileBilling(admin,stripeKey,targetUser,mapping.stripe_customer_id,expected,price);
     return json({success:true,status:updated.status,cancel_at_period_end:updated.cancel_at_period_end},200,origin);
   }catch{

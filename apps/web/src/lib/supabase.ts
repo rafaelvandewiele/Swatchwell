@@ -24,3 +24,10 @@ export const supabase = isSupabaseConfigured
       },
     })
   : null
+
+// A short-lived Data API client uses the already verified account token.
+// It never consults the browser's mutable session or persists credentials.
+export function accountDataClient(token:string){
+  if(!isSupabaseConfigured||!token)throw new Error('Account data unavailable.')
+  return createClient(supabaseUrl,supabasePublishableKey,{accessToken:async()=>token})
+}

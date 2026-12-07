@@ -1,6 +1,11 @@
 import { normalizeProductSourceUrl } from "./product-source";
-export { normalizeProductSourceUrl } from "./product-source";
+export { normalizeProductSourceUrl, normalizePrivateImportRequestUrl } from "./product-source";
+export { suggestProductFromLink, type ProductLinkHints } from "./product-link-hints";
 export { IMPORT_RETAILER_NAMES } from "./retailer-directory";
+export { REMOVED_WARDROBE_PHOTO_KEY, isRemovedWardrobePhoto, scopedLegacyPhotoKeys, hasScopedLegacyPhoto, wardrobePhotoKeyAfterEdit } from "./wardrobe-photo";
+export { screenPhotoComposition, photoDimensionQuality, type PhotoComposition, type PhotoDimensionQuality } from "./photo-composition";
+
+export { verifiedAccountToken, confirmedDeletionOwner, hasNonterminalSubscription, type AccountActionAuth } from "./account-action";
 export { hostedBillingUrl, type BillingDestination } from "./billing-url";
 
 export const APP_NAME = "Swatchwell";
@@ -43,8 +48,10 @@ export interface ImportedProduct {
 }
 
 export const PRODUCT_IMPORT_MESSAGES = {
+  "private_use_required": "Confirm that this import is for your own lawful private use.",
   "daily_limit": "The daily import limit has been reached. You can still add clothes manually.",
   "rate_limited": "Too many import requests. Try again in a minute.",
+  "rights_not_verified": "Automatic import is paused for this shop until usage rights are verified. Keep the product link and add your own or authorised photo.",
   "unsupported_retailer": "This shop is not supported yet. You can still add the piece manually.",
   "authentication_required": "Sign in with a verified email address to import a product.",
   "invalid_url": "Enter a valid HTTPS product link.",
@@ -99,6 +106,22 @@ export function normalizeImportedProduct(value: unknown): ImportedProduct | null
   };
 }
 
+// Local, user-selected transfer file. It is not a permission grant for the
+// server importer, and never contains raw retailer HTML or cookies.
+export const PRIVATE_PRODUCT_FORMAT = "swatchwell-private-product-v1";
+export const MAX_PRIVATE_PRODUCT_FILE_BYTES = 2_700_000;
+export function parsePrivateProductFile(text: string): ImportedProduct | null {
+  if(typeof text !== "string" || !text.length || text.length > MAX_PRIVATE_PRODUCT_FILE_BYTES)return null;
+  try {
+    const raw:unknown=JSON.parse(text);
+    if(!raw||typeof raw!=="object"||!("format" in raw)||raw.format!==PRIVATE_PRODUCT_FORMAT||!("product" in raw))return null;
+    const product=normalizeImportedProduct(raw.product);
+    // A malformed attached photo is a corrupt transfer, not silent success.
+    if(!product || (raw.product && typeof raw.product==="object" && "image" in raw.product && raw.product.image!==null && !product.image))return null;
+    return product;
+  } catch { return null; }
+}
+
 export interface ClothingItem {
   id: string;
   name: string;
@@ -107,3 +130,9 @@ export interface ClothingItem {
   extraColors?: string[];
   pattern?: GarmentPattern;
 }
+
+export { commitWardrobeMutation, mergeWardrobeMutation, WardrobeSyncConflict, type WardrobeMutation, type WardrobeStore, type WardrobeSnapshot } from "./wardrobe-sync";
+
+export { favouriteId, favouriteItemIds, applyFavouriteChange, commitFavouriteChange, type FavouriteChange, type FavouriteStore, type FavouriteSnapshot } from "./favourite-sync";
+
+export { readColourSnapshot, commitColourChange, ColourSyncConflict, type ColourSnapshot, type ColourStore } from './colour-sync';

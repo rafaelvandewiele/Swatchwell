@@ -22,6 +22,7 @@ describe("shared product import response", () => {
     expect(normalizeImportedProduct({...product,sourceUrl:"https://example.com/item?variant=42&token=secret"})?.sourceUrl).toBe("https://example.com/item?variant=42");
   });
   it("maps HTTP errors without displaying arbitrary server messages", async () => {
+    expect(await readProductImportError({context:new Response('{"error":"rights_not_verified"}',{status:403})})).toBe("rights_not_verified");
     expect(await readProductImportError({context:new Response('{"error":"daily_limit"}',{status:429})})).toBe("daily_limit");
     expect(await readProductImportError({context:new Response("bad gateway",{status:503})})).toBe("import_unavailable");
     expect(await readProductImportError({context:new Response('{"error":"unexpected private string"}',{status:422})})).toBe("import_failed");

@@ -1,4 +1,4 @@
-import { chooseCurrentSubscription, subscriptionProjection, record, stripeKeyMode } from "./billing-reconcile.mjs";
+import { chooseCurrentSubscription, subscriptionProjection, record, stripeKeyMode, stripeId, reviewedPremiumPrices, verifiedBillingCustomer } from "./billing-reconcile.mjs";
 
 export async function stripeJson(stripeKey, path, request = fetch, options = {}) {
   if (stripeKeyMode(stripeKey) === null) throw new Error("invalid_stripe_key_mode");
@@ -14,14 +14,21 @@ export async function stripeJson(stripeKey, path, request = fetch, options = {})
 }
 
 export async function readBillingSnapshot(admin, stripeKey, userId, customerId, eventSubscriptionId, configuredPrice = null, request = fetch) {
+  const mode=stripeKeyMode(stripeKey);
+  const allowedPrices=reviewedPremiumPrices(mode,configuredPrice);
+  if(!userId||stripeId(customerId,"cus_")!==customerId||stripeId(eventSubscriptionId,"sub_")!==eventSubscriptionId)throw new Error("invalid_billing_identity");
   // Read the exact database version BEFORE taking a fresh provider snapshot.
   const {data:previous,error}=await admin.from("billing_subscriptions")
     .select("stripe_subscription_id,status,failed_at,last_dunning_email_at,updated_at")
     .eq("user_id",userId).maybeSingle();
   if(error)throw new Error("projection_read_failed");
+  const customer=await stripeJson(stripeKey,"customers/"+encodeURIComponent(customerId),request);
+  if(!verifiedBillingCustomer(customer,customerId,userId,mode))throw new Error("customer_owner_or_mode_mismatch");
   const list=await stripeJson(stripeKey,"subscriptions?customer="+encodeURIComponent(customerId)+"&status=all&limit=100",request);
-  const current=chooseCurrentSubscription(list,userId,customerId,eventSubscriptionId,previous?.stripe_subscription_id??null);
-  const projection=subscriptionProjection(current,previous,Date.now(),configuredPrice);
+  const current=chooseCurrentSubscription(list,userId,customerId,eventSubscriptionId,previous?.stripe_subscription_id??null,mode);
+  const price=record(current.items?.data?.[0]?.price);
+  if(price?.object!=="price"||price.livemode!==mode)throw new Error("price_mode_mismatch");
+  const projection=subscriptionProjection(current,previous,Date.now(),allowedPrices);
   return {userId,customerId,previous,current,projection};
 }
 
@@ -51,7 +58,7 @@ export async function reconcileBilling(admin,stripeKey,userId,customerId,eventSu
 
 export function isStripePortalUrl(value) {
   try {
-    if(typeof value!=="string")return false;
+    if(typeof value!=="string"||/[\u0000-\u0020\u007f]/.test(value))return false;
     const url=new URL(value);
     return url.protocol==="https:"&&url.hostname==="billing.stripe.com"&&url.port===""&&
       url.username===""&&url.password===""&&url.pathname.startsWith("/p/session/")&&url.pathname.length>11;

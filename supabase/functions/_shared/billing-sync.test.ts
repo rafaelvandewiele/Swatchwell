@@ -1,5 +1,5 @@
 import { describe,it,expect,vi } from "vitest";
-import { applyBillingSnapshot,isStripePortalUrl,reminderDue,reminderKey } from "./billing-sync.mjs";
+import { applyBillingSnapshot,isStripePortalUrl,reminderDue,reminderKey,readBillingSnapshot } from "./billing-sync.mjs";
 
 const now=1800000000000;
 const projection={stripe_subscription_id:"sub_a",stripe_price_id:"price_a",status:"past_due",current_period_start:"2026-12-01T00:00:00Z",current_period_end:"2027-01-01T00:00:00Z",cancel_at_period_end:false,failed_at:new Date(now-86400000).toISOString(),last_dunning_email_at:null,entitled:true};
@@ -18,6 +18,20 @@ describe("atomic billing boundary",()=>{
     for(const result of [{data:{status:"conflict"},error:null},{data:{status:"missing_account"},error:null},{data:null,error:{message:"failed"}},{data:{status:"applied"},error:null}]){
       await expect(applyBillingSnapshot({rpc:vi.fn().mockResolvedValue(result)},snapshot)).rejects.toThrow();
     }
+  });
+  it("verifies the customer and provider mode before projecting an approved subscription",async()=>{
+    const admin={from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:null,error:null})})})})};
+    const customer={object:"customer",id:"cus_a",livemode:false,metadata:{user_id:"u_a"}};
+    const row={object:"subscription",id:"sub_a",customer:"cus_a",livemode:false,metadata:{user_id:"u_a"},created:100,status:"active",cancel_at_period_end:false,items:{has_more:false,data:[{quantity:1,price:{object:"price",livemode:false,id:"price_a",currency:"eur",unit_amount:299,recurring:{interval:"month",interval_count:1}},current_period_start:1799990000,current_period_end:1802590000}]}};
+    const reply=(value:unknown)=>new Response(JSON.stringify(value),{status:200});
+    const request=vi.fn<typeof fetch>().mockResolvedValueOnce(reply(customer)).mockResolvedValueOnce(reply({data:[row],has_more:false}));
+    expect((await readBillingSnapshot(admin,"sk_test_fixture","u_a","cus_a","sub_a","price_a",request)).projection.entitled).toBe(true);
+    expect(request).toHaveBeenCalledTimes(2);
+    const wrong=vi.fn<typeof fetch>().mockResolvedValueOnce(reply({...customer,livemode:true}));
+    await expect(readBillingSnapshot(admin,"sk_test_fixture","u_a","cus_a","sub_a","price_a",wrong)).rejects.toThrow("customer_owner_or_mode");
+    expect(wrong).toHaveBeenCalledTimes(1);
+    const wrongPrice=vi.fn<typeof fetch>().mockResolvedValueOnce(reply(customer)).mockResolvedValueOnce(reply({data:[row],has_more:false}));
+    await expect(readBillingSnapshot(admin,"sk_test_fixture","u_a","cus_a","sub_a","price_other",wrongPrice)).rejects.toThrow("price");
   });
   it("accepts only real Stripe portal URL shapes",()=>{
     expect(isStripePortalUrl("https://billing.stripe.com/p/session/test_example")).toBe(true);

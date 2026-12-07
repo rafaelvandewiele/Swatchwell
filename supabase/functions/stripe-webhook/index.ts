@@ -33,7 +33,7 @@ Deno.serve(async(req)=>{
       // Never recreate or overwrite account mappings from an event. A delayed
       // event for an already deleted account or unrelated customer is harmless.
       const customer=await stripeJson(stripeKey,"customers/"+encodeURIComponent(target.customerId));
-      if(customer?.id!==target.customerId)throw new Error("customer_identity_mismatch");
+      if(customer?.object!=="customer"||customer.id!==target.customerId||(customer.deleted!==true&&customer.livemode!==stripeKeyMode(stripeKey)))throw new Error("customer_identity_mismatch");
       const owner=record(customer.metadata)?.user_id;
       if(customer.deleted===true||typeof owner!=="string"||!owner)return reply("Received");
       if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(owner))throw new Error("invalid_customer_owner");

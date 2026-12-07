@@ -1,5 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { supabase } from '../../lib/supabase'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { verifiedAccountToken, confirmedDeletionOwner } from '@swatchwell/shared'
+import { supabase, accountDataClient } from '../../lib/supabase'
+import { clearScopedWardrobePhotoCache } from '../../lib/wardrobe-photos'
 import { useI18n, type Language } from '../../lib/i18n'
 import './SettingsPage.css'
 import BillingSettings from './BillingSettings'
@@ -11,7 +13,22 @@ const copy = {
   de: { title:'Einstellungen', intro:'Verwalte deine persönlichen Daten und dein Konto.', profile:'Persönliche Daten', first:'Vorname', last:'Nachname', language:'Bevorzugte Sprache', save:'Änderungen speichern', saving:'Speichern…', saved:'Deine Einstellungen wurden gespeichert.', deleteTitle:'Konto löschen', deleteText:'Fordere eine Bestätigungs-E-Mail an, um dein Konto und die zugehörigen personenbezogenen Daten dauerhaft zu löschen. Dieser Vorgang kann nicht rückgängig gemacht werden.', deleteButton:'Bestätigungs-E-Mail senden', sent:'Falls dein Konto dafür infrage kommt, wurde eine Bestätigungs-E-Mail an deine Konto-Adresse gesendet.', confirmTitle:'Kontolöschung bestätigen', confirmText:'Dein Konto und die zugehörigen Daten werden dauerhaft gelöscht.', confirmButton:'Mein Konto endgültig löschen', done:'Dein Konto wurde gelöscht.', error:'Etwas ist schiefgelaufen. Bitte versuche es erneut.', signIn:'Melde dich an, um deine Einstellungen zu verwalten.' },
 } satisfies Record<Language, Record<string,string>>
 
-export default function SettingsPage({ confirmDeletion = false }: { confirmDeletion?: boolean }) {
+const billingWarning:Record<Language,string>={
+  en:'If you have a paid subscription, cancel its renewal separately before confirming deletion. Account deletion does not currently cancel billing.',
+  nl:'Heb je een betaald abonnement? Zet de verlenging afzonderlijk stop voordat je de verwijdering bevestigt. Accountverwijdering stopt momenteel je betalingen niet.',
+  fr:'Si vous avez un abonnement payant, annulez son renouvellement avant de confirmer la suppression. La suppression du compte ne résilie pas actuellement la facturation.',
+  de:'Kündige bei einem kostenpflichtigen Abonnement die Verlängerung separat, bevor du die Löschung bestätigst. Die Kontolöschung beendet derzeit nicht die Abrechnung.',
+}
+const profileLoadingText:Record<Language,string>={en:'Loading account settings…',nl:'Accountinstellingen laden…',fr:'Chargement des paramètres…',de:'Kontoeinstellungen werden geladen…'}
+const retryText:Record<Language,string>={en:'Try again',nl:'Opnieuw proberen',fr:'Réessayer',de:'Erneut versuchen'}
+const signOutHint:Record<Language,string>={
+  en:'If you are still signed in to the deleted account, sign out manually.',
+  nl:'Ben je nog aangemeld bij het verwijderde account? Meld je dan handmatig af.',
+  fr:'Si vous êtes encore connecté au compte supprimé, déconnectez-vous manuellement.',
+  de:'Falls du noch beim gelöschten Konto angemeldet bist, melde dich manuell ab.',
+}
+
+export default function SettingsPage({ confirmDeletion = false, accountId = null }: { confirmDeletion?: boolean; accountId?: string|null }) {
   const { language, setLanguage } = useI18n()
   const c = copy[language]
   const [firstName,setFirstName] = useState('')
@@ -22,58 +39,105 @@ export default function SettingsPage({ confirmDeletion = false }: { confirmDelet
   const [error,setError] = useState('')
   const [signedIn,setSignedIn] = useState(false)
   const [deleted,setDeleted] = useState(false)
+  const [profileLoading,setProfileLoading]=useState(Boolean(accountId&&!confirmDeletion))
+  const [loadFailed,setLoadFailed]=useState(false)
+  const [loadVersion,setLoadVersion]=useState(0)
 
-  useEffect(() => {
-    if (!supabase) return
-    let active = true
-    void supabase.auth.getUser().then(async ({data}) => {
-      if (!active || !data.user) return
-      setSignedIn(true)
-      setEmail(data.user.email ?? '')
-      const {data: profile} = await supabase.from('profiles').select('first_name,last_name,language').eq('id',data.user.id).maybeSingle()
-      if (!active || !profile) return
-      setFirstName(profile.first_name ?? '')
-      setLastName(profile.last_name ?? '')
-      if (['nl','en','fr','de'].includes(profile.language)) setLanguage(profile.language as Language)
-    })
-    return () => { active = false }
-  }, [setLanguage])
+  const mounted=useRef(false)
+  const operation=useRef(false)
 
-  async function save(event: FormEvent) {
+  useEffect(()=>{
+    mounted.current=true
+    return ()=>{mounted.current=false}
+  },[])
+
+  useEffect(()=>{
+    const client=supabase
+    if(!accountId||confirmDeletion)return
+    if(!client){setLoadFailed(true);setProfileLoading(false);return}
+    let active=true
+    setSignedIn(false);setLoadFailed(false);setProfileLoading(true)
+    void (async()=>{
+      try{
+        const token=await verifiedAccountToken(client.auth,accountId,()=>active)
+        const scoped=accountDataClient(token)
+        const {data:{user},error:authError}=await client.auth.getUser(token)
+        if(!active)return
+        if(authError||user?.id!==accountId)throw new Error('Account unavailable')
+        const {data:profile,error:profileError}=await scoped.from('profiles').select('first_name,last_name,language').eq('id',accountId).maybeSingle()
+        if(profileError||!profile)throw new Error('Profile unavailable')
+        await verifiedAccountToken(client.auth,accountId,()=>active)
+        if(!active)return
+        setEmail(user.email??'')
+        setFirstName(profile.first_name??'');setLastName(profile.last_name??'')
+        if(['nl','en','fr','de'].includes(profile.language))setLanguage(profile.language as Language)
+        setSignedIn(true)
+      }catch{if(active)setLoadFailed(true)}
+      finally{if(active)setProfileLoading(false)}
+    })()
+    return ()=>{active=false}
+  },[accountId,confirmDeletion,setLanguage,loadVersion])
+
+  async function save(event:FormEvent){
     event.preventDefault()
-    if (!supabase) return
-    setBusy(true); setError(''); setMessage('')
-    const {error: saveError} = await supabase.rpc('update_my_profile', {p_first_name:firstName.trim(),p_last_name:lastName.trim(),p_language:language})
-    if (saveError) setError(c.error)
-    else setMessage(c.saved)
-    setBusy(false)
+    const client=supabase
+    if(!client||!accountId||!signedIn||operation.current)return
+    operation.current=true;setBusy(true);setError('');setMessage('')
+    const current=()=>mounted.current
+    try{
+      const token=await verifiedAccountToken(client.auth,accountId,current)
+      const {error:saveError}=await accountDataClient(token).rpc('update_my_profile',{p_first_name:firstName.trim(),p_last_name:lastName.trim(),p_language:language})
+      if(saveError)throw saveError
+      await verifiedAccountToken(client.auth,accountId,current)
+      if(current())setMessage(c.saved)
+    }catch{if(current())setError(c.error)}
+    finally{operation.current=false;if(current())setBusy(false)}
   }
 
-  async function requestDeletion() {
-    if (!supabase) return
-    setBusy(true); setError(''); setMessage('')
-    const {error: invokeError} = await supabase.functions.invoke('account-deletion', {body:{action:'request'}})
-    if (invokeError) setError(c.error)
-    else setMessage(c.sent)
-    setBusy(false)
+  async function requestDeletion(){
+    const client=supabase
+    if(!client||!accountId||!signedIn||operation.current)return
+    operation.current=true;setBusy(true);setError('');setMessage('')
+    const current=()=>mounted.current
+    try{
+      const token=await verifiedAccountToken(client.auth,accountId,current)
+      const {data,error:invokeError}=await client.functions.invoke('account-deletion',{
+        body:{action:'request',expectedUserId:accountId},headers:{Authorization:'Bearer '+token},
+      })
+      if(invokeError||data?.success!==true)throw new Error('Request failed')
+      await verifiedAccountToken(client.auth,accountId,current)
+      if(current())setMessage(c.sent)
+    }catch{if(current())setError(c.error)}
+    finally{operation.current=false;if(current())setBusy(false)}
   }
 
-  async function confirm() {
-    if (!supabase) return
-    const token = new URLSearchParams(window.location.search).get('token')
-    if (!token) { setError(c.error); return }
-    setBusy(true); setError(''); setMessage('')
-    const {data,error: invokeError} = await supabase.functions.invoke('account-deletion', {body:{action:'confirm',token}})
-    if (invokeError || !data?.success) setError(c.error)
-    else { setDeleted(true); setMessage(c.done); window.history.replaceState({},'', '/account-deletion/confirm'); await supabase.auth.signOut({scope:'local'}) }
-    setBusy(false)
+  async function confirm(){
+    const client=supabase
+    if(!client||operation.current||deleted)return
+    const token=new URLSearchParams(window.location.search).get('token')
+    if(!token){setError(c.error);return}
+    operation.current=true;setBusy(true);setError('');setMessage('')
+    try{
+      // The email token, not the current browser session, authorizes deletion.
+      const {data,error:invokeError}=await client.functions.invoke('account-deletion',{body:{action:'confirm',token}})
+      if(invokeError||data?.success!==true)throw new Error('Deletion failed')
+      const owner=confirmedDeletionOwner(data)
+      if(owner){try{await clearScopedWardrobePhotoCache(owner)}catch{/* cloud deletion is already complete */}}
+      if(!mounted.current)return
+      setDeleted(true);setMessage(c.done+' '+signOutHint[language])
+      window.history.replaceState({},'','/account-deletion/confirm')
+      // Never sign out the browser automatically: it may be a different
+      // account, or may have switched while the deletion was being processed.
+    }catch{if(mounted.current)setError(c.error)}
+    finally{operation.current=false;if(mounted.current)setBusy(false)}
   }
 
   return <div className="settings-page page-content">
     <div className="eyebrow">SWATCHWELL</div>
     <h1>{confirmDeletion ? c.confirmTitle : c.title}</h1>
     <p className="settings-intro">{confirmDeletion ? c.confirmText : c.intro}</p>
-    {!signedIn && !confirmDeletion ? <p>{c.signIn}</p> : confirmDeletion ? <section className="settings-card settings-danger">{deleted ? <a href="/" className="settings-secondary">Swatchwell</a> : <button className="settings-danger-button" disabled={busy} onClick={confirm}>{busy ? '…' : c.confirmButton}</button>}</section> : <>
+    {confirmDeletion&&!deleted&&<p className="settings-intro">{billingWarning[language]}</p>}
+    {!signedIn&&!confirmDeletion ? profileLoading?<p role="status">{profileLoadingText[language]}</p>:loadFailed?<section className="settings-card"><p role="alert">{c.error}</p><button type="button" className="settings-secondary" onClick={()=>setLoadVersion(value=>value+1)}>{retryText[language]}</button></section>:<p>{c.signIn}</p> : confirmDeletion ? <section className="settings-card settings-danger">{deleted ? <a href="/" className="settings-secondary">Swatchwell</a> : <button className="settings-danger-button" disabled={busy} onClick={confirm}>{busy ? '…' : c.confirmButton}</button>}</section> : <>
       <form className="settings-card" onSubmit={save}>
         <h2>{c.profile}</h2>
         <label>{c.first}<input value={firstName} maxLength={80} required onChange={e=>setFirstName(e.target.value)} /></label>
@@ -81,9 +145,9 @@ export default function SettingsPage({ confirmDeletion = false }: { confirmDelet
         <label>{c.language}<select value={language} onChange={e=>setLanguage(e.target.value as Language)}><option value="nl">Nederlands</option><option value="en">English</option><option value="fr">Français</option><option value="de">Deutsch</option></select></label>
         <button className="settings-primary" disabled={busy}>{busy ? c.saving : c.save}</button>
       </form>
-      <BillingSettings />
+      {accountId&&<BillingSettings accountId={accountId} />}
       <section className="settings-card settings-danger">
-        <h2>{c.deleteTitle}</h2><p>{c.deleteText}</p><p className="settings-email">{email}</p>
+        <h2>{c.deleteTitle}</h2><p>{c.deleteText}</p><p>{billingWarning[language]}</p><p className="settings-email">{email}</p>
         <button type="button" className="settings-danger-button" disabled={busy} onClick={requestDeletion}>{busy ? '…' : c.deleteButton}</button>
       </section>
     </>}
