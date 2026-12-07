@@ -3,12 +3,12 @@ import { localized } from "./legal-copy";
 
 // The authorised operator fills and verifies these values. Do not guess.
 export const LEGAL_DETAILS: Record<"name"|"legalForm"|"address"|"enterpriseNumber"|"vatNumber"|"email"|"phone"|"privacyContact"|"effectiveDate"|"regions"|"transfers"|"retention"|"deviceStorage"|"withdrawalFunction"|"tax",string> = {
-  "name": "Rafael Van de Wiele",
+  "name": "Synthetic Test Operator",
   "legalForm": "",
-  "address": "Stas de Richellelaan 27, 9820 Merelbeke-Melle, Belgium",
+  "address": "Synthetic review address — not a legal notice",
   "enterpriseNumber": "",
   "vatNumber": "",
-  "email": "swatchwell@veyca.dev",
+  "email": "operator@example.invalid",
   "phone": "",
   "privacyContact": "",
   "effectiveDate": "",
