@@ -15,10 +15,18 @@ export function withdrawalCorsHeaders(origin,testOrigin=null){
     "Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type",
     "Access-Control-Allow-Methods":"POST, OPTIONS","Vary":"Origin","Cache-Control":"no-store"};
 }
+function publicKey(value){
+  if(typeof value!=="string")return false;
+  if(/^sb_publishable_[A-Za-z0-9_-]+$/.test(value))return true;
+  // Legacy public anon JWTs remain supported, but a service-role or user
+  // token must never be attached to this anonymous request.
+  if(!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(value))return false;
+  try{return JSON.parse(atob(value.split(".")[1].replace(/-/g,"+").replace(/_/g,"/")))?.role==="anon";}catch{return false;}
+}
 export async function submitPublicWithdrawal(base,publishableKey,payload,request=fetch){
   const url=new URL(base);
-  if((url.protocol!=="https:"&&!loopbackOrigin(url.origin))||url.username||url.password||url.pathname!=="/"||url.search||url.hash||
-    typeof publishableKey!=="string"||!publishableKey.trim()||publishableKey.startsWith("sb_secret_"))throw new Error("Withdrawal transport unavailable");
+  const hosted=url.protocol==="https:"&&url.port===""&&/^[a-z0-9-]+\.supabase\.co$/.test(url.hostname);
+  if((!hosted&&!loopbackOrigin(url.origin))||url.username||url.password||url.pathname!=="/"||url.search||url.hash||!publicKey(publishableKey))throw new Error("Withdrawal transport unavailable");
   const response=await request(new URL("/functions/v1/submit-withdrawal",url.origin),{
     method:"POST",headers:{apikey:publishableKey,"Content-Type":"application/json"},
     body:JSON.stringify(payload),credentials:"omit",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(25000),

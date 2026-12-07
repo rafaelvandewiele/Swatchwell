@@ -51,9 +51,23 @@ function securityChecks(source,htmlSource,routeSource,host){
       check("private headers "+variant,h["cache-control"]==="no-store"&&h["x-robots-tag"]==="noindex, nofollow"&&h["referrer-policy"]==="no-referrer");
     }
   }
+  // Public accessibility and search indexing are distinct. The marketing
+  // pages stay indexable; legal drafts and consumer declaration pages must
+  // remain non-indexed, non-cached and readable without an account.
+  const indexable=new Set(["Home","Product","Solutions","Resources","Pricing"]);
+  const privatePublic=new Set(["Privacy policy","Terms and conditions","Cookie policy","Subscription policy","Acceptable use policy","Legal notice","Withdraw contract"]);
   for(const page of pages("PUBLIC_PAGES")){
-    const path=routeEntries[page],h=effectiveHeaders(rules,host+path);
-    check("public remains indexable "+path,!h["x-robots-tag"]);
+    const path=routeEntries[page];
+    if(!path)throw Error("Unknown public route");
+    if(indexable.has(page)){
+      check("public remains indexable "+path,!effectiveHeaders(rules,host+path)["x-robots-tag"]);
+      continue;
+    }
+    check("explicit public route policy "+path,privatePublic.has(page));
+    for(const variant of [path,path+"/"]){
+      const h=effectiveHeaders(rules,host+variant+"?test=1");
+      check("public draft/intake headers "+variant,h["cache-control"]==="no-store"&&h["x-robots-tag"]==="noindex, nofollow"&&h["referrer-policy"]==="no-referrer");
+    }
   }
   for(const hostName of ["swatchwell.pages.dev","preview-branch.swatchwell.pages.dev"]){
     for(const path of ["/","/pricing","/settings","/auth/callback"]){

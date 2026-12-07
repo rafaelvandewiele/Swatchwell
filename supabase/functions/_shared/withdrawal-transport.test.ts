@@ -20,10 +20,13 @@ describe("withdrawal transport",()=>{
   });
   it("rejects unsafe configuration and non-success responses",async()=>{
     const request=vi.fn<typeof fetch>();
-    for(const base of ["http://external.invalid","https://user:pass@project.supabase.co","https://project.supabase.co/another-path","https://project.supabase.co/?x=1"])
+    for(const base of ["http://external.invalid","https://external.invalid","https://project.supabase.co.attacker.invalid","https://project.supabase.co:444","https://user:pass@project.supabase.co","https://project.supabase.co/another-path","https://project.supabase.co/?x=1"])
       await expect(submitPublicWithdrawal(base,"sb_publishable_fixture",{},request)).rejects.toThrow();
-    for(const key of ["","sb_secret_fixture"])await expect(submitPublicWithdrawal("https://project.supabase.co",key,{},request)).rejects.toThrow();
+    const jwt=(role:string)=>"eyJhbGciOiJIUzI1NiJ9."+Buffer.from(JSON.stringify({role})).toString("base64url")+".fixture";
+    for(const key of ["","sb_secret_fixture","unexpected",jwt("service_role"),jwt("authenticated")])await expect(submitPublicWithdrawal("https://project.supabase.co",key,{},request)).rejects.toThrow();
     expect(request).not.toHaveBeenCalled();
+    request.mockResolvedValueOnce(new Response(JSON.stringify({ok:true}),{status:200}));
+    expect(await submitPublicWithdrawal("https://project.supabase.co",jwt("anon"),{},request)).toEqual({ok:true});
     request.mockResolvedValue(new Response("unavailable",{status:503}));
     await expect(submitPublicWithdrawal("https://project.supabase.co","sb_publishable_fixture",{},request)).rejects.toThrow("not confirmed");
   });

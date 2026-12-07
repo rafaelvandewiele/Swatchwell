@@ -27,6 +27,8 @@ export const withdrawalCopy = {
     "note": "Receipt confirms submission, not a decision on eligibility or refund. Your withdrawal will be reviewed without changing the original submission time.",
     "useAccount": "Use my account details",
     "accountUnavailable": "Account details could not be loaded. You can enter them manually.",
+    "accountChanged": "The account changed. The previous account's details were cleared.",
+    "accountChangedAfterSubmit": "The account changed and the previous declaration was cleared from this screen. If you already confirmed it, it may have been recorded. Contact support to verify the original submission before sending another one.",
     "subject": "Swatchwell — withdrawal acknowledgement"
   },
   "nl": {
@@ -56,6 +58,8 @@ export const withdrawalCopy = {
     "note": "Dit ontvangstbewijs bevestigt indiening, geen beslissing over het recht op herroeping of terugbetaling. De oorspronkelijke indieningstijd blijft behouden bij behandeling.",
     "useAccount": "Mijn accountgegevens gebruiken",
     "accountUnavailable": "Accountgegevens konden niet worden geladen. Je kunt ze handmatig invullen.",
+    "accountChanged": "Het account is gewijzigd. De gegevens van het vorige account zijn gewist.",
+    "accountChangedAfterSubmit": "Het account is gewijzigd en de vorige verklaring is van dit scherm verwijderd. Als je ze al hebt bevestigd, is ze mogelijk geregistreerd. Contacteer support om de oorspronkelijke indiening te controleren voordat je een nieuwe verstuurt.",
     "subject": "Swatchwell — ontvangstbevestiging herroeping"
   },
   "fr": {
@@ -85,6 +89,8 @@ export const withdrawalCopy = {
     "note": "Ce reçu confirme la soumission, pas une décision sur le droit de rétractation ou un remboursement. L’heure de soumission initiale est conservée.",
     "useAccount": "Utiliser mes données de compte",
     "accountUnavailable": "Les données du compte n’ont pas pu être chargées. Saisissez-les manuellement.",
+    "accountChanged": "Le compte a changé. Les données du compte précédent ont été effacées.",
+    "accountChangedAfterSubmit": "Le compte a changé et la déclaration précédente a été effacée de cet écran. Si vous l’avez déjà confirmée, elle a peut-être été enregistrée. Contactez l’assistance pour vérifier la déclaration initiale avant d’en envoyer une autre.",
     "subject": "Swatchwell — accusé de réception de rétractation"
   },
   "de": {
@@ -114,6 +120,8 @@ export const withdrawalCopy = {
     "note": "Der Beleg bestätigt die Einreichung, nicht die Entscheidung über das Widerrufsrecht oder eine Erstattung. Der ursprüngliche Einreichungszeitpunkt bleibt erhalten.",
     "useAccount": "Meine Kontodaten verwenden",
     "accountUnavailable": "Kontodaten konnten nicht geladen werden. Gib sie manuell ein.",
+    "accountChanged": "Das Konto wurde gewechselt. Die Daten des vorherigen Kontos wurden gelöscht.",
+    "accountChangedAfterSubmit": "Das Konto wurde gewechselt und die vorherige Erklärung wurde von diesem Bildschirm entfernt. Wenn du sie bereits bestätigt hast, wurde sie möglicherweise erfasst. Kontaktiere den Support, um die ursprüngliche Einreichung zu prüfen, bevor du eine neue sendest.",
     "subject": "Swatchwell — Eingangsbestätigung des Widerrufs"
   }
 };
