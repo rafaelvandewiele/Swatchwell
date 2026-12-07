@@ -2,12 +2,14 @@
 
 Last updated: 2026-12-07. This is a working tracker reconstructed from the open GitHub issues and the current implementation; it is not a replacement for any separate original development plan. Review the issue acceptance criteria before implementation. The current [development and CI budget](development-budget.md) applies to every batch.
 
-## Current batch: synchronization, security and release verification (7 December)
+## Current batch: account and billing release safety (7 December)
 
-- Main at `90c2955` already contains web dual-domain wardrobe/favourites fixes (#71–72) and native app preparation, account-secure storage, all seven Premium tools, profile preferences, shopping, travel, wear history, outfit rotation, colour illustrations and purchase details (#73–85). Do not rebuild these features. App-store binaries and signed-in device tests remain separate release gates.
-- Web colour-profile conflict/recovery and npm advisory reporting are combined in #86 with the previously separate #87 test changes. Use one Basic 2 run for ordinary CI and the optional real React DOM regression. Before production merge, also verify the isolated PostgREST conditional-write test; do not infer a live two-client pass from mocked stores or browser DOM tests.
-- Triage actual high/critical npm advisories before changing versions. Keep importer photo access behind the reviewed rights gate. No production billing, migrations or live retailer requests in this batch.
-- Finish remaining #19/#22 acceptance against existing implementation; #32 remains open for lawful, verified product links and photo rights. Keep older billing, legal and importer PRs separate until their specific release gates are satisfied. Do not merge superseded diffs just to close issues.
+- #86 and #87 were merged and deployed; exact Sengi CI and isolated PostgREST integration passed. Full and production npm audits showed 0 high/critical; 12 moderate findings (4 in production dependencies) remain. Do not downgrade Expo to fix transitive tooling advisories.
+- #69 was merged; Sengi passed 942 unit tests, 126 offline importer checks, 4 isolated integration suites and both native bundle exports. Cloudflare production deployment succeeded. The importer Edge Function was deployed as version 18 with JWT verification and all 11 source files verified against main. Local link suggestions work without an external provider; unreviewed sources and photos remain denied. Signed-in production smoke test and legitimate source approval remain open under #32.
+- Account/billing UI batch: bind requests to verified account tokens; constrain Stripe redirect hosts, prevent repeated/duplicate checkout actions, preserve the native no-purchase policy, and never sign out an unrelated browser session after an account deletion confirmation. Warn that the current live deletion endpoint does not stop recurring billing. No live Stripe or Edge billing changes in this UI batch. Validate the new tests and builds before release.
+- #42/#43: the six live billing/deletion function entrypoints match current main (Stripe webhook differs only in trailing whitespace). Their hardened backend implementations are not released. Restore current dual-domain routing, native policy and current auth lifecycle when carrying forward reviewed changes. Verify sandbox checkout/deletion/reconciliation and real provider mode/ownership; do not merge legacy branches blindly or cancel real subscriptions for tests.
+- #44/#45/#29: legal pages and withdrawal intake remain review-only until operator, tax/registration and legal disclosures are confirmed and the intake, acknowledgement and retention operations can be verified.
+- #19/#22/#23/#28: features already implemented; finish signed-in acceptance rather than reimplementing. Device installation, auth email links and App Store/Google Play release remain distinct from JS bundle exports.
 
 ## Previous batch: Occasion-based style profiles (#23)
 

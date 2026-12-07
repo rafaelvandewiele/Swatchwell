@@ -24,6 +24,7 @@ const copy = {
   fr: { title:'Swatchwell Premium', intro:'Débloquez les combinaisons de couleurs guidées et les prochaines fonctionnalités Premium.', free:'Offre gratuite', premium:'Premium', price:'2,99 € / mois', subscribe:'S’abonner', manage:'Gérer l’abonnement et les factures', admin:'L’accès administrateur inclut toujours Premium.', cancelAt:'Le renouvellement est désactivé. Votre accès reste actif jusqu’au', loading:'Chargement des informations de facturation…', signIn:'Connectez-vous pour gérer votre abonnement.', error:'Le paiement n’a pas pu démarrer. Veuillez réessayer.', grantSuccess:'L’accès Premium a été mis à jour.', grantFailure:'Impossible de mettre à jour l’accès Premium : ', migrationMissing:'La fonction de gestion Premium n’est pas installée dans la base de données. Appliquez la migration Stripe dans Supabase, puis réessayez.', users:'Gérer les accès utilisateurs', grant:'Accorder Premium', revoke:'Retirer Premium', source:'Source d’accès', active:'Actif', pastDue:'Paiement en retard', cancelled:'Résilié', noSubscription:'Aucun abonnement actif.', cancelNow:'Résilier immédiatement', cancelEnd:'Résilier à la fin de la période', resume:'Reprendre le renouvellement' },
   de: { title:'Swatchwell Premium', intro:'Schalte geführte Farbkombinationen und kommende Premium-Funktionen frei.', free:'Kostenloser Tarif', premium:'Premium', price:'2,99 € / Monat', subscribe:'Abonnieren', manage:'Abonnement und Rechnungen verwalten', admin:'Administratorzugriff beinhaltet immer Premium.', cancelAt:'Die Verlängerung wurde deaktiviert. Dein Zugang bleibt bis zum', loading:'Abrechnungsdaten werden geladen…', signIn:'Melde dich an, um dein Abonnement zu verwalten.', error:'Die Zahlung konnte nicht gestartet werden. Bitte versuche es erneut.', grantSuccess:'Der Premium-Zugang wurde aktualisiert.', grantFailure:'Der Premium-Zugang konnte nicht aktualisiert werden: ', migrationMissing:'Die Premium-Admin-Datenbankfunktion ist nicht installiert. Wende die Stripe-Migration in Supabase an und versuche es erneut.', users:'Benutzerzugriff verwalten', grant:'Premium gewähren', revoke:'Premium entziehen', source:'Zugriffsquelle', active:'Aktiv', pastDue:'Zahlung überfällig', cancelled:'Gekündigt', noSubscription:'Kein aktives Abonnement.', cancelNow:'Sofort kündigen', cancelEnd:'Zum Periodenende kündigen', resume:'Verlängerung fortsetzen' },
 } as const
+const retryText={en:'Try again',nl:'Opnieuw proberen',fr:'Réessayer',de:'Erneut versuchen'} as const
 
 export default function BillingSettings({accountId}:{accountId:string}) {
   const { language } = useI18n()
@@ -148,7 +149,7 @@ export default function BillingSettings({accountId}:{accountId:string}) {
   const manageExisting=Boolean(subscription&&hasNonterminalSubscription(subscription.status))
 
   if (loading) return <section className="settings-card"><p>{c.loading}</p></section>
-  if (!signedIn) return <section className="settings-card"><h2>{c.title}</h2><p>{error||c.signIn}</p></section>
+  if (!signedIn) return <section className="settings-card"><h2>{c.title}</h2><p role="alert">{error||c.signIn}</p><button type="button" className="settings-secondary" disabled={busy} onClick={()=>{setError('');setLoading(true);void refresh()}}>{retryText[language]}</button></section>
 
   return <section className="settings-card billing-settings">
     <h2>{c.title}</h2>

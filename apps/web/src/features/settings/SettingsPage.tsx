@@ -19,6 +19,8 @@ const billingWarning:Record<Language,string>={
   fr:'Si vous avez un abonnement payant, annulez son renouvellement avant de confirmer la suppression. La suppression du compte ne résilie pas actuellement la facturation.',
   de:'Kündige bei einem kostenpflichtigen Abonnement die Verlängerung separat, bevor du die Löschung bestätigst. Die Kontolöschung beendet derzeit nicht die Abrechnung.',
 }
+const profileLoadingText:Record<Language,string>={en:'Loading account settings…',nl:'Accountinstellingen laden…',fr:'Chargement des paramètres…',de:'Kontoeinstellungen werden geladen…'}
+const retryText:Record<Language,string>={en:'Try again',nl:'Opnieuw proberen',fr:'Réessayer',de:'Erneut versuchen'}
 const signOutHint:Record<Language,string>={
   en:'If you are still signed in to the deleted account, sign out manually.',
   nl:'Ben je nog aangemeld bij het verwijderde account? Meld je dan handmatig af.',
@@ -37,6 +39,9 @@ export default function SettingsPage({ confirmDeletion = false, accountId = null
   const [error,setError] = useState('')
   const [signedIn,setSignedIn] = useState(false)
   const [deleted,setDeleted] = useState(false)
+  const [profileLoading,setProfileLoading]=useState(Boolean(accountId&&!confirmDeletion))
+  const [loadFailed,setLoadFailed]=useState(false)
+  const [loadVersion,setLoadVersion]=useState(0)
 
   const mounted=useRef(false)
   const operation=useRef(false)
@@ -48,15 +53,17 @@ export default function SettingsPage({ confirmDeletion = false, accountId = null
 
   useEffect(()=>{
     const client=supabase
-    if(!client||!accountId||confirmDeletion)return
+    if(!accountId||confirmDeletion)return
+    if(!client){setLoadFailed(true);setProfileLoading(false);return}
     let active=true
-    setSignedIn(false)
+    setSignedIn(false);setLoadFailed(false);setProfileLoading(true)
     void (async()=>{
       try{
         const token=await verifiedAccountToken(client.auth,accountId,()=>active)
         const scoped=accountDataClient(token)
         const {data:{user},error:authError}=await client.auth.getUser(token)
-        if(authError||user?.id!==accountId||!active)return
+        if(!active)return
+        if(authError||user?.id!==accountId)throw new Error('Account unavailable')
         const {data:profile,error:profileError}=await scoped.from('profiles').select('first_name,last_name,language').eq('id',accountId).maybeSingle()
         if(profileError||!profile)throw new Error('Profile unavailable')
         await verifiedAccountToken(client.auth,accountId,()=>active)
@@ -65,10 +72,11 @@ export default function SettingsPage({ confirmDeletion = false, accountId = null
         setFirstName(profile.first_name??'');setLastName(profile.last_name??'')
         if(['nl','en','fr','de'].includes(profile.language))setLanguage(profile.language as Language)
         setSignedIn(true)
-      }catch{if(active)setError(c.error)}
+      }catch{if(active)setLoadFailed(true)}
+      finally{if(active)setProfileLoading(false)}
     })()
     return ()=>{active=false}
-  },[accountId,confirmDeletion,setLanguage,c.error])
+  },[accountId,confirmDeletion,setLanguage,loadVersion])
 
   async function save(event:FormEvent){
     event.preventDefault()
@@ -129,7 +137,7 @@ export default function SettingsPage({ confirmDeletion = false, accountId = null
     <h1>{confirmDeletion ? c.confirmTitle : c.title}</h1>
     <p className="settings-intro">{confirmDeletion ? c.confirmText : c.intro}</p>
     {confirmDeletion&&!deleted&&<p className="settings-intro">{billingWarning[language]}</p>}
-    {!signedIn && !confirmDeletion ? <p>{c.signIn}</p> : confirmDeletion ? <section className="settings-card settings-danger">{deleted ? <a href="/" className="settings-secondary">Swatchwell</a> : <button className="settings-danger-button" disabled={busy} onClick={confirm}>{busy ? '…' : c.confirmButton}</button>}</section> : <>
+    {!signedIn&&!confirmDeletion ? profileLoading?<p role="status">{profileLoadingText[language]}</p>:loadFailed?<section className="settings-card"><p role="alert">{c.error}</p><button type="button" className="settings-secondary" onClick={()=>setLoadVersion(value=>value+1)}>{retryText[language]}</button></section>:<p>{c.signIn}</p> : confirmDeletion ? <section className="settings-card settings-danger">{deleted ? <a href="/" className="settings-secondary">Swatchwell</a> : <button className="settings-danger-button" disabled={busy} onClick={confirm}>{busy ? '…' : c.confirmButton}</button>}</section> : <>
       <form className="settings-card" onSubmit={save}>
         <h2>{c.profile}</h2>
         <label>{c.first}<input value={firstName} maxLength={80} required onChange={e=>setFirstName(e.target.value)} /></label>
