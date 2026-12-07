@@ -7,6 +7,7 @@ describe('native PKCE callbacks', () => {
     expect(nativeAuthCallbackUrl(true)).toBe('swatchwell://auth/callback?type=recovery');
     expect(readNativeAuthCallback({ code:'abc-123' })).toEqual({ ok:true,code:'abc-123',recovery:false });
     expect(readNativeAuthCallback({ code:'abc-123',type:'recovery' })).toEqual({ ok:true,code:'abc-123',recovery:true });
+    expect(readNativeAuthCallback({ code:'abc-123',type:'signup' })).toEqual({ ok:true,code:'abc-123',recovery:false });
   });
   it.each([
     {}, {code:''}, {code:['one','two']}, {code:'a b'}, {code:'x'.repeat(2049)},

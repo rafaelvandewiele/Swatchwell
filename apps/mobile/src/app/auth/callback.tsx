@@ -13,7 +13,7 @@ export default function AuthCallbackScreen(){
   const parsed=readNativeAuthCallback(params);
   const code=parsed.ok?parsed.code:null;
   const recovery=parsed.ok&&parsed.recovery;
-  const exchange=useRef<{code:string;promise:Promise<boolean>}|null>(null);
+  const exchange=useRef<{code:string;promise:Promise<{ok:boolean;recovery:boolean}>}|null>(null);
   const [failed,setFailed]=useState(false);
 
   useEffect(()=>{
@@ -25,15 +25,16 @@ export default function AuthCallbackScreen(){
       exchange.current={code,promise:(async()=>{
         try{
           const {data,error}=await client.auth.exchangeCodeForSession(code);
-          return !error&&Boolean(data.session?.user.email_confirmed_at);
-        }catch{return false;}
+          const recoveryFlow='redirectType' in data&&data.redirectType==='recovery';
+          return {ok:!error&&Boolean(data.session?.user.email_confirmed_at),recovery:recoveryFlow};
+        }catch{return {ok:false,recovery:false};}
       })()};
     }
-    void exchange.current.promise.then(ok=>{
+    void exchange.current.promise.then(result=>{
       if(!active)return;
-      if(!ok){setFailed(true);return;}
+      if(!result.ok){setFailed(true);return;}
       // Replace the callback route so the code does not remain in navigation history.
-      router.replace(recovery?{pathname:'/(tabs)/account',params:{recovery:'1'}}:'/(tabs)/account');
+      router.replace(recovery||result.recovery?{pathname:'/(tabs)/account',params:{recovery:'1'}}:'/(tabs)/account');
     });
     return()=>{active=false;};
   },[code,recovery,router]);

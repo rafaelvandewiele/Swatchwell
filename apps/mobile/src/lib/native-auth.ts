@@ -20,7 +20,7 @@ export function readNativeAuthCallback(params: Params): NativeAuthCallback {
   const type = params.type;
   if (typeof code !== 'string' || code.length === 0 || code.length > 2048 ||
       !/^[A-Za-z0-9._~-]+$/.test(code) ||
-      (type !== undefined && type !== 'recovery')) return { ok: false };
+      (type !== undefined && type !== 'recovery' && type !== 'signup')) return { ok: false };
   return { ok: true, code, recovery: type === 'recovery' };
 }
 

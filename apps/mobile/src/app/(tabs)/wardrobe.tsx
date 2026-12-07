@@ -199,7 +199,7 @@ export default function WardrobeScreen() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const editingItem = items.find(item => item.id === editingId);
-  const [localPhotoInfo, setLocalPhotoInfo] = useState<{ uri: string; width: number; height: number } | null>(null);
+  const [localPhotoInfo, setLocalPhotoInfo] = useState<{ uri: string; width: number; height: number; mimeType?:string } | null>(null);
   const [colorPickerTarget, setColorPickerTarget] = useState<'main' | number | null>(null);
 
   useEffect(() => {
@@ -525,29 +525,25 @@ export default function WardrobeScreen() {
     const owner = currentUserId;
     const generation = importVersion.current;
     const current = () => ownerRef.current === owner && importVersion.current === generation;
-    const permission =
-      await ImagePicker.requestMediaLibraryPermissionsAsync();
+    try{
+      // The system image picker grants access to the selected image, not the
+      // entire media library. Do not request broad library access for photos.
+      const result=await ImagePicker.launchImageLibraryAsync({
+        mediaTypes:['images'],allowsEditing:false,quality:1,exif:false,
+      });
+      if(!current()||result.canceled||!result.assets[0])return;
+      const asset=result.assets[0];
+      if(asset.fileSize!==undefined&&asset.fileSize>10*1024*1024){
+        Alert.alert('Photo too large','Choose an image under 10 MB.');return;
+      }
+      const mimeType=asset.mimeType==='image/jpg'?'image/jpeg':asset.mimeType;
+      if(mimeType&&!['image/jpeg','image/png','image/webp','image/heic'].includes(mimeType)){
+        Alert.alert('Unsupported photo','Choose a JPEG, PNG, WebP or HEIC image.');return;
+      }
+      setLocalPhotoInfo({uri:asset.uri,width:asset.width,height:asset.height,mimeType:mimeType??undefined});
+      updateForm('imageUri',asset.uri);
+    }catch{if(current())Alert.alert('Photo unavailable','The selected photo could not be opened. Please try again.');}
 
-    if (!current()) return;
-    if (!permission.granted) {
-      Alert.alert(
-        'Permission required',
-        'Allow photo library access to add garment photos.',
-      );
-      return;
-    }
-
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: false,
-      quality: 1,
-      exif: false,
-    });
-
-    if (!current() || result.canceled || !result.assets[0]) return;
-    const asset = result.assets[0];
-    setLocalPhotoInfo({ uri: asset.uri, width: asset.width, height: asset.height });
-    updateForm('imageUri', asset.uri);
   }
 
   async function saveItem() {
@@ -603,11 +599,12 @@ export default function WardrobeScreen() {
         } else {
           const photoFile = new File(form.imageUri);
           if (!photoFile.exists) throw new Error('The selected photo could not be found on this device.');
+          if(photoFile.size>10*1024*1024)throw new Error('Choose a photo under 10 MB.');
           fileData = await photoFile.arrayBuffer();
           const extension = form.imageUri.split('?')[0].split('.').pop()?.toLowerCase();
-          contentType = extension === 'png' ? 'image/png' :
+          contentType = localPhotoInfo?.mimeType ?? (extension === 'png' ? 'image/png' :
             extension === 'webp' ? 'image/webp' :
-            extension === 'heic' ? 'image/heic' : 'image/jpeg';
+            extension === 'heic' ? 'image/heic' : 'image/jpeg');
         }
         if (fileData.byteLength > 10 * 1024 * 1024) throw new Error('Choose a photo under 10 MB.');
         if (ownerRef.current !== expectedUserId) { setSaving(false); return; }

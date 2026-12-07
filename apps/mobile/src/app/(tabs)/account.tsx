@@ -66,7 +66,7 @@ export default function AccountScreen(){
     if((mode==='register'||mode==='forgot')&&(Constants.appOwnership==='expo'||Platform.OS==='web')){setError('Email links require an installed native build. Use the Swatchwell website for registration or password recovery in this preview.');return;}
     if(mode!=='update'&&!/^\S+@\S+\.\S+$/.test(email.trim())){setError('Enter a valid email address.');return;}
     if(mode==='register'&&(!firstName.trim()||!lastName.trim())){setError('Enter both your first name and surname.');return;}
-    if(mode==='register'&&!accepted){setError('Please read and accept the terms and privacy policy.');return;}
+    if(mode==='register'&&!accepted){setError('Please accept the terms and acknowledge the privacy policy.');return;}
     if((mode==='register'||mode==='update')&&password.length<8){setError('Use at least eight characters.');return;}
     if(mode==='login'&&!password){setError('Enter your password.');return;}
     if(mode==='update'&&(!accountReady||!accountId)){setError('Your account could not be verified. Sign in again.');return;}
@@ -175,7 +175,7 @@ export default function AccountScreen(){
           <Text style={styles.label}>{mode==='update'?'NEW PASSWORD':'PASSWORD'}</Text><TextInput accessibilityLabel={mode==='update'?'New password':'Password'} style={styles.input} value={password} onChangeText={setPassword} placeholder={mode==='login'?'Your password':'At least 8 characters'} placeholderTextColor="#8B887D" secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete={mode==='login'?'current-password':'new-password'} editable={!busy}/>
         </>}
         {mode==='register'&&<Pressable accessibilityRole="checkbox" accessibilityState={{checked:accepted,disabled:busy}} disabled={busy} style={styles.consent} onPress={()=>setAccepted(value=>!value)}>
-          <View style={[styles.checkbox,accepted&&styles.checked]}>{accepted&&<Text style={styles.checkmark}>✓</Text>}</View><Text style={styles.consentText}>I have read and accept the terms and privacy policy.</Text>
+          <View style={[styles.checkbox,accepted&&styles.checked]}>{accepted&&<Text style={styles.checkmark}>✓</Text>}</View><Text style={styles.consentText}>I have accept the terms and acknowledge the privacy policy.</Text>
         </Pressable>}
         <Pressable accessibilityRole="button" style={[styles.primaryButton,(busy||(mode==='update'&&!accountReady))&&styles.disabled]} disabled={busy||(mode==='update'&&!accountReady)} onPress={()=>void submit()}>
           {busy?<ActivityIndicator color="#FFFFFF"/>:<Text style={styles.primaryText}>{mode==='register'?'Create account':mode==='forgot'?'Send reset link':mode==='update'?'Update password':'Sign in'}</Text>}

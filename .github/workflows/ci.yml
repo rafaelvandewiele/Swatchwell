@@ -7,6 +7,10 @@ on:
     types: [opened, reopened, synchronize, ready_for_review]
   workflow_dispatch:
     inputs:
+      verify_native_bundle:
+        description: 'Export and verify iOS and Android production bundles (no signed binaries)'
+        type: boolean
+        default: false
       verify_dual_domains:
         description: 'Check both live domains and Edge CORS without account writes'
         type: boolean
@@ -27,7 +31,7 @@ jobs:
   test-and-build:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: sengi-basic-2-ubuntu-2404
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - name: Confirm external runner
         shell: bash
@@ -61,7 +65,27 @@ jobs:
       - name: Build private browser import preview
         run: npm run build:private-import
       - name: Check mobile TypeScript
-        run: npm exec --workspace=@swatchwell/mobile -- tsc --noEmit
+        run: npm run typecheck --workspace=@swatchwell/mobile
+      - name: Lint native application
+        run: npm run lint --workspace=@swatchwell/mobile
+      - name: Check native release configuration
+        run: node --test scripts/check-native-release.mjs
+      - name: Export iOS and Android production bundles (explicit opt-in)
+        if: (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'verify-native-bundle')) || (github.event_name == 'workflow_dispatch' && inputs.verify_native_bundle)
+        working-directory: apps/mobile
+        env:
+          EXPO_NO_TELEMETRY: '1'
+          CI: '1'
+        shell: bash
+        run: |
+          set -a
+          . ./.env.example
+          set +a
+          npm exec --offline -- expo config --type public --json > "$RUNNER_TEMP/swatchwell-native-config.json"
+          npm run export:ios
+          node ../../scripts/check-native-bundles.mjs ios dist/ios
+          npm run export:android
+          node ../../scripts/check-native-bundles.mjs android dist/android
       - name: Verify live dual-domain routing and CORS (explicit opt-in)
         if: (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'verify-dual-domains')) || (github.event_name == 'workflow_dispatch' && inputs.verify_dual_domains)
         run: node scripts/check-dual-domains-live.mjs

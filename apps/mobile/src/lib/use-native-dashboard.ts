@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {useNativeAccount} from './native-account';
 import {supabase} from './supabase';
-import {readNativeStyleData,type NativeStyleData} from './native-style-data';
+import {readNativeStyleData,nativePhotoPaths,type NativeStyleData} from './native-style-data';
 import {loadNativeWardrobePhotos} from './wardrobe-photos';
 import {useNativeStyleRefresh} from './use-native-style-refresh';
 
@@ -25,9 +25,14 @@ export function useNativeDashboard(){
       if(readError)throw readError;
       if(!current())return;
       const parsed=readNativeStyleData(data);
-      // The collection and its counts are useful even before private photos finish signing.
-      setSnapshot({owner:id,data:parsed,photos:{}});
-      const photos=await loadNativeWardrobePhotos(id,parsed.wardrobe.slice(0,3).map(garment=>({id:garment.item.id,imageKey:garment.imageKey})));
+      // Keep still-valid previews during a refresh instead of flashing empty
+      // swatches. Never keep a deleted garment or explicitly removed photo.
+      const photoItems=parsed.wardrobe.slice(0,3).map(garment=>({id:garment.item.id,imageKey:garment.imageKey}));
+      const wanted=new Set(nativePhotoPaths(id,photoItems).values());
+      setSnapshot(previous=>({owner:id,data:parsed,photos:previous?.owner===id
+        ?Object.fromEntries(Object.entries(previous.photos).filter(([itemId])=>wanted.has(itemId)))
+        :{}}));
+      const photos=await loadNativeWardrobePhotos(id,photoItems);
       if(current())setSnapshot({owner:id,data:parsed,photos});
     }catch{if(current())setError(true);}
     finally{if(current())setLoading(false);}
