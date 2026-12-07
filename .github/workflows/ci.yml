@@ -7,6 +7,10 @@ on:
     types: [opened, reopened, synchronize, ready_for_review]
   workflow_dispatch:
     inputs:
+      verify_colour_dom:
+        description: 'Exercise the web colour-profile form using a temporary jsdom runtime'
+        type: boolean
+        default: false
       verify_native_bundle:
         description: 'Export and verify iOS and Android production bundles (no signed binaries)'
         type: boolean
@@ -51,7 +55,13 @@ jobs:
         if: (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'verify-wear-edge')) || (github.event_name == 'workflow_dispatch' && inputs.verify_wear_edge)
         run: node scripts/check-wear-edge-deployment.mjs
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --no-audit
+      # Record advisory identities, not just npm ci's aggregate counts.
+      # Report-only until existing high/critical findings have been triaged.
+      - name: Test audit reporting without dependencies
+        run: node --test scripts/report-npm-audit.check.mjs
+      - name: Report dependency audit (full and production)
+        run: node scripts/report-npm-audit.mjs
       - name: Check security headers for both production domains
         run: node --test scripts/check-web-security.mjs
       - name: Run unit tests
@@ -59,7 +69,15 @@ jobs:
       # External retailer image diagnostics are suspended pending a reviewed
       # rights grant; normal CI uses only synthetic fixtures.
       - name: Offline importer regression checks
-        run: node --experimental-transform-types scripts/import-offline.check.mts
+        run: npm run test:import:offline
+      - name: Verify colour profile browser interactions (explicit opt-in)
+        if: (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'verify-colour-dom')) || (github.event_name == 'workflow_dispatch' && inputs.verify_colour_dom)
+        shell: bash
+        run: |
+          runtime="$(mktemp -d "$RUNNER_TEMP/swatchwell-colour-dom.XXXXXX")"
+          trap 'rm -rf -- "$runtime"' EXIT
+          npm install --prefix "$runtime" --ignore-scripts --no-audit --no-fund --package-lock=false jsdom@31.0.1
+          SWATCHWELL_SESSION_TEST_RUNTIME="$runtime" npm exec --offline -- vitest run --config scripts/color-profile-account.vitest.config.mts
       - name: Build web application
         run: npm run build:web
       - name: Build private browser import preview

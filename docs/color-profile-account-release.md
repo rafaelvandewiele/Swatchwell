@@ -76,3 +76,6 @@ The optional DOM suite now simulates exact row revision and raw profile filters 
 
 
 Initial profile loading now distinguishes a verified account with unavailable or mismatched cloud data from a signed-out state. Transient first-load failures expose a retry even before an account baseline has been assigned, and disable wizard edits until a successful read. Two optional DOM regressions cover a failed first auth read and an invalid initial snapshot. These tests require the existing temporary DOM runtime; they are not yet executed.
+
+
+The existing temporary DOM check is available in ordinary Sengi CI when the PR has the `verify-colour-dom` label, or through manual `verify_colour_dom`. It installs the pinned direct jsdom runtime in runner temporary storage only; it is not a new app dependency or a real browser/device test. The standard dependency audit and both offline importer suites from #87 share this CI run.
