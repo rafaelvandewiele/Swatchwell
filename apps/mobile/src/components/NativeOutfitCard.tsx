@@ -4,8 +4,9 @@ import {profileMatch,type OutfitRecommendation,type StyleProfile} from '@swatchw
 import {PATTERN_LABELS} from '@swatchwell/shared';
 import {CATEGORY_LABELS,sortNativeOutfitLayers} from '../lib/native-style-data';
 import GarmentPhoto from './GarmentPhoto';
+import {NativeButton} from './NativeControls';
 
-export default memo(function NativeOutfitCard({outfit,photos,saved,disabled,onToggle,profile}:{outfit:OutfitRecommendation;photos:Record<string,string>;saved:boolean;disabled:boolean;onToggle:()=>void;profile?:StyleProfile|null}){
+export default memo(function NativeOutfitCard({outfit,photos,saved,disabled,onToggle,profile,onRecordWear}:{outfit:OutfitRecommendation;photos:Record<string,string>;saved:boolean;disabled:boolean;onToggle:()=>void;profile?:StyleProfile|null;onRecordWear?:()=>void}){
   const [details,setDetails]=useState(false);
   const match=profile?profileMatch(outfit.items,profile):null;
   return <View style={styles.card}>
@@ -41,6 +42,7 @@ export default memo(function NativeOutfitCard({outfit,photos,saved,disabled,onTo
     <Pressable accessibilityRole="button" accessibilityState={{disabled,selected:saved}} disabled={disabled} onPress={onToggle} style={({pressed})=>[styles.save,saved&&styles.saved,(pressed||disabled)&&styles.muted]}>
       <Text style={[styles.saveText,saved&&styles.savedText]}>{saved?'Remove from favourites':'Save outfit'}</Text>
     </Pressable>
+    {onRecordWear&&<NativeButton secondary label="Record wear" accessibilityLabel={'Record wear for outfit with '+outfit.items.map(item=>item.name).join(', ')} disabled={disabled} onPress={onRecordWear}/>}
   </View>;
 });
 const styles=StyleSheet.create({

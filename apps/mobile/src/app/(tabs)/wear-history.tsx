@@ -183,6 +183,7 @@ function WearHistoryContent({accountId,draft,setDraft,kind,chooseKind,nextDraftK
           <NativeButton secondary label="Reset garment wear records…" disabled={actionsDisabled} onPress={()=>requestRemoval({kind:'reset',revision:snapshot.revision,count:snapshot.garments.length})}/>
         </View>}
         <NativeButton secondary label="Open wardrobe insights" disabled={resource.busy||Boolean(draft)||Boolean(confirmation)} onPress={()=>router.navigate('/(tabs)/insights')}/>
+        <NativeButton secondary label="Manage availability and repeats" disabled={resource.busy||Boolean(draft)||Boolean(confirmation)} onPress={()=>router.navigate('/(tabs)/outfit-rotation')}/>
         <NativeButton secondary label="Open wardrobe" disabled={resource.busy||Boolean(draft)||Boolean(confirmation)} onPress={()=>router.navigate('/(tabs)/wardrobe')}/>
         <Text style={shared.body}>Pull down to refresh changes made on another device. Change a garment date by removing its old record and separately recording the correct date. Planner-linked outfits must first be undone in Weekly Planner.</Text>
       </Screen>

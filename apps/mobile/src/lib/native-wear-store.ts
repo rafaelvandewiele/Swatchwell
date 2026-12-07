@@ -54,6 +54,17 @@ async function loadPages<K extends NativeWearKind>(verified:Verified,accountId:s
   }
   throw new Error('Wear history is too large to load safely.');
 }
+/** Narrow outfit-only read for recommendations. The caller verifies Premium
+ * before/after joining preferences; each Edge request still checks its owner. */
+export async function loadNativeOutfitWear(verified:Verified,accountId:string,current:()=>boolean){
+  ensureCurrent(accountId,current);
+  if(!verified.plan.premium)throw new Error('Premium access unavailable.');
+  const history=await loadPages(verified,accountId,'outfit',current);
+  const final=await invoke(verified,accountId,{action:'revision'},current);
+  if(final.error)throw final.error;
+  if(readNativeWearRevisionResult(final.data)!==history.revision)throw new Error('Wear history changed. Reload the complete history.');
+  return history;
+}
 export async function loadNativeWear(accountId:string,current:()=>boolean):Promise<NativeWearSnapshot>{
   ensureCurrent(accountId,current);
   const verified=await requireNativePremium(accountId);
