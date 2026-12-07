@@ -111,10 +111,14 @@ export function normalizePrivateImportRequestUrl(value: unknown): string | null 
     if(url.protocol!=="https:"||url.username||url.password||url.port||
        url.hash&&url.hash!=="#"||/%(?:2f|5c|00|2e)/i.test(url.pathname))return null;
     const keys=[...url.searchParams.keys()];
+    const selectors=new Set<string>();
     for(const key of keys){
       if(/^(?:utm_[a-z0-9_]+|gclid|fbclid|msclkid|ttclid|dclid|igshid)$/i.test(key)){
         url.searchParams.delete(key);continue;
       }
+      const normalizedKey=key.toLowerCase();
+      if(selectors.has(normalizedKey))return null;
+      selectors.add(normalizedKey);
       if(!/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)||
          url.searchParams.getAll(key).length!==1||
          !/^[a-z0-9._ -]{1,100}$/i.test(url.searchParams.get(key)??""))return null;

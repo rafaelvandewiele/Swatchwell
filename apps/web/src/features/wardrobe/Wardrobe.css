@@ -564,3 +564,13 @@
 
 .wardrobe-private-use { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.5; }
 .wardrobe-private-use input { flex: 0 0 auto; margin-top: 3px; }
+
+/* Account identity and safe cloud refresh controls on either production origin. */
+.wardrobe-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:9px; }
+.wardrobe-sync-button { display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:10px 12px; min-height:44px; border:1px solid #ded9ce; border-radius:6px; background:#fffefa; color:var(--navy); font:inherit; font-size:12px; cursor:pointer; }
+.wardrobe-sync-button:disabled { opacity:.55; cursor:default; }
+.wardrobe-account-status { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:7px 12px; margin:0 0 16px; color:#696b64; font-size:12px; }
+.wardrobe-account-status a { color:inherit; overflow-wrap:anywhere; text-decoration:none; min-width:0; }
+.wardrobe-account-status a strong { font-weight:500; color:var(--navy); }
+.wardrobe-account-status a:hover { text-decoration:underline; }
+@media(max-width:650px){.wardrobe-actions{justify-content:flex-start;width:100%;}.wardrobe-actions .wardrobe-add,.wardrobe-sync-button{flex:1 1 130px;}.wardrobe-account-status{font-size:11px;}}

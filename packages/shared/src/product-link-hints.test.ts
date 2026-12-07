@@ -37,7 +37,7 @@ describe("native import request sanitisation",()=>{
     expect(normalizePrivateImportRequestUrl(page+"?color=dark-blue")).toBe(page+"?color=dark-blue");
   });
   it("does not silently remove unknown variant selectors or credentials",()=>{
-    for(const suffix of ["?token=secret","?colour_code=42","?variant=1&variant=2","?variant="+ "x".repeat(101),"#variant-red","?color=../other"]){
+    for(const suffix of ["?token=secret","?colour_code=42","?variant=1&variant=2","?variant=1&VARIANT=2","?variant="+ "x".repeat(101),"#variant-red","?color=../other"]){
       expect(normalizePrivateImportRequestUrl(page+suffix)).toBeNull();
       expect(suggestProductFromLink(page+suffix)?.color).toBeUndefined();
     }

@@ -1,8 +1,11 @@
 import { PATTERN_LABELS } from "@swatchwell/shared";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { saveFavouriteChange } from "../../lib/favourite-sync";
+import { useStyleDataRefresh } from "../../lib/use-style-data-refresh";
+import { Icon } from "../../components/Icon";
 import { useWearHistory, localWearDate, wearMessage } from "../outfit-history/useWearHistory";
 import { supabase } from "../../lib/supabase";
-import { loadUserStyleData, saveUserStyleData } from "../../lib/user-style-data";
+import { loadUserStyleData } from "../../lib/user-style-data";
 import { getWardrobePhotoUrl } from "../../lib/wardrobe-photos";
 import { useI18n } from "../../lib/i18n";
 import ProfileSelector, { ProfileMatch } from "../style-profiles/ProfileSelector";
@@ -18,7 +21,7 @@ import {
   generateOutfits,
   type OutfitRecommendation,
 } from "@swatchwell/outfit-engine";
-import { reconcileSavedOutfits, type StoredOutfit } from "./saved-outfits";
+import { reconcileSavedOutfits } from "./saved-outfits";
 
 import { getSeasonLabel } from "../color-profile/color-profile";
 
@@ -43,41 +46,13 @@ function isMissingRotationMigration(message: string): boolean {
   return /user_garment_statuses|user_outfit_wear_events|user_outfit_rotation_settings|schema cache|does not exist|42P01|PGRST205/i.test(message);
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object";
-}
-
-function isOutfitRecommendation(
-  value: unknown,
-): value is OutfitRecommendation {
-  if (!isRecord(value)) return false;
-
-  return (
-    typeof value.id === "string" &&
-    typeof value.score === "number" &&
-    typeof value.rating === "string" &&
-    Array.isArray(value.items) &&
-    value.items.every(
-      (item: unknown) =>
-        isRecord(item) &&
-        typeof item.id === "string" &&
-        typeof item.name === "string" &&
-        typeof item.category === "string" &&
-        typeof item.color === "string",
-    ) &&
-    Array.isArray(value.explanation) &&
-    value.explanation.every(
-      (note: unknown) => typeof note === "string",
-    )
-  );
-}
-
 function OutfitCard({
   outfit,
   index,
   photoUrls,
   isSaved,
   onToggleSave,
+  saveDisabled,
   onMarkWorn,
   wearReady,
   isPremium,
@@ -88,6 +63,7 @@ function OutfitCard({
   photoUrls: Record<string, string>;
   isSaved: boolean;
   onToggleSave: () => void;
+  saveDisabled: boolean;
   onMarkWorn: () => void;
   wearReady: boolean;
   isPremium: boolean;
@@ -166,6 +142,7 @@ function OutfitCard({
       <button
         className={`outfit-save-button ${isSaved ? "is-saved" : ""}`}
         onClick={onToggleSave}
+        disabled={saveDisabled}
         type="button"
         aria-label={isSaved ? t("Remove saved outfit") : t("Save outfit")}
       >
@@ -201,7 +178,11 @@ export default function OutfitGenerator({ isPremium = false, accountId }: { isPr
   const { t, language } = useI18n();
   const m = (key: Parameters<typeof profileText>[1]) => profileText(language,key);
   const [wardrobe, setWardrobe] = useState<StoredWardrobeItem[]>([]);
-  const [savedOutfits, setSavedOutfits] = useState<StoredOutfit[]>([]);
+  const [savedOutfits, setSavedOutfits] = useState<unknown[]>([]);
+  const [saving,setSaving]=useState(false);
+  const ownerRef=useRef<string|null>(null);
+  const saveBusy=useRef(false);
+  const reloadRef=useRef<()=>Promise<void>>(async()=>{});
   const [userId, setUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
@@ -224,81 +205,67 @@ export default function OutfitGenerator({ isPremium = false, accountId }: { isPr
 
   const [saveError, setSaveError] = useState("");
 
-  // Load account-specific wardrobe and saved outfits.
-  useEffect(() => {
-    if (!supabase) {
-      setLoading(false);
-      return;
-    }
-
-    let active = true;
-    let generation = 0;
-
-    async function loadForUser(id: string | null) {
-      const current = ++generation;
-      setUserId(id);
+  // One owner and one reload path. Realtime and manual refresh preserve the
+  // last confirmed account snapshot, but writes stay disabled until a read succeeds.
+  useEffect(()=>{
+    const client=supabase;
+    let active=true;
+    let generation=0;
+    ownerRef.current=accountId;
+    saveBusy.current=false;
+    setSaving(false);
+    setUserId(accountId);
+    setLoadedUserId(null);
+    setWardrobe([]);
+    setSavedOutfits([]);
+    setSeason(undefined);
+    setGarmentStatuses([]);
+    setRepeatDays(7);
+    setSaveError("");
+    setLoading(Boolean(client&&accountId));
+    async function reload(){
+      if(!client||!accountId||!active||ownerRef.current!==accountId||saveBusy.current)return;
+      const current=++generation;
+      const isCurrent=()=>active&&current===generation&&ownerRef.current===accountId;
+      setLoading(true);
       setLoadedUserId(null);
-      setWardrobe([]);
-      setSavedOutfits([]);
-      setSeason(undefined);
-      setGarmentStatuses([]);
-      setRepeatDays(7);
-      setSaveError("");
-      setLoading(Boolean(id));
-
-      if (!id) {
-        setLoading(false);
-        return;
-      }
-
-      try {
-        const data = await loadUserStyleData();
-        if (!active || current !== generation || data?.userId !== id) return;
-
-        setWardrobe(data.wardrobe as StoredWardrobeItem[]);
-        setSavedOutfits(
-          (data.savedOutfits as StoredOutfit[]).filter(
-            (entry) => isRecord(entry) && isOutfitRecommendation(entry.outfit),
-          ),
-        );
-        setSeason(data.colorProfile?.analysis?.season);
-        const [statusResult, profileResult] = await Promise.all([
-          supabase.from("user_garment_statuses").select("item_id,status").eq("user_id", id),
-          supabase.from("user_outfit_rotation_settings").select("repeat_days").eq("user_id", id).maybeSingle(),
+      try{
+        const data=await loadUserStyleData();
+        if(!isCurrent())return;
+        if(data?.userId!==accountId)throw new Error("Cloud account unavailable");
+        const [statusResult,profileResult]=await Promise.all([
+          client.from("user_garment_statuses").select("item_id,status").eq("user_id",accountId),
+          client.from("user_outfit_rotation_settings").select("repeat_days").eq("user_id",accountId).maybeSingle(),
         ]);
-        if (!active || current !== generation) return;
-        if (statusResult.error && !isMissingRotationMigration(statusResult.error.message)) throw statusResult.error;
-        if (profileResult.error && !isMissingRotationMigration(profileResult.error.message)) throw profileResult.error;
-        setGarmentStatuses((statusResult.data ?? []) as GarmentStatusRecord[]);
-        setRepeatDays([0,7,14,30].includes(profileResult.data?.repeat_days) ? profileResult.data!.repeat_days : 7);
-        setLoadedUserId(id);
-      } catch {
-        if (active && current === generation) {
-          setSaveError(t("Your personal style data could not be loaded. Please refresh."));
-        }
-      } finally {
-        if (active && current === generation) setLoading(false);
-      }
+        if(!isCurrent())return;
+        if(statusResult.error&&!isMissingRotationMigration(statusResult.error.message))throw statusResult.error;
+        if(profileResult.error&&!isMissingRotationMigration(profileResult.error.message))throw profileResult.error;
+        setWardrobe(data.wardrobe as StoredWardrobeItem[]);
+        setSavedOutfits(data.savedOutfits);
+        setSeason(data.colorProfile?.analysis?.season);
+        setGarmentStatuses((statusResult.data??[]) as GarmentStatusRecord[]);
+        setRepeatDays([0,7,14,30].includes(profileResult.data?.repeat_days)?profileResult.data!.repeat_days:7);
+        setLoadedUserId(accountId);
+        setSaveError("");
+      }catch{if(isCurrent())setSaveError(t("Your personal style data could not be loaded. Please refresh."));}
+      finally{if(isCurrent())setLoading(false);}
     }
-
-    let scheduled: number | undefined;
-    let requestedAccount: string | null | undefined;
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-      const id = session?.user.email_confirmed_at ? session.user.id : null;
-      if (id === requestedAccount) return;
-      requestedAccount = id;
-      if (scheduled !== undefined) window.clearTimeout(scheduled);
-      // Do not call another Supabase auth operation inside its callback lock.
-      scheduled = window.setTimeout(() => { if (active) void loadForUser(id); }, 0);
-    });
-
-    return () => {
-      active = false;
+    reloadRef.current=reload;
+    void reload();
+    const listener=client?.auth.onAuthStateChange((_event,session)=>{
+      if(!active)return;
+      if(session?.user.id===accountId&&session.user.email_confirmed_at)return;
       generation++;
-      if (scheduled !== undefined) window.clearTimeout(scheduled);
-      data.subscription.unsubscribe();
+      ownerRef.current=null;
+      setUserId(null);setLoadedUserId(null);setWardrobe([]);setSavedOutfits([]);setPhotoUrls({});setSeason(undefined);setSaving(false);setLoading(false);
+    });
+    return ()=>{
+      active=false;generation++;ownerRef.current=null;reloadRef.current=async()=>{};
+      listener?.data.subscription.unsubscribe();
     };
-  }, []);
+  },[accountId]);
+
+  useStyleDataRefresh(userId===accountId?userId:null,()=>reloadRef.current(),loading||saving);
 
   // Load photos belonging to the signed-in wardrobe.
   useEffect(() => {
@@ -309,9 +276,10 @@ export default function OutfitGenerator({ isPremium = false, accountId }: { isPr
     async function loadPhotos() {
       const entries = await Promise.all(
         wardrobe.map(async (item) => {
-          const url = await getWardrobePhotoUrl(userId!, item.id, item.imageKey);
-          if (!url) return null;
-          return [item.id, url] as const;
+          try {
+            const url = await getWardrobePhotoUrl(userId!, item.id, item.imageKey);
+            return url ? [item.id, url] as const : null;
+          } catch { return null; }
         }),
       );
 
@@ -352,14 +320,7 @@ export default function OutfitGenerator({ isPremium = false, accountId }: { isPr
       [savedOutfits, wardrobe, season],
     );
 
-    // Keep reconciled favourites in the active account.
-    useEffect(() => {
-      if (!userId || loading || loadedUserId !== userId) return;
-      if (JSON.stringify(savedOutfits) === JSON.stringify(reconciledSavedOutfits)) return;
-      void saveUserStyleData({ savedOutfits: reconciledSavedOutfits }, userId).catch(() => {
-        setSaveError(t("Your saved outfits could not be synchronised."));
-      });
-    }, [reconciledSavedOutfits, savedOutfits, userId, loadedUserId, loading]);
+    // Reconciliation is read-only. Only a deliberate save/remove changes cloud favourites.
 
   const topCount = wardrobe.filter((item) =>
     ["Shirts", "T-shirts", "Polo shirts"].includes(item.category),
@@ -374,43 +335,21 @@ export default function OutfitGenerator({ isPremium = false, accountId }: { isPr
       await wear.mutate({action:"outfit_add",entryId:crypto.randomUUID(),itemIds:[...new Set(outfit.items.map(item=>item.id))],name:outfit.items.map(item=>item.name).join(" + "),wornOn:localWearDate()});
     }
 
-    async function toggleSavedOutfit(outfit: OutfitRecommendation) {
-      if (!userId || loading || loadedUserId !== userId) return;
-
-      const alreadySaved = reconciledSavedOutfits.some(
-        (saved) => saved.outfit.id === outfit.id,
-      );
-      const updated = alreadySaved
-        ? reconciledSavedOutfits.filter((saved) => saved.outfit.id !== outfit.id)
-        : [...reconciledSavedOutfits, { outfit }];
-
-      try {
-        await saveUserStyleData({ savedOutfits: updated }, userId);
-        setSavedOutfits(updated);
-        setSaveError("");
-      } catch {
-        setSaveError(t("Your changes could not be saved. Please try again."));
-      }
+    async function toggleSavedOutfit(outfit:OutfitRecommendation) {
+      const id=userId;
+      if(!id||id!==accountId||ownerRef.current!==id||loadedUserId!==id||loading||saveBusy.current)return;
+      const alreadySaved=reconciledSavedOutfits.some(saved=>saved.outfit.id===outfit.id);
+      saveBusy.current=true;setSaving(true);
+      try{
+        const merged=await saveFavouriteChange(id,{outfitId:outfit.id,entry:alreadySaved?null:{outfit}});
+        if(ownerRef.current!==id)return;
+        setSavedOutfits(merged);setSaveError("");
+      }catch{if(ownerRef.current===id)setSaveError(t("Your changes could not be saved. Please try again."));}
+      finally{if(ownerRef.current===id){saveBusy.current=false;setSaving(false);}}
     }
 
-  async function refreshWardrobe() {
-    if (!userId) return;
-    try {
-      const data = await loadUserStyleData();
-      if (!data || data.userId !== userId) return;
-      setWardrobe(data.wardrobe as StoredWardrobeItem[]);
-      setSavedOutfits(
-        (data.savedOutfits as StoredOutfit[]).filter(
-          (entry) => isRecord(entry) && isOutfitRecommendation(entry.outfit),
-        ),
-      );
-      setSeason(data.colorProfile?.analysis?.season);
-      setLoadedUserId(userId);
-      setSaveError("");
-    } catch {
-      setSaveError(t("Your wardrobe could not be refreshed."));
-    }
-  }
+  function refreshWardrobe(){if(!saveBusy.current)void reloadRef.current();}
+  const saveDisabled=loading||saving||!userId||loadedUserId!==userId||userId!==accountId;
 
   function isOutfitSaved(outfitId: string) {
     return reconciledSavedOutfits.some(
@@ -447,9 +386,10 @@ export default function OutfitGenerator({ isPremium = false, accountId }: { isPr
         <button
           className="primary-button"
           onClick={refreshWardrobe}
+          disabled={loading||saving}
           type="button"
         >
-          {t("Refresh wardrobe")} <span>↻</span>
+          {t("Refresh wardrobe")} <Icon name="refresh"/>
         </button>
 
         <p className="outfit-profile-status">
@@ -474,7 +414,7 @@ export default function OutfitGenerator({ isPremium = false, accountId }: { isPr
             </select></label>
             <button type="button" className="primary-button" disabled={loading||Boolean(previewSelection&&!styleState.profiles.some(p=>p.id===previewSelection))} onClick={()=>setPreviewRequest(previewSelection)}>{m("preview")}</button>
           </div>
-          {previewRequest!==null && (preview?<OutfitCard outfit={preview} index={0} photoUrls={photoUrls} isSaved={isOutfitSaved(preview.id)} onToggleSave={()=>void toggleSavedOutfit(preview)} onMarkWorn={()=>void markOutfitWorn(preview)} wearReady={wear.ready&&!loading&&loadedUserId===accountId} isPremium={isPremium} profile={previewProfile}/>:<p role="status">{m("noPreview")}</p>)}
+          {previewRequest!==null && (preview?<OutfitCard outfit={preview} index={0} photoUrls={photoUrls} isSaved={isOutfitSaved(preview.id)} saveDisabled={saveDisabled} onToggleSave={()=>void toggleSavedOutfit(preview)} onMarkWorn={()=>void markOutfitWorn(preview)} wearReady={wear.ready&&!loading&&loadedUserId===accountId} isPremium={isPremium} profile={previewProfile}/>:<p role="status">{m("noPreview")}</p>)}
         </section>}
       </>}
 
@@ -517,6 +457,7 @@ export default function OutfitGenerator({ isPremium = false, accountId }: { isPr
         </div>
       )}
 
+      {loadedUserId===userId&&savedOutfits.length>reconciledSavedOutfits.length&&<p className="outfit-message" role="status">{t("Some saved outfits are unavailable because their garments are missing or incomplete. Your saved data has not been deleted.")}</p>}
       {reconciledSavedOutfits.length > 0 && (
         <section className="outfit-results saved-outfits-section">
           <div className="section-heading">
@@ -539,6 +480,7 @@ export default function OutfitGenerator({ isPremium = false, accountId }: { isPr
                 index={index}
                 photoUrls={photoUrls}
                 isSaved
+                saveDisabled={saveDisabled}
                 onToggleSave={() =>
                   toggleSavedOutfit(saved.outfit)
                 }
@@ -551,7 +493,7 @@ export default function OutfitGenerator({ isPremium = false, accountId }: { isPr
         </section>
       )}
 
-      {!loading && !styleState.loading && (!isPremium||wear.hasSnapshot) && !result.error && wardrobe.length === 0 && (
+      {!loading && loadedUserId===userId && !styleState.loading && (!isPremium||wear.hasSnapshot) && !result.error && wardrobe.length === 0 && (
         <div className="outfit-empty">
           <span className="outfit-empty-icon">◇</span>
 
@@ -599,6 +541,7 @@ export default function OutfitGenerator({ isPremium = false, accountId }: { isPr
                 index={index}
                 photoUrls={photoUrls}
                 isSaved={isOutfitSaved(outfit.id)}
+                saveDisabled={saveDisabled}
                 onToggleSave={() => toggleSavedOutfit(outfit)}
                 onMarkWorn={() => void markOutfitWorn(outfit)}
                 wearReady={wear.ready&&!loading&&loadedUserId===accountId}

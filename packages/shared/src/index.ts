@@ -127,3 +127,9 @@ export interface ClothingItem {
   extraColors?: string[];
   pattern?: GarmentPattern;
 }
+
+export { commitWardrobeMutation, mergeWardrobeMutation, WardrobeSyncConflict, type WardrobeMutation, type WardrobeStore, type WardrobeSnapshot } from "./wardrobe-sync";
+
+export { favouriteId, favouriteItemIds, applyFavouriteChange, commitFavouriteChange, type FavouriteChange, type FavouriteStore, type FavouriteSnapshot } from "./favourite-sync";
+
+export { readColourSnapshot, commitColourChange, ColourSyncConflict, type ColourSnapshot, type ColourStore } from './colour-sync';

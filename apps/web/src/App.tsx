@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 
 import "./App.css";
+import { PRIMARY_SITE_ORIGIN } from "./lib/site-origins";
+import "./responsive-polish.css";
+import { Icon, type IconName } from "./components/Icon";
+import { NavigationDisclosure } from "./components/NavigationDisclosure";
+import { GarmentSilhouette } from "./components/GarmentSilhouette";
 
 import Wardrobe from "./features/wardrobe/Wardrobe";
 import OutfitGenerator from "./features/outfits/OutfitGenerator";
@@ -24,6 +29,8 @@ import SettingsPage from "./features/settings/SettingsPage";
 import LegalPage from "./features/legal/LegalPage";
 import { supabase, initialAuthLink } from "./lib/supabase";
 import { loadUserStyleData } from "./lib/user-style-data";
+import { reconcileSavedOutfits } from "./features/outfits/saved-outfits";
+import { useStyleDataRefresh } from "./lib/use-style-data-refresh";
 import type { StoredColorProfile } from "./features/color-profile/color-profile";
 import { getWardrobePhotoUrl } from "./lib/wardrobe-photos";
 
@@ -35,18 +42,18 @@ import {
 import { getSeasonLabel } from "./features/color-profile/color-profile";
 import { useI18n, translateCategory, type Language } from "./lib/i18n";
 
-const navigation: { name: Page; icon: string }[] = [
-  { name: "Overview", icon: "◫" },
-  { name: "My wardrobe", icon: "▤" },
-  { name: "Color analysis", icon: "◉" },
-  { name: "Outfits", icon: "◇" },
-  { name: "Weekly planner", icon: "▦" },
-  { name: "Wardrobe insights", icon: "▥" },
-  { name: "Travel capsule", icon: "✈" },
-  { name: "Shopping check", icon: "◇" },
-  { name: "Style profiles", icon: "≋" },
-  { name: "Outfit history", icon: "◷" },
-  { name: "Colour combinations", icon: "◈" },
+const navigation: { name: Page; icon: IconName }[] = [
+  { name: "Overview", icon: "overview" },
+  { name: "My wardrobe", icon: "wardrobe" },
+  { name: "Color analysis", icon: "palette" },
+  { name: "Outfits", icon: "outfits" },
+  { name: "Weekly planner", icon: "calendar" },
+  { name: "Wardrobe insights", icon: "chart" },
+  { name: "Travel capsule", icon: "travel" },
+  { name: "Shopping check", icon: "shopping" },
+  { name: "Style profiles", icon: "profiles" },
+  { name: "Outfit history", icon: "history" },
+  { name: "Colour combinations", icon: "combinations" },
 ];
 
 type WardrobeCategory =
@@ -72,7 +79,7 @@ interface DashboardWardrobeItem {
 function App() {
   const { t, language, setLanguage } = useI18n();
   const [page, setPage] = useState<Page>(() => initialAuthLink.callback ? "Auth callback" : pageFromPath(window.location.pathname));
-  const activeNav = navigation.some(item => item.name === page) ? page : "Overview";
+  const activeNav = page;
   const [recoveryMode, setRecoveryMode] = useState(initialAuthLink.recovery);
   const [callbackReady, setCallbackReady] = useState(!initialAuthLink.callback || !supabase);
   const [callbackError, setCallbackError] = useState(initialAuthLink.error);
@@ -94,6 +101,10 @@ function App() {
     Record<string, string>
   >({});
   const [savedOutfitCount, setSavedOutfitCount] = useState(0);
+  const [dashboardReady,setDashboardReady]=useState(false);
+  const [dashboardLoading,setDashboardLoading]=useState(false);
+  const [dashboardError,setDashboardError]=useState(false);
+  const [dashboardRefresh,setDashboardRefresh]=useState(0);
   const [colorProfile, setColorProfile] = useState<StoredColorProfile | null>(null);
 
   useEffect(() => {
@@ -133,6 +144,9 @@ function App() {
         accountViewVersionRef.current += 1;
         setAccountViewVersion(accountViewVersionRef.current);
         setAuthenticatedUserId(nextUserId);
+        setDashboardReady(false);
+        setDashboardError(false);
+        setDashboardLoading(false);
         setDashboardItems([]);
         setDashboardPhotos({});
         setSavedOutfitCount(0);
@@ -253,7 +267,7 @@ function App() {
     let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (publicPage) {
       if (!canonical) { canonical = document.createElement("link"); canonical.rel = "canonical"; document.head.appendChild(canonical); }
-      canonical.href = "https://swatchwell.veyca.dev" + ROUTES[page];
+      canonical.href = PRIMARY_SITE_ORIGIN + ROUTES[page];
     } else canonical?.remove();
   }, [page,language,t]);
 
@@ -274,50 +288,43 @@ function App() {
     } catch { /* A temporary profile error should not block reading the website. */ }
   }
 
+  useStyleDataRefresh(page==="Overview"&&authReady&&!recoveryMode?authenticatedUserId:null,()=>{setDashboardRefresh(value=>value+1)},dashboardLoading);
+
   useEffect(() => {
     if (page !== "Overview" || !authReady || recoveryMode) return;
     let active = true;
     const userId = authenticatedUserId;
-
-    setDashboardItems([]);
-    setDashboardPhotos({});
-    setSavedOutfitCount(0);
-    setColorProfile(null);
-
-    if (userId) {
-      // This effect runs outside the SDK auth-state callback. Do not start
-      // another getUser/session lookup from within that callback's lock.
-      void (async () => {
-        try {
-          const data = await loadUserStyleData();
-          if (!active || data?.userId !== userId) return;
-          const items = data.wardrobe as DashboardWardrobeItem[];
-          setDashboardItems(items);
-          setSavedOutfitCount(data.savedOutfits.length);
-          setColorProfile(data.colorProfile);
-
-          const photos: Record<string, string> = {};
-          // Only the three visible dashboard cards need signed image URLs.
-          await Promise.all(items.slice(0,3).map(async item => {
-            if (!item.imageKey) return;
-            try {
-              const url = await getWardrobePhotoUrl(userId, item.id, item.imageKey);
-              if (url && active) photos[item.id] = url;
-            } catch { /* Missing photos do not block the dashboard. */ }
-          }));
-          if (active) setDashboardPhotos(photos);
-        } catch {
-          if (active) {
-            setDashboardItems([]);
-            setDashboardPhotos({});
-            setSavedOutfitCount(0);
-            setColorProfile(null);
-          }
-        }
-      })();
-    }
+    if(!userId){setDashboardLoading(false);return;}
+    setDashboardLoading(true);
+    setDashboardError(false);
+    void (async () => {
+      try {
+        const data = await loadUserStyleData();
+        if (!active || authenticatedUserIdRef.current!==userId) return;
+        if(data?.userId!==userId)throw new Error("Cloud account unavailable");
+        const items = data.wardrobe as DashboardWardrobeItem[];
+        setDashboardItems(items);
+        setSavedOutfitCount(reconcileSavedOutfits(data.savedOutfits,items,data.colorProfile?.analysis?.season).length);
+        setColorProfile(data.colorProfile);
+        setDashboardReady(true);
+        const photos: Record<string, string> = {};
+        await Promise.all(items.slice(0,3).map(async item => {
+          try {
+            const url = await getWardrobePhotoUrl(userId, item.id, item.imageKey);
+            if (url && active) photos[item.id] = url;
+          } catch { /* Missing photos do not block the dashboard. */ }
+        }));
+        if (active&&authenticatedUserIdRef.current===userId) setDashboardPhotos(photos);
+      } catch {
+        if (active) setDashboardError(true);
+      } finally {
+        if(active)setDashboardLoading(false);
+      }
+    })();
     return () => { active = false; };
-  }, [page, authReady, recoveryMode, authenticatedUserId, accountViewVersion]);
+  }, [page, authReady, recoveryMode, authenticatedUserId, accountViewVersion,dashboardRefresh]);
+
+  const dashboardAvailable=!authenticatedUserId||dashboardReady;
 
   const season = colorProfile?.analysis.season;
 
@@ -366,6 +373,34 @@ function App() {
       onSignOut={() => { window.history.replaceState({}, "", ROUTES.Home); setPage("Home"); }}/>;
   }
 
+  const workspaceNavigation = (
+        <nav className="navigation" aria-label={t("MENU")}>
+          {navigation.map((item) => (
+            <button
+              key={item.name}
+              aria-current={page === item.name ? "page" : undefined}
+              className={`nav-item ${
+                activeNav === item.name ? "active" : ""
+              }`}
+              onClick={() => navigate(item.name)}
+              type="button"
+            >
+              <span className="nav-icon"><Icon name={item.icon}/></span>
+              <span className="nav-label">{item.name === "Overview" ? marketingText(language,"dashboard") : t(item.name)}</span>
+              {isPremiumFeature(item.name) && !isPremium && premiumAccess !== "checking" ? <span className="nav-lock" aria-label={t("Premium subscription required")} role="img"><Icon name="lock"/></span> : null}
+            </button>
+          ))}
+        </nav>
+  );
+  const languageControl = (
+    <label className="top-language">
+      <span className="site-sr-only">{t("Preferred language")}</span>
+      <select aria-label={t("Preferred language")} value={language} onChange={(event) => void changeLanguage(event.target.value as Language)}>
+        <option value="nl">NL</option><option value="en">EN</option><option value="fr">FR</option><option value="de">DE</option>
+      </select>
+    </label>
+  );
+
   return (
     <div className="app-shell" key={page === "Confirm account deletion" ? "deletion-confirmation" : (authenticatedUserId ?? 'signed-out') + ':' + accountViewVersion}>
       <aside className="sidebar">
@@ -387,25 +422,9 @@ function App() {
 
         <div className="sidebar-label">{t("MENU")}</div>
 
-        <nav className="navigation">
-          {navigation.map((item) => (
-            <button
-              key={item.name}
-              aria-current={page === item.name ? "page" : undefined}
-              className={`nav-item ${
-                activeNav === item.name ? "active" : ""
-              }`}
-              onClick={() => navigate(item.name)}
-              type="button"
-            >
-              <span className="nav-icon">{item.icon}</span>
-              <span className="nav-label">{t(item.name)}</span>
-              {isPremiumFeature(item.name) && !isPremium && premiumAccess !== "checking" ? <span className="nav-lock" aria-label={t("Premium subscription required")}>🔒</span> : null}
-            </button>
-          ))}
-        </nav>
+        {workspaceNavigation}
 
-        <button className="settings-shortcut" type="button" aria-label={t("Settings")} title={t("Settings")} onClick={() => navigate("Settings")}>⚙</button>
+        <button className="settings-shortcut" type="button" aria-label={t("Settings")} title={t("Settings")} onClick={() => navigate("Settings")}><Icon name="settings"/></button>
 
         <div className="sidebar-bottom">
           <div className="sidebar-note">
@@ -416,7 +435,7 @@ function App() {
               type="button"
               onClick={() => navigate("Color analysis")}
             >
-              {t("Discover your palette")} <span>↗</span>
+              {t("Discover your palette")} <span><Icon name="arrow-up-right"/></span>
             </button>
           </div>
 
@@ -442,21 +461,27 @@ function App() {
 
       <main className="main-content">
         <header className="topbar">
-          <div className="breadcrumb">
-            {t("YOUR SPACE")} <span>/</span> {t(page).toUpperCase()}
-          </div>
-
+          <a className="mobile-workspace-brand" href="/dashboard" onClick={event => {
+            if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            navigate("Overview");
+          }}><img src="/logo.png" alt="Swatchwell"/></a>
           <div className="topbar-right">
-            <label className="top-language" aria-label={t("Preferred language")}>
-              <span aria-hidden="true">文</span>
-              <select value={language} onChange={(event) => void changeLanguage(event.target.value as Language)}>
-                <option value="nl">NL</option><option value="en">EN</option><option value="fr">FR</option><option value="de">DE</option>
-              </select>
-            </label>
-            <a className="dashboard-website" href="/">{marketingText(language,"website")} <span aria-hidden="true">↗</span></a>
+            <div className="desktop-workspace-tools">
+              {languageControl}
+              <a className="dashboard-website" href="/">{marketingText(language,"website")} <Icon name="arrow-up-right"/></a>
+            </div>
             <button className={authenticatedUserId ? "top-avatar" : "dashboard-sign-in"} onClick={openAccount} type="button" aria-label={authenticatedUserId ? t("Open profile") : t("Sign in")}>
               {authenticatedUserId ? profileInitial : t("Sign in")}
             </button>
+            <NavigationDisclosure key={page} className="workspace-disclosure" label={t("MENU")}>
+              {workspaceNavigation}
+              <div className="workspace-menu-utilities">
+                <button className="nav-item" type="button" onClick={() => navigate("Settings")} aria-current={page === "Settings" ? "page" : undefined}><span className="nav-icon"><Icon name="settings"/></span><span className="nav-label">{t("Settings")}</span></button>
+                <a className="nav-item" href="/"><span className="nav-icon"><Icon name="arrow-up-right"/></span><span className="nav-label">{marketingText(language,"website")}</span></a>
+                <div className="workspace-menu-language"><span>{t("Preferred language")}</span>{languageControl}</div>
+              </div>
+            </NavigationDisclosure>
           </div>
         </header>
 
@@ -476,7 +501,7 @@ function App() {
 
                 <p className="welcome-copy">
                   {t("A considered wardrobe. Colours that complement.")}
-                  <br className="desktop-break" />
+                  {" "}<br className="desktop-break" />
                   {t("A little more intention in everything you wear.")}
                 </p>
 
@@ -485,37 +510,27 @@ function App() {
                   onClick={() => navigate("Color analysis")}
                   type="button"
                 >
-                  {t("Explore your colours")} <span>↗</span>
+                  {t("Explore your colours")} <span><Icon name="arrow-up-right"/></span>
                 </button>
               </div>
 
-              <div className="hero-art">
-                <div className="hero-image">
-                  <div className="hero-circle circle-one" />
-                  <div className="hero-circle circle-two" />
-                  <div className="hero-circle circle-three" />
-
-                  <div className="hero-caption">
-                    <span>{t("THE ART OF")}</span>
-                    <strong>{t("PERSONAL STYLE")}</strong>
-                  </div>
-
-                  <div className="hero-number">№ 01 — 2026</div>
-                </div>
-
-                <span className="image-credit">
-                  {t("A MORE CONSIDERED WAY TO DRESS")}
-                </span>
-              </div>
+              <figure className="hero-art editorial-figure">
+                <img className="editorial-image" src="/style-editorial.jpg" width="1200" height="1200" alt="" fetchPriority="high" decoding="async"/>
+                <figcaption className="editorial-caption">
+                  <div><span>{t("THE ART OF")}</span><strong>{t("PERSONAL STYLE")}</strong></div>
+                  <span>{t("A MORE CONSIDERED WAY TO DRESS")}</span>
+                </figcaption>
+              </figure>
             </section>
 
-            <DashboardStart signedIn={Boolean(authenticatedUserId)} wardrobeReady={wardrobeCount > 0} colourReady={Boolean(season)} outfitReady={savedOutfitCount > 0} navigate={navigate}/>
+            {dashboardAvailable&&<DashboardStart signedIn={Boolean(authenticatedUserId)} wardrobeReady={wardrobeCount > 0} colourReady={Boolean(season)} outfitReady={savedOutfitCount > 0} navigate={navigate}/>}
+            {authenticatedUserId&&dashboardError&&<div className="dashboard-sync-status" role="status"><span>{t("Your personal style data could not be loaded. Please refresh.")}</span><button type="button" className="text-link" onClick={()=>setDashboardRefresh(value=>value+1)} disabled={dashboardLoading}>{t("Refresh wardrobe")} <Icon name="refresh"/></button></div>}
             <section className="stats-grid">
               <div className="stat-card">
                 <span className="stat-label">{t("WARDROBE PIECES")}</span>
 
                 <strong>
-                  {String(wardrobeCount).padStart(2, "0")}
+                  {dashboardAvailable?String(wardrobeCount).padStart(2, "0"):"—"}
                 </strong>
 
                 <span className="stat-foot">
@@ -528,7 +543,7 @@ function App() {
                   {t("YOUR COLOUR PROFILE")}
                 </span>
 
-                {season ? (
+                {!dashboardAvailable ? <strong className="stat-pending">—</strong> : season ? (
                   <>
                     <strong className="stat-pending">
                       {t(getSeasonLabel(season))}
@@ -555,7 +570,7 @@ function App() {
                 <span className="stat-label">{t("SAVED OUTFITS")}</span>
 
                 <strong>
-                  {String(savedOutfitCount).padStart(2, "0")}
+                  {dashboardAvailable?String(savedOutfitCount).padStart(2, "0"):"—"}
                 </strong>
 
                 <span className="stat-foot">
@@ -579,12 +594,12 @@ function App() {
                   onClick={() => navigate("My wardrobe")}
                   type="button"
                 >
-                  {t("View wardrobe")} <span>↗</span>
+                  {t("View wardrobe")} <span><Icon name="arrow-up-right"/></span>
                 </button>
               </div>
 
               <div className="wardrobe-grid">
-                {dashboardItems.length > 0 ? (
+                {!dashboardAvailable ? <div className="wardrobe-empty" role="status">{t(dashboardError?"Your wardrobe could not be loaded. Please refresh the page.":"Preparing your collection...")}</div> : dashboardItems.length > 0 ? (
                   dashboardItems.slice(0, 3).map((item, index) => (
                     <article
                       className="wardrobe-card"
@@ -594,21 +609,13 @@ function App() {
                         {dashboardPhotos[item.id] ? (
                           <img
                             src={dashboardPhotos[item.id]}
-                            alt={item.name}
-                            style={{
-                              width: "100%",
-                              height: "100%",
-                              objectFit: "cover",
-                              display: "block",
-                            }}
+                            alt=""
+                            className="dashboard-garment-photo"
+                            loading="lazy"
+                            decoding="async"
                           />
                         ) : (
-                          <div
-                            className="garment-shape"
-                            style={{
-                              backgroundColor: item.color,
-                            }}
-                          />
+                          <GarmentSilhouette category={item.category} color={item.color}/>
                         )}
 
                         <span className="item-label">
@@ -663,7 +670,7 @@ function App() {
                       onClick={() => navigate("My wardrobe")}
                       type="button"
                     >
-                      {t("Add your first piece")} <span>↗</span>
+                      {t("Add your first piece")} <span><Icon name="arrow-up-right"/></span>
                     </button>
                   </div>
                 )}
@@ -694,7 +701,7 @@ function App() {
                   {season
                     ? t("View full palette")
                     : t("Discover your palette")}
-                  <span> ↗</span>
+                  <span> <Icon name="arrow-up-right"/></span>
                 </button>
               </div>
 

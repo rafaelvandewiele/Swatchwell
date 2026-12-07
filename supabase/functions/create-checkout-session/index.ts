@@ -1,7 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const originAllowed = (origin: string) =>
-  origin === "https://swatchwell.veyca.dev" ||
+  origin === "https://swatchwell.app" || origin === "https://swatchwell.veyca.dev" ||
   /^https:\/\/[a-z0-9-]+\.swatchwell\.pages\.dev$/.test(origin) ||
   /^http:\/\/localhost:\d+$/.test(origin);
 const cors = (origin: string) => ({
@@ -15,6 +15,8 @@ const json = (body: unknown, status = 200, origin = "") =>
 
 Deno.serve(async (req) => {
   const origin = req.headers.get("Origin") ?? "";
+  // Only the two exact production hosts can determine the billing return URL.
+  const returnOrigin = origin === "https://swatchwell.app" ? "https://swatchwell.app" : "https://swatchwell.veyca.dev";
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors(origin) });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405, origin);
 
@@ -62,8 +64,8 @@ Deno.serve(async (req) => {
   form.set("line_items[0][price_data][product_data][description]", "Access to premium colour combinations and upcoming premium features.");
   form.set("line_items[0][quantity]", "1");
   form.set("subscription_data[metadata][user_id]", user.id);
-  form.set("success_url", "https://swatchwell.veyca.dev/settings?billing=success");
-  form.set("cancel_url", "https://swatchwell.veyca.dev/settings?billing=cancelled");
+  form.set("success_url", returnOrigin + "/settings?billing=success");
+  form.set("cancel_url", returnOrigin + "/settings?billing=cancelled");
   form.set("billing_address_collection", "auto");
   form.set("allow_promotion_codes", "true");
 
