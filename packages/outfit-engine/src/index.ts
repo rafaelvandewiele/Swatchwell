@@ -305,3 +305,5 @@ export * from './outfit-rotation';
 export * from './travel-persistence';
 export * from './shopping-persistence';
 export * from './stored-wardrobe';
+
+export * from './style-profile-persistence';

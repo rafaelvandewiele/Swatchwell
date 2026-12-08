@@ -3,22 +3,30 @@ import {act,createElement} from "react";
 import type {Root} from "react-dom/client";
 import {createRequire} from "node:module";
 import {resolve} from "node:path";
-import {createTravelPlan,readTravelStorageRow,projectTravelStorageRow,type TravelPlan,type ShoppingStorageEntry} from "@swatchwell/outfit-engine";
+import {createTravelPlan,readTravelStorageRow,projectTravelStorageRow,type TravelPlan,type ShoppingStorageEntry,presetInput,type StyleProfile} from "@swatchwell/outfit-engine";
 import type {WebTravelSnapshot} from "../apps/web/src/features/travel-capsule/travel-store";
 import type {WebShoppingSnapshot} from "../apps/web/src/features/shopping-check/shopping-store";
 import {useWebPremiumResource} from "../apps/web/src/lib/use-web-premium-resource";
 import TravelCapsule from "../apps/web/src/features/travel-capsule/TravelCapsule";
 import ShoppingCheck from "../apps/web/src/features/shopping-check/ShoppingCheck";
 import {shoppingText} from "../apps/web/src/features/shopping-check/shopping-copy";
+import StyleProfilesPage from "../apps/web/src/features/style-profiles/StyleProfilesPage";
+import {profileText} from "../apps/web/src/features/style-profiles/profile-copy";
+import type {WebProfilesSnapshot} from "../apps/web/src/features/style-profiles/profile-store";
+import {useStyleProfiles} from "../apps/web/src/features/style-profiles/useStyleProfiles";
 
 const runtime=process.env.SWATCHWELL_SESSION_TEST_RUNTIME;
 if(!runtime)throw Error("Temporary jsdom runtime required");
 const {JSDOM}=createRequire(resolve(runtime,"package.json"))("jsdom");
-const fake=vi.hoisted(()=>({loadTravel:vi.fn(),saveTravel:vi.fn(),deleteTravel:vi.fn(),loadShopping:vi.fn(),saveShopping:vi.fn(),deleteShopping:vi.fn()}));
+const fake=vi.hoisted(()=>({loadTravel:vi.fn(),saveTravel:vi.fn(),deleteTravel:vi.fn(),loadShopping:vi.fn(),saveShopping:vi.fn(),deleteShopping:vi.fn(),loadProfiles:vi.fn(),saveProfile:vi.fn(),deleteProfile:vi.fn(),listProfiles:vi.fn()}));
 vi.mock("../apps/web/src/lib/use-style-data-refresh",()=>({useStyleDataRefresh:()=>{}}));
 vi.mock("../apps/web/src/lib/i18n.tsx",()=>({useI18n:()=>({language:"en",t:(x:string)=>x}),translateCategory:(x:string)=>x}));
 vi.mock("../apps/web/src/features/travel-capsule/travel-store",()=>({loadWebTravel:fake.loadTravel,saveWebTravel:fake.saveTravel,deleteWebTravel:fake.deleteTravel}));
 vi.mock("../apps/web/src/features/shopping-check/shopping-store",()=>({loadWebShopping:fake.loadShopping,saveWebShopping:fake.saveShopping,deleteWebShopping:fake.deleteShopping}));
+vi.mock("../apps/web/src/features/style-profiles/profile-store",async importOriginal=>{
+ const original=await importOriginal<typeof import("../apps/web/src/features/style-profiles/profile-store")>();
+ return {...original,loadWebProfiles:fake.loadProfiles,saveStyleProfile:fake.saveProfile,deleteStyleProfile:fake.deleteProfile,listStyleProfiles:fake.listProfiles};
+});
 const owner="account-a",stamp="2026-12-08T12:00:00.123456+00:00";
 const wardrobe=[
  {item:{id:"shirt",name:"Oxford",category:"shirt" as const,color:"#ffffff"},categoryLabel:"Shirts",brand:"",imageKey:""},
@@ -29,7 +37,8 @@ const ownedIds=new Set(wardrobe.map(g=>g.item.id));
 const shopping:ShoppingStorageEntry={id:"saved-shirt",updatedAt:stamp,item:{name:"Saved Oxford",category:"shirt",color:"#20334a",extraColors:[],pattern:"solid",brand:"",priceCents:null}};
 const travelEntry=(plan:TravelPlan,updatedAt=stamp)=>projectTravelStorageRow(readTravelStorageRow({id:plan.id,user_id:owner,plan,updated_at:updatedAt},owner),ownedIds);
 const makePlan=()=>createTravelPlan({destination:"Fixture city",startDate:"2026-12-10",endDate:"2026-12-11",tripType:"city",activities:["Sightseeing"],dressCode:"Casual",weather:""},wardrobe.map(g=>g.item));
-let travel:WebTravelSnapshot,shop:WebShoppingSnapshot;
+const profile:StyleProfile={...presetInput("smart","Work",true),id:"profile-a",user_id:owner,excluded_item_ids:["missing-shirt"]};
+let travel:WebTravelSnapshot,shop:WebShoppingSnapshot,profiles:WebProfilesSnapshot;
 let root:Root,dom:InstanceType<typeof JSDOM>,container:HTMLDivElement;
 function deferred<T>(){let resolve!:(value:T)=>void,reject!:(reason:unknown)=>void;const promise=new Promise<T>((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject};}
 function button(label:string){
@@ -50,6 +59,9 @@ beforeEach(async()=>{
  shop={wardrobe,shortlist:[shopping],shortlistCount:1,photos:{}};
  fake.loadTravel.mockImplementation(async()=>travel);
  fake.loadShopping.mockImplementation(async()=>shop);
+ profiles={profiles:[profile],wardrobe:wardrobe.map(g=>g.item)};
+ fake.loadProfiles.mockImplementation(async()=>profiles);
+ fake.listProfiles.mockImplementation(async()=>profiles.profiles);
 });
 afterEach(async()=>{await act(async()=>root.unmount());dom.window.close();});
 describe("web Premium cross-device state",()=>{
@@ -142,5 +154,73 @@ describe("web Premium cross-device state",()=>{
    expect(Array.from(container.querySelectorAll("button")).some(x=>x.textContent==="Add essential: Socks")).toBe(false);
    expect(container.querySelector(".travel-essential input")?.getAttribute("type")).toBe("checkbox");
    expect((container.querySelector(".travel-essential input") as HTMLInputElement).checked).toBe(false);
+ });
+ it("retains a stale profile draft but refuses to overwrite a newer mobile edit",async()=>{
+   await mount(createElement(StyleProfilesPage,{accountId:owner}));
+   await click(profileText("en","edit"));
+   const field=()=>container.querySelector<HTMLInputElement>('.style-editor input')!;
+   expect(field().value).toBe("Work");
+   const updated={...profile,name:"Changed on mobile"};
+   profiles={...profiles,profiles:[updated]};
+   await click("Reload latest data");
+   expect(field().value).toBe("Work");
+   expect(container.textContent).toContain("changed on another device");
+   expect(button(profileText("en","save")).disabled).toBe(true);
+   expect(fake.saveProfile).not.toHaveBeenCalled();
+   await click(profileText("en","edit"));
+   expect(field().value).toBe(updated.name);
+   expect(button(profileText("en","save")).disabled).toBe(false);
+   fake.saveProfile.mockResolvedValue(updated);
+   await click(profileText("en","save"));
+   expect(fake.saveProfile).toHaveBeenCalledTimes(1);
+   expect(fake.saveProfile.mock.calls[0][2]).toEqual(updated);
+ });
+ it("requires explicit review of a new default and preserves a draft after a lost create acknowledgement",async()=>{
+   profiles={...profiles,profiles:[]};
+   await mount(createElement(StyleProfilesPage,{accountId:owner}));
+   await click(profileText("en","create"));
+   profiles={...profiles,profiles:[profile]};
+   await click("Reload latest data");
+   expect(button(profileText("en","save")).disabled).toBe(true);
+   await click(profileText("en","confirmDefault"));
+   expect(button(profileText("en","save")).disabled).toBe(false);
+   fake.saveProfile.mockImplementation(async(_owner,input)=>{
+     profiles={...profiles,profiles:[{...profile,is_default:false},{...input,id:"created",user_id:owner}]};
+     throw Error("Lost acknowledgement");
+   });
+   await click(profileText("en","save"));
+   expect(fake.saveProfile).toHaveBeenCalledTimes(1);
+   expect(button(profileText("en","save")).disabled).toBe(true);
+   expect(container.textContent).toContain("could not be confirmed");
+   expect(profiles.profiles).toHaveLength(2);
+   expect(container.querySelector(".style-editor")).not.toBeNull();
+ });
+ it("only clears missing wardrobe exclusions on an explicit action and resets drafts for a different account",async()=>{
+   await mount(createElement(StyleProfilesPage,{accountId:owner}));
+   await click(profileText("en","edit"));
+   expect(container.textContent).toContain(profileText("en","missingExclusions"));
+   await click(profileText("en","clearMissingExclusions"));
+   expect(container.textContent).not.toContain(profileText("en","missingExclusions"));
+   fake.saveProfile.mockImplementation(async(_owner,input)=>{expect(input.excluded_item_ids).toEqual([]);return {...profile,...input};});
+   await click(profileText("en","save"));
+   expect(fake.saveProfile).toHaveBeenCalledTimes(1);
+   await click(profileText("en","edit"));
+   profiles={...profiles,profiles:[]};
+   await mount(createElement(StyleProfilesPage,{accountId:"account-b"}));
+   expect(container.querySelector(".style-editor")).toBeNull();
+   expect(container.textContent).not.toContain("Work");
+ });
+ it("does not silently switch a deleted selection to a new default and hides preferences on a failed read",async()=>{
+   let selection:ReturnType<typeof useStyleProfiles>;
+   function Harness(){selection=useStyleProfiles(owner,true);return createElement("div",null,selection.profile?.name??"none");}
+   await mount(createElement(Harness));
+   expect(container.textContent).toBe("Work");
+   await act(async()=>selection.select(profile.id));
+   profiles={...profiles,profiles:[{...profile,id:"new-default",name:"New default"}]};
+   await act(async()=>{await selection.reload();});
+   expect(selection!.selection).toBe(profile.id);expect(selection!.profile).toBeNull();
+   fake.listProfiles.mockRejectedValueOnce(Error("Unavailable"));
+   await act(async()=>{await selection.reload();});
+   expect(selection!.error).toBe(true);expect(selection!.profiles).toEqual([]);
  });
 });

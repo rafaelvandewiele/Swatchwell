@@ -1,15 +1,15 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 vi.mock('./native-premium',()=>({requireNativePremium:vi.fn()}));
-vi.mock('./wardrobe-photos',()=>({loadNativeWardrobePhotos:vi.fn()}));
+vi.mock('./native-premium-data',()=>({loadNativePremiumPhotos:vi.fn()}));
 import {requireNativePremium} from './native-premium';
-import {loadNativeWardrobePhotos} from './wardrobe-photos';
+import {loadNativePremiumPhotos} from './native-premium-data';
 import {normalizeNativeWardrobe} from './native-style-data';
 import {readNativeGarmentStatus,readNativeRotationSetting,type NativeRotationSnapshot} from './native-rotation-model';
 import {loadNativeRotation,loadNativeRotationData,saveNativeGarmentStatus,saveNativeRepeatDays} from './native-rotation-store';
 import {loadNativeOutfitWear} from './native-wear-store';
 
 type Result={data:unknown;error:Error|null;count?:number|null};
-const verify=vi.mocked(requireNativePremium),photos=vi.mocked(loadNativeWardrobePhotos);
+const verify=vi.mocked(requireNativePremium),photos=vi.mocked(loadNativePremiumPhotos);
 const id=(n:number)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const owner=id(900),stamp='2026-12-07T12:00:00.123456+00:00',savedStamp='2026-12-07T14:00:00.000Z';
 const current=()=>true;
@@ -50,7 +50,7 @@ function fixture(){
       throw new Error('Unexpected table '+table);
     }),functions:{invoke:vi.fn()},
   };
-  const verified={client,plan:{role:'user',premium:true},token:'stale-token'} as unknown as Awaited<ReturnType<typeof requireNativePremium>>;
+  const verified={client,auth:client.auth,accountId:owner,plan:{role:'user',premium:true},token:'pinned-owner-token'} as unknown as Awaited<ReturnType<typeof requireNativePremium>>;
   verify.mockResolvedValue(verified);photos.mockResolvedValue({shirt:'signed-shirt-photo'});
   return {results,statuses,settings,style,client,verified,session};
 }
@@ -67,8 +67,8 @@ describe('native rotation complete reads',()=>{
     expect(source.statuses.eq).toHaveBeenCalledExactlyOnceWith('user_id',owner);
     expect(source.settings.eq).toHaveBeenCalledExactlyOnceWith('user_id',owner);
     expect(source.style.eq).toHaveBeenCalledExactlyOnceWith('user_id',owner);
-    expect(photos).toHaveBeenCalledExactlyOnceWith(owner,[{id:'shirt',imageKey:'shirt-photo'},{id:'shoes',imageKey:''}]);
-    expect(verify.mock.calls).toEqual([[owner],[owner]]);
+    expect(photos).toHaveBeenCalledExactlyOnceWith(source.client,owner,[{id:'shirt',imageKey:'shirt-photo'},{id:'shoes',imageKey:''}],expect.any(Function));
+    expect(verify.mock.calls).toEqual([[owner,expect.any(Function)],[owner,expect.any(Function)]]);
     expect(source.statuses.update).not.toHaveBeenCalled();expect(source.statuses.delete).not.toHaveBeenCalled();
   });
   it('provides a narrow separately verified preference loader without wardrobe or photo work',async()=>{
@@ -136,7 +136,7 @@ describe('native rotation guarded writes',()=>{
     expect(source.statuses.eq.mock.calls).toEqual([['user_id',owner],['id',id(1)],['item_id','shirt'],['status','laundry'],['updated_at',stamp]]);
     expect(source.style.eq).toHaveBeenCalledExactlyOnceWith('user_id',owner);
     expect(source.statuses.insert).not.toHaveBeenCalled();expect(source.statuses.delete).not.toHaveBeenCalled();
-    expect(verify.mock.calls).toEqual([[owner],[owner]]);expect(original).toEqual(before);
+    expect(verify.mock.calls).toEqual([[owner,expect.any(Function)],[owner,expect.any(Function)]]);expect(original).toEqual(before);
   });
   it('inserts a missing status without an upsert and propagates competing inserts without replay',async()=>{
     const source=fixture(),original={...snapshot(),statuses:[]};
@@ -220,14 +220,14 @@ describe('native rotation guarded writes',()=>{
 
 describe('narrow outfit wear loading for generation',()=>{
   const outfit={id:id(1),item_ids:['shirt'],outfit_name:null,worn_on:'2026-12-01',created_at:'2026-12-01T12:00:00Z'};
-  it('reads only outfit pages and a final matching revision with a current exact-owner bearer token',async()=>{
+  it('reads only outfit pages and a final matching revision with a pinned exact-owner bearer token',async()=>{
     const source=fixture();
     source.client.functions.invoke.mockResolvedValueOnce({data:{status:'ok',revision:4,rows:[outfit],nextAfterId:null},error:null})
       .mockResolvedValueOnce({data:{status:'ok',revision:4},error:null});
     expect(await loadNativeOutfitWear(source.verified,owner,current)).toEqual({revision:4,rows:[outfit]});
     expect(source.client.functions.invoke.mock.calls).toEqual([
-      ['wear-history-mutate',{body:{action:'page',kind:'outfit',expectedRevision:null,afterId:null,expectedUserId:owner},headers:{Authorization:'Bearer owner-token'}}],
-      ['wear-history-mutate',{body:{action:'revision',expectedUserId:owner},headers:{Authorization:'Bearer owner-token'}}],
+      ['wear-history-mutate',{body:{action:'page',kind:'outfit',expectedRevision:null,afterId:null,expectedUserId:owner},headers:{Authorization:'Bearer pinned-owner-token'}}],
+      ['wear-history-mutate',{body:{action:'revision',expectedUserId:owner},headers:{Authorization:'Bearer pinned-owner-token'}}],
     ]);
     expect(source.client.from).not.toHaveBeenCalled();expect(photos).not.toHaveBeenCalled();
   });

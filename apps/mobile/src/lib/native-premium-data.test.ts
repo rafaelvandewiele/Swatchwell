@@ -2,6 +2,7 @@ import {beforeEach,describe,expect,it,vi} from 'vitest';
 const fake=vi.hoisted(()=>({getSession:vi.fn(),getUser:vi.fn(),scoped:vi.fn()}));
 vi.mock('./supabase',()=>({supabase:{auth:{getSession:fake.getSession,getUser:fake.getUser}},nativeAccountDataClient:fake.scoped}));
 import {requireNativePremiumData,loadNativePremiumPhotos} from './native-premium-data';
+import {verifyNativePremium,requireNativePremium} from './native-premium';
 const owner='account-a';
 const current=()=>true;
 const session=(id=owner)=>({data:{session:{user:{id},access_token:'token-'+id}},error:null});
@@ -46,5 +47,25 @@ describe('verified native Premium data',()=>{
    expect(f.sign).toHaveBeenCalledExactlyOnceWith([owner+'/one'],3600);
    let active=true;f.sign.mockImplementationOnce(async()=>{active=false;return {data:[],error:null};});
    await expect(loadNativePremiumPhotos(client,owner,items,()=>active)).rejects.toThrow('Account changed');
+ });
+ it('keeps the normal auth session separate from scoped data access and supports verified Free users',async()=>{
+   const f=fixture();
+   f.profile.maybeSingle.mockResolvedValue({data:{role:'user',is_premium:false},error:null});
+   const result=await verifyNativePremium(owner,current);
+   expect(result.accountId).toBe(owner);
+   expect(result.token).toBe('token-'+owner);
+   expect(result.plan).toEqual({role:'user',premium:false});
+   expect(result.client).toBe(f.client);
+   expect(result.auth.getSession).toBe(fake.getSession);
+   expect(fake.scoped).toHaveBeenCalledExactlyOnceWith('token-'+owner);
+   await expect(requireNativePremium(owner,current)).rejects.toThrow('Premium access');
+ });
+ it('never obtains a scoped client for an abandoned screen or anonymous identity',async()=>{
+   fixture();
+   await expect(verifyNativePremium(owner,()=>false)).rejects.toThrow('Account changed');
+   expect(fake.getSession).not.toHaveBeenCalled();
+   fake.getUser.mockResolvedValueOnce({data:{user:{id:owner,email_confirmed_at:'confirmed',is_anonymous:true}},error:null});
+   await expect(verifyNativePremium(owner,current)).rejects.toThrow('Account changed');
+   expect(fake.scoped).not.toHaveBeenCalled();
  });
 });
