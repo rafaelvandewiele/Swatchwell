@@ -4,6 +4,31 @@ import { isProductVariantParameter, productLinkRelation, selectStructuredProduct
 import { classifyPhoto } from "./image-view.ts";
 import { MIN_PHOTO_SHORT_SIDE, MIN_PHOTO_LONG_SIDE } from "./image-quality.ts";
 
+// Amplience is a shared CDN: accept only the observed Carhartt WIP tenant,
+ // article/colour/view identifier and sizing/format parameters.
+function carharttPhotoAsset(url:URL):{base:string;kind:string;view:string}|null{
+  if(url.hostname!=="cdn.media.amplience.net")return null;
+  const m=url.pathname.match(/^\/i\/carhartt_wip\/(I\d{6}_[A-Z0-9]{2,4}_[A-Z0-9]{2,4})-(ST|OF)-(\d{2})$/i);
+  if(!m)return null;
+  const kind=m[2].toUpperCase(),seen=new Set<string>();
+  for(const [key,value] of url.searchParams){
+    if(seen.has(key))return null;
+    seen.add(key);
+    if(key==="$"+kind+"$"&&value==="")continue;
+    if(key==="fmt"&&value==="auto")continue;
+    if(key==="qlt"&&value==="default")continue;
+    if((key==="w"||key==="h")&&/^[1-9]\d{0,4}$/.test(value))continue;
+    return null;
+  }
+  return {base:m[1],kind,view:m[3]};
+}
+function scopedRetailerImage(url:URL,retailer:string):boolean{
+  if(url.hostname==="cdn.media.amplience.net")return retailer==="carharttwip"&&!!carharttPhotoAsset(url);
+  if(url.hostname==="assets.digitalcontent.marksandspencer.app")
+    return retailer==="marksandspencer"&&!url.search&&/^\/images\/w_\d{2,5}(?:%2c|,)q_auto(?:%2c|,)f_auto\/SD_\d{2}_T\d{2}_\d{4}_[a-z0-9_]+\/[a-z0-9-]+$/i.test(url.pathname);
+  return true;
+}
+
 export function retailerUrl(value: string, retailer?: string, image = false): { url: URL; retailer: string } | null {
   if (typeof value !== "string" || value.length > 2048) return null;
   try {
@@ -11,7 +36,7 @@ export function retailerUrl(value: string, retailer?: string, image = false): { 
     if (url.protocol !== "https:" || url.port || url.username || url.password) return null;
     const shop = Object.entries(shops).find(([name, entry]) =>
       (!retailer || name === retailer) &&
-      (entry.pages.includes(url.hostname) || (image && entry.images.includes(url.hostname))),
+      (entry.pages.includes(url.hostname) || (image && entry.images.includes(url.hostname) && scopedRetailerImage(url,name))),
     );
     if (!shop) return null;
     url.hash = "";
@@ -139,7 +164,7 @@ export function inferCategory(value: string) {
   const rules: [string, string][] = [
     ["polo(?: shirt)?s?|poloshirts?|polohemd(?:en)?", "Polo shirts"],
     ["t[- ]?shirts?|tee(?: shirt)?s?|tshirts?|camisetas?|magliett[ae]", "T-shirts"],
-    ["sweaters?|sweatshirts?|hoodies?|pullovers?|jumpers?|cardigans?|knitwear|rollneck|turtleneck|(?:baby|kinder)?trui(?:en)?|vest(?:en)?|pulls?|strick|strickjacke|gilets?|maglion[ei]|maglia|maglieria|felp[ae]|sudaderas?|jerseys?", "Sweaters"],
+    ["sweaters?|sweatshirts?|hoodies?|pullovers?|jumpers?|cardigans?|knitwear|knitted[- ]tops?|rollneck|turtleneck|(?:baby|kinder)?trui(?:en)?|vest(?:en)?|pulls?|strick|strickjacke|gilets?|maglion[ei]|maglia|maglieria|felp[ae]|sudaderas?|jerseys?", "Sweaters"],
     ["trousers?|pants|chinos?|jeans|shorts|broek(?:en)?|pantalons?|pantaloni|pantalones|hose[n]?|bermudas?", "Trousers"],
     ["blazers?|jackets?|coats?|overcoats?|parkas?|jas(?:sen)?|mantels?|vestes?|manteaux?|jacken?|sakko|surchemises?|overshirts?|giacch[ae]|giubbott[oi]|cappott[oi]|chaquetas?|abrigos?", "Outerwear"],
     ["sneakers?|shoes?|loafers?|boots?|trainers?|schoenen|chaussures|schuhe|stiefel|scarpe|mocassini|zapatos|zapatillas|sandal(?:en|s)?", "Shoes"],
@@ -182,6 +207,7 @@ function productDetailPath(page: URL): boolean {
   if (shop === "brooklyn") return /-\d{8,12}-\d{2,8}\/?$/i.test(path);
   if (shop === "e5") return /-\d{6,9}\/?$/i.test(path);
   if (shop === "carharttwip") return /\/(?:[a-z]{2}-[a-z]{2}\/)?p\/[a-z0-9-]+-\d+\/?$/i.test(path);
+  if (shop === "marksandspencer") return /\/p\/clp\d{7,10}\/?$/i.test(path);
   if (shop === "pmelegend") return /-[a-z]{3}\d{6,9}-\d{3,6}\/?$/i.test(path);
   if (shop === "zalando") return /-[a-z0-9]{9}-[a-z0-9]{3}\.html$/i.test(path);
   return !!shop && !!shopifyProductEndpoint(page, shop);
@@ -647,6 +673,10 @@ function asicsProductFallback(html:string,page:URL,meta:Map<string,string>){
 }
 
 function retailerPhotoLabel(url:URL,page:URL):string{
+  const asset=retailerUrl(page.href)?.retailer==="carharttwip"?carharttPhotoAsset(url):null;
+  if(asset?.kind==="OF")return "on model";
+  if(asset?.kind==="ST"&&asset.view==="01")return "product only front view";
+  if(asset?.kind==="ST"&&asset.view==="02")return "product only back view";
   return asicsPhotoLabel(url,page)||scotchPhotoLabel(url,page)||auditedPhotoLabel(url,page);
 }
 export function scotchPhotoGalleryEndpoint(page:URL):URL|null{
@@ -829,7 +859,7 @@ function embeddedSkuGallery(html:string,page:URL,matches?: (url:URL)=>boolean):R
     if(typeof value!=="string"||value.length>2048||found.length>=100||(!matches&&sku&&!value.toLowerCase().includes(sku)))return;
     try{
       const url=retailerUrl(new URL(value,page).href,retailer,true)?.url;
-      if(url&&/\.(?:jpe?g|png|webp)$/i.test(url.pathname)&&matchesArticle(url)){
+      if(url&&(/\.(?:jpe?g|png|webp)$/i.test(url.pathname)||carharttPhotoAsset(url))&&matchesArticle(url)){
         const key=url.href+"\n"+description;
         if(!observed.has(key)){observed.add(key);found.push({url:url.href,description});}
       }
@@ -911,6 +941,13 @@ function galleryImageValues(html: string): string[] {
 // views of that same article. Never remove colour or opaque numeric codes.
 // Preserve the exact origin, directory and non-sizing query parameters.
 function viewFamily(url:URL):{key:string;base:string;labelled:boolean}|null{
+  const carhartt=carharttPhotoAsset(url);
+  if(carhartt){
+    const family=new URL(url.href);
+    family.pathname="/i/carhartt_wip/"+carhartt.base;
+    family.searchParams.delete("$"+carhartt.kind+"$");
+    return {key:imageIdentity(family),base:carhartt.base,labelled:true};
+  }
   let filename=url.pathname.split("/").pop()??"";
   try{filename=decodeURIComponent(filename);}catch{return null;}
   if(!/\.(?:jpe?g|png|webp)$/i.test(filename))return null;
