@@ -82,10 +82,10 @@ const labels={
     "Gültig ab"
   ],
   "regions": [
-    "Verified hosting and processor locations",
-    "Gecontroleerde hosting- en verwerkerslocaties",
-    "Localisations vérifiées des prestataires",
-    "Geprüfte Hosting- und Verarbeitungsstandorte"
+    "Primary database region",
+    "Primaire databaseregio",
+    "Région principale de la base de données",
+    "Primäre Datenbankregion"
   ],
   "transfers": [
     "Transfer safeguards and access to copies",

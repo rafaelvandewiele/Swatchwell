@@ -63,8 +63,8 @@ const ui={
   }
 } as const;
 const extraFields:Record<LegalKind,readonly LegalField[]>={
-  privacy:["regions"],
-  terms:[],cookies:[],subscription:[],acceptable:[],notice:[]
+  privacy:["regions","transfers","retention"],
+  terms:[],cookies:["deviceStorage"],subscription:["withdrawalFunction","tax"],acceptable:[],notice:[]
 };
 export function LegalLinks(){
   const {language}=useI18n();
