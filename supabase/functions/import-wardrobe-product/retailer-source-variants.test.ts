@@ -551,3 +551,41 @@ describe("Mayerline exact redundant colour selector",()=>{
     expect(get.mock.calls.map(call=>String(call[0]))).toEqual([selected,bare,imageUrl]);
   });
 });
+
+describe("ONLY exact published CDN and observed product links",()=>{
+  const page="https://www.only.com/nl-be/product/15401078_127_1378573/regular-fit-overhemd-kraag-verlaagde-schoudernaden-overhemd";
+  const large="https://images.only.com/15401078/5310018/002/only-onllaxyl-sstringdetailshirtwvnex-grijs.jpg?bg-color=%23f5f5f5&format=auto&key=productTile_mainImage-DESKTOP&metadata=c2p&quality=90&v=7e9b4073497c3d59a59d5c95a63422b8&width=700";
+  const thumbnail=large.replace("mainImage","slideShowThumbnail").replace("quality=90","quality=80").replace("width=700","width=160");
+  const other=large.replace("/5310018/","/5310019/");
+  const changed=large.replace("7e9b4073497c3d59a59d5c95a63422b8","f433cc6da132ca1a12c38c6e58208eef");
+  it("uses only an exact canonical product's published same-version rendition",async()=>{
+    expect(retailerUrl(large,"only",true)?.retailer).toBe("only");
+    expect(retailerUrl(large,"only")).toBeNull();
+    expect(retailerUrl(large,"veromoda",true)).toBeNull();
+    const product={"@type":"Product",name:"ONLLAXY Overhemd",url:page,color:"Feather Gray",image:thumbnail};
+    const gallery='<img src="'+large+'"><img src="'+other+'"><img src="'+changed+'">';
+    const html=jsonld(product)+gallery;
+    expect(parseProduct(html,new URL(page))?.imageUrls).toEqual([large]);
+    expect(parseProduct(jsonld({...product,url:undefined})+gallery,new URL(page))?.imageUrls??[]).toEqual([]);
+    expect(parseProduct(jsonld({...product,image:[thumbnail,other]})+gallery,new URL(page))?.imageUrls??[]).toEqual([]);
+    for(const bad of [thumbnail,other,changed,large.replace("/002/","/009/"),large.replace("/15401078/","/15401079/"),large+"&layer=1"]){
+      expect(isProductPhotoResponse(new URL(bad),new URL(page),new URL(large))).toBe(false);
+    }
+    const og='<meta property="og:url" content="'+page+'"><meta property="og:title" content="ONLLAXY Overhemd"><meta property="og:image" content="'+thumbnail+'">';
+    expect(parseProduct(og+gallery,new URL(page))?.imageUrls).toEqual([large]);
+    expect(parseProduct(og.replace("15401078_127","15401078_128")+gallery,new URL(page))).toBeNull();
+    const get=vi.fn<typeof fetch>().mockResolvedValueOnce(markup(html)).mockResolvedValueOnce(image(700,1050));
+    expect(await fetchRetailerProduct(retailerUrl(page)!,get,userDirectedRetailerAccess)).toMatchObject({photoStatus:"imported",photoDimensions:{width:700,height:1050}});
+    expect(get.mock.calls.map(call=>String(call[0]))).toEqual([page,large]);
+  });
+  it.each([
+    "https://www.nameit.com/nl-be/ni-kids-all-tops/ni-kids-all-tops-shirts/hemden/oxford-overhemd-13218953_Campanula_1183899.html",
+    "https://www.nameit.com/nl-be/ni-campaigns/ni-campaign-approved-by-kids/approved-by-kids/oxford-overhemd-13218953_BrightWhite.html",
+    "https://www.bershka.com/be/nl/overhemd-met-lange-mouw-en-ruitenprint-c0p251466584.html",
+    "https://www.marc-o-polo.com/nl-be/p/oxford-overhemd-regular-gemaakt-van-gestreept-biologisch-katoen-5000009436_4440",
+  ])("recognises exact canonical product evidence at %s",(url)=>{
+    const html='<meta property="og:url" content="'+url+'"><meta property="og:title" content="Overhemd"><meta property="og:image" content="/fixture-front.jpg">';
+    expect(parseProduct(html,new URL(url))?.imageUrls).toEqual([new URL("/fixture-front.jpg",url).href]);
+    expect(parseProduct(html.replace(url,new URL(url).origin+"/wrong"),new URL(url))).toBeNull();
+  });
+});

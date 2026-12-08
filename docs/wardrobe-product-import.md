@@ -150,3 +150,7 @@ Prefer the exact FLDM original (`scl=1`); if ordinary unavailability or the bina
 ### Exact same-colour and same-size identity follow-up
 
 Mayerline's observed colour-specific path may match a canonical URL without its exact redundant `dwvar_<article>_color` selector. All other article, size and selector distinctions remain. Client and server identity comparisons share the same scoped rule. Shopify size-only products may reuse a directly assigned featured file explicitly shared by multiple sizes, but cannot inherit other size associations or the unassigned parent gallery. Missing size metadata or contradictory image-to-variant mappings remain excluded. Synthetic regressions cover both cases; production import verification remains separate.
+
+### ONLY, NAME IT, Bershka and Marc O'Polo
+
+Recognise the observed Belgian product paths with exact canonical evidence. ONLY's new image-only host is scoped to the published asset shape, transform keys and version; require a unique opaque colour-folder among exact canonical image anchors and accept only explicitly published renditions of an anchored same file. Never infer view types or generate a new image width. Existing binary and access limits stay in force. See the QA ledger for direct retrieval limitations.

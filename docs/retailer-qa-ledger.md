@@ -19,7 +19,7 @@ Historical logs: [#346](https://github.com/rafaelvandewiele/Swatchwell/actions/r
 | Mango | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
 | COS | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
 | ARKET | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
-| ASOS | no_product_link; HTTP 200 | — | Find representative official product links |
+| ASOS | no_product_link; HTTP 200 | — | Official product URL and gallery route recorded below; current authorised import unverified |
 | Dickies | unavailable | — | Current authorised product/photo verification |
 | Colorful Standard | complete (3000×3750) | — | Current authorised product/photo verification |
 | Portuguese Flannel | partial (2000×2500) | — | Current authorised product/photo verification |
@@ -31,32 +31,32 @@ Historical logs: [#346](https://github.com/rafaelvandewiele/Swatchwell/actions/r
 | Dan John | complete (1800×2700) | — | Current authorised product/photo verification |
 | PME Legend | partial | #350 partial; #351 partial; #353 partial | Current authorised product/photo verification |
 | Carhartt | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
-| JBC | no_product_link; HTTP 200 | — | Find representative official product links |
+| JBC | no_product_link; HTTP 200 | — | Official product URL and ImageKit route recorded below; original binary unverified |
 | ZEB | partial | #350 complete (1800×2700); #351 unavailable; #353 unavailable | Current authorised product/photo verification |
 | e5 | complete (727×1091) | — | Current authorised product/photo verification |
-| C&A | no_product_link; HTTP 200 | — | Find representative official product links |
+| C&A | no_product_link; HTTP 200 | — | Official product URL recorded below; direct page unavailable |
 | WE Fashion | unavailable; HTTP 404 | — | Current authorised product/photo verification |
 | Bel&Bo | partial | #350 partial; #351 complete (1280×1920); #353 unavailable; HTTP 200 | Current authorised product/photo verification |
 | INNO | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
 | Torfs | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
-| A.S.Adventure | no_product_link; HTTP 200 | — | Find representative official product links |
-| Veritas | no_product_link; HTTP 200 | — | Find representative official product links |
+| A.S.Adventure | no_product_link; HTTP 200 | — | Official product URL recorded below; direct page unavailable |
+| Veritas | no_product_link; HTTP 200 | — | Official product URL recorded below; current authorised import unverified |
 | Bellerose | complete (4000×3000) | — | Current authorised product/photo verification |
 | Essentiel Antwerp | unavailable; HTTP 404 | — | Current authorised product/photo verification |
 | Arte Antwerp | complete (1500×2250) | — | Current authorised product/photo verification |
-| CKS | no_product_link; HTTP 200 | — | Find representative official product links |
-| LolaLiza | no_product_link; HTTP 200 | — | Find representative official product links |
-| Xandres | no_product_link; HTTP 200 | — | Find representative official product links |
+| CKS | no_product_link; HTTP 200 | — | Official product URL recorded below; current authorised import unverified |
+| LolaLiza | no_product_link; HTTP 200 | — | Official example contains blocked encoded slash; find a safe representative URL |
+| Xandres | no_product_link; HTTP 200 | — | Official Belgian product links recorded below; CDN unverified |
 | Mayerline | unavailable | — | Current authorised product/photo verification |
 | Paprika | unavailable | — | Current authorised product/photo verification |
 | River Woods | no_product_link; HTTP 200 | — | Find representative official product links |
-| Selected | no_product_link; HTTP 200 | — | Find representative official product links |
-| ONLY | no_product_link; HTTP 200 | — | Find representative official product links |
-| Vero Moda | no_product_link; HTTP 200 | — | Find representative official product links |
-| NAME IT | no_product_link; HTTP 200 | — | Find representative official product links |
-| PIECES | no_product_link; HTTP 200 | — | Find representative official product links |
-| VILA | no_product_link; HTTP 200 | — | Find representative official product links |
-| Bershka | no_product_link; HTTP 200 | — | Find representative official product links |
+| Selected | no_product_link; HTTP 200 | — | Official product URL and scoped CDN recorded below; live import unverified |
+| ONLY | no_product_link; HTTP 200 | — | Official product and new scoped image host recorded below; binary unverified |
+| Vero Moda | no_product_link; HTTP 200 | — | Official product URL recorded below; direct page unavailable |
+| NAME IT | no_product_link; HTTP 200 | — | Official legacy nested links recorded below; direct pages unavailable |
+| PIECES | no_product_link; HTTP 200 | — | Official legacy PDPs recorded below; current authorised import unverified |
+| VILA | no_product_link; HTTP 200 | — | Official legacy PDP recorded below; current authorised import unverified |
+| Bershka | no_product_link; HTTP 200 | — | Official Belgian product route recorded below; direct page unavailable |
 | Pull&Bear | no_product_link; HTTP 200 | — | Find representative official product links |
 | Stradivarius | no_product_link; HTTP 200 | — | Find representative official product links |
 | Reserved | unavailable; HTTP 301 | — | Current authorised product/photo verification |
@@ -70,34 +70,34 @@ Historical logs: [#346](https://github.com/rafaelvandewiele/Swatchwell/actions/r
 | Peek & Cloppenburg | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
 | Tommy Hilfiger | unavailable; HTTP 302 | — | Current authorised product/photo verification |
 | Calvin Klein | unavailable; HTTP 301 | — | Current authorised product/photo verification |
-| BOSS / HUGO | no_product_link; HTTP 200 | — | Find representative official product links |
-| GANT | no_product_link; HTTP 200 | — | Find representative official product links |
+| BOSS / HUGO | no_product_link; HTTP 200 | — | Official product URL recorded below; direct page and photo unavailable |
+| GANT | no_product_link; HTTP 200 | — | Official product and front-view photo evidence recorded below; live import unverified |
 | Lacoste | unavailable; HTTP 403 | — | Recent production HTTP 403; permitted-source verification required |
 | Fred Perry | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
 | Scotch & Soda | complete (1125×1500) | #350 partial (1125×1500); #351 unavailable; HTTP 200; #353 unavailable | Current authorised product/photo verification |
-| Superdry | no_product_link; HTTP 200 | — | Find representative official product links |
-| Marc O'Polo | no_product_link; HTTP 200 | — | Find representative official product links |
-| State of Art | no_product_link; HTTP 200 | — | Find representative official product links |
+| Superdry | no_product_link; HTTP 200 | — | Official product URL recorded below; direct page unavailable |
+| Marc O'Polo | no_product_link; HTTP 200 | — | Official product route recorded below; direct page unavailable |
+| State of Art | no_product_link; HTTP 200 | — | Official product and variant links recorded below; Ajax/binary unverified |
 | Cast Iron | unavailable | — | Current authorised product/photo verification |
 | Vanguard | unavailable; HTTP 301 | — | Current authorised product/photo verification |
 | No Excess | partial | #350 complete (1212×1750); #351 complete (1212×1750); #353 complete (1212×1750) | Current authorised product/photo verification |
-| OLYMP | no_product_link; HTTP 200 | — | Find representative official product links |
-| ETERNA | no_product_link; HTTP 200 | — | Find representative official product links |
-| Seidensticker | no_product_link; HTTP 200 | — | Find representative official product links |
+| OLYMP | no_product_link; HTTP 200 | — | Official article path recorded below; live import unverified |
+| ETERNA | no_product_link; HTTP 200 | — | Official product/colour link recorded below; live import unverified |
+| Seidensticker | no_product_link; HTTP 200 | — | Official product route recorded below; live import unverified |
 | Hackett London | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
 | Brooks Brothers | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
-| Les Deux | no_product_link; HTTP 200 | — | Find representative official product links |
+| Les Deux | no_product_link; HTTP 200 | — | Official product and image route recorded below; original binary unverified |
 | Dstrezzed | partial (1800×2600) | #350 partial (1800×2600); #351 partial (1800×2600); #353 partial | Current authorised product/photo verification |
 | ARMEDANGELS | partial (1024×1475) | #350 partial; #351 unavailable; HTTP 200; #353 partial (1024×1475) | Current authorised product/photo verification |
 | Levi's | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
-| G-STAR | no_product_link; HTTP 200 | — | Find representative official product links |
+| G-STAR | no_product_link; HTTP 200 | — | Official product URL recorded below; direct page unavailable |
 | Diesel | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
 | Replay | unavailable | — | Current authorised product/photo verification |
 | Lee | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
 | Wrangler | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
-| Nike | no_product_link; HTTP 200 | — | Find representative official product links |
+| Nike | no_product_link; HTTP 200 | — | Official product URL recorded below; direct page unavailable |
 | adidas | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
-| PUMA | no_product_link; HTTP 200 | — | Find representative official product links |
+| PUMA | no_product_link; HTTP 200 | — | Official variant link recorded below; live import unverified |
 | New Balance | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
 | ASICS | unavailable; HTTP 403 | — | Recent production HTTP 403; permitted-source verification required |
 | Notre | Not in baseline | — | Added after baseline; exact ASICS independent-source fixture only; broader coverage unverified |
@@ -105,13 +105,13 @@ Historical logs: [#346](https://github.com/rafaelvandewiele/Swatchwell/actions/r
 | Vans | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
 | Decathlon | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
 | JD Sports | unavailable | — | Current authorised product/photo verification |
-| Foot Locker | no_product_link; HTTP 200 | — | Find representative official product links |
+| Foot Locker | no_product_link; HTTP 200 | — | Official article and gallery recorded below; original binary unverified |
 | SNIPES | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
 | Sarenza | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
 | Clarks | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
 | Timberland | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
 | The North Face | unavailable | — | Current authorised product/photo verification |
-| Patagonia | no_product_link; HTTP 200 | — | Find representative official product links |
+| Patagonia | no_product_link; HTTP 200 | — | Official product URL recorded below; live import unverified |
 | Columbia | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
 | Birkenstock | unavailable | — | Current authorised product/photo verification |
 
@@ -196,3 +196,11 @@ The new fixtures are synthetic and do not establish live product/photo delivery.
 
 - Paprika's [current Belgian shop](https://www.paprika-shopping.be/nl/products/blouse-met-tuniekhals-en-zebraprint-h26t000232) uses the previously unrecognised `paprika-shopping.be` domain. [RetailDetail, 16 November 2026](https://www.retaildetail.nl/news/mode/failliet-paprika-maakt-online-doorstart-met-internationale-ambities/) independently confirms the relaunch. Its official catalogue also publishes `/products/chemise-en-coton-rayee-avec-broderies?variant=56072514994516` and same-host `/cdn/shop/files/` images with version and width. Enable the documented bounded Product Ajax candidate for the Belgian host only; the old .com remains HTML-only. No unverified external CDN is enabled. Paprika lists third-party brands, so do not invent Paprika as the vendor if absent. Product API and original binary retrieval remain unverified. The fixtures use synthetic images and mock responses, not copied retailer bytes.
 - [Xandres regular SKU](https://www.xandres.com/nl-be/products/hemd-van-organisch-katoen-wit-14621-01-0166) and [Essentials SKU](https://www.xandres.com/nl-be/products/hemd-van-organisch-katoen-wit-ess091-01-0161) confirm current product route shapes in the public index. Accept exact canonical OG evidence only on observed Dutch/Belgian locale paths; direct retrieval and CDN could not be verified. No new API or image host is enabled.
+
+## Follow-up ONLY, NAME IT, Bershka and Marc O'Polo — 8 December 2026
+
+- [ONLY ONLLAXY Overhemd, Feather Gray](https://www.only.com/nl-be/product/15401078_127_1378573/regular-fit-overhemd-kraag-verlaagde-schoudernaden-overhemd) publishes `images.only.com` article 15401078, opaque folder 5310018, view 002. Both width-160 thumbnail and width-700 main-image URL have the same path and version hash `7e9b4073497c3d59a59d5c95a63422b8`. The [published larger rendition](https://images.only.com/15401078/5310018/002/only-onllaxyl-sstringdetailshirtwvnex-grijs.jpg?bg-color=%23f5f5f5&format=auto&key=productTile_mainImage-DESKTOP&metadata=c2p&quality=90&v=7e9b4073497c3d59a59d5c95a63422b8&width=700) could not be retrieved by the research tool. Accept only scoped, exact-canonical product evidence and the same published file/version; don't infer the opaque folder from the PDP colour ID, don't manufacture a higher width or call any numbered view a packshot. Actual decoded size, view and live import remain unverified.
+- NAME IT's [Campanula Oxford shirt](https://www.nameit.com/nl-be/ni-kids-all-tops/ni-kids-all-tops-shirts/hemden/oxford-overhemd-13218953_Campanula_1183899.html) and [Bright White Oxford shirt](https://www.nameit.com/nl-be/ni-campaigns/ni-campaign-approved-by-kids/approved-by-kids/oxford-overhemd-13218953_BrightWhite.html) are linked by the official Belgian category; exact legacy nested PDPs, not retrieved directly. No new CDN.
+- [Bershka brown checked long-sleeve shirt](https://www.bershka.com/be/nl/overhemd-met-lange-mouw-en-ruitenprint-c0p251466584.html) indexed with reference 3625/335/700; direct page unavailable. Support observed Belgian `c0p` product route and exact canonical evidence. No new CDN or variant inference.
+- [Marc O'Polo striped organic cotton Oxford shirt](https://www.marc-o-polo.com/nl-be/p/oxford-overhemd-regular-gemaakt-van-gestreept-biologisch-katoen-5000009436_4440) linked from official Belgian catalogue, direct page unavailable. Exact article-colour route only; no new CDN or guessed photo.
+- River Woods, Pull&Bear and Stradivarius: representative individual Belgian product URLs not established by this research. Category results are not a successful product import. No guessed routes, access workarounds or live-pass claim.

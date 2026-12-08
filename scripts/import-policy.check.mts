@@ -3,6 +3,7 @@ import {test} from "node:test";
 import {mayerlineProductCode,mayerlineImageAsset,mayerlinePhotoSource,mayerlineRedundantColour} from '../supabase/functions/import-wardrobe-product/mayerline-photo.ts';
 import {completeShopifyVariantList,shopifyGalleryScope,shopifySizeOnlyOption} from '../supabase/functions/import-wardrobe-product/shopify-variant-policy.ts';
 import {footLockerAsset,footLockerRenditionResolution} from '../supabase/functions/import-wardrobe-product/footlocker-photo.ts';
+import {onlyProductArticle,onlyCdnAsset,onlyPagePhotoAsset,onlyProvenPhotoKeys,nameitLegacyProductPath,bershkaProductPath,marcopoloProductPath} from '../supabase/functions/import-wardrobe-product/retailer-pdp-evidence.ts';
 
 // Dependency-free local tests. Synthetic URLs only; no external requests.
 test("Mayerline exact source and colour constraints",()=>{
@@ -86,4 +87,40 @@ test("Mayerline redundant colour evidence and Shopify size-only option",()=>{
     assert.equal(shopifySizeOnlyOption([{name,position:1}]),true);
   }
   for(const options of [undefined,[],["Size"],[{name:"Style"}],[{name:"Size / Color"}],[{name:"Size",position:2}],[{name:"Size"},{name:"Color"}]])assert.equal(shopifySizeOnlyOption(options),false);
+});
+
+test("ONLY same published version and scoped product paths",()=>{
+  const page=new URL("https://www.only.com/nl-be/product/15401078_127_1378573/regular-fit-overhemd-kraag-verlaagde-schoudernaden-overhemd");
+  const large="https://images.only.com/15401078/5310018/002/only-onllaxyl-sstringdetailshirtwvnex-grijs.jpg?bg-color=%23f5f5f5&format=auto&key=productTile_mainImage-DESKTOP&metadata=c2p&quality=90&v=7e9b4073497c3d59a59d5c95a63422b8&width=700";
+  const thumbnail=large.replace("mainImage","slideShowThumbnail").replace("quality=90","quality=80").replace("width=700","width=160");
+  const other=large.replace("/5310018/","/5310019/");
+  const changed=large.replace("7e9b4073497c3d59a59d5c95a63422b8","f433cc6da132ca1a12c38c6e58208eef");
+  assert.equal(onlyProductArticle(page),"15401078");
+  assert.equal(onlyCdnAsset(new URL(thumbnail))?.width,160);
+  assert.equal(onlyCdnAsset(new URL(large))?.width,700);
+  assert.equal(onlyPagePhotoAsset(new URL(thumbnail),page)?.key,onlyPagePhotoAsset(new URL(large),page)?.key);
+  assert.notEqual(onlyPagePhotoAsset(new URL(changed),page)?.key,onlyPagePhotoAsset(new URL(large),page)?.key);
+  assert.notEqual(onlyPagePhotoAsset(new URL(other),page)?.key,onlyPagePhotoAsset(new URL(large),page)?.key);
+  assert.equal(onlyProvenPhotoKeys([large,thumbnail],page).size,1);
+  assert.equal(onlyProvenPhotoKeys([large,other],page).size,0);
+  assert.equal(onlyProvenPhotoKeys([large,changed],page).size,2);
+  assert.equal(onlyPagePhotoAsset(new URL(large.replace("/15401078/","/15401079/")),page),null);
+  assert.equal(onlyPagePhotoAsset(new URL(large),new URL(page.href+"?color=blue")),null);
+  assert.equal(onlyPagePhotoAsset(new URL(large),new URL(page.href+"?utm_source=test"))?.width,700);
+  for(const value of [large+"&layer=1",large+"&width=1200",large.replace("width=700","width=9999"),large.replace("width=700","width=0"),
+    large.replace("quality=90","quality=20"),large.replace("mainImage","unknown"),large.replace("%23f5f5f5","%23ffffff"),
+    large.replace("format=auto","format=svg"),large.replace("images.only.com","images.only.com.example.org"),large.replace("/002/","/detail/"),large+"#photo",large.replace("https:","http:")]){
+    assert.equal(onlyCdnAsset(new URL(value)),null);
+  }
+  const paths=[
+    [nameitLegacyProductPath,"https://www.nameit.com/nl-be/ni-kids-all-tops/ni-kids-all-tops-shirts/hemden/oxford-overhemd-13218953_Campanula_1183899.html"],
+    [nameitLegacyProductPath,"https://www.nameit.com/nl-be/ni-campaigns/ni-campaign-approved-by-kids/approved-by-kids/oxford-overhemd-13218953_BrightWhite.html"],
+    [bershkaProductPath,"https://www.bershka.com/be/nl/overhemd-met-lange-mouw-en-ruitenprint-c0p251466584.html"],
+    [marcopoloProductPath,"https://www.marc-o-polo.com/nl-be/p/oxford-overhemd-regular-gemaakt-van-gestreept-biologisch-katoen-5000009436_4440"],
+  ] as const;
+  for(const [check,url] of paths){
+    assert.equal(check(new URL(url)),true);
+    assert.equal(check(new URL(url.replace("www.","www.example.org."))),false);
+    assert.equal(check(new URL(url.replace(/\/[^/]+$/,"/category"))),false);
+  }
 });
