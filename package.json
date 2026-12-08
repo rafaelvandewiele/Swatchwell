@@ -12,7 +12,7 @@
     "dev:web": "npm run dev --workspace=@swatchwell/web",
     "dev:mobile": "npm run start --workspace=@swatchwell/mobile",
     "build:web": "npm run build --workspace=@swatchwell/web",
-    "test:import:offline": "node --experimental-transform-types --test scripts/product-evidence.check.mts scripts/import-offline.check.mts",
+    "test:import:offline": "node --experimental-transform-types --test scripts/product-evidence.check.mts scripts/import-offline.check.mts scripts/import-policy.check.mts",
     "build:private-import": "npm exec --workspace=@swatchwell/web -- vite build --config ../../tools/private-import-extension/vite.config.mts"
   },
   "keywords": [],
