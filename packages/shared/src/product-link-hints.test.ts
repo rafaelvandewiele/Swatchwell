@@ -75,3 +75,16 @@ it("accepts documented Google Shopping and Ads tracking tags without losing the 
     expect(edgeRequestUrl(input+suffix)).toBeNull();
   }
 });
+
+it("Zalando local suggestions accept confirmed Belgian size-only links without guessing a brand",()=>{
+  const nl="https://www.zalando.be/qs-regular-fit-stehkragen-aus-oxford-overhemd-tiefblau-qs122d0j2-k11.html";
+  const fr="https://fr.zalando.be/pier-one-chemise-dark-blue-pi922da31-k12.html";
+  for(const [url,selector] of [[nl,"42"],[fr,"S"],[fr,"L"]]){
+    expect(suggestProductFromLink(url+"?size="+selector)).toMatchObject({sourceUrl:url,brand:undefined,category:"Shirts",color:"#172D50"});
+  }
+  expect(suggestProductFromLink(fr+"?size=S&color=red")?.color).toBe("#A63D40");
+  expect(suggestProductFromLink(fr+"?size=S&size=L")?.color).toBeUndefined();
+  expect(suggestProductFromLink(fr.replace("fr.zalando.be","fr.zalando.be.example.org"))).toBeNull();
+  expect(suggestProductFromLink("https://fr.zalando.be/femme/chemises/")).toBeNull();
+  expect(suggestProductFromLink("https://fr.zalando.be/nike-sportswear-baskets-basses-white-ni112n022-a11.html")?.category).toBe("Shoes");
+});

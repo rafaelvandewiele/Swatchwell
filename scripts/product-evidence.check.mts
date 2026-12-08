@@ -101,3 +101,23 @@ test("Zalando: numeric size does not change the colour-specific article identity
   assert.equal(zalandoStructuredRelation([page],undefined,new URL(selected+"&color=red")),"unrelated");
   assert.equal(zalandoStructuredRelation([page],undefined,new URL(page.replace("zalando.be","zalando.nl"))),"unrelated");
 });
+
+test("Zalando: exact French Belgian storefront and observed letter-size links",()=>{
+  const dark="https://fr.zalando.be/pier-one-chemise-dark-blue-pi922da31-k12.html";
+  const light="https://fr.zalando.be/pier-one-chemise-light-blue-pi922da31-k11.html";
+  const selected=dark+"?size=S";
+  for(const href of [selected,dark+"?size=L",dark+"?size=M",dark+"?size=XL",light+"?size=3XL"]){
+    const base=href.split("?")[0];
+    assert.equal(serverNormalize(href),base);
+    assert.equal(clientNormalize(href),base);
+    assert.equal(productLinkRelation([base],new URL(href)),"exact");
+    assert.equal(sameProductSourceUrl(base,href),true);
+  }
+  assert.equal(zalandoArticleSku(new URL(selected)),"PI922DA31-K12");
+  assert.equal(productLinkRelation([light],new URL(selected)),"unrelated");
+  assert.equal(productLinkRelation([dark.replace("fr.zalando.be","www.zalando.be")],new URL(selected)),"unrelated");
+  for(const href of [dark+"?size=blue",dark+"?size=S&size=L",dark+"?size=XYZ",dark+"?size=S&token=secret",dark.replace("fr.zalando.be","fr.zalando.be.evil.example")+"?size=S"]){
+    assert.equal(serverNormalize(href),null);
+    assert.equal(clientNormalize(href),null);
+  }
+});

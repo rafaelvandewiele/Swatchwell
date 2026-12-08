@@ -24,12 +24,12 @@ const categories:readonly [RegExp,ProductLinkHints["category"]][]=[
   [/\b(?:sweaters?|sweatshirts?|hoodies?|jumpers?|pullovers?|cardigans?|knitwear|trui(?:en)?|pulls?|strickjacke|rollneck|turtleneck)\b/i,"Sweaters"],
   [/\b(?:trousers?|pants|chinos?|jeans|shorts|broeken?|broek|pantalons?|hosen?)\b/i,"Trousers"],
   [/\b(?:blazers?|jackets?|coats?|overcoats?|parkas?|overshirts?|jassen?|jas|mantels?|manteaux?|vestes?|jacken?)\b/i,"Outerwear"],
-  [/\b(?:sneakers?|shoes?|loafers?|boots?|trainers?|schoenen|chaussures|schuhe|sandalen)\b/i,"Shoes"],
+  [/\b(?:sneakers?|shoes?|loafers?|boots?|trainers?|schoenen|chaussures|baskets? (?:basses?|hautes?)|schuhe|sandalen)\b/i,"Shoes"],
   [/\b(?:ties?|belts?|scarves|scarf|hats?|caps?|stropdas|sjaal|riem)\b/i,"Accessories"],
   [/\b(?:shirts?|hemden?|hemd|overhemden?|overhemd|chemises?|blouses?|camisas?)\b/i,"Shirts"]
 ];
 const colors:readonly [RegExp,string][]=[
-  [/^(?:navy(?: blue)?|marine(?: blue| blauw)?|donkerblauw|bleu marine|dunkelblau)$/i,"#172D50"],
+  [/^(?:navy(?: blue)?|marine(?: blue| blauw)?|donkerblauw|bleu marine|dunkelblau|tiefblau|dark blue|bleu fonce)$/i,"#172D50"],
   [/^(?:light blue|sky blue|lichtblauw|bleu clair|hellblau)$/i,"#A9C9E9"],
   [/^(?:olive(?: green)?|olijfgroen|vert olive|olivgrun)$/i,"#687348"],
   [/^(?:dark green|donkergroen|vert fonce|dunkelgrun)$/i,"#244A36"],
@@ -96,8 +96,8 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
     slug=path.match(/\/([a-z0-9-]{3,180})-[a-z]{3}\d{6,9}-\d{3,6}\/?$/i)?.[1];brand="PME Legend";
   }else if(host==="brooklyn.be"){
     slug=path.match(/\/([a-z0-9-]{3,180})-\d{8,12}-\d{2,8}\/?$/i)?.[1];
-  }else if(["zalando.be","zalando.nl","zalando.de","zalando.fr","zalando.com"].includes(host)){
-    slug=path.match(/\/([a-z0-9-]{3,180})-[a-z0-9]{9}-[a-z0-9]{3}\.html$/i)?.[1];
+  }else if(["zalando.be","fr.zalando.be","zalando.nl","zalando.de","zalando.fr","zalando.com"].includes(host)){
+    slug=path.match(/^\/([a-z0-9-]{3,220})-[a-z0-9]{9}-[a-z0-9]{3}\.html$/i)?.[1];
   }
   if(!slug)return null;
   const words=slug.replace(/-+/g," ").trim();

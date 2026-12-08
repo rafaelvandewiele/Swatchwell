@@ -89,14 +89,14 @@ export function zaraVariantParameter(url:URL,key:string):boolean{
 }
 
 // Zalando article URLs encode the selected colour in the full article SKU.
-// A single numeric size selector does not change the wardrobe's colour identity.
+// A single ordinary clothing-size selector does not change the wardrobe's colour identity.
 export function zalandoArticleSku(url:URL):string|null{
   if(url.protocol!=="https:"||url.username||url.password||url.port||
-    !/^(?:www\.)?zalando\.(?:be|nl|de|fr|com)$/.test(url.hostname))return null;
+    !(url.hostname==="fr.zalando.be"||/^(?:www\.)?zalando\.(?:be|nl|de|fr|com)$/.test(url.hostname)))return null;
   return url.pathname.match(/^\/[a-z0-9][a-z0-9-]{2,220}-([a-z0-9]{9}-[a-z0-9]{3})\.html$/i)?.[1]?.toUpperCase()??null;
 }
 function zalandoSizeNavigation(url:URL,key:string):boolean{
-  return !!zalandoArticleSku(url)&&key==="size"&&url.searchParams.getAll(key).length===1&&/^[1-9]\d{0,2}$/.test(url.searchParams.get(key)??"");
+  return !!zalandoArticleSku(url)&&key==="size"&&url.searchParams.getAll(key).length===1&&/^(?:[1-9]\d{0,2}|XS|S|M|L|XL|XXS|XXL|XXXL|[2-6]XL)$/.test(url.searchParams.get(key)??"");
 }
 
 function navigationParameter(url:URL,key:string):boolean{
