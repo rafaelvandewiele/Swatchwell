@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Icon } from "../../components/Icon";
 import { NavigationDisclosure } from "../../components/NavigationDisclosure";
 import { useI18n, type Language } from "../../lib/i18n";
@@ -57,9 +57,9 @@ function StartLink({signedIn}:{signedIn:boolean}){
   const m=useMarketingText();
   return <a className="site-button" href={signedIn?"/dashboard":"/register"}>{m(signedIn?"openDashboard":"startFree")} <span aria-hidden="true"><Icon name="arrow-right"/></span></a>;
 }
-export function WardrobePreview(){
+export function WardrobePreview({interactive=true}:{interactive?:boolean}={}){
   const m=useMarketingText();
-  return <div className="site-demo-wrap"><MarketingDemo/><p className="site-demo-disclaimer">{m("demoDisclaimer")}</p></div>;
+  return <div className="site-demo-wrap"><MarketingDemo interactive={interactive}/><p className="site-demo-disclaimer">{m("demoDisclaimer")}</p></div>;
 }
 function FeatureIcon({kind}:{kind:string}){
   const paths:Record<string,ReactNode>={
@@ -106,18 +106,39 @@ const solutionCases: readonly {id:string;icon:string;title:MarketingKey;body:Mar
   {id:"occasion",icon:"outfit",title:"solutionOccasion",body:"solutionOccasionBody",tools:["Style profiles","Outfits"]},
   {id:"travel",icon:"travel",title:"journey",body:"journeyBody",tools:["Travel capsule","Weekly planner"]},
 ];
-function SolutionCards({compact=false}:{compact?:boolean}){
+function SolutionCards(){
   const m=useMarketingText(),{t}=useI18n();
-  const cases=compact?solutionCases.slice(0,3):solutionCases;
-  return <div className={`site-solution-grid ${compact?"site-solution-compact":""}`}>{cases.map((item,index)=><article id={compact?undefined:item.id} className="site-solution-card" key={item.id}>
+  return <div className="site-solution-grid">{solutionCases.map((item,index)=><article id={item.id} className="site-solution-card" key={item.id}>
     <div className="site-solution-top"><span className="site-solution-number">0{index+1}</span><FeatureIcon kind={item.icon}/></div>
     <h3>{m(item.title)}</h3><p>{m(item.body)}</p>
     <div className="site-solution-tools"><span className="site-kicker">{m("solutionTools")}</span>{item.tools.map(tool=><a href={ROUTES[tool]} key={tool}><span>{t(tool)}</span><span className="site-plan-tag">{Object.prototype.hasOwnProperty.call(PREMIUM_FEATURES,tool)?"Premium":m("freePlan")}</span><Icon name="arrow-up-right"/></a>)}</div>
   </article>)}</div>;
 }
+function SolutionExplorer(){
+  const m=useMarketingText(),{t}=useI18n();
+  const [selectedId,setSelectedId]=useState(solutionCases[0].id);
+  const selected=solutionCases.find(item=>item.id===selectedId) ?? solutionCases[0];
+  return <div className="site-solution-explorer">
+    <div className="site-solution-choices" role="group" aria-label={m("solutionQuestion")}>
+      <span className="site-kicker">{m("solutionQuestion")}</span>
+      {solutionCases.map((item,index)=><button type="button" key={item.id} aria-pressed={selected.id===item.id} onClick={()=>setSelectedId(item.id)}>
+        <span className="site-solution-choice-index">0{index+1}</span><span>{m(item.title)}</span><Icon name="arrow-right"/>
+      </button>)}
+    </div>
+    <div className="site-solution-detail">
+      <div className="site-solution-detail-heading"><FeatureIcon kind={selected.icon}/><span className="site-kicker">{m("solutionSelected")}</span></div>
+      <h3 aria-live="polite">{m(selected.title)}</h3><p>{m(selected.body)}</p>
+      <div className="site-solution-detail-tools">{selected.tools.map(tool=>{
+        const feature=freeFeatures.find(item=>item.page===tool) ?? paidFeatures.find(item=>item.page===tool);
+        if(!feature)return null;
+        return <a key={tool} href={ROUTES[tool]}><div><span className="site-plan-tag">{Object.prototype.hasOwnProperty.call(PREMIUM_FEATURES,tool)?"Premium":m("freePlan")}</span><h4>{t(tool)}</h4><p>{m(feature.copy)}</p></div><Icon name="arrow-up-right"/></a>;
+      })}</div>
+    </div>
+  </div>;
+}
 function SolutionsSection(){
   const m=useMarketingText();
-  return <section className="site-container site-section site-home-solutions"><div className="site-section-heading site-section-heading-row"><div><span className="site-kicker">{m("solutionKicker")}</span><h2>{m("solutionHeadline")}</h2></div><a className="site-text-link" href="/solutions">{m("allSolutions")} <Icon name="arrow-up-right"/></a></div><SolutionCards compact/></section>;
+  return <section className="site-container site-section site-home-solutions"><div className="site-section-heading site-section-heading-row"><div><span className="site-kicker">{m("solutionKicker")}</span><h2>{m("solutionHeadline")}</h2></div><a className="site-text-link" href="/solutions">{m("allSolutions")} <Icon name="arrow-up-right"/></a></div><SolutionExplorer/></section>;
 }
 function PremiumStory({signedIn}:{signedIn:boolean}){
   const m=useMarketingText();
@@ -144,7 +165,7 @@ function Product({signedIn}:{signedIn:boolean}){
 function Solutions({signedIn}:{signedIn:boolean}){
   const m=useMarketingText();
   return <><section className="site-container site-intro site-solutions-intro"><span className="site-kicker">{m("solutionKicker")}</span><h1>{m("solutionHeadline")}</h1><p>{m("solutionLead")}</p><div className="site-hero-actions"><StartLink signedIn={signedIn}/><a className="site-button site-button-secondary" href="/product">{m("explore")}</a></div></section>
-    <section className="site-container site-section site-solutions-directory"><nav className="site-solution-nav" aria-label={m("solutions")}>{solutionCases.map(item=><a key={item.id} href={"#"+item.id}>{m(item.title)} <Icon name="arrow-right"/></a>)}</nav><SolutionCards/></section>
+    <section className="site-container site-section"><SolutionExplorer/></section><section className="site-container site-section site-solutions-directory"><div className="site-section-heading"><span className="site-kicker">{m("solutionKicker")}</span><h2>{m("allSolutions")}</h2></div><nav className="site-solution-nav" aria-label={m("solutions")}>{solutionCases.map(item=><a key={item.id} href={"#"+item.id}>{m(item.title)} <Icon name="arrow-right"/></a>)}</nav><SolutionCards/></section>
     <section className="site-container site-section site-product-preview"><WardrobePreview/><div><span className="site-kicker">{m("experience")}</span><h2>{m("solutionPalette")}</h2><p>{m("solutionPaletteBody")}</p><a className="site-button site-button-secondary" href="/product#colour-studio">{m("explore")} <Icon name="arrow-up-right"/></a></div></section>
     <PremiumStory signedIn={signedIn}/><EndCta signedIn={signedIn}/></>;
 }

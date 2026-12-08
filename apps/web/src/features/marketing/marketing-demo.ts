@@ -3,6 +3,19 @@ import { CURATED_COLOUR_COMBINATIONS, getFirstColourOptions, getMatchingShirtCol
 export type DemoGarment = "upper" | "shirt" | "trousers";
 export const DEMO_GARMENTS = ["upper", "shirt", "trousers"] as const;
 
+const PRESETS = [
+  ["presetClassic", "navy-blue-off-white-beige"],
+  ["presetWarm", "camel-cream-stone"],
+  ["presetMono", "dark-grey-light-grey-black"],
+] as const;
+
+export function demoPresets() {
+  return PRESETS.flatMap(([label, id]) => {
+    const combination = CURATED_COLOUR_COMBINATIONS.find(item => item.id === id);
+    return combination ? [{ label, combination }] : [];
+  });
+}
+
 export function initialDemoCombination(): CuratedColourCombination {
   return CURATED_COLOUR_COMBINATIONS.find(item => item.id === "navy-blue-off-white-beige") ?? CURATED_COLOUR_COMBINATIONS[0];
 }

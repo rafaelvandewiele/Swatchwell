@@ -26,12 +26,12 @@ export function GarmentPreview({ garment, colour, vectors }: { garment: Garment;
   // viewBox and intrinsic dimensions from the other garment previews.
   const imageSource = useMemo(() => {
     const markup = svg
-    ?.replace(
-      /(<path d=")([\s\S]*)(m-?[\d.e+-]+-?[\d.e+-]+h[\d.e+-]+v[\d.e+-]+h-[\d.e+-]+z)(" fill="#fff")/,
-      '$1$2$4',
-    )
-    .replace(/fill=(["'])#fff\1/gi, `fill="${colour}"`)
-    .replace(/fill:\s*#fff/gi, `fill:${colour}`);
+      ?.replace(
+        /(<path d=")([\s\S]*)(m-?[\d.e+-]+-?[\d.e+-]+h[\d.e+-]+v[\d.e+-]+h-[\d.e+-]+z)(" fill="#fff")/,
+        '$1$2$4',
+      )
+      .replace(/fill=(["'])#fff\1/gi, `fill="${colour}"`)
+      .replace(/fill:\s*#fff/gi, `fill:${colour}`);
     return markup
       ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`
       : undefined;

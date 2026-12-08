@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CURATED_COLOUR_COMBINATIONS } from "../color-combinations/color-combinations";
-import { changeDemoColour, DEMO_GARMENTS, demoOptions, initialDemoCombination } from "./marketing-demo";
+import { changeDemoColour, DEMO_GARMENTS, demoOptions, demoPresets, initialDemoCombination } from "./marketing-demo";
 import { marketingText } from "./marketing-copy";
 
 describe("public colour studio demo", () => {
@@ -10,18 +10,32 @@ describe("public colour studio demo", () => {
     expect(CURATED_COLOUR_COMBINATIONS).toContain(initial);
     for (const garment of DEMO_GARMENTS) expect(demoOptions(initial, garment)).toContainEqual(initial[garment]);
   });
+  it("has three actual catalogue presets", () => {
+    const presets = demoPresets();
+    expect(presets.map(preset => preset.combination.id)).toEqual([
+      "navy-blue-off-white-beige", "camel-cream-stone", "dark-grey-light-grey-black",
+    ]);
+    for (const preset of presets) expect(CURATED_COLOUR_COMBINATIONS).toContain(preset.combination);
+  });
   it("keeps all displayed choices compatible with the real catalogue", () => {
-    for (const current of CURATED_COLOUR_COMBINATIONS) {
+    const catalogue = new Set(CURATED_COLOUR_COMBINATIONS);
+    const invalid: string[] = [];
+    let checked = 0;
+    for (const current of catalogue) {
       for (const garment of DEMO_GARMENTS) {
         for (const choice of demoOptions(current, garment)) {
           const next = changeDemoColour(current, garment, choice.hex);
-          expect(CURATED_COLOUR_COMBINATIONS).toContain(next);
-          expect(next[garment].hex).toBe(choice.hex);
-          if (garment !== "upper") expect(next.upper).toBe(current.upper);
-          if (garment === "trousers") expect(next.shirt).toBe(current.shirt);
+          checked++;
+          if (!catalogue.has(next) || next[garment].hex !== choice.hex ||
+              (garment !== "upper" && next.upper !== current.upper) ||
+              (garment === "trousers" && next.shirt !== current.shirt)) {
+            invalid.push(current.id + ":" + garment + ":" + choice.hex);
+          }
         }
       }
     }
+    expect(checked).toBeGreaterThan(0);
+    expect(invalid).toEqual([]);
   });
   it("preserves the current combination for invalid selections", () => {
     const initial = initialDemoCombination();

@@ -1,6 +1,13 @@
 import type { Language } from "../../lib/i18n";
 type Row = readonly [string,string,string,string];
 const rows = {
+  presetTitle: ["Ready-made palettes","Kant-en-klare paletten","Palettes prêtes à essayer","Fertige Farbpaletten"],
+  presetClassic: ["Classic contrast","Klassiek contrast","Contraste classique","Klassischer Kontrast"],
+  presetWarm: ["Warm tones","Warme tinten","Tons chauds","Warme Töne"],
+  presetMono: ["Monochrome","Monochroom","Monochrome","Monochrom"],
+  demoAdjust: ["If a new colour no longer matches, the remaining choices adjust automatically.","Past een nieuwe kleur niet meer bij de rest, dan worden de andere keuzes automatisch aangepast.","Si une nouvelle couleur ne convient plus, les autres choix s’ajustent automatiquement.","Passt eine neue Farbe nicht mehr, werden die anderen Optionen automatisch angepasst."],
+  solutionQuestion: ["WHAT WOULD YOU LIKE TO DO?","WAT WIL JE BEREIKEN?","QUE SOUHAITEZ-VOUS FAIRE ?","WAS MÖCHTEST DU ERREICHEN?"],
+  solutionSelected: ["YOUR NEXT STEP","JOUW VOLGENDE STAP","VOTRE PROCHAINE ÉTAPE","DEIN NÄCHSTER SCHRITT"],
   demoLive: ["Try it","Probeer het","Essayez","Ausprobieren"],
   demoKicker: ["THE COLOUR STUDIO","DE KLEURSTUDIO","LE STUDIO COULEUR","DAS FARBSTUDIO"],
   demoTitle: ["See your colours come together.","Zie hoe je kleuren samenkomen.","Voyez vos couleurs s’accorder.","Sieh, wie deine Farben harmonieren."],
