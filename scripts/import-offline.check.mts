@@ -222,3 +222,29 @@ test("ASICS independent search accepts one exact candidate and rejects ambiguous
   await assert.rejects(fetchWardrobeProduct(other,fetcher,userDirectedRetailerAccess,{allowIndependentSource:true}),/Retailer unavailable/);
   assert.equal(calls,2);
 });
+
+test("Shopify explicit colour selectors never silently select the default gallery",()=>{
+  const page="https://colorfulstandard.com/products/oxford-shirt";
+  const red="https://cdn.shopify.com/red-front.jpg",blue="https://cdn.shopify.com/blue-front.jpg";
+  const data={id:123,handle:"oxford-shirt",title:"Oxford Shirt",vendor:"Example",type:"Shirt",
+    options:[{name:"Color",position:1,values:["Red","Polar Blue"]}],variants:[
+      {id:101,sku:"RED-S",options:["Red"],featured_image:{src:red}},
+      {id:102,sku:"BLUE-M",options:["Polar Blue"],featured_image:{src:blue}}],featured_image:red,images:[red,blue]};
+  for(const query of ["?VARIANT=102","?color=polar-blue","?sku=BLUE-M","?variant=102&colour=Polar%20Blue"]){
+    const value=parseShopifyProduct(data,new URL(page+query));
+    assert.deepEqual(value?.colors,["#A9C9E9"]);
+    assert.deepEqual(value?.imageUrls,[blue]);
+  }
+  for(const query of ["?color=green","?colorid=102","?variant=102&color=red","?sku=RED-S&variant=102","?variant=102&VARIANT=101"]){
+    const value=parseShopifyProduct(data,new URL(page+query));
+    assert.deepEqual(value?.colors,[]);assert.deepEqual(value?.imageUrls,[]);
+  }
+});
+test("Shopify same-file original recovery keeps its version and largest published fallback",()=>{
+  const page=new URL("https://colorfulstandard.com/products/oxford-shirt");
+  const source="https://cdn.shopify.com/s/files/1/0123/4567/8910/files/blue-packshot-front.jpg?v=1796560000";
+  const data=(images:string[])=>({id:123,handle:"oxford-shirt",title:"Oxford Shirt",type:"Shirt",featured_image:images[0],images});
+  assert.deepEqual(parseShopifyProduct(data([source+"&width=320"]),page)?.imageUrls,[source]);
+  assert.deepEqual(parseShopifyProduct(data([source+"&width=800",source+"&width=1600"]),page)?.imageUrls,[source,source+"&width=1600"]);
+  assert.deepEqual(parseShopifyProduct(data([source+"&width=1600&crop=center"]),page)?.imageUrls,[source+"&width=1600&crop=center"]);
+});
