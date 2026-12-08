@@ -2,6 +2,10 @@
 
 Last updated: 2026-12-08. This is a working tracker reconstructed from the open GitHub issues and the current implementation; it is not a replacement for any separate original development plan. Review the issue acceptance criteria before implementation. The current [development and CI budget](development-budget.md) applies to every batch.
 
+## Product import release candidate (8 December, after #105)
+
+- Focus on completing #32 without additional retailer or payment services. Distinguish partial photo results (not requested, restricted, no matching asset, rejected quality, unavailable, deadline) and expose the checked encoded dimensions when successful. Web additionally verifies actual browser decoding before accepting an imported file. Preserve manual photo and draft fields when import data is missing or the user edits them during a request. Canonical same-product URLs permit retry without accepting a different selector. Reject opaque different-asset redirects even if the image is high resolution; keep existing exact-source transformations and stop after explicit optional gallery access refusals. Add deterministic regressions; no extra live retailer audit, higher resource limits, or billing/database changes. Signed-in production import/save/sync and independent rights review remain release gates. Do not equate synthetic fixtures with universal retailer availability.
+
 ## ASICS production incident (7 December)
 
 - An actual ASICS GEL-1130 request returned 422 after the restored import deployment. Official indexed product evidence confirms article 1203A609-115, White/Storm Cloud, separate full-product and colour-swatch URLs. Extend the exact ASICS product/gallery parser for extensionless Scene7 assets, prefer the same observed original, preserve the raster quality gate, and support local model/brand/category suggestions without guessing colour. Log only retailer and bounded error category/status, never URLs, tokens or user IDs. Live upstream reachability is separate from parser tests; do not claim a denied or timed-out request works.

@@ -248,3 +248,25 @@ test("Shopify same-file original recovery keeps its version and largest publishe
   assert.deepEqual(parseShopifyProduct(data([source+"&width=800",source+"&width=1600"]),page)?.imageUrls,[source,source+"&width=1600"]);
   assert.deepEqual(parseShopifyProduct(data([source+"&width=1600&crop=center"]),page)?.imageUrls,[source+"&width=1600&crop=center"]);
 });
+
+test("opaque image redirect cannot silently replace the exact product image",async()=>{
+ const target=retailerUrl("https://www.brooklyn.be/products/shirt")!;
+ const calls:string[]=[];
+ const result=await fetchRetailerProduct(target,async(input)=>{
+   const u=String(input);calls.push(u);
+   if(u===target.url.href)return htmlResponse(jsonld(garment({image:["/opaque-one.jpg","/opaque-two.jpg"]})));
+   if(u.endsWith("/opaque-one.jpg"))return new Response(null,{status:302,headers:{location:"/unrelated.jpg"}});
+   return new Response(jpegFixture(1200,1800),{headers:{"content-type":"image/jpeg"}});
+ });
+ assert.equal(result.photoStatus,"imported");
+ assert.deepEqual(result.photoDimensions,{width:1200,height:1800});
+ assert.deepEqual(calls.map(value=>new URL(value).pathname),["/products/shirt","/opaque-one.jpg","/unrelated.jpg","/opaque-two.jpg"]);
+});
+test("partial product response keeps metadata and gives a bounded photo failure",async()=>{
+ const target=retailerUrl("https://www.brooklyn.be/products/shirt")!;
+ for(const [status,photoStatus] of [[403,"restricted"],[404,"unavailable"]] as const){
+   let calls=0;
+   const result=await fetchRetailerProduct(target,async()=>++calls===1?htmlResponse(jsonld(garment())):new Response(null,{status}));
+   assert.equal(result.name,"Blue striped Oxford shirt");assert.equal(result.image,null);assert.equal(result.photoStatus,photoStatus);assert.equal(calls,2);
+ }
+});

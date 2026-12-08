@@ -1,5 +1,6 @@
 import { normalizeProductSourceUrl } from "./product-source";
-export { normalizeProductSourceUrl, normalizePrivateImportRequestUrl } from "./product-source";
+export { normalizeProductSourceUrl, normalizePrivateImportRequestUrl, sameProductSourceUrl } from "./product-source";
+export { mergeImportedGarmentDetails } from "./product-import-draft";
 export { suggestProductFromLink, type ProductLinkHints } from "./product-link-hints";
 export { IMPORT_RETAILER_NAMES } from "./retailer-directory";
 export { REMOVED_WARDROBE_PHOTO_KEY, isRemovedWardrobePhoto, scopedLegacyPhotoKeys, hasScopedLegacyPhoto, wardrobePhotoKeyAfterEdit } from "./wardrobe-photo";
@@ -37,6 +38,18 @@ export function normalizeGarmentPattern(value: unknown): GarmentPattern | undefi
   return typeof value === "string" && (GARMENT_PATTERNS as readonly string[]).includes(value)
     ? value as GarmentPattern : undefined;
 }
+export type ProductPhotoStatus = "imported" | "not_requested" | "restricted" | "not_found" | "quality_rejected" | "unavailable" | "timed_out";
+export const PRODUCT_PHOTO_MESSAGES:Record<Exclude<ProductPhotoStatus,"imported">,string> = {
+  not_requested:"Photo import was not requested. You can upload your own or authorised photo.",
+  restricted:"The retailer restricted photo access. Product details are available; add your own or authorised photo.",
+  not_found:"No matching product photo was found. Add your own or authorised photo.",
+  quality_rejected:"No matching photo passed the image size and quality checks. Add your own or authorised photo.",
+  unavailable:"The product photo could not be downloaded. Add your own or authorised photo.",
+  timed_out:"The photo request timed out. Your imported product details are ready.",
+};
+export function productPhotoMessage(status:ProductPhotoStatus|undefined):string {
+  return status&&status!=="imported"?PRODUCT_PHOTO_MESSAGES[status]:PRODUCT_PHOTO_MESSAGES.not_found;
+}
 export interface ImportedProduct {
   name: string;
   brand: string;
@@ -46,6 +59,8 @@ export interface ImportedProduct {
   sourceUrl: string;
   matchedSourceUrl?: string;
   image: { contentType: string; base64: string } | null;
+  photoStatus?: ProductPhotoStatus;
+  photoDimensions?: {width:number;height:number};
 }
 
 export const PRODUCT_IMPORT_MESSAGES = {
@@ -111,11 +126,23 @@ export function normalizeImportedProduct(value: unknown): ImportedProduct | null
       image = { contentType: photo.contentType, base64: photo.base64 };
     }
   }
+  // Only accept the enumerated result codes, never arbitrary retailer text.
+  const status=raw.photoStatus;
+  const photoStatus:ProductPhotoStatus|undefined=image?(status==="imported"?"imported":undefined):
+    typeof status==="string"&&Object.prototype.hasOwnProperty.call(PRODUCT_PHOTO_MESSAGES,status)?status as Exclude<ProductPhotoStatus,"imported">:status==="imported"?"quality_rejected":undefined;
+  const dimensions=raw.photoDimensions;
+  let photoDimensions:ImportedProduct["photoDimensions"];
+  if(image&&dimensions&&typeof dimensions==="object"&&"width" in dimensions&&"height" in dimensions){
+    const {width,height}=dimensions;
+    if(typeof width==="number"&&typeof height==="number"&&Number.isInteger(width)&&Number.isInteger(height)&&Math.min(width,height)>=600&&Math.max(width,height)>=1000&&width<=12000&&height<=12000&&width*height<=32_000_000)photoDimensions={width,height};
+  }
   return {
     name: raw.name.trim().slice(0, 70), brand: typeof raw.brand === "string" ? raw.brand.trim().slice(0, 50) : "",
     category: typeof raw.category === "string" && IMPORT_CATEGORIES.includes(raw.category) ? raw.category : undefined,
     colors, pattern: normalizeGarmentPattern(raw.pattern), sourceUrl, image,
     ...(matchedSourceUrl&&matchedSourceUrl!==sourceUrl?{matchedSourceUrl}:{}),
+    ...(photoStatus?{photoStatus}:{}),
+    ...(photoDimensions?{photoDimensions}:{}),
   };
 }
 

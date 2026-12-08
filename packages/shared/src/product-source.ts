@@ -30,7 +30,7 @@ export function normalizePrivateImportRequestUrl(value: unknown): string | null 
     url.searchParams.forEach((_value,key)=>keys.push(key));
     const selectors=new Set<string>();
     for(const key of keys){
-      if(/^(?:utm_[a-z0-9_]+|gclid|fbclid|msclkid|ttclid|dclid|igshid)$/i.test(key)){
+      if(/^(?:utm_[a-z0-9_]+|gclid|fbclid|msclkid|ttclid|dclid|igshid|srsltid|gbraid|gad_source|gad_campaignid)$/i.test(key)){
         url.searchParams.delete(key);continue;
       }
       const normalizedKey=key.toLowerCase();
@@ -43,4 +43,17 @@ export function normalizePrivateImportRequestUrl(value: unknown): string | null 
     url.hash="";
     return url.href;
   }catch{return null;}
+}
+
+// A canonical www/non-www or trailing-slash redirect must not make a retry
+// look like a different garment. Exact product selectors still matter.
+export function sameProductSourceUrl(a:unknown,b:unknown):boolean {
+  const x=normalizeProductSourceUrl(a),y=normalizeProductSourceUrl(b);
+  if(!x||!y)return false;
+  const left=new URL(x),right=new URL(y);
+  const canonical=(url:URL)=>{
+    const query=new URLSearchParams(url.search);query.sort();
+    return url.hostname.replace(/^www\./,"")+url.pathname.replace(/\/$/,"")+"?"+query.toString();
+  };
+  return canonical(left)===canonical(right);
 }

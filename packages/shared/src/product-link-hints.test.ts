@@ -64,3 +64,14 @@ it("recognises exact ASICS model links without inventing their colour",()=>{
  for(const value of [page+"?color=999",page+"?token=secret",page.replace("www.asics.com","www.asics.com.evil.example"),page.replace("1203A609-115","unknown"),"https://www.asics.com/be/nl-be/gel-1130"])
   expect(suggestProductFromLink(value)).toBeNull();
 });
+
+it("accepts documented Google Shopping and Ads tracking tags without losing the exact variant",()=>{
+  const base="https://no-excess.com/products/blue-shirt";
+  const input=base+"?srsltid=abc&gad_source=1&gad_campaignid=42&gbraid=xyz&variant=123";
+  expect(normalizePrivateImportRequestUrl(input)).toBe(base+"?variant=123");
+  expect(edgeRequestUrl(input)).toBe(base+"?variant=123");
+  for(const suffix of ["&gad_colour=red","&variant=124","&token=secret"]){
+    expect(normalizePrivateImportRequestUrl(input+suffix)).toBeNull();
+    expect(edgeRequestUrl(input+suffix)).toBeNull();
+  }
+});
