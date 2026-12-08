@@ -289,3 +289,11 @@
 @media(max-width:900px){.site-home-benefit-grid,.site-guide-grid,.site-support-links{grid-template-columns:repeat(2,minmax(0,1fr))}.site-home-benefit-grid>article:last-child,.site-guide-grid>article:last-child,.site-support-links>a:last-child{grid-column:1/-1}.site-feature-detail,.site-solution-detail-card{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}}
 @media(max-width:620px){.site-home-benefit-grid,.site-guide-grid,.site-support-links,.site-feature-detail,.site-solution-detail-card,.site-plan-fit,.site-faq-layout{grid-template-columns:1fr}.site-feature-detail-intro,.site-solution-situation{padding:24px}.site-feature-detail-content,.site-solution-example{padding:24px}.site-faq-group summary{font-size:13px;padding:14px 15px}.site-faq-group details p{padding:14px 15px}.site-home-benefit-grid>article:last-child,.site-guide-grid>article:last-child,.site-support-links>a:last-child,.site-faq-group:last-child{grid-column:auto}.site-detail-nav{gap:6px}.site-detail-nav a{font-size:11px;padding:8px 10px}}
 @media(prefers-reduced-motion:reduce){.site-faq-group summary .ui-icon{transition:none}}
+
+/* Full brand lockup: the slogan is not the page headline. Keep the
+   original image, localize the tagline as accessible live text. */
+.site-brand--full{flex-direction:column;align-items:center;gap:3px;max-width:100%}
+.site-brand-tagline{font-size:10px;font-weight:500;letter-spacing:.015em;line-height:1.35;color:#706455;text-align:center;max-width:190px}
+.site-footer .site-brand--full{align-items:flex-start;margin-bottom:14px}
+.site-footer .site-brand-tagline{font-size:12px;max-width:240px;text-align:left}
+@media(max-width:600px){.site-header .site-brand-tagline,.auth-page-header .site-brand-tagline{display:none}}

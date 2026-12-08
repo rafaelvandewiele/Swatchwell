@@ -324,3 +324,6 @@ h1 em { color: #a48a6b; font-weight: 400; }
   .topbar-right { gap:10px; }
   .dashboard-website { font-size:10px; }
 }
+
+.sidebar .brand{flex-direction:column;align-items:center;gap:4px}
+.workspace-brand-tagline{font-family:inherit;font-size:10px;font-weight:500;line-height:1.4;letter-spacing:.015em;text-align:center;color:#706455;max-width:100%}

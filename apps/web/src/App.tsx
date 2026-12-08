@@ -281,7 +281,7 @@ function App() {
   useEffect(() => {
     const publicPage = isPublicPage(page);
     const policy = legalKindForPage(page);
-    const title = page === "Home" ? "Swatchwell — "+marketingText(language,"hero")+" "+marketingText(language,"heroEm")
+    const title = page === "Home" ? "Swatchwell — Personal style, considered."
       : (policy ? getLegalDocument(policy,language).title : page === "Overview" ? marketingText(language,"dashboard") : t(page)) + " — Swatchwell";
     document.title = title;
     document.documentElement.lang = language;
@@ -421,6 +421,7 @@ function App() {
             src="/logo.png"
             alt="Swatchwell"
           />
+          <span className="workspace-brand-tagline">{marketingText(language,"brandTagline")}</span>
         </a>
 
         <div className="sidebar-label">{t("MENU")}</div>
