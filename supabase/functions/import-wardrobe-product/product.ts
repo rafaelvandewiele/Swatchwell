@@ -1,6 +1,6 @@
 // Pure product parsing and URL policy. Never execute scripts from retailer pages.
 import { retailers as shops } from "./retailers.ts";
-import { isProductVariantParameter, productLinkRelation, selectStructuredProduct, jbcProductCode, jbcSelectedArticle, hasMeaningfulProductVariant } from "./product-evidence.ts";
+import { isProductVariantParameter, productLinkRelation, selectStructuredProduct, jbcProductCode, jbcSelectedArticle, hasMeaningfulProductVariant, olympArticlePath, seidenstickerProductPath } from "./product-evidence.ts";
 import { classifyPhoto } from "./image-view.ts";
 import { MIN_PHOTO_SHORT_SIDE, MIN_PHOTO_LONG_SIDE } from "./image-quality.ts";
 
@@ -263,6 +263,8 @@ function isNonClothing(name: string, category?: string): boolean {
 function productDetailPath(page: URL): boolean {
   const shop = retailerUrl(page.href)?.retailer;
   const path = page.pathname;
+  if (shop === "olymp") return !!olympArticlePath(page);
+  if (shop === "seidensticker") return seidenstickerProductPath(page);
   if (shop === "as") return !!asosProductId(page);
   if (shop === "jbc") return !!jbcProductCode(page);
   if (shop === "cks") return /-\d{6}[a-z]{3}\.html$/i.test(path);
@@ -1252,10 +1254,14 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   if (!product && candidates.length && !skuFallback && !exactOgProduct && !asicsFallback) return null;
   const trustMicro = candidates.length === 0 || !!product;
   const newlyRecognised=["as","jbc","cks","veritas","ca","asadventure"].includes(shopId??"")||
+    (shopId==="olymp"&&!!olympArticlePath(page))||(shopId==="seidensticker"&&seidenstickerProductPath(page))||
+    (shopId==="stateofart"&&!!shopifyProductEndpoint(page,shopId))||
     (shopId==="selected"&&!!selectedProductKey(page))||((shopId==="vila"||shopId==="pieces")&&legacyBestsellerPdp(page));
   const pathProduct = productDetailPath(page) && !!inferCategory(ogTitle) && images.some(Boolean) &&
     (!newlyRecognised||productLinkRelation([meta.get("og:url")],page,ignoreParameter)==="exact");
-  const isProduct = !!product || ogProduct || (trustMicro && productScopes === 1 && (micro.has("name") || !!ogTitle)) || pathProduct || !!skuFallback || !!asicsFallback;
+  // Newly observed routes must not import OG metadata from a different
+  // canonical article, even if the page labels itself as a product.
+  const isProduct = !!product || (ogProduct&&(!newlyRecognised||exactOgProduct)) || (trustMicro && productScopes === 1 && (micro.has("name") || !!ogTitle)) || pathProduct || !!skuFallback || !!asicsFallback;
   if (!isProduct) return null;
   // If the HTML exceeded the existing byte cap, accept only explicit product
   // identity from complete metadata within the bounded prefix.
