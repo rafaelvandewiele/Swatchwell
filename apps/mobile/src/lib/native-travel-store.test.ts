@@ -1,14 +1,12 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import type {TravelPlan} from '@swatchwell/outfit-engine';
-vi.mock('./native-premium',()=>({requireNativePremium:vi.fn()}));
-vi.mock('./wardrobe-photos',()=>({loadNativeWardrobePhotos:vi.fn()}));
-import {requireNativePremium} from './native-premium';
-import {loadNativeWardrobePhotos} from './wardrobe-photos';
+vi.mock('./native-premium-data',()=>({requireNativePremiumData:vi.fn(),loadNativePremiumPhotos:vi.fn()}));
+import {requireNativePremiumData,loadNativePremiumPhotos} from './native-premium-data';
 import {projectNativeTravelRow,readNativeTravelRow} from './native-travel-model';
 import {deleteNativeTravel,loadNativeTravel,saveNativeTravel} from './native-travel-store';
 
 type Result={data:unknown;error:Error|null;count?:number|null};
-const verify=vi.mocked(requireNativePremium),photos=vi.mocked(loadNativeWardrobePhotos);
+const verify=vi.mocked(requireNativePremiumData),photos=vi.mocked(loadNativePremiumPhotos);
 const owner='account-a';
 const id=(n:number)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const stamp='2026-12-07T12:00:00.123456+00:00';
@@ -41,7 +39,7 @@ function fixture(){
     if(table==='user_style_data')return style;
     throw new Error('Unexpected table');
   })};
-  const verified={client,plan:{role:'user',premium:true},token:'test-token'} as unknown as Awaited<ReturnType<typeof requireNativePremium>>;
+  const verified={client,plan:{role:'user',premium:true},token:'test-token'} as unknown as Awaited<ReturnType<typeof requireNativePremiumData>>;
   verify.mockResolvedValue(verified);photos.mockResolvedValue({shirt:'signed-owned-photo'});
   return {client,plans,style,results,verified};
 }
@@ -59,8 +57,8 @@ describe('native travel loading',()=>{
     expect(source.plans.select).toHaveBeenCalledWith('id,user_id,plan,updated_at',{count:'exact'});
     expect(source.plans.eq).toHaveBeenCalledExactlyOnceWith('user_id',owner);
     expect(source.style.eq).toHaveBeenCalledExactlyOnceWith('user_id',owner);
-    expect(photos).toHaveBeenCalledExactlyOnceWith(owner,[{id:'shirt',imageKey:'shirt'}]);
-    expect(verify.mock.calls).toEqual([[owner],[owner]]);
+    expect(photos).toHaveBeenCalledExactlyOnceWith(source.client,owner,[{id:'shirt',imageKey:'shirt'}],current);
+    expect(verify.mock.calls).toEqual([[owner,current],[owner,current]]);
     expect(source.plans.update).not.toHaveBeenCalled();
     expect(source.plans.insert).not.toHaveBeenCalled();
   });
@@ -99,7 +97,7 @@ describe('native travel loading',()=>{
     expect(loaded.wardrobe).toEqual([]);
     expect(loaded.plans[0].plan.entries).toEqual([]);
     expect(loaded.plans[0].rawPlan.entries).toHaveLength(2);
-    expect(photos).toHaveBeenCalledExactlyOnceWith(owner,[]);
+    expect(photos).toHaveBeenCalledExactlyOnceWith(source.client,owner,[],current);
   });
   it('stops late page/photo results and rejects a revoked final account verification',async()=>{
     const source=fixture();
@@ -192,5 +190,15 @@ describe('native travel mutation boundary',()=>{
     await expect(deleteNativeTravel(owner,original(),()=>false)).rejects.toThrow('Account changed');
     expect(verify).not.toHaveBeenCalled();
     expect(source.client.from).not.toHaveBeenCalled();
+  });
+  it('does not confirm a write or replay it if access changes after the server acknowledgement',async()=>{
+    const source=fixture();
+    verify.mockResolvedValueOnce(source.verified).mockRejectedValueOnce(new Error('Revoked'));
+    await expect(saveNativeTravel(owner,plan(),null,current)).rejects.toThrow('Revoked');
+    expect(source.plans.insert).toHaveBeenCalledTimes(1);
+    expect(source.plans.update).not.toHaveBeenCalled();
+    verify.mockResolvedValueOnce(source.verified).mockRejectedValueOnce(new Error('Revoked'));
+    await expect(deleteNativeTravel(owner,original(),current)).rejects.toThrow('Revoked');
+    expect(source.plans.delete).toHaveBeenCalledTimes(1);
   });
 });

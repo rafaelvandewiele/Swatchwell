@@ -47,9 +47,9 @@ export function NativeAccountProvider({children}:{children:ReactNode}) {
         setSnapshot(initial('signedOut'));
         return;
       }
-      const account:NativeAccount={id:user.id,email:user.email??'',firstName:typeof user.user_metadata?.first_name==='string'?user.user_metadata.first_name:''};
-      const {data:profile,error:profileError}=await client.from('profiles').select('role,is_premium').eq('id',id).maybeSingle();
+      const {data:profile,error:profileError}=await client.from('profiles').select('role,is_premium,first_name').eq('id',id).maybeSingle();
       if(!current()||owner.current!==id)return;
+      const account:NativeAccount={id:user.id,email:user.email??'',firstName:!profileError&&typeof profile?.first_name==='string'?profile.first_name:typeof user.user_metadata?.first_name==='string'?user.user_metadata.first_name:''};
       setSnapshot({status:'ready',account,plan:profileError?null:readNativePlan(profile)});
     }catch{
       if(current())setSnapshot(previous=>({status:'error',account:previous.account?.id===owner.current?previous.account:null,plan:null}));

@@ -19,7 +19,7 @@ export default function NativePremiumGate({feature,description,children}:{featur
       const version=++requestRef.current;
       if(initial)setVerification(null);
       try{
-        const result=await verifyNativePremium(id!);
+        const result=await verifyNativePremium(id!,()=>active&&requestRef.current===version&&isCurrentAccount(id!));
         if(active&&requestRef.current===version&&isCurrentAccount(id!))setVerification({accountId:id!,access:result.plan.premium?'allowed':'locked'});
       }catch{
         if(active&&requestRef.current===version&&isCurrentAccount(id!))setVerification({accountId:id!,access:'error'});

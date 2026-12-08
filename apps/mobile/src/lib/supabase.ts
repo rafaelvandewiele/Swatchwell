@@ -34,3 +34,9 @@ if (supabase && Platform.OS !== 'web') {
     }
   })
 }
+
+// Short-lived account data access never reads or persists the mutable native session.
+export function nativeAccountDataClient(token:string){
+  if(!isSupabaseConfigured||!token)throw new Error('Account data unavailable.');
+  return createClient(supabaseUrl!,supabasePublishableKey!,{accessToken:async()=>token});
+}

@@ -15,6 +15,8 @@ describe("product identity and shareable links", () => {
   it("recognises exact canonical aliases and preserves colour selection", () => {
     const page = new URL("https://www.example.com/shirt?color=blue&utm_source=test");
     expect(productLinkRelation(["https://example.com/shirt/?color=blue&fbclid=1"],page)).toBe("exact");
+    expect(productLinkRelation(["/shirt?color=blue&srsltid=abc&gad_source=1&gad_campaignid=42&gbraid=xyz"],page)).toBe("exact");
+    expect(productLinkRelation(["/shirt?color=blue&gad_colour=red"],page)).toBe("path");
     expect(productLinkRelation(["/shirt?color=red"],page)).toBe("path");
     expect(productLinkRelation(["/shirt"],page)).toBe("path");
     expect(productLinkRelation(["https://example.com.evil.example/shirt?color=blue"],page)).toBe("unrelated");

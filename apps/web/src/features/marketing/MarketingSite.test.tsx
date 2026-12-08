@@ -2,7 +2,7 @@ import { describe,expect,it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { I18nProvider } from "../../lib/i18n";
-import MarketingSite,{paidFeatures} from "./MarketingSite";
+import MarketingSite,{paidFeatures,WardrobePreview} from "./MarketingSite";
 import { PREMIUM_FEATURES } from "../premium/premium-access";
 import type { PublicPage } from "../../lib/routes";
 import { marketingText } from "./marketing-copy";
@@ -13,10 +13,22 @@ function render(page:PublicPage,signedIn=false){
 describe("public marketing site",()=>{
   it("shows a real product homepage instead of the private app shell",()=>{
     const html=render("Home");
-    expect(html).toContain("Wear more of what");
-    expect(html).toContain("you already own.");
+    expect(html).toContain("<h1>A full wardrobe. <em>Nothing to wear?</em></h1>");
+    expect(html).toContain('class="site-brand-tagline">Tomorrow&#x27;s outfit starts today.</span>');
+    expect(html.match(/<h1[^>]*>.*?<\/h1>/)?.[0]).not.toContain("starts today.");
+    expect(html.match(/<footer[\s\S]*?<\/footer>/)?.[0]).toContain("Tomorrow&#x27;s outfit starts today.");
     expect(html).toContain("ILLUSTRATIVE WARDROBE");
     expect(html).toContain('src="/style-editorial.jpg"');
+    expect(html).toContain("See your colours come together.");
+    expect(html).toContain("aria-pressed=\"true\"");
+    expect(html).toContain("site-demo-controls");
+    expect(html).toContain("Unlock all colours");
+    expect(html).not.toContain("site-demo-select-wrap");
+    expect(html).toContain("language-menu--up");
+    expect(html).toContain("Classic contrast");
+    expect(html).not.toContain("site-solution-explorer");
+    expect(html).toContain("site-problem-story");
+    expect(html).not.toContain("site-preview-pieces");
     expect(html).toContain('class="navigation-disclosure site-mobile-disclosure');
     expect(html).toContain('href="/product"');
     expect(html).toContain('href="/pricing"');
@@ -24,14 +36,23 @@ describe("public marketing site",()=>{
     expect(html).toContain('href="/register"');
     expect(html).not.toContain('class="app-shell"');
   });
+  it("keeps the authentication illustration non-interactive",()=>{
+    const html=renderToStaticMarkup(createElement(I18nProvider,{children:createElement(WardrobePreview,{interactive:false})}));
+    expect(html).toContain("site-demo-static");
+    expect(html).not.toContain("site-demo-controls");
+    expect(html).not.toContain("site-demo-presets");
+    expect(html).not.toContain('href="/colour-combinations"');
+  });
   it("renders a closed, keyboard-accessible navigation disclosure and vector arrows",()=>{
     const html=render("Home");
     expect(html).toContain('aria-expanded="false"');
-    const panelId=html.match(/aria-controls="([^"]+)"/)?.[1];
+    const panelId=html.match(/class="disclosure-trigger"[^>]*aria-controls="([^"]+)"/)?.[1];
     expect(panelId).toBeTruthy();
     expect(html).toContain('id="'+panelId+'" class="disclosure-panel" hidden=""');
     expect(html).toContain('class="ui-icon"');
     expect(html).not.toContain("↗");
+    expect(html).toContain("Nederlands");
+    expect(html).toContain("Français");
   });
   it("replaces login and registration actions with dashboard navigation when signed in",()=>{
     for(const page of ["Home","Product","Solutions","Resources","Pricing"] as const){
@@ -54,8 +75,18 @@ describe("public marketing site",()=>{
   });
   it("keeps product, solutions and resources separate and actionable",()=>{
     expect(render("Product")).toContain('href="/weekly-planner"');
-    expect(render("Solutions")).toContain('href="/travel-capsule"');
-    expect(render("Resources")).toContain("<details>");
+    const solutions=render("Solutions");
+    for (const route of ["/outfits","/wardrobe","/color-analysis","/colour-combinations","/weekly-planner","/wardrobe-insights","/shopping-check","/style-profiles","/outfit-history","/travel-capsule"]) expect(solutions).toContain('href="'+route+'"');
+    expect(solutions).toContain("Know before you buy");
+    expect(solutions).toContain("Dress for the occasion");
+    const resources=render("Resources");
+    expect(resources).toContain("<details>");
+    expect(resources).not.toContain("site-solution-explorer");
+    expect(resources.indexOf("site-start-guide")).toBeLessThan(resources.indexOf("site-faq-layout"));
+    expect(resources.indexOf("site-faq-layout")).toBeLessThan(resources.indexOf("site-resources-legal"));
+    expect(solutions).toContain("site-solution-explorer");
+    expect(solutions).not.toContain("site-live-demo");
+    expect(render("Product")).toContain("site-feature-detail");
     for(const href of ["/privacy","/terms","/cookies","/subscription-policy","/acceptable-use","/legal-notice"]){
       expect(render("Home")).toContain('href="'+href+'"');
       expect(render("Resources")).toContain('href="'+href+'"');
@@ -63,6 +94,8 @@ describe("public marketing site",()=>{
   });
   it("localises public price and navigation copy in all four languages",()=>{
     expect(marketingText("en","premiumPrice")).toBe("€2.99");
+    expect(marketingText("nl","hero")+" "+marketingText("nl","heroEm")).toBe("Een volle kledingkast. Niets om aan te trekken?");
+    expect(marketingText("nl","brandTagline")).toBe("De outfit van morgen begint vandaag.");
     expect(marketingText("nl","premiumPrice")).toBe("€2,99");
     expect(marketingText("fr","month")).toBe("par mois");
     expect(marketingText("de","month")).toBe("pro Monat");

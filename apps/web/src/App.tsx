@@ -16,6 +16,7 @@ import TravelCapsule from "./features/travel-capsule/TravelCapsule";
 import ShoppingCheck from "./features/shopping-check/ShoppingCheck";
 import StyleProfilesPage from "./features/style-profiles/StyleProfilesPage";
 import ColorCombinations from "./features/color-combinations/ColorCombinations";
+import { LanguageMenu } from "./components/LanguageMenu";
 import PremiumFeatureGate from "./features/premium/PremiumFeatureGate";
 import { isPremiumFeature } from "./features/premium/premium-access";
 import { usePremiumAccess } from "./features/premium/usePremiumAccess";
@@ -30,7 +31,7 @@ import LegalPage from "./features/legal/LegalPage";
 import { LEGAL_LINKS, getLegalDocument, legalKindForPage } from "./features/legal/legal-copy";
 import { legalReady } from "./features/legal/operator-details";
 import { supabase, initialAuthLink, accountDataClient } from "./lib/supabase";
-import { verifiedAccountToken } from "@swatchwell/shared";
+import { profileInitialFrom } from "./features/settings/profile-settings";
 import { loadUserStyleData } from "./lib/user-style-data";
 import { reconcileSavedOutfits } from "./features/outfits/saved-outfits";
 import { useStyleDataRefresh } from "./lib/use-style-data-refresh";
@@ -87,6 +88,7 @@ function App() {
   const [callbackReady, setCallbackReady] = useState(!initialAuthLink.callback || !supabase);
   const [callbackError, setCallbackError] = useState(initialAuthLink.error);
   const [profileInitial, setProfileInitial] = useState("S");
+  const profileInitialVersion=useRef(0);
 
   const [authReady, setAuthReady] = useState(!supabase);
   const [authenticatedUserId, setAuthenticatedUserId] = useState<string | null>(null);
@@ -120,19 +122,9 @@ function App() {
     let eventVersion = 0;
     const client = supabase;
 
-    const updateProfileInitial = (
-      session: import('@supabase/supabase-js').Session | null,
-    ) => {
-      const firstName = session?.user.user_metadata?.first_name;
-      const email = session?.user.email;
-      const initial =
-        typeof firstName === 'string' && firstName.trim()
-          ? firstName.trim().charAt(0)
-          : typeof email === 'string' && email.trim()
-            ? email.trim().charAt(0)
-            : 'S';
-
-      setProfileInitial(initial.toUpperCase());
+    const updateProfileInitial = (session: import('@supabase/supabase-js').Session | null) => {
+      profileInitialVersion.current++;
+      setProfileInitial(profileInitialFrom(session?.user.user_metadata?.first_name,session?.user.email));
     };
 
     const handleSession = (
@@ -144,6 +136,7 @@ function App() {
       const nextUserId = session?.user.email_confirmed_at ? session.user.id : null;
       if (authenticatedUserIdRef.current !== nextUserId || event === 'SIGNED_OUT') {
         authenticatedUserIdRef.current = nextUserId;
+        updateProfileInitial(nextUserId?session:null);
         accountViewVersionRef.current += 1;
         setAccountViewVersion(accountViewVersionRef.current);
         setAuthenticatedUserId(nextUserId);
@@ -170,7 +163,7 @@ function App() {
         return;
       }
 
-      updateProfileInitial(session);
+      // Do not overwrite a freshly saved profile with an older session JWT.
       setAuthReady(true);
 
       if (event === 'PASSWORD_RECOVERY' && nextUserId) {
@@ -221,6 +214,33 @@ function App() {
   }, []);
 
 
+
+  // Auth session metadata can be cached across reloads. Read the canonical
+  // profile once on account entry and on focus, with strict owner/version checks.
+  useEffect(()=>{
+    const client=supabase,id=authenticatedUserId;
+    if(!client||!id)return;
+    let active=true;
+    async function refresh(){
+      const version=++profileInitialVersion.current;
+      const current=()=>active&&authenticatedUserIdRef.current===id&&profileInitialVersion.current===version;
+      try{
+        const {data,error}=await client!.auth.getSession();
+        if(!current()||error||data.session?.user.id!==id)return;
+        const {data:profile,error:profileError}=await accountDataClient(data.session.access_token).from("profiles").select("first_name,email").eq("id",id).maybeSingle();
+        if(current()&&!profileError&&profile)setProfileInitial(profileInitialFrom(profile.first_name,profile.email));
+      }catch{/* retain the last verified initial */}
+    }
+    void refresh();
+    window.addEventListener("focus",refresh);
+    return ()=>{active=false;window.removeEventListener("focus",refresh);};
+  },[authenticatedUserId,accountViewVersion]);
+
+  function handleProfileSaved(id:string,firstName:string,email:string){
+    if(authenticatedUserIdRef.current!==id)return;
+    profileInitialVersion.current++;
+    setProfileInitial(profileInitialFrom(firstName,email));
+  }
 
   function navigate(name: Page, returnPath?: string) {
     const path = name === "Sign in" || name === "Create account" || name === "Forgot password" ? authHref(name, returnPath) : ROUTES[name];
@@ -275,23 +295,9 @@ function App() {
     } else canonical?.remove();
   }, [page,language,t]);
 
-  async function changeLanguage(next: Language) {
-    // Public language selection should not depend on a working profile API.
-    // The preference is immediate; authenticated profiles are synced only
-    // when the same verified account is still active.
+  // Header/footer language changes are display-only, never account mutations.
+  function changeLanguage(next: Language) {
     setLanguage(next);
-    const client = supabase;
-    const accountId = authenticatedUserId;
-    if (!client || !accountId) return;
-    try {
-      const current=()=>authenticatedUserIdRef.current===accountId;
-      const token=await verifiedAccountToken(client.auth,accountId,current);
-      const scoped=accountDataClient(token);
-      const {data:profile,error:profileError}=await scoped.from("profiles").select("first_name,last_name").eq("id",accountId).maybeSingle();
-      if(profileError||!profile||!current())return;
-      const actionToken=await verifiedAccountToken(client.auth,accountId,current);
-      await accountDataClient(actionToken).rpc("update_my_profile",{p_first_name:profile.first_name??"",p_last_name:profile.last_name??"",p_language:next});
-    } catch { /* A temporary profile error should not block reading the website. */ }
   }
 
   useStyleDataRefresh(page==="Overview"&&authReady&&!recoveryMode?authenticatedUserId:null,()=>{setDashboardRefresh(value=>value+1)},dashboardLoading);
@@ -356,7 +362,7 @@ function App() {
   }
 
   if (recoveryMode && authenticatedUserId && !callbackError) {
-    return <AuthPanel key={"recovery:" + accountViewVersion} mode="update" accountId={authenticatedUserId} onLanguage={next=>void changeLanguage(next)} onRecoveryComplete={() => {
+    return <AuthPanel key={"recovery:" + accountViewVersion} mode="update" accountId={authenticatedUserId} onLanguage={changeLanguage} onRecoveryComplete={() => {
       setRecoveryMode(false);
       setCallbackError(false);
       window.history.replaceState({}, "", ROUTES.Overview);
@@ -365,7 +371,7 @@ function App() {
   }
 
   if (isPublicPage(page)) {
-    return <MarketingSite page={page} signedIn={Boolean(authenticatedUserId)} onLanguage={next=>void changeLanguage(next)}>
+    return <MarketingSite page={page} signedIn={Boolean(authenticatedUserId)} onLanguage={changeLanguage}>
       {legalKindForPage(page) && <LegalPage kind={legalKindForPage(page)!}/> }
     </MarketingSite>;
   }
@@ -373,7 +379,7 @@ function App() {
   if (isAuthPage(page)) {
     const mode = page === "Auth callback" ? "callback" : page === "Create account" ? "register" : page === "Forgot password" ? "forgot" : page === "Account" && authenticatedUserId ? "account" : "login";
     return <AuthPanel key={mode + ":" + accountViewVersion} mode={mode} accountId={authenticatedUserId}
-      returnPath={returnPathFromSearch(window.location.search)} onLanguage={next=>void changeLanguage(next)}
+      returnPath={returnPathFromSearch(window.location.search)} onLanguage={changeLanguage}
       onSignOut={() => { window.history.replaceState({}, "", ROUTES.Home); setPage("Home"); }}/>;
   }
 
@@ -396,14 +402,7 @@ function App() {
           ))}
         </nav>
   );
-  const languageControl = (
-    <label className="top-language">
-      <span className="site-sr-only">{t("Preferred language")}</span>
-      <select aria-label={t("Preferred language")} value={language} onChange={(event) => void changeLanguage(event.target.value as Language)}>
-        <option value="nl">NL</option><option value="en">EN</option><option value="fr">FR</option><option value="de">DE</option>
-      </select>
-    </label>
-  );
+  const languageControl = <LanguageMenu onChange={changeLanguage}/>;
 
   return (
     <div className="app-shell" key={page === "Confirm account deletion" ? "deletion-confirmation" : (authenticatedUserId ?? 'signed-out') + ':' + accountViewVersion}>
@@ -422,6 +421,7 @@ function App() {
             src="/logo.png"
             alt="Swatchwell"
           />
+          <span className="workspace-brand-tagline">{marketingText(language,"brandTagline")}</span>
         </a>
 
         <div className="sidebar-label">{t("MENU")}</div>
@@ -483,7 +483,7 @@ function App() {
               <div className="workspace-menu-utilities">
                 <button className="nav-item" type="button" onClick={() => navigate("Settings")} aria-current={page === "Settings" ? "page" : undefined}><span className="nav-icon"><Icon name="settings"/></span><span className="nav-label">{t("Settings")}</span></button>
                 <a className="nav-item" href="/"><span className="nav-icon"><Icon name="arrow-up-right"/></span><span className="nav-label">{marketingText(language,"website")}</span></a>
-                <div className="workspace-menu-language"><span>{t("Preferred language")}</span>{languageControl}</div>
+                <div className="workspace-menu-language"><span>{t("Display language")}</span>{languageControl}</div>
               </div>
             </NavigationDisclosure>
           </div>
@@ -737,7 +737,7 @@ function App() {
         {isPremiumFeature(page) && (
           <PremiumFeatureGate key={page + ":" + premiumAccess + ":" + accountViewVersion} feature={page} access={premiumAccess} accountId={authenticatedUserId} onSignIn={openAccount} onRetry={refreshPremiumAccess}>
             {page === "Outfit history" && <OutfitHistory isPremium={isPremium} onSignIn={openAccount} accountId={authenticatedUserId} />}
-            {page === "Travel capsule" && <TravelCapsule isPremium={isPremium} />}
+            {page === "Travel capsule" && authenticatedUserId && <TravelCapsule accountId={authenticatedUserId} />}
             {page === "Shopping check" && authenticatedUserId && <ShoppingCheck accountId={authenticatedUserId} />}
             {page === "Style profiles" && authenticatedUserId && <StyleProfilesPage accountId={authenticatedUserId} />}
             {page === "Wardrobe insights" && <WardrobeInsights isPremium={isPremium} onSignIn={openAccount} accountId={authenticatedUserId} />}
@@ -746,7 +746,7 @@ function App() {
           </PremiumFeatureGate>
         )}
         {page === "Color analysis" && <ColorProfile />}
-        {page === "Settings" && <SettingsPage accountId={authenticatedUserId} /> }
+        {page === "Settings" && <SettingsPage accountId={authenticatedUserId} onProfileSaved={handleProfileSaved} /> }
         {page === "Confirm account deletion" && <SettingsPage confirmDeletion /> }
 
 

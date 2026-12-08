@@ -1,14 +1,14 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 vi.mock('./native-premium',()=>({requireNativePremium:vi.fn()}));
-vi.mock('./wardrobe-photos',()=>({loadNativeWardrobePhotos:vi.fn()}));
+vi.mock('./native-premium-data',()=>({loadNativePremiumPhotos:vi.fn()}));
 import {requireNativePremium} from './native-premium';
-import {loadNativeWardrobePhotos} from './wardrobe-photos';
+import {loadNativePremiumPhotos} from './native-premium-data';
 import {normalizeNativeWardrobe} from './native-style-data';
 import type {NativeWearCommand,NativeWearSnapshot} from './native-wear-model';
 import {loadNativeWear,mutateNativeWear} from './native-wear-store';
 
 type Result={data:unknown;error:unknown};
-const verify=vi.mocked(requireNativePremium),photos=vi.mocked(loadNativeWardrobePhotos);
+const verify=vi.mocked(requireNativePremium),photos=vi.mocked(loadNativePremiumPhotos);
 const id=(n:number)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const owner=id(900),other=id(901),current=()=>true;
 const garment=(n=1)=>({id:id(n),item_id:'historical-'+n,worn_on:'2026-01-01'});
@@ -36,7 +36,7 @@ function fixture(){
     if(table==='user_style_data')return style;
     throw new Error('History must only use the Edge protocol');
   })};
-  const verified={client,plan:{role:'user',premium:true},token:'stale-initial-token'} as unknown as Awaited<ReturnType<typeof requireNativePremium>>;
+  const verified={client,auth:client.auth,accountId:owner,plan:{role:'user',premium:true},token:'pinned-owner-token'} as unknown as Awaited<ReturnType<typeof requireNativePremium>>;
   verify.mockResolvedValue(verified);photos.mockResolvedValue({shirt:'signed-shirt-photo'});
   return {results,client,style,getSession,invoke,verified};
 }
@@ -44,7 +44,7 @@ beforeEach(()=>vi.resetAllMocks());
 afterEach(()=>vi.restoreAllMocks());
 
 describe('native wear snapshot loading',()=>{
-  it('pins both history kinds to one revision and owner, signs only owned photos and refreshes the session for every Edge call',async()=>{
+  it('pins both history kinds to one revision and owner, signs only owned photos and checks the session for every Edge call without switching the verified token',async()=>{
     const source=fixture();
     const loaded=await loadNativeWear(owner,current);
     expect(loaded).toMatchObject({accountId:owner,revision:12,outfits:[outfit()],garments:[garment()],photos:{shirt:'signed-shirt-photo'}});
@@ -52,14 +52,14 @@ describe('native wear snapshot loading',()=>{
     expect(source.client.from).toHaveBeenCalledExactlyOnceWith('user_style_data');
     expect(source.style.select).toHaveBeenCalledExactlyOnceWith('user_id,wardrobe');
     expect(source.style.eq).toHaveBeenCalledExactlyOnceWith('user_id',owner);
-    expect(photos).toHaveBeenCalledExactlyOnceWith(owner,[{id:'shirt',imageKey:'shirt'},{id:'shoes',imageKey:'shoes'}]);
-    expect(verify.mock.calls).toEqual([[owner],[owner]]);
+    expect(photos).toHaveBeenCalledExactlyOnceWith(source.client,owner,[{id:'shirt',imageKey:'shirt'},{id:'shoes',imageKey:'shoes'}],expect.any(Function));
+    expect(verify.mock.calls).toEqual([[owner,expect.any(Function)],[owner,expect.any(Function)]]);
     expect(source.invoke.mock.calls.map(call=>call[1].body)).toEqual([
       {action:'page',kind:'outfit',expectedRevision:null,afterId:null,expectedUserId:owner},
       {action:'page',kind:'garment',expectedRevision:null,afterId:null,expectedUserId:owner},
       {action:'revision',expectedUserId:owner},
     ]);
-    expect(source.invoke.mock.calls.map(call=>call[1].headers.Authorization)).toEqual(['Bearer fresh-token-1','Bearer fresh-token-2','Bearer fresh-token-3']);
+    expect(source.invoke.mock.calls.map(call=>call[1].headers.Authorization)).toEqual(['Bearer pinned-owner-token','Bearer pinned-owner-token','Bearer pinned-owner-token']);
     expect(source.getSession).toHaveBeenCalledTimes(3);
   });
   it('loads all pages with the original revision/cursor and sorts without discarding old references',async()=>{
@@ -103,7 +103,7 @@ describe('native wear snapshot loading',()=>{
     expect(loaded.wardrobe).toEqual([]);
     expect(loaded.outfits).toEqual([outfit()]);
     expect(loaded.garments).toEqual([garment()]);
-    expect(photos).toHaveBeenCalledExactlyOnceWith(owner,[]);
+    expect(photos).toHaveBeenCalledExactlyOnceWith(source.client,owner,[],expect.any(Function));
   });
   it('stops account changes at verification/session boundaries before any history request',async()=>{
     const source=fixture();
@@ -144,14 +144,14 @@ describe('native atomic wear mutations',()=>{
       const source=fixture();
       expect(await mutateNativeWear(owner,snapshot(),command,current)).toEqual({status:'applied',revision:13,legacyPreserved:false});
       expect(source.invoke).toHaveBeenCalledExactlyOnceWith('wear-history-mutate',{
-        body:{...command,expectedRevision:12,expectedUserId:owner},headers:{Authorization:'Bearer fresh-token-1'},
+        body:{...command,expectedRevision:12,expectedUserId:owner},headers:{Authorization:'Bearer pinned-owner-token'},
       });
       if(command.action==='outfit_add'||command.action==='manual_add'){
         expect(source.client.from).toHaveBeenCalledExactlyOnceWith('user_style_data');
         expect(source.style.eq).toHaveBeenCalledExactlyOnceWith('user_id',owner);
       }else expect(source.client.from).not.toHaveBeenCalled();
     }
-    expect(verify.mock.calls).toEqual(Array.from({length:12},()=>[owner]));
+    expect(verify.mock.calls).toEqual(Array.from({length:12},()=>[owner,expect.any(Function)]));
   });
   it('requires newly recorded items to remain in the freshly loaded owned wardrobe',async()=>{
     const command:NativeWearCommand={action:'manual_add',itemIds:['shirt'],wornOn:'2026-01-02'};

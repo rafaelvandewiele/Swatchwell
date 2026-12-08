@@ -1,7 +1,7 @@
-import {normalizeProfileInput,type ProfileInput,type StyleProfile} from '@swatchwell/outfit-engine';
+import {normalizeProfileInput,readCompleteStyleProfiles,type ProfileInput,type StyleProfile} from '@swatchwell/outfit-engine';
 import {requireNativePremium} from './native-premium';
 import {normalizeNativeWardrobe,type NativeGarment} from './native-style-data';
-import {readNativeProfiles,validateSavedNativeProfile} from './native-profile-model';
+import {validateSavedNativeProfile} from './native-profile-model';
 
 const profileColumns='id,user_id,name,is_default,preferred_categories,preferred_colours,formality,excluded_item_ids';
 export interface NativeProfilesSnapshot {profiles:StyleProfile[];wardrobe:NativeGarment[]}
@@ -20,17 +20,17 @@ function readWardrobe(value:unknown,accountId:string):NativeGarment[]{
 
 export async function loadNativeProfiles(accountId:string,current:()=>boolean):Promise<NativeProfilesSnapshot>{
   ensureCurrent(accountId,current);
-  const {client}=await requireNativePremium(accountId);
+  const {client}=await requireNativePremium(accountId,current);
   ensureCurrent(accountId,current);
   const [profiles,style]=await Promise.all([
-    client.from('user_style_profiles').select(profileColumns).eq('user_id',accountId).order('created_at',{ascending:true}),
+    client.from('user_style_profiles').select(profileColumns,{count:'exact'}).eq('user_id',accountId).order('created_at',{ascending:true}),
     client.from('user_style_data').select('user_id,wardrobe').eq('user_id',accountId).maybeSingle(),
   ]);
   ensureCurrent(accountId,current);
   if(profiles.error)throw profiles.error;
   if(style.error)throw style.error;
-  const snapshot={profiles:readNativeProfiles(profiles.data,accountId),wardrobe:readWardrobe(style.data,accountId)};
-  await requireNativePremium(accountId);
+  const snapshot={profiles:readCompleteStyleProfiles(profiles.data,profiles.count,accountId),wardrobe:readWardrobe(style.data,accountId)};
+  await requireNativePremium(accountId,current);
   ensureCurrent(accountId,current);
   return snapshot;
 }
@@ -42,7 +42,7 @@ export async function saveNativeProfile(accountId:string,draft:ProfileInput,id:s
   if(!input)throw new Error('Invalid style profile.');
   if(id!==null)requireProfileId(id);
   ensureCurrent(accountId,current);
-  const {client}=await requireNativePremium(accountId);
+  const {client}=await requireNativePremium(accountId,current);
   ensureCurrent(accountId,current);
   const {data,error}=await client.rpc('save_my_style_profile',{
     p_account_id:accountId,p_id:id,p_name:input.name,p_is_default:input.is_default,
@@ -51,17 +51,22 @@ export async function saveNativeProfile(accountId:string,draft:ProfileInput,id:s
   }).single();
   ensureCurrent(accountId,current);
   if(error)throw error;
-  return validateSavedNativeProfile(data,accountId,input,id);
+  const saved=validateSavedNativeProfile(data,accountId,input,id);
+  await requireNativePremium(accountId,current);
+  ensureCurrent(accountId,current);
+  return saved;
 }
 
 export async function deleteNativeProfile(accountId:string,id:string,current:()=>boolean):Promise<void>{
   requireProfileId(id);
   ensureCurrent(accountId,current);
-  const {client}=await requireNativePremium(accountId);
+  const {client}=await requireNativePremium(accountId,current);
   ensureCurrent(accountId,current);
   const {data,error}=await client.from('user_style_profiles').delete()
     .eq('user_id',accountId).eq('id',id).select('id,user_id').single();
   ensureCurrent(accountId,current);
   if(error)throw error;
   if(data?.id!==id||data.user_id!==accountId)throw new Error('The deleted style profile could not be confirmed.');
+  await requireNativePremium(accountId,current);
+  ensureCurrent(accountId,current);
 }

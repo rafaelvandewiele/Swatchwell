@@ -3,10 +3,11 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
-import { supabase } from './supabase'
+import { supabase,accountDataClient } from './supabase'
 
 export type Language = 'nl' | 'en' | 'fr' | 'de'
 
@@ -14,6 +15,8 @@ type Dictionary = Record<string, string>
 
 const translations: Record<Language, Dictionary> = {
   en: {
+    "Display language": "Display language",
+    "Your preferred language is saved only when you change it here and save. Header and footer language choices affect this device only.": "Your preferred language is saved only when you change it here and save. Header and footer language choices affect this device only.",
     "Your colour profile changed on another device. Reload the latest profile before trying again.": "Your colour profile changed on another device. Reload the latest profile before trying again.",
     "Reset your saved colour profile?": "Reset your saved colour profile?",
     "Discard unsaved answers and reload the latest profile?": "Discard unsaved answers and reload the latest profile?",
@@ -79,6 +82,14 @@ const translations: Record<Language, Dictionary> = {
     "Automatic shop imports are currently paused while usage rights are being reviewed. Keep the product link and add your own or authorised photo.": "Automatic shop imports are currently paused while usage rights are being reviewed. Keep the product link and add your own or authorised photo.",
     "Review the imported details before adding this piece. Colours and patterns are estimates.": "Review the imported details before adding this piece. Colours and patterns are estimates.",
     "Product details imported, but no photo was available. You can upload one manually.": "Product details imported, but no photo was available. You can upload one manually.",
+    "Photo import was not requested. You can upload your own or authorised photo.": "Photo import was not requested. You can upload your own or authorised photo.",
+    "The retailer restricted photo access. Product details are available; add your own or authorised photo.": "The retailer restricted photo access. Product details are available; add your own or authorised photo.",
+    "No matching product photo was found. Add your own or authorised photo.": "No matching product photo was found. Add your own or authorised photo.",
+    "No matching photo passed the image size and quality checks. Add your own or authorised photo.": "No matching photo passed the image size and quality checks. Add your own or authorised photo.",
+    "The product photo could not be downloaded. Add your own or authorised photo.": "The product photo could not be downloaded. Add your own or authorised photo.",
+    "The photo request timed out. Your imported product details are ready.": "The photo request timed out. Your imported product details are ready.",
+    "Your selected photo was kept.": "Your selected photo was kept.",
+    "Imported photo resolution:": "Imported photo resolution:",
     "This shop is not supported yet. You can still add the piece manually.": "This shop is not supported yet. You can still add the piece manually.",
     "Could not import this product. Check the link or add the piece manually.": "Could not import this product. Check the link or add the piece manually.",
     "Imported from": "Imported from",
@@ -189,6 +200,8 @@ const translations: Record<Language, Dictionary> = {
     "Trips can be planned for up to 31 days.": "Trips can be planned for up to 31 days.",
   },
   nl: {
+    "Display language": "Weergavetaal",
+    "Your preferred language is saved only when you change it here and save. Header and footer language choices affect this device only.": "Je voorkeurstaal wordt alleen opgeslagen wanneer je die hier aanpast en opslaat. Taalkeuzes in de header en footer gelden alleen op dit apparaat.",
     "Your colour profile changed on another device. Reload the latest profile before trying again.": "Je kleurprofiel is gewijzigd op een ander toestel. Laad het nieuwste profiel opnieuw voordat je het nog eens probeert.",
     "Reset your saved colour profile?": "Je opgeslagen kleurprofiel opnieuw instellen?",
     "Discard unsaved answers and reload the latest profile?": "Niet-opgeslagen antwoorden verwijderen en het nieuwste profiel laden?",
@@ -254,6 +267,14 @@ const translations: Record<Language, Dictionary> = {
     "Automatic shop imports are currently paused while usage rights are being reviewed. Keep the product link and add your own or authorised photo.": "Automatische winkelimports zijn momenteel gepauzeerd terwijl de gebruiksrechten worden gecontroleerd. Bewaar de productlink en voeg een eigen of toegestane foto toe.",
     "Review the imported details before adding this piece. Colours and patterns are estimates.": "Controleer de geïmporteerde gegevens. Kleuren en patronen zijn schattingen.",
     "Product details imported, but no photo was available. You can upload one manually.": "Productgegevens geïmporteerd, maar er was geen foto beschikbaar. Je kunt zelf een foto uploaden.",
+    "Photo import was not requested. You can upload your own or authorised photo.": "Foto-import werd niet gevraagd. Upload een eigen of toegestane foto.",
+    "The retailer restricted photo access. Product details are available; add your own or authorised photo.": "De winkel beperkt toegang tot foto's. Productgegevens zijn beschikbaar; voeg een eigen of toegestane foto toe.",
+    "No matching product photo was found. Add your own or authorised photo.": "Geen passende productfoto gevonden. Voeg een eigen of toegestane foto toe.",
+    "No matching photo passed the image size and quality checks. Add your own or authorised photo.": "Geen passende foto voldeed aan de grootte- en kwaliteitscontroles. Voeg een eigen of toegestane foto toe.",
+    "The product photo could not be downloaded. Add your own or authorised photo.": "De productfoto kon niet worden gedownload. Voeg een eigen of toegestane foto toe.",
+    "The photo request timed out. Your imported product details are ready.": "De fotoaanvraag duurde te lang. De geïmporteerde productgegevens zijn klaar.",
+    "Your selected photo was kept.": "Je geselecteerde foto is behouden.",
+    "Imported photo resolution:": "Resolutie geïmporteerde foto:",
     "This shop is not supported yet. You can still add the piece manually.": "Deze winkel wordt nog niet ondersteund. Je kunt het kledingstuk handmatig toevoegen.",
     "Could not import this product. Check the link or add the piece manually.": "Het product kon niet worden geïmporteerd. Controleer de link of voeg het kledingstuk handmatig toe.",
     "Imported from": "Geïmporteerd van",
@@ -976,6 +997,8 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Wordt alleen gebruikt voor je persoonlijke inzichten over kostprijs per draagbeurt.",
   },
   fr: {
+    "Display language": "Langue d’affichage",
+    "Your preferred language is saved only when you change it here and save. Header and footer language choices affect this device only.": "Votre langue préférée est enregistrée uniquement si vous la modifiez ici et enregistrez. Les choix dans l’en-tête et le pied de page ne concernent que cet appareil.",
     "Your colour profile changed on another device. Reload the latest profile before trying again.": "Votre profil de couleurs a été modifié sur un autre appareil. Rechargez le profil le plus récent avant de réessayer.",
     "Reset your saved colour profile?": "Réinitialiser votre profil de couleurs enregistré ?",
     "Discard unsaved answers and reload the latest profile?": "Abandonner les réponses non enregistrées et recharger le profil le plus récent ?",
@@ -1041,6 +1064,14 @@ const translations: Record<Language, Dictionary> = {
     "Automatic shop imports are currently paused while usage rights are being reviewed. Keep the product link and add your own or authorised photo.": "Les importations automatiques sont actuellement suspendues pendant la vérification des droits. Conservez le lien et ajoutez votre propre photo ou une photo autorisée.",
     "Review the imported details before adding this piece. Colours and patterns are estimates.": "Vérifiez les détails importés. Les couleurs et les motifs sont des estimations.",
     "Product details imported, but no photo was available. You can upload one manually.": "Détails importés, mais aucune photo disponible. Vous pouvez en ajouter une manuellement.",
+    "Photo import was not requested. You can upload your own or authorised photo.": "L’importation de photo n’a pas été demandée. Ajoutez une photo personnelle ou autorisée.",
+    "The retailer restricted photo access. Product details are available; add your own or authorised photo.": "Le marchand limite l’accès aux photos. Les détails sont disponibles ; ajoutez une photo personnelle ou autorisée.",
+    "No matching product photo was found. Add your own or authorised photo.": "Aucune photo correspondant au produit n’a été trouvée. Ajoutez une photo personnelle ou autorisée.",
+    "No matching photo passed the image size and quality checks. Add your own or authorised photo.": "Aucune photo correspondante n’a satisfait aux contrôles de taille et de qualité. Ajoutez une photo personnelle ou autorisée.",
+    "The product photo could not be downloaded. Add your own or authorised photo.": "La photo du produit n’a pas pu être téléchargée. Ajoutez une photo personnelle ou autorisée.",
+    "The photo request timed out. Your imported product details are ready.": "Le délai de récupération de la photo a expiré. Les détails importés sont disponibles.",
+    "Your selected photo was kept.": "Votre photo sélectionnée a été conservée.",
+    "Imported photo resolution:": "Résolution de la photo importée :",
     "This shop is not supported yet. You can still add the piece manually.": "Cette boutique n’est pas encore prise en charge. Vous pouvez ajouter le vêtement manuellement.",
     "Could not import this product. Check the link or add the piece manually.": "Impossible d’importer ce produit. Vérifiez le lien ou ajoutez le vêtement manuellement.",
     "Imported from": "Importé depuis",
@@ -1762,6 +1793,8 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Utilisé uniquement pour vos analyses privées du coût par port.",
   },
   de: {
+    "Display language": "Anzeigesprache",
+    "Your preferred language is saved only when you change it here and save. Header and footer language choices affect this device only.": "Deine bevorzugte Sprache wird nur gespeichert, wenn du sie hier änderst und speicherst. Die Sprachauswahl in Kopf- und Fußzeile gilt nur auf diesem Gerät.",
     "Your colour profile changed on another device. Reload the latest profile before trying again.": "Dein Farbprofil wurde auf einem anderen Gerät geändert. Lade das neueste Profil, bevor du es erneut versuchst.",
     "Reset your saved colour profile?": "Dein gespeichertes Farbprofil zurücksetzen?",
     "Discard unsaved answers and reload the latest profile?": "Nicht gespeicherte Antworten verwerfen und das neueste Profil laden?",
@@ -1827,6 +1860,14 @@ const translations: Record<Language, Dictionary> = {
     "Automatic shop imports are currently paused while usage rights are being reviewed. Keep the product link and add your own or authorised photo.": "Automatische Shop-Importe pausieren derzeit, bis die Nutzungsrechte geprüft sind. Behalte den Produktlink und füge ein eigenes oder zulässiges Foto hinzu.",
     "Review the imported details before adding this piece. Colours and patterns are estimates.": "Prüfe die importierten Details. Farben und Muster sind Schätzungen.",
     "Product details imported, but no photo was available. You can upload one manually.": "Produktdetails importiert, aber kein Foto verfügbar. Du kannst eines manuell hochladen.",
+    "Photo import was not requested. You can upload your own or authorised photo.": "Fotoimport wurde nicht angefordert. Lade ein eigenes oder zulässiges Foto hoch.",
+    "The retailer restricted photo access. Product details are available; add your own or authorised photo.": "Der Händler beschränkt den Fotozugriff. Produktdetails sind verfügbar; füge ein eigenes oder zulässiges Foto hinzu.",
+    "No matching product photo was found. Add your own or authorised photo.": "Kein passendes Produktfoto gefunden. Füge ein eigenes oder zulässiges Foto hinzu.",
+    "No matching photo passed the image size and quality checks. Add your own or authorised photo.": "Kein passendes Foto bestand die Größen- und Qualitätsprüfungen. Füge ein eigenes oder zulässiges Foto hinzu.",
+    "The product photo could not be downloaded. Add your own or authorised photo.": "Das Produktfoto konnte nicht geladen werden. Füge ein eigenes oder zulässiges Foto hinzu.",
+    "The photo request timed out. Your imported product details are ready.": "Die Fotoanfrage hat zu lange gedauert. Deine importierten Produktdetails sind verfügbar.",
+    "Your selected photo was kept.": "Dein ausgewähltes Foto wurde beibehalten.",
+    "Imported photo resolution:": "Auflösung des importierten Fotos:",
     "This shop is not supported yet. You can still add the piece manually.": "Dieser Shop wird noch nicht unterstützt. Du kannst das Kleidungsstück manuell hinzufügen.",
     "Could not import this product. Check the link or add the piece manually.": "Das Produkt konnte nicht importiert werden. Prüfe den Link oder füge das Kleidungsstück manuell hinzu.",
     "Imported from": "Importiert von",
@@ -2561,63 +2602,53 @@ function isLanguage(value: unknown): value is Language {
   return value === 'nl' || value === 'en' || value === 'fr' || value === 'de'
 }
 
-// Store only the language explicitly selected on this device. No auth or
-// wardrobe data is put into the public language preference.
+// The interface locale is local to this browser. The saved account
+// preference is only a default when no local choice has been made.
 const LANGUAGE_KEY = 'swatchwell-language-preference';
-function guestLanguage(): Language {
+function readDeviceLanguage(): Language|null {
   try {
     const value = typeof window === 'undefined' ? null : window.localStorage.getItem(LANGUAGE_KEY);
-    return isLanguage(value) ? value : 'en';
-  } catch { return 'en'; }
+    return isLanguage(value) ? value : null;
+  } catch { return null; }
 }
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const [language, setLanguageState] = useState<Language>(guestLanguage)
+  const [initialDeviceLanguage]=useState(readDeviceLanguage)
+  const deviceLanguage=useRef<Language|null>(initialDeviceLanguage)
+  const [language, setLanguageState] = useState<Language>(initialDeviceLanguage??'en')
 
   useEffect(() => {
     if (!supabase) return
-
     let active = true
     let requestId = 0
-
-    async function loadLanguage(userId: string | null) {
-      const currentRequest = ++requestId
-
-      if (!userId) {
-        if (active) setLanguageState(guestLanguage())
-        return
-      }
-
-      try {
-        const { data, error } = await supabase!
-          .from('profiles')
-          .select('language')
-          .eq('id', userId)
-          .maybeSingle()
-
-        if (!active || currentRequest !== requestId) return
-        setLanguageState(error || !data || !isLanguage(data.language) ? guestLanguage() : data.language)
-      } catch {
-        if (active && currentRequest === requestId) setLanguageState(guestLanguage())
-      }
-    }
-
+    let owner: string|null|undefined
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-      // Supabase auth subscribers must not start another auth-dependent
-      // operation while the session lock is held. Defer until the next task.
-      const userId = session?.user.email_confirmed_at ? session.user.id : null
-      window.setTimeout(() => {
-        if (active) void loadLanguage(userId)
-      }, 0)
+      const userId=session?.user.email_confirmed_at?session.user.id:null
+      // Auth events such as token refresh or metadata update must not reset
+      // the currently selected display locale or re-save the account setting.
+      if(owner===userId)return
+      owner=userId
+      const request=++requestId
+      const token=session?.access_token
+      if(deviceLanguage.current!==null){setLanguageState(deviceLanguage.current);return}
+      setLanguageState('en')
+      if(!userId||!token)return
+      // Defer I/O outside the auth lock. Bind reads to the captured account
+      // token and ignore stale results after account or display changes.
+      window.setTimeout(()=>{
+        void (async()=>{
+          if(!active||request!==requestId||deviceLanguage.current!==null)return
+          try{
+            const {data:profile,error}=await accountDataClient(token).from('profiles').select('language').eq('id',userId).maybeSingle()
+            if(active&&request===requestId&&deviceLanguage.current===null&&!error&&profile&&isLanguage(profile.language))setLanguageState(profile.language)
+          }catch{/* keep the local fallback */}
+        })()
+      },0)
     })
-
-    return () => {
-      active = false
-      requestId++
-      data.subscription.unsubscribe()
-    }
+    return () => {active=false;requestId++;data.subscription.unsubscribe()}
   }, [])
 
   const setLanguage = useCallback((next: Language) => {
+    deviceLanguage.current=next
     setLanguageState(next)
     try { window.localStorage.setItem(LANGUAGE_KEY,next) } catch { /* Storage is optional. */ }
   }, [])

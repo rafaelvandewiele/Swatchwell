@@ -1,7 +1,7 @@
 import type {GarmentStatus} from '@swatchwell/outfit-engine';
 import {requireNativePremium} from './native-premium';
 import {normalizeNativeWardrobe,type NativeGarment} from './native-style-data';
-import {loadNativeWardrobePhotos} from './wardrobe-photos';
+import {loadNativePremiumPhotos} from './native-premium-data';
 import {NATIVE_ROTATION_PAGE_SIZE,isNativeGarmentStatus,isNativeRepeatDays,isNativeRotationId,nextNativeRotationStamp,
   readNativeGarmentStatus,readNativeGarmentStatusPage,readNativeRotationSetting,sameNativeGarmentStatus,sameNativeRotationSetting,
   validateNativeRotationSnapshot,type NativeGarmentStatusRow,type NativeRepeatDays,type NativeRotationData,type NativeRotationSnapshot} from './native-rotation-model';
@@ -14,7 +14,8 @@ function ensureCurrent(accountId:string,current:()=>boolean){if(!isNativeRotatio
 async function sameSession(verified:Verified,accountId:string,current:()=>boolean){
   ensureCurrent(accountId,current);
   if(!verified.plan.premium)throw new Error('Premium access unavailable.');
-  const {data:{session},error}=await verified.client.auth.getSession();
+  if(verified.accountId!==accountId)throw new Error('Account changed.');
+  const {data:{session},error}=await verified.auth.getSession();
   ensureCurrent(accountId,current);
   if(error||session?.user.id!==accountId||!session.user.email_confirmed_at||!session.access_token)throw new Error('Account changed.');
 }
@@ -24,7 +25,7 @@ function readWardrobe(value:unknown,accountId:string):NativeGarment[]{
     !('wardrobe' in value)||!Array.isArray(value.wardrobe))throw new Error('Your wardrobe could not be read.');
   return normalizeNativeWardrobe(value.wardrobe);
 }
-async function loadStatuses(verified:Verified,accountId:string,current:()=>boolean){
+export async function loadNativeGarmentStatuses(verified:Verified,accountId:string,current:()=>boolean){
   const rows:NativeGarmentStatusRow[]=[],seenItems=new Set<string>();
   let afterId:string|null=null,remaining:number|null=null;
   for(let page=0;page<400;page++){
@@ -52,7 +53,7 @@ export async function loadNativeRotationData(verified:Verified,accountId:string,
   const reading=()=>active&&current();
   try{
     const [statuses,setting]=await Promise.all([
-      loadStatuses(verified,accountId,reading),
+      loadNativeGarmentStatuses(verified,accountId,reading),
       verified.client.from('user_outfit_rotation_settings').select(settingColumns).eq('user_id',accountId).maybeSingle(),
     ]);
     ensureCurrent(accountId,reading);
@@ -64,7 +65,7 @@ export async function loadNativeRotationData(verified:Verified,accountId:string,
 }
 export async function loadNativeRotation(accountId:string,current:()=>boolean):Promise<NativeRotationSnapshot>{
   ensureCurrent(accountId,current);
-  const verified=await requireNativePremium(accountId);
+  const verified=await requireNativePremium(accountId,current);
   ensureCurrent(accountId,current);
   let active=true;
   const reading=()=>active&&current();
@@ -76,16 +77,16 @@ export async function loadNativeRotation(accountId:string,current:()=>boolean):P
     ensureCurrent(accountId,reading);
     if(style.error)throw style.error;
     const wardrobe=readWardrobe(style.data,accountId);
-    const photos=await loadNativeWardrobePhotos(accountId,wardrobe.map(garment=>({id:garment.item.id,imageKey:garment.imageKey})));
+    const photos=await loadNativePremiumPhotos(verified.client,accountId,wardrobe.map(garment=>({id:garment.item.id,imageKey:garment.imageKey})),reading);
     ensureCurrent(accountId,reading);
-    await requireNativePremium(accountId);
+    await requireNativePremium(accountId,reading);
     ensureCurrent(accountId,reading);
     return {...rotation,wardrobe,photos};
   }finally{active=false;}
 }
 async function finish(verified:Verified,accountId:string,current:()=>boolean){
   await sameSession(verified,accountId,current);
-  await requireNativePremium(accountId);
+  await requireNativePremium(accountId,current);
   ensureCurrent(accountId,current);
 }
 
@@ -97,7 +98,7 @@ export async function saveNativeGarmentStatus(accountId:string,snapshot:NativeRo
     throw new Error('Choose a current wardrobe piece and valid availability.');
   }
   const original=snapshot.statuses.find(row=>row.itemId===itemId)??null;
-  const verified=await requireNativePremium(accountId);
+  const verified=await requireNativePremium(accountId,current);
   await sameSession(verified,accountId,current);
   const style=await verified.client.from('user_style_data').select('user_id,wardrobe').eq('user_id',accountId).maybeSingle();
   ensureCurrent(accountId,current);
@@ -137,7 +138,7 @@ export async function saveNativeRepeatDays(accountId:string,snapshot:NativeRotat
   if(!isNativeRepeatDays(value))throw new Error('Choose a valid repeat window.');
   const original=snapshot.setting;
   const updatedAt=nextNativeRotationStamp(original?.updatedAt??null);
-  const verified=await requireNativePremium(accountId);
+  const verified=await requireNativePremium(accountId,current);
   await sameSession(verified,accountId,current);
   const table=verified.client.from('user_outfit_rotation_settings');
   const result=original

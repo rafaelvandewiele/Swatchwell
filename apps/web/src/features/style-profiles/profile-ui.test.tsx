@@ -8,7 +8,7 @@ import { presetInput,type StyleProfile } from "./profiles";
 import { profileText } from "./profile-copy";
 import type { ClothingItem } from "@swatchwell/shared";
 const profile:StyleProfile={...presetInput("formal","Office",true),id:"profile-a",user_id:"account"};
-const state={profiles:[profile],selection:null,select:()=>{},profile,loading:false,error:false,reload:()=>{}};
+const state={profiles:[profile],selection:null,select:()=>{},profile,loading:false,error:false,reload:async()=>{}};
 describe("style profile interface",()=>{
  it("shows a separate Premium profile management interface with reusable presets",()=>{
   const html=renderToStaticMarkup(createElement(I18nProvider,{children:createElement(StyleProfilesPage,{accountId:"account"})}));

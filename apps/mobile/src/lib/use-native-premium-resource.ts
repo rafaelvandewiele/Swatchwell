@@ -33,7 +33,7 @@ export function useNativePremiumResource<T>(accountId:string,key:string,loader:L
         scope.snapshot=data;success=true;
         setVisible(previous=>previous.key===scopeKey?{...previous,data,error:false}:previous);
       }catch{
-        if(current()){scope.snapshot=null;setVisible(previous=>previous.key===scopeKey?{...previous,error:true}:previous);}
+        if(current()){scope.snapshot=null;setVisible(previous=>previous.key===scopeKey?{...previous,data:null,error:true}:previous);}
       }finally{
         scope.reading=false;
         if(current()){
@@ -48,7 +48,7 @@ export function useNativePremiumResource<T>(accountId:string,key:string,loader:L
   },[scopeKey,accountId,loader,isCurrentAccount]);
 
   const reload=useCallback(async()=>{const scope=scopeRef.current;if(scope?.key===scopeKey)await scope.load();},[scopeKey]);
-  const view=visible.key===scopeKey?visible:null;
+  const view=visible.key===scopeKey&&isCurrentAccount(accountId)?visible:null;
   useNativeStyleRefresh(accountId,reload,Boolean(view?.loading||view?.busy),tables);
   async function mutate(action:(snapshot:T,current:()=>boolean)=>Promise<string|void>){
     const scope=scopeRef.current,snapshot=view?.data;

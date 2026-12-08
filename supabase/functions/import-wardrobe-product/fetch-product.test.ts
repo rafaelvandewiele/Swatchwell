@@ -152,12 +152,13 @@ describe("real raster size before importing",()=>{
       .mockResolvedValueOnce(response(jpegFixture(40,40))).mockResolvedValueOnce(response(valid.slice(0,200))).mockResolvedValueOnce(response(valid));
     const result=await fetchRetailerProduct(exact,get);
     expect(result.image).toEqual({contentType:"image/jpeg",base64:Buffer.from(valid).toString("base64")});
+    expect(result).toMatchObject({photoStatus:"imported",photoDimensions:{width:1200,height:1800}});
     expect(get.mock.calls.map(x=>new URL(String(x[0])).pathname).slice(1)).toEqual(["/KNJ0432OLV_PACKSHOT_FRONT_01.jpg","/KNJ0432OLV_FOLDED_02.jpg","/KNJ0432OLV_MODEL_FRONT_03.jpg"]);
   });
   it("returns metadata but no image if only tiny or invalid photos are available",async()=>{
     const get=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(markup,{headers:{"content-type":"text/html"}}))
       .mockResolvedValueOnce(response(jpegFixture(32,32))).mockResolvedValueOnce(response(jpegFixture(500,1200))).mockResolvedValueOnce(response(jpegFixture(800,800)));
-    expect((await fetchRetailerProduct(exact,get)).image).toBeNull();
+    expect(await fetchRetailerProduct(exact,get)).toMatchObject({image:null,photoStatus:"quality_rejected"});
     expect(get).toHaveBeenCalledTimes(4);
   });
 });
@@ -258,8 +259,15 @@ describe("Scotch & Soda public gallery enrichment without metadata regression",(
     expect((await fetchRetailerProduct(page,fetcher)).image?.contentType).toBe("image/jpeg");
     expect(fetcher.mock.calls.map(call=>call[0])).toEqual([page.url.href,abs(front)]);
   });
-  it("keeps the existing model fallback if the optional public route is unavailable or unproven",async()=>{
-    const fetcher=vi.fn<typeof fetch>().mockResolvedValueOnce(html(model)).mockResolvedValueOnce(new Response(null,{status:403})).mockResolvedValueOnce(raster());
+  it("preserves metadata but stops photo retrieval after an explicit gallery refusal",async()=>{
+    for(const status of [401,403,429,451]){
+      const denied=vi.fn<typeof fetch>().mockResolvedValueOnce(html(model)).mockResolvedValueOnce(new Response(null,{status}));
+      expect(await fetchRetailerProduct(page,denied)).toMatchObject({name:"Cotton check shirt - Eggnog",image:null,photoStatus:"restricted"});
+      expect(denied.mock.calls.map(call=>call[0])).toEqual([page.url.href,page.url.href+".js"]);
+    }
+  });
+  it("keeps the existing model fallback if the optional public route is absent or unproven",async()=>{
+    const fetcher=vi.fn<typeof fetch>().mockResolvedValueOnce(html(model)).mockResolvedValueOnce(new Response(null,{status:404})).mockResolvedValueOnce(raster());
     expect((await fetchRetailerProduct(page,fetcher)).image?.contentType).toBe("image/jpeg");
     expect(fetcher.mock.calls.map(call=>call[0])).toEqual([page.url.href,page.url.href+".js",abs(model)]);
     const wrong=vi.fn<typeof fetch>().mockResolvedValueOnce(html(model))
@@ -278,3 +286,34 @@ describe("Scotch & Soda public gallery enrichment without metadata regression",(
 
 // Synthetic mocked fixtures only, never production permissions.
 function fetchRetailerProduct(target:Parameters<typeof importWithRights>[0],fetcher:typeof fetch){return importWithRights(target,fetcher,()=>true);}
+
+describe("partial product import results",()=>{
+  it("distinguishes no photo, download failure, refusal, quality rejection and an expired deadline",async()=>{
+    const exact=retailerUrl("https://www.brooklyn.be/products/blue-shirt")!;
+    const markup=(image?:string)=>new Response('<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Blue shirt",image})+'</script>',{headers:{"content-type":"text/html"}});
+    for(const [response,status] of [[new Response(null,{status:404}),"unavailable"],[new Response(null,{status:403}),"restricted"],[new Response(jpegFixture(40,40),{headers:{"content-type":"image/jpeg"}}),"quality_rejected"]] as const){
+      const get=vi.fn<typeof fetch>().mockResolvedValueOnce(markup("/opaque.jpg")).mockResolvedValueOnce(response);
+      expect(await fetchRetailerProduct(exact,get)).toMatchObject({image:null,photoStatus:status});
+    }
+    const empty=vi.fn<typeof fetch>().mockResolvedValueOnce(markup());
+    expect(await fetchRetailerProduct(exact,empty)).toMatchObject({image:null,photoStatus:"not_found"});
+    const aborted=new AbortController();
+    const timeout=vi.fn<typeof fetch>().mockImplementationOnce(async()=>{aborted.abort();return markup("/opaque.jpg");});
+    expect(await importWithRights(exact,timeout,()=>true,{signal:aborted.signal})).toMatchObject({image:null,photoStatus:"timed_out"});
+    expect(timeout).toHaveBeenCalledTimes(1);
+  });
+  it("rejects opaque cross-product redirects and content-changing queries, but permits same-file sizing",async()=>{
+    const exact=retailerUrl("https://www.brooklyn.be/products/blue-shirt")!;
+    const markup='<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Blue shirt",image:["/opaque-a.jpg","/opaque-b.jpg"]})+'</script>';
+    const html=()=>new Response(markup,{headers:{"content-type":"text/html"}});
+    const photo=()=>new Response(jpegFixture(1200,1800),{headers:{"content-type":"image/jpeg"}});
+    for(const location of ["/other-article.jpg","/opaque-a.jpg?variant=red"]){
+      const get=vi.fn<typeof fetch>().mockResolvedValueOnce(html()).mockResolvedValueOnce(new Response(null,{status:302,headers:{location}})).mockResolvedValueOnce(photo()).mockResolvedValueOnce(photo());
+      expect(await fetchRetailerProduct(exact,get)).toMatchObject({photoStatus:"imported"});
+      expect(get.mock.calls.map(call=>new URL(String(call[0])).pathname)).toEqual(["/products/blue-shirt","/opaque-a.jpg",new URL(location,exact.url).pathname,"/opaque-b.jpg"]);
+    }
+    const same=vi.fn<typeof fetch>().mockResolvedValueOnce(html()).mockResolvedValueOnce(new Response(null,{status:302,headers:{location:"/opaque-a.jpg?width=1800"}})).mockResolvedValueOnce(photo());
+    expect(await fetchRetailerProduct(exact,same)).toMatchObject({photoStatus:"imported"});
+    expect(same).toHaveBeenCalledTimes(3);
+  });
+});

@@ -1,6 +1,6 @@
 import {requireNativePremium} from './native-premium';
 import {normalizeNativeWardrobe,type NativeGarment} from './native-style-data';
-import {loadNativeWardrobePhotos} from './wardrobe-photos';
+import {loadNativePremiumPhotos} from './native-premium-data';
 import {isNativeWearId,readNativeWearMutationResult,readNativeWearPage,readNativeWearRevisionResult,sortNativeWearRows,validateNativeWearCommand,
   type NativeWearCommand,type NativeWearKind,type NativeWearPage,type NativeWearResult,type NativeWearSnapshot} from './native-wear-model';
 export type {NativeWearCommand,NativeWearResult,NativeWearSnapshot} from './native-wear-model';
@@ -17,7 +17,8 @@ function readWardrobe(value:unknown,accountId:string):NativeGarment[]{
 }
 async function invoke(verified:Verified,accountId:string,body:Record<string,unknown>,current:()=>boolean){
   ensureCurrent(accountId,current);
-  const {data:{session},error}=await verified.client.auth.getSession();
+  if(verified.accountId!==accountId||!verified.plan.premium)throw new Error('Account changed.');
+  const {data:{session},error}=await verified.auth.getSession();
   ensureCurrent(accountId,current);
   if(error||session?.user.id!==accountId||!session.user.email_confirmed_at||!session.access_token)throw new Error('Account changed.');
   const payload={...body,expectedUserId:accountId};
@@ -28,7 +29,7 @@ async function invoke(verified:Verified,accountId:string,body:Record<string,unkn
   }
   if(bytes>24576)throw new Error('The wear change is too large to send.');
   const result=await verified.client.functions.invoke('wear-history-mutate',{
-    body:payload,headers:{Authorization:'Bearer '+session.access_token},
+    body:payload,headers:{Authorization:'Bearer '+verified.token},
   });
   ensureCurrent(accountId,current);
   return result;
@@ -67,7 +68,7 @@ export async function loadNativeOutfitWear(verified:Verified,accountId:string,cu
 }
 export async function loadNativeWear(accountId:string,current:()=>boolean):Promise<NativeWearSnapshot>{
   ensureCurrent(accountId,current);
-  const verified=await requireNativePremium(accountId);
+  const verified=await requireNativePremium(accountId,current);
   ensureCurrent(accountId,current);
   let active=true;
   const reading=()=>active&&current();
@@ -81,9 +82,9 @@ export async function loadNativeWear(accountId:string,current:()=>boolean):Promi
     if(style.error)throw style.error;
     if(outfits.revision!==garments.revision)throw new Error('Wear history changed. Reload the complete history.');
     const wardrobe=readWardrobe(style.data,accountId);
-    const photos=await loadNativeWardrobePhotos(accountId,wardrobe.map(garment=>({id:garment.item.id,imageKey:garment.imageKey})));
+    const photos=await loadNativePremiumPhotos(verified.client,accountId,wardrobe.map(garment=>({id:garment.item.id,imageKey:garment.imageKey})),reading);
     ensureCurrent(accountId,reading);
-    const finalVerified=await requireNativePremium(accountId);
+    const finalVerified=await requireNativePremium(accountId,reading);
     ensureCurrent(accountId,reading);
     const final=await invoke(finalVerified,accountId,{action:'revision'},reading);
     if(final.error)throw final.error;
@@ -109,7 +110,7 @@ export async function mutateNativeWear(accountId:string,snapshot:NativeWearSnaps
   ensureCurrent(accountId,current);
   if(snapshot.accountId!==accountId)throw new Error('Account changed.');
   const accepted=validateNativeWearCommand(snapshot,command);
-  const verified=await requireNativePremium(accountId);
+  const verified=await requireNativePremium(accountId,current);
   ensureCurrent(accountId,current);
   if(accepted.action==='outfit_add'||accepted.action==='manual_add'){
     // The Edge protocol owns history atomically, but does not check wardrobe
@@ -128,7 +129,7 @@ export async function mutateNativeWear(accountId:string,snapshot:NativeWearSnaps
     if(!refusal)throw result.error;
     confirmed=refusal;
   }else confirmed=readNativeWearMutationResult(result.data,snapshot.revision,entryId);
-  await requireNativePremium(accountId);
+  await requireNativePremium(accountId,current);
   ensureCurrent(accountId,current);
   return confirmed;
 }

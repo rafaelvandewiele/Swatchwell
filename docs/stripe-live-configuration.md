@@ -66,3 +66,6 @@ Before live rollout: (1) verify actual local concurrency and grants, (2) run iso
 ## Recorded additive production step
 
 Migration `20261208124942_billing_operation_guard.sql` has been applied and verified on production. It is the same SQL previously tested in the disposable stack. The current candidate uses that committed migration rather than creating a duplicate review migration. Existing paid access and the billing endpoint versions remain unchanged. The new integrated local handler test uses synthetic provider responses only; a genuine sandbox test needs the operator-approved sandbox catalogue and separate credentials. Coordinate all six billing endpoint deployments and the new deletion wording; do not activate the old automatic dunning worker or overlap old unguarded writers with confirmed deletion.
+
+## Current live read-only check — 8 December
+The active subscription count, EUR 2.99 monthly legacy price, local Premium projection, default portal options and enabled webhook match the previous audit. pg_cron is absent; verify external scheduling and final retry/cancellation behavior rather than claiming automatic reminder delivery. The portal's terms and privacy URLs remain unset pending approved legal content. No provider settings were changed.

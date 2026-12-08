@@ -1,13 +1,11 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {SHORTLIST_LIMIT,shortlistValues,type ShoppingItem} from '@swatchwell/outfit-engine';
-vi.mock('./native-premium',()=>({requireNativePremium:vi.fn()}));
-vi.mock('./wardrobe-photos',()=>({loadNativeWardrobePhotos:vi.fn()}));
-import {requireNativePremium} from './native-premium';
-import {loadNativeWardrobePhotos} from './wardrobe-photos';
+vi.mock('./native-premium-data',()=>({requireNativePremiumData:vi.fn(),loadNativePremiumPhotos:vi.fn()}));
+import {requireNativePremiumData,loadNativePremiumPhotos} from './native-premium-data';
 import {deleteNativeShopping,loadNativeShopping,saveNativeShopping} from './native-shopping-store';
 
 type Result={data:unknown;error:Error|null;count?:number|null};
-const verify=vi.mocked(requireNativePremium),photos=vi.mocked(loadNativeWardrobePhotos);
+const verify=vi.mocked(requireNativePremiumData),photos=vi.mocked(loadNativePremiumPhotos);
 const accountId='account-a';
 const item:ShoppingItem={name:'Oxford',category:'shirt',color:'#20334a',extraColors:['#ffffff'],pattern:'striped',brand:'Example',priceCents:12500};
 const row={id:'candidate',user_id:accountId,...shortlistValues(item),updated_at:'2026-12-07T12:00:00.123456+00:00'};
@@ -33,7 +31,7 @@ function fixture(){
     if(table==='user_style_data')return style;
     throw new Error('Unexpected table');
   })};
-  const verified={client,plan:{role:'user',premium:true},token:'test-token'} as unknown as Awaited<ReturnType<typeof requireNativePremium>>;
+  const verified={client,plan:{role:'user',premium:true},token:'test-token'} as unknown as Awaited<ReturnType<typeof requireNativePremiumData>>;
   verify.mockResolvedValue(verified);photos.mockResolvedValue({piece:'signed-owned-photo'});
   return {client,shortlist,style,results,verified};
 }
@@ -51,8 +49,8 @@ describe('native shopping account boundary',()=>{
     expect(source.shortlist.order.mock.calls).toEqual([['updated_at',{ascending:false}],['id',{ascending:true}]]);
     expect(source.shortlist.limit).toHaveBeenCalledWith(SHORTLIST_LIMIT);
     expect(source.style.eq).toHaveBeenCalledExactlyOnceWith('user_id',accountId);
-    expect(photos).toHaveBeenCalledExactlyOnceWith(accountId,[{id:'piece',imageKey:'piece'}]);
-    expect(verify.mock.calls).toEqual([[accountId],[accountId]]);
+    expect(photos).toHaveBeenCalledExactlyOnceWith(source.client,accountId,[{id:'piece',imageKey:'piece'}],current);
+    expect(verify.mock.calls).toEqual([[accountId,current],[accountId,current]]);
   });
   it('allows an over-limit saved list to be read and managed instead of rejecting the whole account',async()=>{
     const source=fixture();
@@ -72,7 +70,7 @@ describe('native shopping account boundary',()=>{
     expect(result.wardrobe[0]).toMatchObject({brand:'Example',imageKey:'piece',item:{id:'piece',name:'Striped trousers',category:'pants',
       pattern:'striped',color:'#ffffff',extraColors:['#111111','#222222','#333333','#444444','#555555']}});
     expect(raw).toEqual(before);
-    expect(photos).toHaveBeenCalledExactlyOnceWith(accountId,[{id:'piece',imageKey:'piece'}]);
+    expect(photos).toHaveBeenCalledExactlyOnceWith(source.client,accountId,[{id:'piece',imageKey:'piece'}],current);
     expect(result.photos).toEqual({piece:'signed-owned-photo'});
   });
   it('distinguishes no wardrobe from failed, malformed or foreign account data',async()=>{
@@ -86,7 +84,7 @@ describe('native shopping account boundary',()=>{
     await expect(loadNativeShopping(accountId,current)).rejects.toThrow('Wardrobe unavailable');
     source.results.style={data:null,error:null};
     expect(await loadNativeShopping(accountId,current)).toMatchObject({wardrobe:[]});
-    expect(photos).toHaveBeenCalledExactlyOnceWith(accountId,[]);
+    expect(photos).toHaveBeenCalledExactlyOnceWith(source.client,accountId,[],current);
   });
   it('rejects an incomplete or failed shortlist without exposing a partial list',async()=>{
     const source=fixture();
@@ -189,5 +187,15 @@ describe('native shopping account boundary',()=>{
     await expect(deleteNativeShopping(accountId,original,()=>false)).rejects.toThrow('Account changed');
     expect(verify).not.toHaveBeenCalled();
     expect(source.client.from).not.toHaveBeenCalled();
+  });
+  it('does not confirm a write or replay it if access changes after the server acknowledgement',async()=>{
+    const source=fixture();
+    verify.mockResolvedValueOnce(source.verified).mockRejectedValueOnce(new Error('Revoked'));
+    await expect(saveNativeShopping(accountId,item,null,current)).rejects.toThrow('Revoked');
+    expect(source.shortlist.insert).toHaveBeenCalledTimes(1);
+    expect(source.shortlist.update).not.toHaveBeenCalled();
+    verify.mockResolvedValueOnce(source.verified).mockRejectedValueOnce(new Error('Revoked'));
+    await expect(deleteNativeShopping(accountId,original,current)).rejects.toThrow('Revoked');
+    expect(source.shortlist.delete).toHaveBeenCalledTimes(1);
   });
 });
