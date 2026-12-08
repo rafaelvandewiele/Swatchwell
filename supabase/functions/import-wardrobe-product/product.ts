@@ -1,6 +1,6 @@
 // Pure product parsing and URL policy. Never execute scripts from retailer pages.
 import { retailers as shops } from "./retailers.ts";
-import { isProductVariantParameter, productLinkRelation, selectStructuredProduct, jbcProductCode, jbcSelectedArticle, hasMeaningfulProductVariant } from "./product-evidence.ts";
+import { isProductVariantParameter, productLinkRelation, selectStructuredProduct, jbcProductCode, jbcSelectedArticle, hasMeaningfulProductVariant, olympArticleIdentity, eternaArticle, seidenstickerProductPath } from "./product-evidence.ts";
 import { classifyPhoto } from "./image-view.ts";
 import { MIN_PHOTO_SHORT_SIDE, MIN_PHOTO_LONG_SIDE } from "./image-quality.ts";
 
@@ -263,6 +263,12 @@ function isNonClothing(name: string, category?: string): boolean {
 function productDetailPath(page: URL): boolean {
   const shop = retailerUrl(page.href)?.retailer;
   const path = page.pathname;
+  if (shop === "olymp") return !!olympArticleIdentity(page);
+  if (shop === "eterna") return !!eternaArticle(page);
+  if (shop === "seidensticker") return seidenstickerProductPath(page);
+  if (shop === "gant") return /^\/[a-z]{2}-[a-z]{2}\/p\/[a-z0-9-]{3,180}\/\d{6,10}-\d{2,5}\/?$/i.test(path);
+  if (shop === "superdry") return /^\/[a-z]{2}-[a-z]{2}\/[a-z0-9-]+\/[a-z0-9-]+\/[a-z0-9-]{3,180}-\d{5,9}\.html$/i.test(path);
+  if (shop === "lesdeux") return /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?products\/[a-z0-9][a-z0-9-]{1,180}\/?$/i.test(path);
   if (shop === "as") return !!asosProductId(page);
   if (shop === "jbc") return !!jbcProductCode(page);
   if (shop === "cks") return /-\d{6}[a-z]{3}\.html$/i.test(path);
@@ -315,7 +321,8 @@ function candidateIdentity(value: string, page: URL): string | null {
     return (retailer==="jbc"?jbcPhotoAsset(allowed.url,page)?.href:
       retailer==="as"?asosPhotoAsset(allowed.url,page)?.href:
       retailer==="brooklyn"?brooklynPhotoSource(allowed.url,page)?.href:
-      retailer==="pmelegend"?pmePhotoAsset(allowed.url,page)?.key:undefined) ?? imageIdentity(allowed.url);
+      retailer==="pmelegend"?pmePhotoAsset(allowed.url,page)?.key:
+      retailer==="lesdeux"?lesDeuxShopifySource(allowed.url)?.href:undefined) ?? imageIdentity(allowed.url);
   } catch { return null; }
 }
 const photoUrlFields = ["contentUrl","src","url","imageUrl","image_url","originalSrc","original_src"] as const;
@@ -508,7 +515,25 @@ function uniqloOriginal(url:URL,article:string|undefined,colour:string|undefined
 // parameter. Recover only the very same observed file when its sole extra
 // transformation is a numeric width OR height. Never remove a crop, format,
 // signature, variant selector or another unknown query parameter.
+// Les Deux publishes a small centre-cropped Shopify image. Recover only the
+// identical tenant, filename and version, never a different colour or view.
+function lesDeuxShopifySource(url:URL):URL|null{
+  if(url.hostname!=="cdn.shopify.com"||url.protocol!=="https:"||url.port||url.username||url.password||url.hash||
+    !/^\/s\/files\/1\/2987\/0758\/files\/\d{6,12}_\d{5,10}_\d{2,5}-[a-z0-9-]{1,80}_[a-z0-9_-]{1,40}\.(?:webp|jpe?g|png)$/i.test(url.pathname))return null;
+  const keys=[...url.searchParams.keys()];
+  if(keys.some(key=>!["v","width","height","crop"].includes(key)||url.searchParams.getAll(key).length!==1))return null;
+  if(!/^\d{1,16}$/.test(url.searchParams.get("v")??""))return null;
+  for(const key of ["width","height"])if(url.searchParams.has(key)&&(!/^\d{1,4}$/.test(url.searchParams.get(key)??"")||Number(url.searchParams.get(key))<1||Number(url.searchParams.get(key))>5760))return null;
+  if(url.searchParams.has("crop")&&(url.searchParams.get("crop")!=="center"||!url.searchParams.has("width")||!url.searchParams.has("height")))return null;
+  const original=new URL(url.href);
+  for(const key of ["width","height","crop"])original.searchParams.delete(key);
+  return original;
+}
 function shopifyPhotoSource(url:URL,retailer:string):URL|null{
+  if(retailer==="lesdeux"){
+    const original=lesDeuxShopifySource(url);
+    if(original&&retailerUrl(original.href,retailer,true))return original;
+  }
   const path=url.hostname==="cdn.shopify.com"
     ? /^\/s\/files\/(?:\d+\/){3,4}(?:files|products)\/[^/]+\.(?:jpe?g|png|webp)$/i.test(url.pathname)
     : (shops[retailer]?.shopify||retailer==="scotchsoda")&&shops[retailer]?.pages.includes(url.hostname)&&/^\/cdn\/shop\/(?:files|products)\/[^/]+\.(?:jpe?g|png|webp)$/i.test(url.pathname);
@@ -1251,11 +1276,13 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   // A list or an unrelated product is not proof of this page's garment.
   if (!product && candidates.length && !skuFallback && !exactOgProduct && !asicsFallback) return null;
   const trustMicro = candidates.length === 0 || !!product;
-  const newlyRecognised=["as","jbc","cks","veritas","ca","asadventure"].includes(shopId??"")||
+  const strictCanonicalFallback=["olymp","eterna","seidensticker","gant","superdry","lesdeux","stateofart"].includes(shopId??"");
+  const newlyRecognised=strictCanonicalFallback||["as","jbc","cks","veritas","ca","asadventure"].includes(shopId??"")||
     (shopId==="selected"&&!!selectedProductKey(page))||((shopId==="vila"||shopId==="pieces")&&legacyBestsellerPdp(page));
   const pathProduct = productDetailPath(page) && !!inferCategory(ogTitle) && images.some(Boolean) &&
     (!newlyRecognised||productLinkRelation([meta.get("og:url")],page,ignoreParameter)==="exact");
-  const isProduct = !!product || ogProduct || (trustMicro && productScopes === 1 && (micro.has("name") || !!ogTitle)) || pathProduct || !!skuFallback || !!asicsFallback;
+  const unstructuredProduct=ogProduct||(trustMicro&&productScopes===1&&(micro.has("name")||!!ogTitle));
+  const isProduct = !!product || (unstructuredProduct&&(!strictCanonicalFallback||pathProduct)) || pathProduct || !!skuFallback || !!asicsFallback;
   if (!isProduct) return null;
   // If the HTML exceeded the existing byte cap, accept only explicit product
   // identity from complete metadata within the bounded prefix.

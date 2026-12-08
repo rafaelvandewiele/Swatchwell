@@ -108,3 +108,7 @@ Recover the same published article/colour original for the exact JBC ImageKit SE
 ### SELECTED and legacy Bestseller URLs
 
 Support the observed SELECTED `/p/<slug>/<article>_<colour>_<variant>` route and restrict its `checkout.selected.com` image host to the public product-image DIS path, numeric size and observed fit/strip parameters. Never accept checkout/account paths, unknown transforms, other colours or other views on redirect. Only exact published gallery URLs are eligible; numbered views are not assumed to be studio photos. VILA and PIECES legacy exact `.html` paths require matching `og:url` for metadata fallback. See the [retailer QA ledger](retailer-qa-ledger.md) for source evidence and limitations.
+
+### Additional storefront routes
+
+Recognise the observed State of Art Belgian Shopify product paths and the OLYMP locale/article path aliases. Normalise ETERNA's redundant article/colour/collar-size parameter only when the article matches, and the scoped Seidensticker navigation context. Require exact canonical product evidence for unstructured fallback on the seven newly reviewed retailers. Recover Les Deux's exact original from its observed Shopify centre-crop URL; do not infer alternate photos, relax raster/byte limits or retry access denials. See QA ledger for source observations and unverified live results.

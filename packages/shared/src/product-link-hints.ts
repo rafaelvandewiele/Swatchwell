@@ -16,7 +16,7 @@ const shopify:Readonly<Record<string,string>> = {
   "armedangels.com":"ARMEDANGELS", "colorfulstandard.com":"Colorful Standard",
   "portugueseflannel.com":"Portuguese Flannel", "amiparis.com":"AMI Paris",
   "danjohn.com":"Dan John", "bellerose.com":"Bellerose", "arte-antwerp.com":"Arte Antwerp",
-  "lesdeux.com":"Les Deux", "zeb.be":""
+  "lesdeux.com":"Les Deux", "stateofart.com":"State of Art", "stateofart.be":"State of Art", "zeb.be":""
 };
 const categories:readonly [RegExp,ProductLinkHints["category"]][]=[
   [/\b(?:polo(?: shirts?)?|poloshirts?|polos?)\b/i,"Polo shirts"],

@@ -129,3 +129,81 @@ describe("SELECTED and legacy Bestseller product routes",()=>{
     expect(parseProduct(html.replace(url,new URL(url).origin+"/wrong"),new URL(url))).toBeNull();
   });
 });
+
+
+describe("Additional observed Belgian and European product routes",()=>{
+  const eterna="https://www.eterna.de/eterna-1863-luxury-shirt-modern-fit-hemd-weiss-einfarbig-8217x65920";
+  const seiden="https://www.seidensticker.com/eu/en/regular-business-shirt-structure-white-21128-2650";
+  const olympLong="https://www.olymp.com/be_nl/Overhemd/OLYMP-Luxor/Comfort-Fit/Button-down/Lichtblauw/p/11802410";
+  const olympShort="https://www.olymp.com/be_nl/Comfort-Fit/Lichtblauw/p/11802410";
+  const state="https://www.stateofart.be/products/essentials-strijkvrij-overhemd-91200-1100?variant=58309116297603";
+  const les="https://lesdeux.com/products/garment-dyed-shirt-black";
+  const cropped="https://cdn.shopify.com/s/files/1/2987/0758/files/23495091_1002735_100-Black_1437.webp?crop=center&height=515&v=1792571618&width=400";
+  const source="https://cdn.shopify.com/s/files/1/2987/0758/files/23495091_1002735_100-Black_1437.webp?v=1792571618";
+  it("strips ETERNA size only when the exact article and colour agree",()=>{
+    for(const normalize of [serverNormalize,clientNormalize]){
+      expect(normalize(eterna+"?number=8217.X659.20-39")).toBe(eterna);
+      expect(normalize(eterna+"?number=8217.X659.21-39")).toBeNull();
+      expect(normalize(eterna+"?number=8217.X659.20-39&number=8217.X659.20-40")).toBeNull();
+      expect(normalize("https://example.com/eterna-shirt-8217x65920?number=8217.X659.20-39")).toBeNull();
+    }
+    expect(productLinkRelation([eterna],new URL(eterna+"?number=8217.X659.20-39"))).toBe("exact");
+    expect(productLinkRelation([eterna],new URL(eterna+"?number=8217.X659.21-39"))).not.toBe("exact");
+  });
+  it("accepts only scoped Seidensticker merchandising context",()=>{
+    const context="?emcs0=1&emcs1=Produktdetailseite&emcs2=60.134541&emcs3=60.527411&page=2&refUid=damen-bekleidung-strick";
+    for(const normalize of [serverNormalize,clientNormalize]){
+      expect(normalize(seiden+context)).toBe(seiden);
+      expect(normalize(seiden+context+"&variant=123")).toBe(seiden+"?variant=123");
+      for(const suffix of ["?emcs1=secret","?page=2&page=3","?refUid=https%3A%2F%2Fexample.com","?unknown=1"])
+        expect(normalize(seiden+suffix)).toBeNull();
+    }
+    expect(productLinkRelation([seiden],new URL(seiden+context))).toBe("exact");
+  });
+  it("recognises exact OLYMP article aliases without crossing locale or article",()=>{
+    expect(productLinkRelation([olympLong],new URL(olympShort))).toBe("exact");
+    expect(sameProductSourceUrl(olympLong,olympShort)).toBe(true);
+    for(const other of [olympShort.replace("11802410","11802411"),olympShort.replace("be_nl","be_en"),olympShort+"?color=red"]){
+      expect(productLinkRelation([olympLong],new URL(other))).not.toBe("exact");
+      expect(sameProductSourceUrl(olympLong,other)).toBe(false);
+    }
+  });
+  it.each([
+    olympShort,eterna,seiden,
+    "https://www.gant.be/nl-be/p/hemd-van-dobbyweefsel-met-krijtstrepen-eggshell/3263042-113",
+    "https://www.superdry.be/be-nl/heren/hemden/katoenen-lumberjack-overhemd-met-lange-mouwen-277859.html",
+    les
+  ])("recognises matching product Open Graph evidence for %s",url=>{
+    const make=(canonical:string)=>'<meta property="og:url" content="'+canonical+'"><meta property="og:type" content="product"><meta property="og:title" content="Blue shirt"><meta property="og:image" content="/fixture-front.jpg">';
+    expect(parseProduct(make(url),new URL(url))?.imageUrls).toEqual([new URL("/fixture-front.jpg",url).href]);
+    expect(parseProduct(make(new URL(url).origin+"/wrong"),new URL(url))).toBeNull();
+    expect(parseProduct(make(new URL(url).origin+"/collections/shirts"),new URL(new URL(url).origin+"/collections/shirts"))).toBeNull();
+  });
+  it("imports State of Art's exact selected Shopify variant on the Belgian storefront",async()=>{
+    const white="https://www.stateofart.be/cdn/shop/files/91200-1100.jpg?v=1782136869";
+    const blue="https://www.stateofart.be/cdn/shop/files/91200-5900.jpg?v=1782136869";
+    const body={id:123,handle:"essentials-strijkvrij-overhemd-91200-1100",title:"White shirt",vendor:"State of Art",type:"Shirt",
+      options:[{name:"Color",position:1,values:["White","Blue"]}],
+      variants:[{id:58309116297603,options:["White"],featured_image:{src:white}},{id:58309116297604,options:["Blue"],featured_image:{src:blue}}],
+      featured_image:blue,images:[white,blue]};
+    expect(retailerUrl(state)?.retailer).toBe("stateofart");
+    const endpoint=state.split("?")[0]+".js";
+    const get=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(JSON.stringify(body),{headers:{"content-type":"application/json"}})).mockResolvedValueOnce(image());
+    expect(await fetchRetailerProduct(retailerUrl(state)!,get,userDirectedRetailerAccess)).toMatchObject({photoStatus:"imported",category:"Shirts",colors:["#FFFFFF"]});
+    expect(get.mock.calls.map(call=>String(call[0]))).toEqual([endpoint,white]);
+    const refused=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null,{status:403}));
+    await expect(fetchRetailerProduct(retailerUrl(state)!,refused,userDirectedRetailerAccess)).rejects.toThrow();
+    expect(refused).toHaveBeenCalledTimes(1);
+  });
+  it("recovers only Les Deux's exact published source from its small centre crop",async()=>{
+    const htmlFor=(url:string)=>jsonld({"@type":"Product",name:"Garment dyed shirt",url:les,color:"Black",image:url});
+    expect(parseProduct(htmlFor(cropped),new URL(les))?.imageUrls).toEqual([source]);
+    expect(parseProduct(htmlFor(cropped.replace("crop=center","crop=region")),new URL(les))?.imageUrls).toEqual([]);
+    expect(parseProduct(htmlFor(cropped.replace("/2987/","/2988/")),new URL(les))?.imageUrls).toEqual([]);
+    expect(isProductPhotoResponse(new URL(source.replace("100-Black","200-Blue")),new URL(les),new URL(source))).toBe(false);
+    expect(isProductPhotoResponse(new URL(source.replace("1792571618","1792571619")),new URL(les),new URL(source))).toBe(false);
+    const get=vi.fn<typeof fetch>().mockResolvedValueOnce(markup(htmlFor(cropped))).mockResolvedValueOnce(image());
+    expect(await fetchRetailerProduct(retailerUrl(les)!,get,userDirectedRetailerAccess)).toMatchObject({photoStatus:"imported",category:"Shirts"});
+    expect(get.mock.calls.map(call=>String(call[0]))).toEqual([les,source]);
+  });
+});
