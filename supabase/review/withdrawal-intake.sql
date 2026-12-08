@@ -16,7 +16,11 @@ create table public.withdrawal_requests (
   -- Keep this snapshot with the declaration; never regenerate it on retry.
   receipt_body text check(receipt_body is null or octet_length(receipt_body)<=8192),
   review_status text not null default 'pending' check(review_status in ('pending','reviewed','resolved')),
-  reviewed_at timestamptz
+  reviewed_at timestamptz,
+  resolved_at timestamptz,
+  check((review_status='pending' and reviewed_at is null and resolved_at is null) or
+    (review_status='reviewed' and reviewed_at is not null and resolved_at is null) or
+    (review_status='resolved' and reviewed_at is not null and resolved_at is not null and resolved_at>=reviewed_at))
 );
 alter table public.withdrawal_requests enable row level security;
 revoke all on public.withdrawal_requests from public, anon, authenticated;
@@ -141,3 +145,75 @@ returns jsonb language sql security invoker set search_path='' as $$
 $$;
 revoke all on function public.withdrawal_queue_health() from public,anon,authenticated;
 grant execute on function public.withdrawal_queue_health() to service_role;
+
+-- Review actions are intentionally separate from acknowledgement delivery.
+-- A recorded action never cancels a contract, deletes an account or refunds a
+-- payment. Only a verified administrator can list/transition cases.
+create table public.withdrawal_review_events (
+  id bigint generated always as identity primary key,
+  withdrawal_id uuid not null references public.withdrawal_requests(id) on delete cascade,
+  actor_id uuid not null,
+  changed_at timestamptz not null default clock_timestamp(),
+  from_status text not null,
+  to_status text not null,
+  manual_resolution_confirmed boolean not null,
+  check((from_status='pending' and to_status='reviewed' and not manual_resolution_confirmed)
+     or (from_status='reviewed' and to_status='resolved' and manual_resolution_confirmed))
+);
+alter table public.withdrawal_review_events enable row level security;
+revoke all on public.withdrawal_review_events from public,anon,authenticated,service_role;
+grant select on public.withdrawal_review_events to service_role;
+create index withdrawal_review_events_request_idx on public.withdrawal_review_events(withdrawal_id,changed_at,id);
+create index withdrawal_open_review_idx on public.withdrawal_requests(submitted_at,id) where review_status<>'resolved';
+
+-- SECURITY DEFINER is necessary to read the private intake table while
+-- preserving zero direct authenticated table permissions. No dynamic SQL.
+-- is_admin() must be the verified-email/allowlist implementation.
+create function public.admin_withdrawal_queue(p_actor uuid,p_after_at timestamptz default null,p_after_id uuid default null)
+returns table(id uuid,submitted_at timestamptz,language text,consumer_name text,contract_reference text,
+  acknowledgement_email text,receipt_status text,review_status text,reviewed_at timestamptz)
+language plpgsql security definer set search_path='' as $$
+begin
+  if auth.uid() is null or auth.uid() is distinct from p_actor or not public.is_admin() then
+    raise exception 'administrator access required' using errcode='42501';
+  end if;
+  if (p_after_at is null)<>(p_after_id is null) then
+    raise exception 'invalid queue cursor' using errcode='22023';
+  end if;
+  return query select r.id,r.submitted_at,r.language,r.consumer_name,r.contract_reference,r.acknowledgement_email,
+    r.receipt_status,r.review_status,r.reviewed_at
+  from public.withdrawal_requests r
+  where r.review_status<>'resolved' and (p_after_at is null or (r.submitted_at,r.id)>(p_after_at,p_after_id))
+  order by r.submitted_at,r.id limit 51;
+end;$$;
+revoke all on function public.admin_withdrawal_queue(uuid,timestamptz,uuid) from public,anon,authenticated,service_role;
+grant execute on function public.admin_withdrawal_queue(uuid,timestamptz,uuid) to authenticated;
+
+create function public.admin_withdrawal_transition(p_actor uuid,p_id uuid,p_expected_status text,p_next_status text,p_resolution_confirmed boolean)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare r public.withdrawal_requests%rowtype; stamp timestamptz;
+begin
+  if auth.uid() is null or auth.uid() is distinct from p_actor or not public.is_admin() then
+    raise exception 'administrator access required' using errcode='42501';
+  end if;
+  if p_id is null or p_expected_status is null or p_next_status is null or p_resolution_confirmed is null
+    or not ((p_expected_status='pending' and p_next_status='reviewed' and not p_resolution_confirmed)
+      or (p_expected_status='reviewed' and p_next_status='resolved' and p_resolution_confirmed)) then
+    raise exception 'invalid review transition' using errcode='22023';
+  end if;
+  select * into r from public.withdrawal_requests where id=p_id for update;
+  if not found or r.review_status is distinct from p_expected_status then
+    return jsonb_build_object('status','conflict');
+  end if;
+  if not public.is_admin() then raise exception 'administrator access required' using errcode='42501';end if;
+  stamp:=greatest(clock_timestamp(),coalesce(r.reviewed_at,r.submitted_at));
+  update public.withdrawal_requests set review_status=p_next_status,
+    reviewed_at=case when p_next_status='reviewed' then stamp else reviewed_at end,
+    resolved_at=case when p_next_status='resolved' then stamp else null end
+  where id=p_id;
+  insert into public.withdrawal_review_events(withdrawal_id,actor_id,changed_at,from_status,to_status,manual_resolution_confirmed)
+  values(p_id,p_actor,stamp,p_expected_status,p_next_status,p_resolution_confirmed);
+  return jsonb_build_object('status','updated','id',p_id,'review_status',p_next_status);
+end;$$;
+revoke all on function public.admin_withdrawal_transition(uuid,uuid,text,text,boolean) from public,anon,authenticated,service_role;
+grant execute on function public.admin_withdrawal_transition(uuid,uuid,text,text,boolean) to authenticated;

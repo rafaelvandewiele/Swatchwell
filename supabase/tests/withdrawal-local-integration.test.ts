@@ -123,4 +123,58 @@ describe.skipIf(!enabled)("local withdrawal intake and receipt concurrency",()=>
     expect((await admin.from("withdrawal_requests").update({submitted_at:new Date(Date.now()-61*60000).toISOString()}).eq("id",declarations[accepted].id)).error).toBeNull();
     expect(await record(writer,declarations[denied])).toMatchObject({status:"recorded"});
   },90000);
+  it("permits only verified administrators to read or transition cases and records a single audited transition under contention",async()=>{
+    const {admin,anonymous,user,writer}=clients();
+    const adminEmail="withdrawal-admin-fixture@example.invalid",password="LocalOnly-"+crypto.randomUUID()+"!";
+    const created=await admin.auth.admin.createUser({email:adminEmail,password,email_confirm:true});
+    expect(created.error).toBeNull();const actor=created.data.user!.id;
+    const url=process.env.SWATCHWELL_LOCAL_URL!,key=process.env.SWATCHWELL_LOCAL_ANON_KEY!;
+    const reviewer=createClient(url,key,options),reviewer2=createClient(url,key,options);
+    expect((await reviewer.auth.signInWithPassword({email:adminEmail,password})).error).toBeNull();
+    expect((await reviewer2.auth.signInWithPassword({email:adminEmail,password})).error).toBeNull();
+    expect((await reviewer.rpc("is_admin")).data).toBe(true);
+    const ordinaryEmail="withdrawal-ordinary-"+crypto.randomUUID()+"@example.invalid";
+    const ordinary=await admin.auth.admin.createUser({email:ordinaryEmail,password,email_confirm:true});
+    expect(ordinary.error).toBeNull();
+    expect((await user.auth.signInWithPassword({email:ordinaryEmail,password})).error).toBeNull();
+    const declaration=fixture(),original=await record(writer,declaration);
+    const queueArgs={p_actor:actor,p_after_at:null,p_after_id:null};
+    const reviewArgs={p_actor:actor,p_id:declaration.id,p_expected_status:"pending",p_next_status:"reviewed",p_resolution_confirmed:false};
+    for(const client of [anonymous,user,admin]){
+      expect((await client.rpc("admin_withdrawal_queue",queueArgs)).error).not.toBeNull();
+      expect((await client.rpc("admin_withdrawal_transition",reviewArgs)).error).not.toBeNull();
+    }
+    expect((await user.rpc("admin_withdrawal_queue",{...queueArgs,p_actor:ordinary.data.user!.id})).error).not.toBeNull();
+    expect((await reviewer.rpc("admin_withdrawal_queue",{...queueArgs,p_actor:ordinary.data.user!.id})).error).not.toBeNull();
+    for(const client of [anonymous,user,reviewer]){
+      expect((await client.from("withdrawal_requests").select("id")).error).not.toBeNull();
+      expect((await client.from("withdrawal_review_events").select("id")).error).not.toBeNull();
+    }
+    const queue=await reviewer.rpc("admin_withdrawal_queue",queueArgs);
+    expect(queue.error).toBeNull();
+    const row=queue.data.find((r:{id:string})=>r.id===declaration.id);
+    expect(row).toMatchObject({id:declaration.id,review_status:"pending",receipt_status:"pending",reviewed_at:null});
+    expect(Object.keys(row).sort()).toEqual(["acknowledgement_email","consumer_name","contract_reference","id","language","receipt_status","review_status","reviewed_at","submitted_at"].sort());
+    expect((await reviewer.rpc("admin_withdrawal_queue",{...queueArgs,p_after_at:original.submitted_at})).error).not.toBeNull();
+    const after=await reviewer.rpc("admin_withdrawal_queue",{p_actor:actor,p_after_at:original.submitted_at,p_after_id:declaration.id});
+    expect(after.error).toBeNull();expect(after.data.some((r:{id:string})=>r.id===declaration.id)).toBe(false);
+    expect((await reviewer.rpc("admin_withdrawal_transition",{...reviewArgs,p_next_status:"resolved",p_resolution_confirmed:true})).error).not.toBeNull();
+    const simultaneous=await Promise.all([reviewer.rpc("admin_withdrawal_transition",reviewArgs),reviewer2.rpc("admin_withdrawal_transition",reviewArgs)]);
+    expect(simultaneous.every(r=>!r.error)).toBe(true);
+    expect(simultaneous.map(r=>r.data.status).sort()).toEqual(["conflict","updated"]);
+    const resolveArgs={...reviewArgs,p_expected_status:"reviewed",p_next_status:"resolved",p_resolution_confirmed:true};
+    expect((await reviewer.rpc("admin_withdrawal_transition",{...resolveArgs,p_resolution_confirmed:false})).error).not.toBeNull();
+    expect((await reviewer.rpc("admin_withdrawal_transition",resolveArgs)).data).toEqual({status:"updated",id:declaration.id,review_status:"resolved"});
+    expect((await reviewer.rpc("admin_withdrawal_transition",resolveArgs)).data).toEqual({status:"conflict"});
+    const history=await admin.from("withdrawal_review_events").select("actor_id,from_status,to_status,manual_resolution_confirmed,changed_at").eq("withdrawal_id",declaration.id).order("id");
+    expect(history.error).toBeNull();expect(history.data).toHaveLength(2);
+    expect(history.data?.[0]).toMatchObject({actor_id:actor,from_status:"pending",to_status:"reviewed",manual_resolution_confirmed:false});
+    expect(history.data?.[1]).toMatchObject({actor_id:actor,from_status:"reviewed",to_status:"resolved",manual_resolution_confirmed:true});
+    expect((await reviewer.from("withdrawal_review_events").delete().eq("withdrawal_id",declaration.id)).error).not.toBeNull();
+    const final=await admin.from("withdrawal_requests").select("submitted_at,review_status,reviewed_at,resolved_at,receipt_status,receipt_attempts").eq("id",declaration.id).single();
+    expect(final.error).toBeNull();expect(final.data).toMatchObject({submitted_at:original.submitted_at,review_status:"resolved",receipt_status:"pending",receipt_attempts:0});
+    expect(Date.parse(final.data!.resolved_at)).toBeGreaterThanOrEqual(Date.parse(final.data!.reviewed_at));
+    const remaining=await reviewer.rpc("admin_withdrawal_queue",queueArgs);
+    expect(remaining.error).toBeNull();expect(remaining.data.some((r:{id:string})=>r.id===declaration.id)).toBe(false);
+  },90000);
 });

@@ -47,6 +47,11 @@ jobs:
             cp "$GITHUB_WORKSPACE/supabase/migrations/$migration" supabase/migrations/
           done
           if [ "$SWATCHWELL_WITHDRAWAL_ONLY" = "true" ]; then
+            # Use the actual verified-admin trigger/RPC, not a fixture role.
+            for migration in 20261106000300_profile_names.sql 20261107000100_profile_language_and_settings.sql 20261111000100_stripe_subscriptions.sql 20261206091351_require_verified_email_for_admin_privileges.sql; do
+              cp "$GITHUB_WORKSPACE/supabase/migrations/$migration" supabase/migrations/
+            done
+            printf "%s\n" "insert into private.admin_allowlist(email) values ('withdrawal-admin-fixture@example.invalid');" > supabase/migrations/20261208000000_withdrawal_test_admin.sql
             # The review schema stays outside production migrations. Generate
             # a temporary migration only inside this disposable local stack.
             supabase migration new --help >/dev/null

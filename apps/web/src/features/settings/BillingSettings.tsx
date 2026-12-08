@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { verifiedAccountToken, hostedBillingUrl, hasNonterminalSubscription, type BillingDestination } from '@swatchwell/shared'
 import { supabase, accountDataClient } from '../../lib/supabase'
 import { useI18n } from '../../lib/i18n'
+import WithdrawalReviewPanel,{withdrawalReviewEnabled} from './WithdrawalReviewPanel'
 
 type Subscription = {
   status: string
@@ -167,6 +168,7 @@ export default function BillingSettings({accountId}:{accountId:string}) {
     {error && <p className="settings-error" role="alert">{error}</p>}
     {notice && <p className="settings-success" role="status">{notice}</p>}
     {role === 'admin' && <div className="billing-admin">
+      {withdrawalReviewEnabled&&<WithdrawalReviewPanel key={accountId} accountId={accountId}/>}
       <h3>{c.users}</h3>
       {users.filter(user => user.role !== 'admin').map(user => <div className="billing-user" key={user.id}>
         <div><strong>{user.email}</strong><small>{c.source}: {user.premium_source}</small></div>
