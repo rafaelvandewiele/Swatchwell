@@ -38,7 +38,10 @@ export function renderNativeGarmentSvg(role:NativeGarmentRole,hex:string,namespa
 export function renderNativeCombinationSvg(colours:NativeCombinationColours,namespace:string):string {
   const prefix=checkedNamespace(namespace);
   const trousers=garmentMarkup('trousers',colours.trousers.hex,prefix);
-  const upper=garmentMarkup('upper',colours.upper.hex,prefix);
+  const upper=garmentMarkup('upper',colours.upper.hex,prefix).replace(
+    '<path d="m582 1476-157-0.023c15-16 26-31 35-50 31-66 41-144 50-216l19 123c10 49 23 103 53 144" fill="'+normalizeHex(colours.upper.hex)+'"',
+    '<path d="m582 1476-157-0.023c15-16 26-31 35-50 31-66 41-144 50-216l19 123c10 49 23 103 53 144" fill="'+normalizeHex(colours.shirt.hex)+'"',
+  );
   const shirt=garmentMarkup('shirt',colours.shirt.hex,prefix);
   return svgDocument('0 0 240 635',
     '<defs>\n'

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "../lib/i18n";
 import "./OutfitIllustration.css";
+import { recolourShirtInset } from "./garment-tint";
 
 export type Garment = 'upper' | 'shirt' | 'trousers';
 export type GarmentSvgs = Partial<Record<Garment, string>>;
@@ -19,7 +20,7 @@ async function loadVector(path: string): Promise<string> {
   return new Response(stream).text();
 }
 
-export function GarmentPreview({ garment, colour, vectors }: { garment: Garment; colour: string; vectors: GarmentSvgs }) {
+export function GarmentPreview({ garment, colour, vectors, shirtColour }: { garment: Garment; colour: string; vectors: GarmentSvgs; shirtColour?:string }) {
   const { t } = useI18n();
   const svg = vectors[garment];
   // Render each supplied vector as its own image document. This isolates its
@@ -32,10 +33,11 @@ export function GarmentPreview({ garment, colour, vectors }: { garment: Garment;
       )
       .replace(/fill=(["'])#fff\1/gi, `fill="${colour}"`)
       .replace(/fill:\s*#fff/gi, `fill:${colour}`);
-    return markup
-      ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`
+    const artwork = markup && garment==="upper" && shirtColour ? recolourShirtInset(markup,shirtColour) : markup;
+    return artwork
+      ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(artwork)}`
       : undefined;
-  }, [svg, colour]);
+  }, [svg, colour, garment, shirtColour]);
 
   return (
     <div className={`colour-combination-garment colour-combination-garment--${garment}`}>
@@ -82,7 +84,7 @@ export function LayeredOutfitIllustration({ colours, vectors, loading }: {
   }
   return <div className="complete-outfit-stage" aria-hidden="true">
     {(['trousers', 'upper', 'shirt'] as const).map(garment => <div key={garment} className={`complete-outfit-layer complete-outfit-layer--${garment}`}>
-      <GarmentPreview garment={garment} colour={colours[garment].hex} vectors={vectors} />
+      <GarmentPreview garment={garment} colour={colours[garment].hex} vectors={vectors} shirtColour={garment==="upper"?colours.shirt.hex:undefined} />
     </div>)}
   </div>;
 }

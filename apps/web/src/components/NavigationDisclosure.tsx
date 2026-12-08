@@ -37,7 +37,7 @@ export function NavigationDisclosure({label, children, className = ""}: {label: 
       <Icon name={open ? "close" : "menu"}/>
     </button>
     <div id={panelId} className="disclosure-panel" hidden={!open} onClick={event => {
-      if (event.target instanceof Element && event.target.closest("a,button")) {
+      if (event.target instanceof Element && event.target.closest("a,button") && !event.target.closest("[data-keep-disclosure-open]")) {
         setOpen(false);
         trigger.current?.focus();
       }

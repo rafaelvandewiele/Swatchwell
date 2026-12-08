@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Icon } from "../../components/Icon";
 import { NavigationDisclosure } from "../../components/NavigationDisclosure";
+import { LanguageMenu } from "../../components/LanguageMenu";
 import { useI18n, type Language } from "../../lib/i18n";
 import { ROUTES, authHref, type PublicPage } from "../../lib/routes";
 import { PREMIUM_FEATURES, type PremiumFeature } from "../premium/premium-access";
@@ -36,18 +37,14 @@ export function useMarketingText(){
 export function BrandLink(){
   return <a className="site-brand" href="/" aria-label="Swatchwell"><img src="/logo.png" alt="Swatchwell" width="190" /></a>;
 }
-export function SiteFooter(){
+export function SiteFooter({onLanguage}:{onLanguage:(language:Language)=>void}){
   const m=useMarketingText();
-  return <footer className="site-footer site-container"><div><BrandLink/><p>{m("promise")}</p></div><nav aria-label={m("menu")}>{nav.slice(1).map(([page,key])=><a href={ROUTES[page]} key={page}>{m(key)}</a>)}</nav><nav aria-label={m("legal")}><LegalLinks/></nav><small>© {new Date().getFullYear()} Swatchwell</small></footer>;
-}
-function LanguageSelect({onChange}:{onChange:(language:Language)=>void}){
-  const {language,t}=useI18n();
-  return <label className="site-language"><span className="site-sr-only">{t("Preferred language")}</span><select value={language} onChange={event=>onChange(event.target.value as Language)}><option value="en">EN</option><option value="nl">NL</option><option value="fr">FR</option><option value="de">DE</option></select></label>;
+  return <footer className="site-footer site-container"><div><BrandLink/><p>{m("promise")}</p><LanguageMenu onChange={onLanguage} placement="up"/></div><nav aria-label={m("menu")}>{nav.slice(1).map(([page,key])=><a href={ROUTES[page]} key={page}>{m(key)}</a>)}</nav><nav aria-label={m("legal")}><LegalLinks/></nav><small>© {new Date().getFullYear()} Swatchwell</small></footer>;
 }
 export function SiteHeader({page,signedIn,onLanguage}:{page?:PublicPage;signedIn:boolean;onLanguage:(language:Language)=>void}){
   const {t}=useI18n(),m=useMarketingText();
   const links = <nav className="site-nav" aria-label={m("menu")}>{nav.map(([target,key])=><a key={target} href={ROUTES[target]} aria-current={page===target?"page":undefined}>{m(key)}</a>)}</nav>;
-  const actions = <div className="site-header-actions"><LanguageSelect onChange={onLanguage}/>{signedIn?<a className="site-button" href="/dashboard">{m("dashboard")} <Icon name="arrow-up-right"/></a>:<><a className="site-login" href="/login">{t("Sign in")}</a><a className="site-button" href="/register">{t("Create account")} <Icon name="arrow-up-right"/></a></>}</div>;
+  const actions = <div className="site-header-actions"><LanguageMenu onChange={onLanguage}/>{signedIn?<a className="site-button" href="/dashboard">{m("dashboard")} <Icon name="arrow-up-right"/></a>:<><a className="site-login" href="/login">{t("Sign in")}</a><a className="site-button" href="/register">{t("Create account")} <Icon name="arrow-up-right"/></a></>}</div>;
   return <header className="site-header"><div className="site-container site-header-inner"><BrandLink/>
     <div className="site-desktop-navigation">{links}{actions}</div>
     <NavigationDisclosure key={page} className="site-mobile-disclosure" label={m("menu")}>{links}{actions}</NavigationDisclosure>
@@ -57,9 +54,9 @@ function StartLink({signedIn}:{signedIn:boolean}){
   const m=useMarketingText();
   return <a className="site-button" href={signedIn?"/dashboard":"/register"}>{m(signedIn?"openDashboard":"startFree")} <span aria-hidden="true"><Icon name="arrow-right"/></span></a>;
 }
-export function WardrobePreview({interactive=true}:{interactive?:boolean}={}){
+export function WardrobePreview({interactive=true,signedIn=false}:{interactive?:boolean;signedIn?:boolean}={}){
   const m=useMarketingText();
-  return <div className="site-demo-wrap"><MarketingDemo interactive={interactive}/><p className="site-demo-disclaimer">{m("demoDisclaimer")}</p></div>;
+  return <div className="site-demo-wrap"><MarketingDemo interactive={interactive} signedIn={signedIn}/><p className="site-demo-disclaimer">{m("demoDisclaimer")}</p></div>;
 }
 function FeatureIcon({kind}:{kind:string}){
   const paths:Record<string,ReactNode>={
@@ -151,7 +148,7 @@ function Home({signedIn}:{signedIn:boolean}){
       <div className="site-hero-copy"><span className="site-kicker">{m("eyebrow")}</span><h1>{m("hero")} <em>{m("heroEm")}</em></h1><p>{m("heroBody")}</p><div className="site-hero-actions"><StartLink signedIn={signedIn}/><a className="site-button site-button-secondary" href="/product">{m("explore")} <Icon name="arrow-up-right"/></a></div><small>{m("promise")}</small>
         <div className="site-hero-benefits">{(["pillarOne","pillarTwo","pillarThree"] as const).map(key=><span key={key}><i aria-hidden="true"/>{m(key)}</span>)}</div>
       </div>
-      <WardrobePreview/>
+      <WardrobePreview signedIn={signedIn}/>
     </section>
     <Pillars/>
     <section className="site-container site-section site-editorial-story"><figure className="site-editorial"><img src="/style-editorial.jpg" width="1200" height="1200" alt="" loading="lazy" decoding="async"/><figcaption><span>SWATCHWELL.</span><span>{m("eyebrow")}</span></figcaption></figure><div><span className="site-kicker">{m("noNewClothes")}</span><h2>{m("pillars")}</h2><p>{m("productBody")}</p><a className="site-button site-button-secondary" href="/product">{m("explore")} <Icon name="arrow-up-right"/></a></div></section>
@@ -160,13 +157,13 @@ function Home({signedIn}:{signedIn:boolean}){
 }
 function Product({signedIn}:{signedIn:boolean}){
   const m=useMarketingText();
-  return <><Intro kicker="product" title="productTitle" body="productBody"/><section id="colour-studio" className="site-container site-section site-product-preview"><WardrobePreview/><div><span className="site-kicker">{m("experience")}</span><h2>{m("demoTitle")}</h2><p>{m("combinations")}</p><StartLink signedIn={signedIn}/></div></section><Pillars/><section className="site-container site-section"><div className="site-section-heading"><span className="site-kicker">{m("freePlan")}</span><h2>{m("core")}</h2></div><FeatureCards/></section><section className="site-container site-section"><div className="site-section-heading"><span className="site-kicker">{m("premium")}</span><h2>{m("premiumStory")}</h2></div><FeatureCards premium/></section><PremiumStory signedIn={signedIn}/><EndCta signedIn={signedIn}/></>;
+  return <><Intro kicker="product" title="productTitle" body="productBody"/><section id="colour-studio" className="site-container site-section site-product-preview"><WardrobePreview signedIn={signedIn}/><div><span className="site-kicker">{m("experience")}</span><h2>{m("demoTitle")}</h2><p>{m("combinations")}</p><StartLink signedIn={signedIn}/></div></section><Pillars/><section className="site-container site-section"><div className="site-section-heading"><span className="site-kicker">{m("freePlan")}</span><h2>{m("core")}</h2></div><FeatureCards/></section><section className="site-container site-section"><div className="site-section-heading"><span className="site-kicker">{m("premium")}</span><h2>{m("premiumStory")}</h2></div><FeatureCards premium/></section><PremiumStory signedIn={signedIn}/><EndCta signedIn={signedIn}/></>;
 }
 function Solutions({signedIn}:{signedIn:boolean}){
   const m=useMarketingText();
   return <><section className="site-container site-intro site-solutions-intro"><span className="site-kicker">{m("solutionKicker")}</span><h1>{m("solutionHeadline")}</h1><p>{m("solutionLead")}</p><div className="site-hero-actions"><StartLink signedIn={signedIn}/><a className="site-button site-button-secondary" href="/product">{m("explore")}</a></div></section>
     <section className="site-container site-section"><SolutionExplorer/></section><section className="site-container site-section site-solutions-directory"><div className="site-section-heading"><span className="site-kicker">{m("solutionKicker")}</span><h2>{m("allSolutions")}</h2></div><nav className="site-solution-nav" aria-label={m("solutions")}>{solutionCases.map(item=><a key={item.id} href={"#"+item.id}>{m(item.title)} <Icon name="arrow-right"/></a>)}</nav><SolutionCards/></section>
-    <section className="site-container site-section site-product-preview"><WardrobePreview/><div><span className="site-kicker">{m("experience")}</span><h2>{m("solutionPalette")}</h2><p>{m("solutionPaletteBody")}</p><a className="site-button site-button-secondary" href="/product#colour-studio">{m("explore")} <Icon name="arrow-up-right"/></a></div></section>
+    <section className="site-container site-section site-product-preview"><WardrobePreview signedIn={signedIn}/><div><span className="site-kicker">{m("experience")}</span><h2>{m("solutionPalette")}</h2><p>{m("solutionPaletteBody")}</p><a className="site-button site-button-secondary" href="/product#colour-studio">{m("explore")} <Icon name="arrow-up-right"/></a></div></section>
     <PremiumStory signedIn={signedIn}/><EndCta signedIn={signedIn}/></>;
 }
 function Pricing({signedIn}:{signedIn:boolean}){
@@ -184,5 +181,5 @@ export default function MarketingSite({page,signedIn,onLanguage,children}:{page:
   const m=useMarketingText();
   return <div className="site-shell"><a className="site-skip" href="#site-content">{m("skip")}</a><SiteHeader page={page} signedIn={signedIn} onLanguage={onLanguage}/><main id="site-content" className="site-main">
     {page==="Home"?<Home signedIn={signedIn}/>:page==="Product"?<Product signedIn={signedIn}/>:page==="Solutions"?<Solutions signedIn={signedIn}/>:page==="Pricing"?<Pricing signedIn={signedIn}/>:page==="Resources"?<Resources signedIn={signedIn}/>:children}
-    </main><SiteFooter/></div>;
+    </main><SiteFooter onLanguage={onLanguage}/></div>;
 }

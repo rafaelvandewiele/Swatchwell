@@ -20,6 +20,9 @@ describe("public marketing site",()=>{
     expect(html).toContain("See your colours come together.");
     expect(html).toContain("aria-pressed=\"true\"");
     expect(html).toContain("site-demo-controls");
+    expect(html).toContain("Unlock all colours");
+    expect(html).not.toContain("site-demo-select-wrap");
+    expect(html).toContain("language-menu--up");
     expect(html).toContain("Classic contrast");
     expect(html).toContain("site-solution-explorer");
     expect(html).not.toContain("site-preview-pieces");
@@ -40,11 +43,13 @@ describe("public marketing site",()=>{
   it("renders a closed, keyboard-accessible navigation disclosure and vector arrows",()=>{
     const html=render("Home");
     expect(html).toContain('aria-expanded="false"');
-    const panelId=html.match(/aria-controls="([^"]+)"/)?.[1];
+    const panelId=html.match(/class="disclosure-trigger"[^>]*aria-controls="([^"]+)"/)?.[1];
     expect(panelId).toBeTruthy();
     expect(html).toContain('id="'+panelId+'" class="disclosure-panel" hidden=""');
     expect(html).toContain('class="ui-icon"');
     expect(html).not.toContain("↗");
+    expect(html).toContain("Nederlands");
+    expect(html).toContain("Français");
   });
   it("replaces login and registration actions with dashboard navigation when signed in",()=>{
     for(const page of ["Home","Product","Solutions","Resources","Pricing"] as const){

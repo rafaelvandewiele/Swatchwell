@@ -1,6 +1,9 @@
 import type { Language } from "../../lib/i18n";
 type Row = readonly [string,string,string,string];
 const rows = {
+  demoLimited: ["This is a small preview. Create an account and choose Premium to access the full colour catalogue.","Dit is een kleine preview. Maak een account aan en kies Premium voor de volledige kleurencatalogus.","Ceci est un aperçu limité. Créez un compte et choisissez Premium pour accéder au catalogue complet.","Dies ist eine kleine Vorschau. Erstelle ein Konto und wähle Premium für den vollständigen Farbkatalog."],
+  demoUnlock: ["Unlock all colours","Ontgrendel alle kleuren","Débloquer toutes les couleurs","Alle Farben freischalten"],
+  demoOpen: ["Open the full colour studio","Open de volledige kleurstudio","Ouvrir le studio complet","Vollständiges Farbstudio öffnen"],
   presetTitle: ["Ready-made palettes","Kant-en-klare paletten","Palettes prêtes à essayer","Fertige Farbpaletten"],
   presetClassic: ["Classic contrast","Klassiek contrast","Contraste classique","Klassischer Kontrast"],
   presetWarm: ["Warm tones","Warme tinten","Tons chauds","Warme Töne"],

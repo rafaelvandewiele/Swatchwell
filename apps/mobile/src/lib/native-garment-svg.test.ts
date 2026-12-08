@@ -21,6 +21,7 @@ describe('native single garment artwork',()=>{
     expect(xml).toContain('transform="'+sourceTransforms[role]+'"');
     expect(paths(xml)).toEqual(paths(NATIVE_GARMENT_TEMPLATES[role].innerXml));
     expect(fillCount(xml,'#aabbcc')).toBe(tintCounts[role]);
+    expect(xml).toContain('<path d="m582 1476-157-0.023c15-16 26-31 35-50 31-66 41-144 50-216l19 123c10 49 23 103 53 144" fill="'+colours.shirt.hex+'"');
     expect(fillCount(xml,'#000000')).toBe(1);
     expect(xml).not.toContain('__SWATCHWELL_');
     expect(ids(xml).sort()).toEqual(['a','b','c'].map(id=>'preview_1-'+role+'-'+id));
@@ -55,8 +56,11 @@ describe('native complete outfit artwork',()=>{
     const fragments={trousers:xml.slice(trousersStart,upperStart),upper:xml.slice(upperStart,shirtStart),shirt:xml.slice(shirtStart)};
     for(const role of roles) {
       expect(paths(fragments[role])).toEqual(paths(NATIVE_GARMENT_TEMPLATES[role].innerXml));
-      expect(fillCount(fragments[role],colours[role].hex)).toBe(tintCounts[role]);
-      for(const other of roles.filter(value=>value!==role))expect(fragments[role]).not.toContain(colours[other].hex);
+      expect(fillCount(fragments[role],colours[role].hex)).toBe(tintCounts[role]-(role==='upper'?1:0));
+      for(const other of roles.filter(value=>value!==role)) {
+        if(role==='upper'&&other==='shirt')expect(fillCount(fragments[role],colours[other].hex)).toBe(1);
+        else expect(fragments[role]).not.toContain(colours[other].hex);
+      }
     }
     expect(fillCount(xml,'#000000')).toBe(1);
     expect(ids(xml)).toHaveLength(11);
