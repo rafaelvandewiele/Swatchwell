@@ -51,9 +51,14 @@ function eternaArticle(url:URL):string|null{
   if(!["eterna.de","www.eterna.de"].includes(url.hostname))return null;
   return url.pathname.match(/^\/[a-z0-9-]{3,220}-(\d{4}[a-z][a-z0-9]{3}(?:\d{3})?\d{2})\/?$/i)?.[1]?.toLowerCase()??null;
 }
+function bossProductPath(url:URL):boolean{
+  return ["hugoboss.com","www.hugoboss.com"].includes(url.hostname)&&/^\/[a-z]{2}(?:\/[a-z]{2})?\/[a-z0-9-]{1,200}\/hbeu\d{8}_\d{3}\.html$/i.test(url.pathname);
+}
+
 function navigationParameter(url:URL,key:string):boolean{
   const values=url.searchParams.getAll(key);
   if(values.length!==1)return false;
+  if(bossProductPath(url)&&key.toLowerCase()==="tduid"&&/^[a-f0-9]{32}$/i.test(values[0]))return true;
   // ETERNA's number combines an exact article/colour code with collar size.
   // Strip it only when the embedded article agrees with the path.
   if(eternaArticle(url)&&key==="number"){

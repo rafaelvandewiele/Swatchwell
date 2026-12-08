@@ -260,3 +260,47 @@ describe("Additional observed Belgian and European product routes",()=>{
     expect(get.mock.calls.map(call=>String(call[0]))).toEqual([les,source]);
   });
 });
+
+
+describe("GANT published PhotoStudio views and BOSS affiliate product URLs",()=>{
+  const gant="https://gant.com/p/classic-regular-oxford-shirt-white/3000200-110";
+  const model="https://gant.com/dw/image/v2/BFLN_PRD/on/demandware.static/-/Sites-gant-master/default/dwc05c853f/PhotoStudio/time__1786374306__202603-3000200-110-model-fv-1.jpg";
+  const flat="https://gant.com/dw/image/v2/BFLN_PRD/on/demandware.static/-/Sites-gant-master/default/dw6abef946/PhotoStudio/time__1782895219__202603-3000200-110-flat-fv-1.jpg";
+  const black="https://gant.com/p/regular-fit-pinpoint-oxford-shirt-black/3000300-5";
+  const blackFlat="https://gant.com/dw/image/v2/BFLN_PRD/on/demandware.static/-/Sites-gant-master/default/dw6fed2c31/PhotoStudio/time__1772442007__202602-3000300-005-flat-fv-1.jpg";
+  const boss="https://www.hugoboss.com/be/t-shirt-van-stretchkatoen/hbeu50542968_237.html";
+  const tduid="a".repeat(32);
+  it("prefers the exact published flat front over the model across cache hashes and timestamps",async()=>{
+    const page=new URL(gant);
+    const html=jsonld({"@type":"Product",url:gant,name:"Classic Regular Oxford Shirt",brand:"GANT",color:"White",image:[model,flat.replace("3000200-110","3000200-111")]})+
+      '<img src="'+flat+'"><img src="'+blackFlat+'"><img src="'+flat.replace("-flat-fv-","-detail-fv-")+'"><img src="'+flat+'?overlay=bad">';
+    expect(parseProduct(html,page)?.imageUrls?.[0]).toBe(flat);
+    expect(parseProduct(html,page)?.imageUrls).toEqual([flat,model]);
+    expect(isProductPhotoResponse(new URL(flat+"?sw=1200"),page,new URL(flat))).toBe(true);
+    for(const other of [model,blackFlat,flat.replace("3000200-110","3000200-111"),flat+"?overlay=bad",flat.replace("-flat-fv-","-detail-fv-")])
+      expect(isProductPhotoResponse(new URL(other),page,new URL(flat))).toBe(false);
+    const get=vi.fn<typeof fetch>().mockResolvedValueOnce(markup(html)).mockResolvedValueOnce(image());
+    expect(await fetchRetailerProduct(retailerUrl(gant)!,get,userDirectedRetailerAccess)).toMatchObject({name:"Classic Regular Oxford Shirt",brand:"GANT",photoStatus:"imported"});
+    expect(get.mock.calls.map(call=>String(call[0]))).toEqual([gant,flat]);
+  });
+  it("matches the observed zero-padded GANT colour, but rejects other articles and wrong canonicals",()=>{
+    const page=new URL(black);
+    const html='<meta property="og:url" content="'+black+'"><meta property="og:title" content="Regular Fit Pinpoint Oxford Shirt"><meta property="og:image" content="'+blackFlat+'"><img src="'+flat+'">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([blackFlat]);
+    expect(parseProduct(html.replace(black,black.replace("-5","-6"))+'<meta property="og:type" content="product">',page)).toBeNull();
+    expect(parseProduct(html,new URL(black.replace("-5","-6")))).toBeNull();
+    expect(isProductPhotoResponse(new URL(blackFlat.replace("-005-","-006-")),page,new URL(blackFlat))).toBe(false);
+  });
+  it("removes only the observed BOSS Tradedoubler identifier, retaining variant selectors",()=>{
+    const tracked=boss+"?tduid="+tduid;
+    for(const [raw,want] of [[tracked,boss],[tracked+"&color=blue",boss+"?color=blue"],[tracked+"&token=secret",null],[tracked+"&tduid="+tduid,null],[boss+"?tduid=invalid",null],["https://www.hugoboss.com/be/men?tduid="+tduid,null],["https://example.com/be/t-shirt/hbeu50542968_237.html?tduid="+tduid,null]] as const){
+      expect(clientNormalize(raw)).toBe(want);expect(serverNormalize(raw)).toBe(want);
+    }
+    expect(productLinkRelation([boss],new URL(tracked))).toBe("exact");
+    expect(productLinkRelation([boss],new URL(tracked+"&color=blue"))).toBe("path");
+    const photo="https://www.hugoboss.com/media/fixture-shirt-front.jpg";
+    const html='<meta property="og:url" content="'+boss+'"><meta property="og:title" content="Stretch cotton T-shirt"><meta property="og:image" content="'+photo+'">';
+    expect(parseProduct(html,new URL(boss))).toMatchObject({category:"T-shirts",imageUrls:[photo]});
+    expect(parseProduct(html.replace(boss,boss.replace("_237","_238"))+'<meta property="og:type" content="product">',new URL(boss))).toBeNull();
+  });
+});
