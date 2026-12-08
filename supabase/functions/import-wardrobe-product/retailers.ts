@@ -82,7 +82,7 @@ export const retailers: Readonly<Record<string, Retailer>> = {
   scotchsoda: shop("Scotch & Soda", "scotch-soda.com scotchandsoda.com", "cdn.shopify.com", true, false),
   superdry: shop("Superdry", "superdry.be superdry.com", "", true, false),
   marcopolo: shop("Marc O'Polo", "marc-o-polo.com", "", true, false),
-  stateofart: shop("State of Art", "stateofart.com", "cdn.shopify.com", true, true),
+  stateofart: shop("State of Art", "stateofart.com stateofart.be", "cdn.shopify.com", true, true),
   castiron: shop("Cast Iron", "castiron.com", "", true, false),
   vanguard: shop("Vanguard", "vanguard-clothing.com", "", true, false),
   noexcess: shop("No Excess", "no-excess.com", "cdn.shopify.com", true, true),

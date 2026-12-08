@@ -112,3 +112,8 @@ Support the observed SELECTED `/p/<slug>/<article>_<colour>_<variant>` route and
 ### State of Art, OLYMP and Seidensticker
 
 Support the current State of Art Shopify-shaped product links with the bounded existing Product Ajax adapter and its image-source checks. OLYMP's same-locale article number may match alternate breadcrumb paths without merging different identifiers or variants. Seidensticker recommendation parameters are removed only on observed article-route shapes. No broad access-policy or resource-budget change. See [retailer QA ledger](retailer-qa-ledger.md) for source evidence and limitations.
+
+
+### Additional storefront routes
+
+Recognise the observed State of Art Belgian Shopify product paths and the OLYMP locale/article path aliases. Normalise ETERNA's redundant article/colour/collar-size parameter only when the article matches, and the scoped Seidensticker navigation context. Require exact canonical product evidence for unstructured fallback on the seven newly reviewed retailers. Recover Les Deux's exact original from its observed Shopify centre-crop URL; do not infer alternate photos, relax raster/byte limits or retry access denials. See QA ledger for source observations and unverified live results.

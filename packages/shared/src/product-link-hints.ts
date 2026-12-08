@@ -16,7 +16,7 @@ const shopify:Readonly<Record<string,string>> = {
   "armedangels.com":"ARMEDANGELS", "colorfulstandard.com":"Colorful Standard",
   "portugueseflannel.com":"Portuguese Flannel", "amiparis.com":"AMI Paris",
   "danjohn.com":"Dan John", "bellerose.com":"Bellerose", "arte-antwerp.com":"Arte Antwerp",
-  "lesdeux.com":"Les Deux", "stateofart.com":"State of Art", "zeb.be":""
+  "lesdeux.com":"Les Deux", "stateofart.com":"State of Art", "stateofart.be":"State of Art", "zeb.be":""
 };
 const categories:readonly [RegExp,ProductLinkHints["category"]][]=[
   [/\b(?:polo(?: shirts?)?|poloshirts?|polos?)\b/i,"Polo shirts"],
@@ -79,7 +79,7 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
   if(Object.prototype.hasOwnProperty.call(shopify,host)){
     slug=path.match(/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:collections\/[a-z0-9-]+\/)?products\/([a-z0-9-]{3,180})\/?$/i)?.[1];
     brand=shopify[host]||undefined;
-    if(host==="stateofart.com")slug=slug?.replace(/-\d{5}-\d{4}$/i,"");
+    if(host==="stateofart.com"||host==="stateofart.be")slug=slug?.replace(/-\d{5}-\d{4}$/i,"");
     if(host==="zeb.be")slug=slug?.replace(/-\d{7,10}(?:-[a-z0-9-]+)?$/i,"");
     if(host==="scotchandsoda.com")slug=slug?.replace(/-\d{6}-[a-z0-9]{2,6}(?=-|$)/i,"");
   }else if(["charlestyrwhitt.com","ctshirts.com"].includes(host)){
