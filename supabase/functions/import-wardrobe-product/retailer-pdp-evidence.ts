@@ -93,3 +93,13 @@ export function converseAuditedPhotoLabel(url:URL,page:URL):string{
   if(asset.endsWith("/dw6c727d8e/images/f_08/M7652C_F_08X1.jpg"))return "product only rear view";
   return "";
 }
+
+// Colour-specific article IDs observed on Belgian WE and HEMA product pages.
+export function weFashionProductPath(page:URL):boolean{
+  return pageHost(page,"wefashion.com")&&/^\/nl_BE\/[a-z0-9][a-z0-9-]{2,180}-\d{8}_\d{4}\.html$/i.test(page.pathname);
+}
+export function hemaProductPath(page:URL):boolean{
+  return ["hema.com","hema.be","hema.nl"].some(root=>pageHost(page,root))&&
+    /^\/nl-be\/(?:[a-z0-9][a-z0-9-]{0,80}\/){1,6}[a-z0-9][a-z0-9-]{2,180}-\d{8}\.html$/i.test(page.pathname)&&
+    !page.pathname.split("/").some(part=>/^(?:account|cart|checkout|login|search)$/i.test(part));
+}

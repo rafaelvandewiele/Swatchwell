@@ -6,7 +6,7 @@ import { mayerlineProductCode, mayerlineImageAsset, mayerlinePhotoSource } from 
 import { MIN_PHOTO_SHORT_SIDE, MIN_PHOTO_LONG_SIDE } from "./image-quality.ts";
 import { completeShopifyVariantList, shopifyGalleryScope, shopifySizeOnlyOption } from "./shopify-variant-policy.ts";
 import { footLockerAsset, footLockerRenditionResolution } from "./footlocker-photo.ts";
-import { nameitLegacyProductPath, bershkaProductPath, marcopoloProductPath, onlyProductArticle, onlyCdnAsset, onlyPagePhotoAsset, onlyProvenPhotoKeys, lolaLizaProductPath, converseListingPath, converseProductSku, converseCatalogPath, conversePhotoSource, converseAuditedPhotoLabel } from "./retailer-pdp-evidence.ts";
+import { nameitLegacyProductPath, bershkaProductPath, marcopoloProductPath, onlyProductArticle, onlyCdnAsset, onlyPagePhotoAsset, onlyProvenPhotoKeys, lolaLizaProductPath, converseListingPath, converseProductSku, converseCatalogPath, conversePhotoSource, converseAuditedPhotoLabel, weFashionProductPath, hemaProductPath } from "./retailer-pdp-evidence.ts";
 
 // Amplience is a shared CDN: accept only the observed Carhartt WIP tenant,
  // article/colour/view identifier and sizing/format parameters.
@@ -303,6 +303,8 @@ function gantStudioPath(url:URL):boolean{
 function productDetailPath(page: URL): boolean {
   const shop = retailerUrl(page.href)?.retailer;
   const path = page.pathname;
+  if (shop === "wefashion") return weFashionProductPath(page);
+  if (shop === "hema") return hemaProductPath(page);
   if (shop === "lolaliza") return lolaLizaProductPath(page);
   if (shop === "converse") return !!converseProductSku(page);
   if (shop === "xandres") return /^\/nl-(?:be|nl)\/products\/[a-z0-9-]{3,180}-(?:\d{5}|ess\d{3})-\d{2}-\d{4}\/?$/i.test(path);
@@ -1403,7 +1405,8 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   // Unscoped microdata can describe the retailer\'s default colour instead
   // of the exact selected variant. Require variant-bound structured or OG data.
   const trustMicro = !explicitRetailerVariant&&(candidates.length === 0 || !!product);
-  const strictCanonicalFallback=["olymp","eterna","seidensticker","gant","superdry","lesdeux","stateofart","puma","patagonia","footlocker","nike","gstar","boss","mayerline","xandres","lolaliza","converse"].includes(shopId??"");
+  const strictCanonicalFallback=["olymp","eterna","seidensticker","gant","superdry","lesdeux","stateofart","puma","patagonia","footlocker","nike","gstar","boss","mayerline","xandres","lolaliza","converse"].includes(shopId??"")||
+    (shopId==="wefashion"&&weFashionProductPath(page))||(shopId==="hema"&&hemaProductPath(page));
   const newlyRecognised=strictCanonicalFallback||["as","jbc","cks","veritas","ca","asadventure"].includes(shopId??"")||
     (shopId==="selected"&&!!selectedProductKey(page))||((shopId==="vila"||shopId==="pieces")&&legacyBestsellerPdp(page))||
     (shopId==="nameit"&&nameitLegacyProductPath(page))||(shopId==="bershka"&&bershkaProductPath(page))||

@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {mayerlineProductCode,mayerlineImageAsset,mayerlinePhotoSource,mayerlineRedundantColour} from '../supabase/functions/import-wardrobe-product/mayerline-photo.ts';
 import {completeShopifyVariantList,shopifyGalleryScope,shopifySizeOnlyOption} from '../supabase/functions/import-wardrobe-product/shopify-variant-policy.ts';
 import {footLockerAsset,footLockerRenditionResolution} from '../supabase/functions/import-wardrobe-product/footlocker-photo.ts';
-import {lolaLizaProductPath,converseListingPath,converseProductSku,converseCatalogPath,conversePhotoSource,converseAuditedPhotoLabel,onlyProductArticle,onlyCdnAsset,onlyPagePhotoAsset,onlyProvenPhotoKeys,nameitLegacyProductPath,bershkaProductPath,marcopoloProductPath} from '../supabase/functions/import-wardrobe-product/retailer-pdp-evidence.ts';
+import {weFashionProductPath,hemaProductPath,lolaLizaProductPath,converseListingPath,converseProductSku,converseCatalogPath,conversePhotoSource,converseAuditedPhotoLabel,onlyProductArticle,onlyCdnAsset,onlyPagePhotoAsset,onlyProvenPhotoKeys,nameitLegacyProductPath,bershkaProductPath,marcopoloProductPath} from '../supabase/functions/import-wardrobe-product/retailer-pdp-evidence.ts';
 
 // Dependency-free local tests. Synthetic URLs only; no external requests.
 test("Mayerline exact source and colour constraints",()=>{
@@ -149,4 +149,21 @@ test("Converse exact product and original photo routes; LolaLiza product IDs",()
   for(const path of ["wrap-over_blouse-05702694.html","blouse_met_kant-optical_white-1115585.html","luchtige_blouse_met_fonkelende_details-black-05703333_1119.html"])assert.equal(lolaLizaProductPath(new URL("https://www.lolaliza.com/be-nl/"+path)),true);
   for(const path of ["vetements/blouses_et_chemisiers/blouses/11056","search","high_waist_straight_7%252F8_jeans-dark_blue-22000675_0501.html","blouse-123.html"])assert.equal(lolaLizaProductPath(new URL("https://www.lolaliza.com/be-nl/"+path)),false);
   assert.equal(lolaLizaProductPath(new URL("https://lolaliza.com.example.org/be-nl/wrap-over_blouse-05702694.html")),false);
+});
+
+test("WE Fashion and HEMA: exact Belgian article routes, not listings",()=>{
+  const checks=[
+    [weFashionProductPath,"https://www.wefashion.com/nl_BE/we-fashion-heren-slim-fit-overhemd-met-structuur-44942793_0100.html"],
+    [weFashionProductPath,"https://www.wefashion.com/nl_BE/we-fashion-heren-regular-fit-overhemd-99692148_0907.html"],
+    [hemaProductPath,"https://www.hema.com/nl-be/baby/babykleding/baby-truien-gilets/babytrui-noors-33048681.html"],
+  ] as const;
+  for(const [check,href] of checks){
+    assert.equal(check(new URL(href)),true);
+    assert.equal(check(new URL(href.replace("https:","http:"))),false);
+    assert.equal(check(new URL(href.replace("www.","www.example.org."))),false);
+    assert.equal(check(new URL(href.replace(/\/[^/]+$/,"/category.html"))),false);
+    assert.equal(check(new URL(href.replace(".html","%2fother.html"))),false);
+  }
+  assert.equal(weFashionProductPath(new URL("https://www.wefashion.com/nl_BE/shirt-44942793.html")),false);
+  assert.equal(hemaProductPath(new URL("https://www.hema.com/nl-be/search/shirt-33048681.html")),false);
 });

@@ -360,3 +360,17 @@ test("Converse category is not a garment; exact product uses published original"
   assert.equal(parseProduct(html,page)?.category,"Shoes");
   assert.deepEqual(parseProduct(html.replace("M7652C_A","M9166_A"),page)?.imageUrls,[]);
 });
+
+test("WE Fashion and HEMA observed article routes require exact OG identity",()=>{
+  for(const [href,title,category,colour] of [
+    ["https://www.wefashion.com/nl_BE/we-fashion-heren-slim-fit-overhemd-met-structuur-44942793_0100.html","Heren Slim fit overhemd met structuur","Shirts","White"],
+    ["https://www.hema.com/nl-be/baby/babykleding/baby-truien-gilets/babytrui-noors-33048681.html","babytrui Noors","Sweaters","Beige"]
+  ]){
+    const page=new URL(href),photo=page.origin+"/fixture-product-front.jpg";
+    const html='<meta property="og:url" content="'+href+'"><meta property="og:title" content="'+title+'"><meta property="og:image" content="'+photo+'"><meta property="product:color" content="'+colour+'">';
+    assert.equal(parseProduct(html,page)?.category,category);
+    assert.deepEqual(parseProduct(html,page)?.imageUrls,[photo]);
+    assert.equal(parseProduct(html.replace(href,page.origin+"/category"),page),null);
+    assert.equal(parseProduct(html.replace('<meta property="og:url" content="'+href+'">',""),page),null);
+  }
+});

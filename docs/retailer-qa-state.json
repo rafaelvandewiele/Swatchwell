@@ -499,7 +499,14 @@
       "id": "portugueseflannel",
       "name": "Portuguese Flannel",
       "reviewedOn": "2026-12-08",
-      "sample": null,
+      "sample": {
+        "url": "https://www.portugueseflannel.com/products/denim-shirt-2",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Denim Shirt",
+        "expectedCategory": "Shirts",
+        "variantEvidence": null
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -522,7 +529,7 @@
       ],
       "verification": {
         "status": "unverified",
-        "reason": "representative_product_not_established",
+        "reason": "current_live_verification_pending",
         "verifiedAt": null,
         "productResponse": null,
         "photo": null,
@@ -1066,7 +1073,14 @@
       "id": "wefashion",
       "name": "WE Fashion",
       "reviewedOn": "2026-12-08",
-      "sample": null,
+      "sample": {
+        "url": "https://www.wefashion.com/nl_BE/we-fashion-heren-slim-fit-overhemd-met-structuur-44942793_0100.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Heren Slim fit overhemd met structuur",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Article 44942793, colour code 0100 (Wit)"
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -1079,7 +1093,7 @@
       ],
       "verification": {
         "status": "unverified",
-        "reason": "representative_product_not_established",
+        "reason": "current_live_verification_pending",
         "verifiedAt": null,
         "productResponse": null,
         "photo": null,
@@ -1908,7 +1922,14 @@
       "id": "hema",
       "name": "HEMA",
       "reviewedOn": "2026-12-08",
-      "sample": null,
+      "sample": {
+        "url": "https://www.hema.com/nl-be/baby/babykleding/baby-truien-gilets/babytrui-noors-33048681.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "babytrui Noors",
+        "expectedCategory": "Sweaters",
+        "variantEvidence": "Article 33048681, beige"
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -1923,7 +1944,7 @@
       ],
       "verification": {
         "status": "unverified",
-        "reason": "representative_product_not_established",
+        "reason": "current_live_verification_pending",
         "verifiedAt": null,
         "productResponse": null,
         "photo": null,
