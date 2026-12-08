@@ -101,6 +101,7 @@ export default function WeeklyPlanner({ isPremium, onSignIn, onOpenWardrobe, acc
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;loadGeneration.current++;};},[]);
   const styleState = useStyleProfiles(userId,isPremium);
   const styleProfile = styleState.profile;
+  const styleBlocked = isPremium && (styleState.error || Boolean(styleState.selection && !styleProfile));
   const [dayOverrides, setDayOverrides] = useState<Record<string,string>>({});
 
   const generatorWardrobe = useMemo(
@@ -112,10 +113,10 @@ export default function WeeklyPlanner({ isPremium, onSignIn, onOpenWardrobe, acc
   const hasPlannerSweater = generatorWardrobe.some((item) => item.category === "sweater");
   const hasPlannerShoes = generatorWardrobe.some((item) => item.category === "shoes");
   const outfitOptions = useMemo(() => {
-    if (styleState.loading) return [];
+    if (styleState.loading || styleBlocked) return [];
     const prepared = prepareStyleGeneration(generatorWardrobe,styleProfile);
     return generateOutfits(prepared.wardrobe,{limit:50,requireCompleteLayers:true,...prepared.options,...(season?{season}:{})});
-  },[generatorWardrobe,season,styleProfile,styleState.loading]);
+  },[generatorWardrobe,season,styleProfile,styleState.loading,styleBlocked]);
 
   const loadWeek = useCallback(async (id: string, targetWeek: string, isActive: () => boolean) => {
     if (!supabase) return;
@@ -291,6 +292,7 @@ export default function WeeklyPlanner({ isPremium, onSignIn, onOpenWardrobe, acc
 
   const changeDay = async (index: number, patch: Partial<PlannedDay>) => {
     if(!planLoaded||writeBusy.current)return;
+    if((patch.occasion!==undefined||patch.weather!==undefined)&&(styleState.loading||styleBlocked))return;
     try {
       let next = days.map((day, dayIndex) => dayIndex === index ? { ...day, ...patch } : day);
       const contextChanged = patch.occasion !== undefined || patch.weather !== undefined;
@@ -308,7 +310,7 @@ export default function WeeklyPlanner({ isPremium, onSignIn, onOpenWardrobe, acc
   };
 
   const generateWeek = async () => {
-    if (styleState.loading||!planLoaded||writeBusy.current) return;
+    if (styleState.loading||styleBlocked||!planLoaded||writeBusy.current) return;
     if (!hasPlannerTop || !hasPlannerTrousers || !hasPlannerSweater || !hasPlannerShoes) {
       setError(t("Add at least one shirt, T-shirt or polo, a sweater, trousers and shoes to generate complete outfits."));
       return;
@@ -333,7 +335,7 @@ export default function WeeklyPlanner({ isPremium, onSignIn, onOpenWardrobe, acc
   };
 
   const regenerateDay = async (index: number) => {
-    if (days[index]?.pinned || days[index]?.wornAt || styleState.loading||!planLoaded||writeBusy.current) return;
+    if (days[index]?.pinned || days[index]?.wornAt || styleState.loading||styleBlocked||!planLoaded||writeBusy.current) return;
     const override = dayOverrides[days[index].date];
     if (override && override !== "inherit" && !styleState.profiles.some(p=>p.id===override)) { setError(m("missing")); return; }
     const profile = override === undefined || override === "inherit" ? styleProfile : resolveProfile(styleState.profiles,override);
@@ -456,7 +458,7 @@ export default function WeeklyPlanner({ isPremium, onSignIn, onOpenWardrobe, acc
         <div className="weekly-planner-actions">
           <label className="weekly-planner-repeat">{t("Avoid recent repeats")}<select value={String(repeatAvoidanceWeeks)} onChange={(event) => void changeRepeatAvoidance(event.target.value)} disabled={editDisabled}><option value="0">{t("Off")}</option><option value="2">{t("2 weeks")}</option><option value="4">{t("4 weeks")}</option></select></label>
           <span className="weekly-planner-status">{loading ? t("Loading your week...") : saving ? t("Saving...") : hasSavedPlan ? t("Synced to your account") : t("Not saved yet")}</span>
-          <button className="primary-button" type="button" onClick={() => void generateWeek()} disabled={editDisabled || styleState.loading || !hasPlannerTop || !hasPlannerTrousers || !hasPlannerSweater || !hasPlannerShoes}>
+          <button className="primary-button" type="button" onClick={() => void generateWeek()} disabled={editDisabled || styleState.loading || styleBlocked || !hasPlannerTop || !hasPlannerTrousers || !hasPlannerSweater || !hasPlannerShoes}>
             {generating ? t("Creating your week...") : t("Generate my week")}
           </button>
         </div>
@@ -492,10 +494,10 @@ export default function WeeklyPlanner({ isPremium, onSignIn, onOpenWardrobe, acc
                 </button>
               </div>
 
-              <select value={day.occasion} onChange={(event) => void changeDay(index, { occasion: event.target.value as PlannedDay["occasion"] })} disabled={editDisabled || styleState.loading} aria-label={t("Day context")}>
+              <select value={day.occasion} onChange={(event) => void changeDay(index, { occasion: event.target.value as PlannedDay["occasion"] })} disabled={editDisabled || styleState.loading || styleBlocked} aria-label={t("Day context")}>
                 {PLANNER_OCCASIONS.map((occasion) => <option key={occasion} value={occasion}>{t(occasion)}</option>)}
               </select>
-              <select value={day.weather} onChange={(event) => void changeDay(index, { weather: event.target.value as PlannedDay["weather"] })} disabled={editDisabled || styleState.loading} aria-label={t("Weather preference")}>
+              <select value={day.weather} onChange={(event) => void changeDay(index, { weather: event.target.value as PlannedDay["weather"] })} disabled={editDisabled || styleState.loading || styleBlocked} aria-label={t("Weather preference")}>
                 {PLANNER_WEATHER.map((weather) => <option key={weather} value={weather}>{t(weather)}</option>)}
               </select>
 
@@ -539,7 +541,7 @@ export default function WeeklyPlanner({ isPremium, onSignIn, onOpenWardrobe, acc
               <div className="weekly-planner-day-actions">
                 {(outfitItems.length > 0 || day.wornAt) && <button type="button" onClick={() => void markWorn(index)} disabled={editDisabled || !wear.ready || !planStamp || (!day.wornAt&&day.date>localWearDate())}>{day.wornAt ? t("Undo worn") : t("Mark as worn")}</button>}
                 {outfitItems.length > 0 && <button type="button" onClick={() => void clearDay(index)} disabled={editDisabled||Boolean(day.wornAt)}>{t("Clear day")}</button>}
-                <button type="button" onClick={() => void regenerateDay(index)} disabled={editDisabled || styleState.loading || day.pinned || Boolean(day.wornAt) || wardrobe.length === 0}>
+                <button type="button" onClick={() => void regenerateDay(index)} disabled={editDisabled || styleState.loading || styleBlocked || day.pinned || Boolean(day.wornAt) || wardrobe.length === 0}>
                   {refreshingDay === index ? t("Refreshing...") : `↻ ${t("Refresh this day")}`}
                 </button>
               </div>

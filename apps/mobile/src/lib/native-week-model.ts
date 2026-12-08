@@ -59,11 +59,15 @@ export function recentWeeklyHistory(week:string,repeatWeeks:RepeatWeeks,history:
   const key=toLocalDateKey(cutoff);
   return history.filter(day=>day.date>=key&&day.date<week);
 }
-export function validateCommittedWeek(previous:NativeWeek,row:unknown):NativeWeek{
+function canonicalJson(value:unknown):string{
+  return JSON.stringify(value,(_key,item)=>record(item)?Object.fromEntries(Object.keys(item).sort().map(key=>[key,item[key]])):item);
+}
+export function validateCommittedWeek(previous:NativeWeek,row:unknown,expected?:ReturnType<typeof weeklyWritePayload>):NativeWeek{
   if(row===null)throw new Error('The saved plan has changed. Reload before editing.');
   const next=readNativeWeek(previous.week,row);
   const stamp=next.stamp!;
   if(stamp.revision!==(previous.stamp?previous.stamp.revision+1:0)||
     (previous.stamp&&stamp.id!==previous.stamp.id))throw new Error('The saved plan has changed. Reload before editing.');
+  if(expected&&(next.repeatWeeks!==expected.repeat_avoidance_weeks||canonicalJson(next.rawDays)!==canonicalJson(expected.days)))throw new Error('The saved plan could not be confirmed.');
   return next;
 }

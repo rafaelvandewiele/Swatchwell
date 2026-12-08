@@ -4,7 +4,7 @@ vi.mock('./native-premium',()=>({requireNativePremium:vi.fn()}));
 import {requireNativePremium} from './native-premium';
 import {deleteNativeProfile,loadNativeProfiles,saveNativeProfile} from './native-profile-store';
 
-type Result={data:unknown;error:Error|null};
+type Result={data:unknown;error:Error|null;count?:number|null};
 const verify=vi.mocked(requireNativePremium);
 const accountId='account-a';
 const profile:StyleProfile={...presetInput('smart','Work',true),id:'profile-a',user_id:accountId,
@@ -13,7 +13,7 @@ const current=()=>true;
 
 function clientFixture(){
   const results:{profiles:Result;wardrobe:Result;saved:Result;deleted:Result}={
-    profiles:{data:[profile],error:null},
+    profiles:{data:[profile],error:null,count:1},
     wardrobe:{data:{user_id:accountId,wardrobe:[{id:'piece',name:'Oxford',category:'Shirts',color:'#ffffff'}]},error:null},
     saved:{data:profile,error:null},deleted:{data:{id:profile.id,user_id:accountId},error:null},
   };
@@ -29,7 +29,7 @@ function clientFixture(){
     }),
     rpc:vi.fn(()=>({single:rpcSingle})),
   };
-  const verified={client,plan:{role:'user',premium:true},token:'test-token'} as unknown as Awaited<ReturnType<typeof requireNativePremium>>;
+  const verified={client,accountId,plan:{role:'user',premium:true},token:'test-token'} as unknown as Awaited<ReturnType<typeof requireNativePremium>>;
   verify.mockResolvedValue(verified);
   return {client,profiles,wardrobe,rpcSingle,results,verified};
 }
@@ -42,9 +42,10 @@ describe('native profile account boundary',()=>{
     const result=await loadNativeProfiles(accountId,current);
     expect(result.profiles).toEqual([profile]);
     expect(result.wardrobe[0].item).toMatchObject({id:'piece',category:'shirt',color:'#ffffff'});
+    expect(fixture.profiles.select).toHaveBeenCalledWith(expect.stringContaining('is_default'),{count:'exact'});
     expect(fixture.profiles.eq).toHaveBeenCalledWith('user_id',accountId);
     expect(fixture.wardrobe.eq).toHaveBeenCalledWith('user_id',accountId);
-    expect(verify.mock.calls).toEqual([[accountId],[accountId]]);
+    expect(verify.mock.calls).toEqual([[accountId,expect.any(Function)],[accountId,expect.any(Function)]]);
   });
   it('fails the whole resource on a failed or foreign wardrobe and does not invent an empty collection',async()=>{
     const fixture=clientFixture();
@@ -65,6 +66,11 @@ describe('native profile account boundary',()=>{
     }
     fixture.results.profiles={data:null,error:new Error('Profile query failed')};
     await expect(loadNativeProfiles(accountId,current)).rejects.toThrow('Profile query failed');
+  });
+  it('rejects a row-limited profile response rather than silently dropping preferences',async()=>{
+    const fixture=clientFixture();
+    fixture.results.profiles={data:[profile],error:null,count:2};
+    await expect(loadNativeProfiles(accountId,current)).rejects.toThrow('complete style profiles');
   });
   it('does not query or mutate after an access failure or an account change during verification',async()=>{
     const fixture=clientFixture();
@@ -147,5 +153,14 @@ describe('native profile account boundary',()=>{
     fixture.results.deleted={data:null,error:new Error('Delete not confirmed')};
     await expect(deleteNativeProfile(accountId,profile.id,current)).rejects.toThrow('Delete not confirmed');
     expect(fixture.profiles.delete).toHaveBeenCalledTimes(2);
+  });
+  it('does not confirm a saved or deleted profile after the account loses access',async()=>{
+    const fixture=clientFixture();
+    verify.mockResolvedValueOnce(fixture.verified).mockRejectedValueOnce(new Error('Revoked after write'));
+    await expect(saveNativeProfile(accountId,profile,profile.id,current)).rejects.toThrow('Revoked after write');
+    expect(fixture.client.rpc).toHaveBeenCalledTimes(1);
+    verify.mockResolvedValueOnce(fixture.verified).mockRejectedValueOnce(new Error('Revoked after delete'));
+    await expect(deleteNativeProfile(accountId,profile.id,current)).rejects.toThrow('Revoked after delete');
+    expect(fixture.profiles.delete).toHaveBeenCalledTimes(1);
   });
 });

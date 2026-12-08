@@ -193,6 +193,7 @@ export default function OutfitGenerator({ isPremium = false, accountId }: { isPr
   const [includeUnavailable, setIncludeUnavailable] = useState(false);
   const styleState = useStyleProfiles(userId, isPremium);
   const styleProfile = styleState.profile;
+  const styleBlocked = isPremium && (styleState.error || Boolean(styleState.selection && !styleProfile));
   const [previewSelection, setPreviewSelection] = useState("");
   const [previewRequest, setPreviewRequest] = useState<string|null>(null);
   const previewProfile = styleState.profiles.find(p => p.id === previewRequest) ?? null;
@@ -300,13 +301,13 @@ export default function OutfitGenerator({ isPremium = false, accountId }: { isPr
 
   // Generate outfit recommendations with the same core rules for every profile.
   const result = useMemo(() => {
-    if (loading || styleState.loading || (isPremium&&!wear.hasSnapshot) || (userId && loadedUserId!==userId)) return { outfits: [] as OutfitRecommendation[], error: "" };
+    if (loading || styleState.loading || styleBlocked || (isPremium&&!wear.hasSnapshot) || (userId && loadedUserId!==userId)) return { outfits: [] as OutfitRecommendation[], error: "" };
     try {
       return {outfits: generateForStyle(wardrobe, season, garmentStatuses, isPremium && includeUnavailable, wearHistory, repeatDays, styleProfile), error: ""};
     } catch {
       return {outfits: [] as OutfitRecommendation[], error: t("Some wardrobe items have invalid data. Please review your wardrobe.")};
     }
-  }, [wardrobe, season, garmentStatuses, isPremium, includeUnavailable, wearHistory, repeatDays, styleProfile, styleState.loading, loading, userId, loadedUserId, t, wear.hasSnapshot]);
+  }, [wardrobe, season, garmentStatuses, isPremium, includeUnavailable, wearHistory, repeatDays, styleProfile, styleState.loading, styleBlocked, loading, userId, loadedUserId, t, wear.hasSnapshot]);
   const preview = useMemo(() => {
     if (!isPremium || !wear.hasSnapshot || styleState.loading || styleState.error || loading || !userId || loadedUserId!==userId || previewRequest === null || (previewRequest !== "" && !previewProfile)) return null;
     try {
@@ -399,7 +400,7 @@ export default function OutfitGenerator({ isPremium = false, accountId }: { isPr
         </p>
       </section>
 
-      {isPremium && <section className="outfit-rotation-controls"><label><input type="checkbox" checked={includeUnavailable && !styleProfile} disabled={Boolean(styleProfile)||styleState.loading} onChange={(event) => setIncludeUnavailable(event.target.checked)} /> {t("Include unavailable garments")}</label><label>{t("Avoid recent repeats")} <select value={repeatDays} onChange={async (event) => { const value=Number(event.target.value); setRepeatDays(value); if(userId&&supabase){const {error}=await supabase.from("user_outfit_rotation_settings").upsert({user_id:userId,repeat_days:value,updated_at:new Date().toISOString()},{onConflict:"user_id"});if(error)setSaveError(error.message);} }}><option value={0}>{t("Off")}</option><option value={7}>{t("7 days")}</option><option value={14}>{t("14 days")}</option><option value={30}>{t("30 days")}</option></select></label></section>}
+      {isPremium && <section className="outfit-rotation-controls"><label><input type="checkbox" checked={includeUnavailable && !styleProfile} disabled={Boolean(styleProfile)||styleState.loading||styleBlocked} onChange={(event) => setIncludeUnavailable(event.target.checked)} /> {t("Include unavailable garments")}</label><label>{t("Avoid recent repeats")} <select value={repeatDays} onChange={async (event) => { const value=Number(event.target.value); setRepeatDays(value); if(userId&&supabase){const {error}=await supabase.from("user_outfit_rotation_settings").upsert({user_id:userId,repeat_days:value,updated_at:new Date().toISOString()},{onConflict:"user_id"});if(error)setSaveError(error.message);} }}><option value={0}>{t("Off")}</option><option value={7}>{t("7 days")}</option><option value={14}>{t("14 days")}</option><option value={30}>{t("30 days")}</option></select></label></section>}
 
       {isPremium && userId && <>
         <ProfileSelector state={styleState} disabled={loading}/>
@@ -493,7 +494,7 @@ export default function OutfitGenerator({ isPremium = false, accountId }: { isPr
         </section>
       )}
 
-      {!loading && loadedUserId===userId && !styleState.loading && (!isPremium||wear.hasSnapshot) && !result.error && wardrobe.length === 0 && (
+      {!loading && loadedUserId===userId && !styleState.loading && !styleBlocked && (!isPremium||wear.hasSnapshot) && !result.error && wardrobe.length === 0 && (
         <div className="outfit-empty">
           <span className="outfit-empty-icon">◇</span>
 
@@ -505,7 +506,7 @@ export default function OutfitGenerator({ isPremium = false, accountId }: { isPr
         </div>
       )}
 
-      {!loading && !styleState.loading && (!isPremium||wear.hasSnapshot) && !result.error &&
+      {!loading && !styleState.loading && !styleBlocked && (!isPremium||wear.hasSnapshot) && !result.error &&
         wardrobe.length > 0 &&
         result.outfits.length === 0 && (
           <div className="outfit-empty">

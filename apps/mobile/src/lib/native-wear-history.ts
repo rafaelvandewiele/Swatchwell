@@ -1,5 +1,5 @@
 import type {GarmentWearEvent} from '@swatchwell/outfit-engine';
-import {requireNativePremium} from './native-premium';
+import type {requireNativePremium} from './native-premium';
 import type {PlanStamp} from './native-week-model';
 
 export interface WearPage {revision:number;rows:GarmentWearEvent[];nextAfterId:string|null}
@@ -26,26 +26,26 @@ export function parseGarmentWearPage(value:unknown,expectedRevision:number|null,
   return {revision,rows,nextAfterId:cursor};
 }
 type Verified=Awaited<ReturnType<typeof requireNativePremium>>;
-async function invoke(verified:Verified,accountId:string,body:Record<string,unknown>){
+async function invoke(verified:Verified,accountId:string,body:Record<string,unknown>,current:()=>boolean){
+  if(verified.accountId!==accountId||!verified.plan.premium||!current())throw new Error('Account changed.');
+  const {data:{session},error:sessionError}=await verified.auth.getSession();
+  if(sessionError||session?.user.id!==accountId||!session.user.email_confirmed_at||!session.access_token||!current())throw new Error('Account changed.');
   const {data,error}=await verified.client.functions.invoke('wear-history-mutate',{
     body:{...body,expectedUserId:accountId},headers:{Authorization:'Bearer '+verified.token},
   });
+  if(!current())throw new Error('Account changed.');
   if(error)throw error;
   return data as unknown;
 }
-export async function readNativeWearRevision(verified:Verified,accountId:string):Promise<number>{
-  return readWearRevision(await invoke(verified,accountId,{action:'revision'}));
+export async function readNativeWearRevision(verified:Verified,accountId:string,current:()=>boolean=()=>true):Promise<number>{
+  return readWearRevision(await invoke(verified,accountId,{action:'revision'},current));
 }
 export async function loadNativeGarmentWear(verified:Verified,accountId:string,current:()=>boolean){
   let revision:number|null=null,afterId:string|null=null;
   const rows:GarmentWearEvent[]=[];
   for(let page=0;page<400;page++){
     if(!current())throw new Error('Account changed.');
-    const {data:{session},error}=await verified.client.auth.getSession();
-    if(error||session?.user.id!==accountId||!session.user.email_confirmed_at||!current())throw new Error('Account changed.');
-    // Use the current access token for this exact owner, not a token belonging
-    // to a different account after a refresh or sign-out.
-    const next=parseGarmentWearPage(await invoke({...verified,token:session.access_token},accountId,{action:'page',kind:'garment',expectedRevision:revision,afterId}),revision,afterId);
+    const next=parseGarmentWearPage(await invoke(verified,accountId,{action:'page',kind:'garment',expectedRevision:revision,afterId},current),revision,afterId);
     if(!current())throw new Error('Account changed.');
     rows.push(...next.rows);revision=next.revision;
     if(next.nextAfterId===null)return {revision,rows};
@@ -60,7 +60,7 @@ export function validateWearMutation(value:unknown,expectedRevision:number,entry
   if(!isRecord(value)||value.status!=='applied'||value.revision!==expectedRevision+1||value.entryId!==entryId||typeof value.legacyPreserved!=='boolean')throw new Error('Wear change could not be confirmed.');
   return {legacyPreserved:value.legacyPreserved};
 }
-export async function mutateNativePlannerWear(verified:Verified,accountId:string,stamp:PlanStamp,revision:number,command:NativePlannerWearCommand){
-  const data=await invoke(verified,accountId,{...command,expectedRevision:revision,planId:stamp.id,planRevision:stamp.revision});
+export async function mutateNativePlannerWear(verified:Verified,accountId:string,stamp:PlanStamp,revision:number,command:NativePlannerWearCommand,current:()=>boolean=()=>true){
+  const data=await invoke(verified,accountId,{...command,expectedRevision:revision,planId:stamp.id,planRevision:stamp.revision},current);
   return validateWearMutation(data,revision,command.action==='planner_mark'?command.entryId:null);
 }

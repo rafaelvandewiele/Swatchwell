@@ -6,7 +6,7 @@ let watchSequence=0;
 /** Re-read account-owned cloud data rather than treating Realtime payloads as state.
  * Coalesce bursts, catch up on foreground/reconnect, and never interrupt a draft. */
 export function useStyleDataRefresh(accountId:string|null,refresh:()=>void|Promise<void>,paused=false,extraTables:readonly string[]=[]) {
-  const tableKey=[...new Set(extraTables.filter(table=>table==='user_travel_plans'||table==='user_shopping_shortlist'))].sort().join(',');
+  const tableKey=[...new Set(extraTables.filter(table=>table==='user_travel_plans'||table==='user_shopping_shortlist'||table==='user_style_profiles'))].sort().join(',');
   const latest=useRef(refresh);
   const pauseRef=useRef(paused);
   const flushRef=useRef<()=>void>(()=>{});

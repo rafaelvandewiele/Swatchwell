@@ -38,6 +38,16 @@ describe('native weekly plan write contract',()=>{
     for(const invalid of [null,row,{...row,id:'different',plan_revision:4},{...row,plan_revision:5}])expect(()=>validateCommittedWeek(snapshot,invalid)).toThrow();
     expect(validateCommittedWeek(readNativeWeek(week,null),{...row,plan_revision:0}).stamp?.revision).toBe(0);
   });
+  it('requires the complete acknowledged payload, including unknown metadata, regardless of JSON key order',()=>{
+    const snapshot=readNativeWeek(week,row);
+    const changed=snapshot.days.map((day,index)=>index===0?{...day,occasion:'Formal' as const}:day);
+    const payload=weeklyWritePayload(snapshot,changed,2);
+    const acknowledged={...row,plan_revision:4,days:payload.days.map(day=>Object.fromEntries(Object.entries(day).reverse())),repeat_avoidance_weeks:2};
+    expect(validateCommittedWeek(snapshot,acknowledged,payload).days[0].occasion).toBe('Formal');
+    expect(()=>validateCommittedWeek(snapshot,{...acknowledged,days:db},payload)).toThrow('confirmed');
+    expect(()=>validateCommittedWeek(snapshot,{...acknowledged,repeat_avoidance_weeks:4},payload)).toThrow('confirmed');
+    expect(()=>validateCommittedWeek(snapshot,{...acknowledged,days:payload.days.map((day,i)=>i===0?{...day,unexpected:true}:day)},payload)).toThrow('confirmed');
+  });
   it('preserves locked outfits and restricts repeat history to the selected weeks',()=>{
     const previous=base.map((day,index)=>index===0?{...day,pinned:true,itemIds:['missing']}:day);
     expect(preserveLockedDays(previous,base)[0]).toEqual(previous[0]);

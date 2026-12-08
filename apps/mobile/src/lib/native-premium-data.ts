@@ -1,7 +1,6 @@
-import {verifiedAccountToken} from '@swatchwell/shared';
 import {storedPhotoPaths,type StoredPhotoItem} from '@swatchwell/outfit-engine';
-import {supabase,nativeAccountDataClient} from './supabase';
-import {readNativePlan} from './native-auth';
+import type {nativeAccountDataClient} from './supabase';
+import {requireNativePremium} from './native-premium';
 
 export function ensurePremiumAccount(accountId:string,current:()=>boolean){
   if(!accountId||!current())throw new Error('Account changed.');
@@ -11,13 +10,7 @@ export function ensurePremiumAccount(accountId:string,current:()=>boolean){
  * Recheck server-owned Premium and the active session before returning.
  * RLS remains authoritative even if access changes during the request. */
 export async function requireNativePremiumData(accountId:string,current:()=>boolean){
-  const auth=supabase?.auth;
-  if(!auth)throw new Error('Account unavailable.');
-  const token=await verifiedAccountToken(auth,accountId,current);
-  const client=nativeAccountDataClient(token);
-  const {data,error}=await client.from('profiles').select('role,is_premium').eq('id',accountId).maybeSingle();
-  if(error||!readNativePlan(data)?.premium)throw new Error('Premium access unavailable.');
-  await verifiedAccountToken(auth,accountId,current);
+  const {client}=await requireNativePremium(accountId,current);
   return {client};
 }
 
