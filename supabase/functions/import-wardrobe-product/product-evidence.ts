@@ -51,9 +51,14 @@ function seidenstickerNavigation(url:URL,key:string,value:string):boolean{
   }
 }
 
+export function bossProductPath(url:URL):boolean{
+  return ["hugoboss.com","www.hugoboss.com"].includes(url.hostname)&&/^\/[a-z]{2}(?:\/[a-z]{2})?\/[a-z0-9-]{1,200}\/hbeu\d{8}_\d{3}\.html$/i.test(url.pathname);
+}
+
 function navigationParameter(url:URL,key:string):boolean{
   const values=url.searchParams.getAll(key);
   if(values.length!==1)return false;
+  if(bossProductPath(url)&&key.toLowerCase()==="tduid"&&/^[a-f0-9]{32}$/i.test(values[0]))return true;
   if(seidenstickerNavigation(url,key,values[0]))return true;
   if(jbcProductCode(url)&&key.toLowerCase()==="cgid")return /^\d{1,12}$/.test(values[0]);
   return ["asos.com","www.asos.com"].includes(url.hostname)&&/\/prd\/\d{6,12}\/?$/i.test(url.pathname)&&

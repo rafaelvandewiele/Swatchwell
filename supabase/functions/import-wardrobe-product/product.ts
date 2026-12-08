@@ -1,6 +1,6 @@
 // Pure product parsing and URL policy. Never execute scripts from retailer pages.
 import { retailers as shops } from "./retailers.ts";
-import { isProductVariantParameter, productLinkRelation, selectStructuredProduct, jbcProductCode, jbcSelectedArticle, hasMeaningfulProductVariant, olympArticlePath, seidenstickerProductPath } from "./product-evidence.ts";
+import { isProductVariantParameter, productLinkRelation, selectStructuredProduct, jbcProductCode, jbcSelectedArticle, hasMeaningfulProductVariant, olympArticlePath, seidenstickerProductPath, bossProductPath } from "./product-evidence.ts";
 import { classifyPhoto } from "./image-view.ts";
 import { MIN_PHOTO_SHORT_SIDE, MIN_PHOTO_LONG_SIDE } from "./image-quality.ts";
 
@@ -260,9 +260,34 @@ function isNonClothing(name: string, category?: string): boolean {
 
 // Conservative fallback for specific, known product-detail URL shapes.
 // Never infer that a general category page is a product from its title alone.
+// GANT publishes its article and colour in both the PDP and PhotoStudio
+// filename. The Salesforce cache hash, upload timestamp and season may
+// differ for distinct views. Compare the numeric colour (5 == 005), not
+// a neighbouring article or a different colour. Never invent asset URLs.
+function gantProductKey(page:URL):string|null{
+  if(!retailerUrl(page.href,"gant"))return null;
+  const match=page.pathname.match(/^\/(?:[a-z]{2}-[a-z]{2}\/)?p\/[a-z0-9-]{1,200}\/(\d{7})-(\d{1,3})\/?$/i);
+  return match?match[1]+"-"+match[2].padStart(3,"0"):null;
+}
+function gantPhotoAsset(url:URL,page:URL):"flat"|"model"|"detail"|null{
+  const key=gantProductKey(page);
+  if(!key||!retailerUrl(url.href,"gant",true)||url.hash)return null;
+  const match=url.pathname.match(/^\/dw\/image\/v2\/BFLN_PRD\/on\/demandware\.static\/-\/Sites-gant-master\/default\/dw[a-f0-9]{8}\/PhotoStudio\/time__\d{10}__\d{6}-(\d{7}-\d{3})-(flat|model|detail)-fv-\d{1,2}\.jpg$/i);
+  if(!match||match[1]!==key)return null;
+  for(const [name,value] of url.searchParams){
+    if(!["sw","sh","width","height","w","h"].includes(name)||url.searchParams.getAll(name).length!==1||!/^[1-9]\d{0,3}$/.test(value))return null;
+  }
+  return match[2].toLowerCase() as "flat"|"model"|"detail";
+}
+function gantStudioPath(url:URL):boolean{
+  return /\/PhotoStudio\//i.test(url.pathname);
+}
+
 function productDetailPath(page: URL): boolean {
   const shop = retailerUrl(page.href)?.retailer;
   const path = page.pathname;
+  if (shop === "gant") return !!gantProductKey(page);
+  if (shop === "boss") return bossProductPath(page);
   if (shop === "olymp") return !!olympArticlePath(page);
   if (shop === "seidensticker") return seidenstickerProductPath(page);
   if (shop === "as") return !!asosProductId(page);
@@ -753,6 +778,10 @@ function asicsProductFallback(html:string,page:URL,meta:Map<string,string>){
 }
 
 function retailerPhotoLabel(url:URL,page:URL):string{
+  const gant=gantPhotoAsset(url,page);
+  if(gant==="flat")return "product only front view";
+  if(gant==="model")return "on model front view";
+  if(gant==="detail")return "detail photo";
   const asset=retailerUrl(page.href)?.retailer==="carharttwip"?carharttPhotoAsset(url):null;
   if(asset?.kind==="OF")return "on model";
   if(asset?.kind==="ST"&&asset.view==="01")return "product only front view";
@@ -775,6 +804,10 @@ export function needsScotchPhotoGallery(imageUrls:readonly string[],page:URL):bo
 export function isProductPhotoResponse(url:URL,page:URL,requested:URL):boolean{
   if(explicitThumbnail(url))return false;
   const retailer=retailerUrl(page.href)?.retailer;
+  if(retailer==="gant"&&gantProductKey(page)&&(gantStudioPath(url)||gantStudioPath(requested))){
+    const kind=gantPhotoAsset(url,page);
+    return !!kind&&kind!=="detail"&&kind===gantPhotoAsset(requested,page)&&imageIdentity(url)===imageIdentity(requested);
+  }
   if(url.hostname==="checkout.selected.com"||requested.hostname==="checkout.selected.com"){
     return retailer==="selected"&&selectedPhotoAsset(url,page)&&selectedPhotoAsset(requested,page)&&imageIdentity(url)===imageIdentity(requested);
   }
@@ -842,6 +875,7 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
       const url = new URL(value, page);
       const allowed = retailerUrl(url.href, retailer, true);
       if (!allowed) continue;
+      if(retailer==="gant"&&gantProductKey(page)&&gantStudioPath(allowed.url)&&!gantPhotoAsset(allowed.url,page))continue;
       if(allowed.url.hostname==="checkout.selected.com"&&!selectedPhotoAsset(allowed.url,page))continue;
       if (sku && !skuMatchesImage(allowed.url, sku)) continue;
       if(retailer==="asics"&&asicsProductKey(page)&&!asicsPhotoAsset(allowed.url,page))continue;
@@ -1256,6 +1290,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const newlyRecognised=["as","jbc","cks","veritas","ca","asadventure"].includes(shopId??"")||
     (shopId==="olymp"&&!!olympArticlePath(page))||(shopId==="seidensticker"&&seidenstickerProductPath(page))||
     (shopId==="stateofart"&&!!shopifyProductEndpoint(page,shopId))||
+    (shopId==="gant"&&!!gantProductKey(page))||(shopId==="boss"&&bossProductPath(page))||
     (shopId==="selected"&&!!selectedProductKey(page))||((shopId==="vila"||shopId==="pieces")&&legacyBestsellerPdp(page));
   const pathProduct = productDetailPath(page) && !!inferCategory(ogTitle) && images.some(Boolean) &&
     (!newlyRecognised||productLinkRelation([meta.get("og:url")],page,ignoreParameter)==="exact");
@@ -1331,7 +1366,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   // even when the retailer's metadata publishes only a tiny primary image.
   // Never broaden a specifically requested or unresolved variant.
   const safeGallery=!selection.ambiguous&&!unresolvedVariant&&!matchedVariant&&!hasVariantParameter&&
-    (!!product||exactOgProduct||((shopId==="jbc"||shopId==="as"||shopId==="selected")&&pathProduct));
+    (!!product||exactOgProduct||((shopId==="jbc"||shopId==="as"||shopId==="selected"||shopId==="gant")&&pathProduct));
   const knownGallery=(link:URL)=>{
     if(shopId==="brooklyn")return !!brooklynPhotoSource(link,page);
     if(shopId==="pmelegend")return !!pmePhotoAsset(link,page);
@@ -1339,9 +1374,10 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
     if(shopId==="jbc")return !!jbcPhotoAsset(link,page);
     if(shopId==="as")return !!asosPhotoAsset(link,page);
     if(shopId==="selected")return selectedPhotoAsset(link,page);
+    if(shopId==="gant")return !hasMeaningfulProductVariant(page)&&!!gantPhotoAsset(link,page);
     return false;
   };
-  const exactGalleryObjects=safeGallery&&(shopId==="brooklyn"||shopId==="pmelegend"||shopId==="scotchsoda"||shopId==="jbc"||shopId==="as"||shopId==="selected")?embeddedSkuGallery(html,page,knownGallery):[];
+  const exactGalleryObjects=safeGallery&&(shopId==="brooklyn"||shopId==="pmelegend"||shopId==="scotchsoda"||shopId==="jbc"||shopId==="as"||shopId==="selected"||shopId==="gant")?embeddedSkuGallery(html,page,knownGallery):[];
   // PME Legend also publishes the literal imgproxy URLs in serialized page
   // data. Read only the observed static route from the bounded HTML, then
   // apply the same exact-article/colour/source validation. Never execute JS.
@@ -1354,7 +1390,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
       try{if(knownGallery(new URL(match[1]))&&!seen.has(match[1])){seen.add(match[1]);publishedPme.push(match[1]);}}catch{/* malformed URL */}
     }
   }
-  const exactGallery=safeGallery&&(shopId==="brooklyn"||shopId==="pmelegend"||shopId==="scotchsoda"||shopId==="jbc"||shopId==="as"||shopId==="selected")?[...galleryImageValues(html),...exactGalleryObjects.map(imageValue),...publishedPme].filter(value=>{
+  const exactGallery=safeGallery&&(shopId==="brooklyn"||shopId==="pmelegend"||shopId==="scotchsoda"||shopId==="jbc"||shopId==="as"||shopId==="selected"||shopId==="gant")?[...galleryImageValues(html),...exactGalleryObjects.map(imageValue),...publishedPme].filter(value=>{
     try{return knownGallery(new URL(value,page));}catch{return false;}
   }):[];
   const extraImageValues=extraViews.map(imageValue);

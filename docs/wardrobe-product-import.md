@@ -112,3 +112,7 @@ Support the observed SELECTED `/p/<slug>/<article>_<colour>_<variant>` route and
 ### State of Art, OLYMP and Seidensticker
 
 Support the current State of Art Shopify-shaped product links with the bounded existing Product Ajax adapter and its image-source checks. OLYMP's same-locale article number may match alternate breadcrumb paths without merging different identifiers or variants. Seidensticker recommendation parameters are removed only on observed article-route shapes. No broad access-policy or resource-budget change. See [retailer QA ledger](retailer-qa-ledger.md) for source evidence and limitations.
+
+### GANT / BOSS
+
+Prefer published GANT PhotoStudio flat-fv for the exact article and colour over model-fv. Do not equate different cache files on redirects or import detail images. BOSS product-page recognition accepts the observed hbeu article/colour URL with a scoped removal of the Tradedoubler tracking identifier. See the [retailer QA ledger](retailer-qa-ledger.md) for limitations.
