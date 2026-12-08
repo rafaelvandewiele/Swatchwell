@@ -71,9 +71,14 @@ export function footLockerArticlePath(url:URL):string|null{
   const m=url.pathname.match(/^\/([a-z]{2})\/product\/(?:~|[a-z0-9][a-z0-9-]{2,180})\/(\d{12})\.html$/i);
   return m?"/"+m[1]+"/product/~/"+m[2]+".html":null;
 }
+export function bossProductPath(url:URL):boolean{
+  return ["hugoboss.com","www.hugoboss.com"].includes(url.hostname)&&/^\/[a-z]{2}(?:\/[a-z]{2})?\/[a-z0-9-]{1,200}\/hbeu\d{8}_\d{3}\.html$/i.test(url.pathname);
+}
+
 function navigationParameter(url:URL,key:string):boolean{
   const values=url.searchParams.getAll(key);
   if(values.length!==1)return false;
+  if(bossProductPath(url)&&key.toLowerCase()==="tduid"&&/^[a-f0-9]{32}$/i.test(values[0]))return true;
   // ETERNA's number combines an exact article/colour code with collar size.
   // Strip it only when the embedded article agrees with the path.
   if(eternaArticle(url)&&key==="number"){

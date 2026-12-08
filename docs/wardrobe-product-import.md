@@ -121,3 +121,8 @@ Recognise the observed State of Art Belgian Shopify product paths and the OLYMP 
 ### Sportswear product identity
 
 Preserve PUMA's scoped two-digit swatch selector, require exact selected-product evidence and reject unrelated variant images. Scope Patagonia `cgid` to known product paths. Match Foot Locker's same-store article redirects and recover only the exact published FLDM asset without downscaling. New image host is restricted to that gallery path; FLEU colour tiles remain excluded. Nike and G-STAR product-path fallback requires exact canonical metadata. See the QA ledger for live verification limitations.
+
+
+### GANT / BOSS
+
+Prefer published GANT PhotoStudio flat-fv for the exact article and colour over model-fv. Do not equate different cache files on redirects or import detail images. BOSS product-page recognition accepts the observed hbeu article/colour URL with a scoped removal of the Tradedoubler tracking identifier. See the [retailer QA ledger](retailer-qa-ledger.md) for limitations.

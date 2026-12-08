@@ -176,3 +176,9 @@ All changes require synthetic regression tests. None of these observations prove
 - [Nike](https://www.nike.com/be/t/sportswear-t-shirt-1iXy9GyQ/IM9339-010) and [G-STAR](https://www.g-star.com/nl_be/shop/heren/overhemden/d25196-c436-h528): indexed product detail paths with explicit article/colour evidence. Direct product retrieval was unavailable in the research browser; no new guessed image host.
 
 The new fixtures are synthetic and do not establish live product/photo delivery.
+
+
+## Follow-up GANT and BOSS product routes
+
+- [GANT white Oxford shirt](https://gant.com/p/classic-regular-oxford-shirt-white/3000200-110): public page and both explicitly published model-fv and flat-fv images were viewable during research. The latter is a standalone front view of the white shirt. The Salesforce PhotoStudio path contains the article and colour, and distinct cache hashes/timestamps. [Black Oxford shirt](https://gant.com/p/regular-fit-pinpoint-oxford-shirt-black/3000300-5) publishes a flat-fv link with colour 005 for article suffix 5, but that image was not retrievable by the research tool. Match only observed photo-route shapes and exact article/colour; numeric colour padding is preserved. Prefer the actual flat front URL already published by the retailer. No derived or invented image URL and no new CDN hostname. Browser display is not a production binary-resolution or signed-in import test.
+- [BOSS example product link](https://www.hugoboss.com/be/t-shirt-van-stretchkatoen/hbeu50542968_237.html) was indexed with a 32-character hexadecimal tduid parameter. [Tradedoubler documentation](https://dev.tradedoubler.com/tracking/advertiser/) identifies TDUID as a tracking identifier. Strip only this observed shape on the exact known product route; preserve colour/variant selectors and require matching canonical OG URL for the new metadata fallback. The actual BOSS page/image could not be opened; photo delivery remains unverified. No new CDN allowed.

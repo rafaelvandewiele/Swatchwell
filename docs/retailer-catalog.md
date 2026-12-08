@@ -73,7 +73,7 @@ Recognized official storefronts, not a guarantee that every product can be impor
 | Scotch & Soda | `scotch-soda.com`, `scotchandsoda.com` | Product JSON-LD / Open Graph / microdata |
 | Superdry | `superdry.be`, `superdry.com` | Product JSON-LD / Open Graph / microdata |
 | Marc O'Polo | `marc-o-polo.com` | Product JSON-LD / Open Graph / microdata |
-| State of Art | `stateofart.com` | Product JSON-LD / Open Graph / microdata |
+| State of Art | `stateofart.com`, `stateofart.be` | Public Shopify Product Ajax candidate / HTML |
 | Cast Iron | `castiron.com` | Product JSON-LD / Open Graph / microdata |
 | Vanguard | `vanguard-clothing.com` | Product JSON-LD / Open Graph / microdata |
 | No Excess | `no-excess.com` | Public Shopify Product Ajax API for recognized product paths; otherwise HTML |
