@@ -30,8 +30,8 @@ describe("Belgian retailer catalog", () => {
       expect(retailerUrl("https://"+host+".evil.example/item")).toBeNull();
       expect(retailerUrl("https://"+host+":444/item")).toBeNull();
     }
-    const page = new URL("https://"+shop.pages[0]+"/shirt");
-    const html = '<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Blue striped Oxford shirt",brand:{name:"Sample brand"},color:"Light blue / white",image:"/product-front.jpg"})+'</script>';
+    const page = new URL("https://"+shop.pages[0]+(key==="zalando"?"/fixture-blue-striped-shirt-qs122d0j2-k11.html":"/shirt"));
+    const html = '<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Blue striped Oxford shirt",brand:{name:"Sample brand"},color:"Light blue / white",image:"/product-front.jpg",...(key==="zalando"?{url:page.href}: {})})+'</script>';
     expect(parseProduct(html,page)).toMatchObject({name:"Blue striped Oxford shirt",brand:"Sample brand",category:"Shirts",colors:["#A9C9E9","#FFFFFF"],pattern:"striped",imageUrls:[new URL("/product-front.jpg",page).href]});
     for (const cdn of shop.images) {
       if (!shop.pages.includes(cdn)) expect(retailerUrl("https://"+cdn+"/item",key)).toBeNull();

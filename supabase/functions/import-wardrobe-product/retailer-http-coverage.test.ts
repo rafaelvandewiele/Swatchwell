@@ -11,7 +11,7 @@ const json=(value:unknown)=>new Response(JSON.stringify(value),{headers:{"conten
 const request=(url:string)=>new Request(projectUrl+"/functions/v1/import-wardrobe-product",{method:"POST",headers:{Authorization:"Bearer test-user-token","Content-Type":"application/json",Origin:"https://swatchwell.veyca.dev"},body:JSON.stringify({url,purpose:"private-wardrobe-v1",privateUse:true,includePhoto:true})});
 describe("Individual retailer HTTP and image regression tests (synthetic only)",()=>{
   it.each(Object.entries(retailers))("%s returns a validated photo and handles source and image denial",async(id,shop)=>{
-    const page=new URL("https://"+shop.pages[0]+(shop.shopify?"/products/fixture-blue-shirt?variant=102":"/fixture-blue-shirt"));
+    const page=new URL("https://"+shop.pages[0]+(shop.shopify?"/products/fixture-blue-shirt?variant=102":id==="zalando"?"/fixture-blue-shirt-qs122d0j2-k11.html":"/fixture-blue-shirt"));
     const host=shop.images.find(host=>!["cdn.media.amplience.net","assets.digitalcontent.marksandspencer.app","assets.footlocker.com","media.mayerline.be"].includes(host))??shop.pages[0];
     const image="https://"+host+"/fixtures/ART123456_blue_packshot_front_01.jpg";
     const endpoint=shopifyProductEndpoint(page,id)?.href??page.href;

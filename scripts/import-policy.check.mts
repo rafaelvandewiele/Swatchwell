@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {mayerlineProductCode,mayerlineImageAsset,mayerlinePhotoSource,mayerlineRedundantColour} from '../supabase/functions/import-wardrobe-product/mayerline-photo.ts';
 import {completeShopifyVariantList,shopifyGalleryScope,shopifySizeOnlyOption} from '../supabase/functions/import-wardrobe-product/shopify-variant-policy.ts';
 import {footLockerAsset,footLockerRenditionResolution} from '../supabase/functions/import-wardrobe-product/footlocker-photo.ts';
-import {weFashionProductPath,hemaProductPath,lolaLizaProductPath,converseListingPath,converseProductSku,converseCatalogPath,conversePhotoSource,converseAuditedPhotoLabel,onlyProductArticle,onlyCdnAsset,onlyPagePhotoAsset,onlyProvenPhotoKeys,nameitLegacyProductPath,bershkaProductPath,marcopoloProductPath} from '../supabase/functions/import-wardrobe-product/retailer-pdp-evidence.ts';
+import {zalandoPhotoAsset,zalandoMediaPath,weFashionProductPath,hemaProductPath,lolaLizaProductPath,converseListingPath,converseProductSku,converseCatalogPath,conversePhotoSource,converseAuditedPhotoLabel,onlyProductArticle,onlyCdnAsset,onlyPagePhotoAsset,onlyProvenPhotoKeys,nameitLegacyProductPath,bershkaProductPath,marcopoloProductPath} from '../supabase/functions/import-wardrobe-product/retailer-pdp-evidence.ts';
 
 // Dependency-free local tests. Synthetic URLs only; no external requests.
 test("Mayerline exact source and colour constraints",()=>{
@@ -166,4 +166,19 @@ test("WE Fashion and HEMA: exact Belgian article routes, not listings",()=>{
   }
   assert.equal(weFashionProductPath(new URL("https://www.wefashion.com/nl_BE/shirt-44942793.html")),false);
   assert.equal(hemaProductPath(new URL("https://www.hema.com/nl-be/search/shirt-33048681.html")),false);
+});
+
+test("Zalando: opaque media identity retains filter and only ignores a valid imwidth",()=>{
+  const base="https://img01.ztat.net/article/spp-media-p1/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg";
+  assert.equal(zalandoMediaPath(new URL(base)),true);
+  assert.equal(zalandoPhotoAsset(new URL(base))?.width,null);
+  assert.equal(zalandoPhotoAsset(new URL(base+"?imwidth=200"))?.width,200);
+  assert.equal(zalandoPhotoAsset(new URL(base+"?imwidth=1800"))?.key,base);
+  assert.equal(zalandoPhotoAsset(new URL(base+"?filter=packshot&imwidth=1800"))?.key,base+"?filter=packshot");
+  assert.notEqual(zalandoPhotoAsset(new URL(base+"?imwidth=1800&filter=packshot"))?.key,zalandoPhotoAsset(new URL(base+"?imwidth=1800"))?.key);
+  for(const query of ["?imwidth=0","?imwidth=0600","?imwidth=5761","?imwidth=800&imwidth=1200","?imwidth=6e2","?imwidth=1200&crop=center","?filter=unknown","?filter=packshot&filter=packshot","?imwidth=1200&token=secret"]){
+    assert.equal(zalandoPhotoAsset(new URL(base+query)),null);
+  }
+  for(const bad of [base.replace("img01.","img06."),base.replace("ztat.net","ztat.net.example.org"),base.replace("https:","http:"),base.replace("spp-media-p1","spp-media-p2"),base+"#photo",base.replace(".jpg",".svg")])assert.equal(zalandoPhotoAsset(new URL(bad)),null);
+  assert.notEqual(zalandoPhotoAsset(new URL(base))?.key,zalandoPhotoAsset(new URL(base.replace("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","cccccccccccccccccccccccccccccccc")))?.key);
 });

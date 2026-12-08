@@ -88,7 +88,19 @@ export function zaraVariantParameter(url:URL,key:string):boolean{
   return !!zaraArticlePath(url)&&key==="v1"&&url.searchParams.getAll(key).length===1&&/^[1-9]\d{5,11}$/.test(url.searchParams.get(key)??"");
 }
 
+// Zalando article URLs encode the selected colour in the full article SKU.
+// A single numeric size selector does not change the wardrobe's colour identity.
+export function zalandoArticleSku(url:URL):string|null{
+  if(url.protocol!=="https:"||url.username||url.password||url.port||
+    !/^(?:www\.)?zalando\.(?:be|nl|de|fr|com)$/.test(url.hostname))return null;
+  return url.pathname.match(/^\/[a-z0-9][a-z0-9-]{2,220}-([a-z0-9]{9}-[a-z0-9]{3})\.html$/i)?.[1]?.toUpperCase()??null;
+}
+function zalandoSizeNavigation(url:URL,key:string):boolean{
+  return !!zalandoArticleSku(url)&&key==="size"&&url.searchParams.getAll(key).length===1&&/^[1-9]\d{0,2}$/.test(url.searchParams.get(key)??"");
+}
+
 function navigationParameter(url:URL,key:string):boolean{
+  if(zalandoSizeNavigation(url,key))return true;
   const values=url.searchParams.getAll(key);
   if(values.length!==1)return false;
   if(bossProductPath(url)&&key.toLowerCase()==="tduid"&&/^[a-f0-9]{32}$/i.test(values[0]))return true;
@@ -143,6 +155,19 @@ export function productLinkRelation(
     } catch { /* Invalid links are not evidence of product identity. */ }
   }
   return samePath ? "path" : hasLink ? "unrelated" : "unknown";
+}
+
+// Only exact URL or explicit colour-specific article SKU is identity proof.
+// A merchant SKU in another format is not Zalando article identity. A
+// conflicting Zalando-shaped SKU or explicit different product URL is fatal.
+export function zalandoStructuredRelation(links:readonly unknown[],sku:unknown,page:URL):ProductLinkRelation{
+  const expected=zalandoArticleSku(page);
+  if(!expected)return "unrelated";
+  const actual=typeof sku==="string"&&/^[a-z0-9]{9}-[a-z0-9]{3}$/i.test(sku.trim())?sku.trim().toUpperCase():null;
+  if(actual&&actual!==expected)return "unrelated";
+  const relation=productLinkRelation(links,page);
+  if(relation==="exact")return "exact";
+  return relation==="unknown"&&actual===expected&&!relevantQuery(page,()=>false)?"exact":"unrelated";
 }
 
 export interface ProductSelection<T> {

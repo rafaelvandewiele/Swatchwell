@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { productLinkRelation, selectStructuredProduct, productSourceUrl, hasMeaningfulProductVariant, normalizePrivateImportRequestUrl as serverNormalize } from '../supabase/functions/import-wardrobe-product/product-evidence.ts';
+import { zalandoArticleSku, zalandoStructuredRelation, productLinkRelation, selectStructuredProduct, productSourceUrl, hasMeaningfulProductVariant, normalizePrivateImportRequestUrl as serverNormalize } from '../supabase/functions/import-wardrobe-product/product-evidence.ts';
 import { sameProductSourceUrl, normalizePrivateImportRequestUrl as clientNormalize } from '../packages/shared/src/product-source.ts';
 
 test('canonical aliases and known tracking parameters do not change variant identity', () => {
@@ -67,4 +67,37 @@ test("Mayerline same-colour canonical evidence agrees between server and clients
     assert.equal(clientNormalize(url),serverNormalize(url));
   }
   assert.equal(productLinkRelation([bare.replace("mayerline.be","example.org")],new URL(good)),"unrelated");
+});
+
+test("Zalando: numeric size does not change the colour-specific article identity",()=>{
+  const page="https://www.zalando.be/qs-regular-fit-stehkragen-aus-oxford-overhemd-tiefblau-qs122d0j2-k11.html";
+  const selected=page+"?size=42";
+  assert.equal(zalandoArticleSku(new URL(selected)),"QS122D0J2-K11");
+  for(const href of [selected,selected+"&utm_source=test",page+"?size=40"]){
+    assert.equal(serverNormalize(href),page);
+    assert.equal(clientNormalize(href),page);
+    assert.equal(productLinkRelation([page],new URL(href)),"exact");
+    assert.equal(sameProductSourceUrl(page,href),true);
+  }
+  for(const href of [page+"?size=0",page+"?size=42&size=40",page+"?size=42.5",page+"?size=0042",page+"?size=42&Size=43",page+"?size=42&token=secret","https://www.zalando.be/heren/?size=42","https://www.zalando.be.example.org/qs-regular-fit-stehkragen-aus-oxford-overhemd-tiefblau-qs122d0j2-k11.html?size=42","https://www.brooklyn.be/qs-regular-fit-stehkragen-aus-oxford-overhemd-tiefblau-qs122d0j2-k11.html?size=42"]){
+    assert.equal(serverNormalize(href),null);
+    assert.equal(clientNormalize(href),null);
+  }
+  const other=page.replace("-k11.html","-a11.html");
+  assert.equal(productLinkRelation([other],new URL(selected)),"unrelated");
+  assert.equal(sameProductSourceUrl(page,other),false);
+  assert.equal(productLinkRelation([page],new URL(selected+"&color=red")),"path");
+  assert.equal(serverNormalize(selected+"&color=red"),page+"?color=red");
+  assert.equal(clientNormalize(selected+"&color=red"),page+"?color=red");
+  assert.equal(zalandoArticleSku(new URL("https://www.zalando.be/heren/")),null);
+  assert.equal(zalandoArticleSku(new URL(page.replace("www.zalando.be","www.zalando.be.example.org"))),null);
+  assert.equal(zalandoStructuredRelation([],"QS122D0J2-K11",new URL(selected)),"exact");
+  assert.equal(zalandoStructuredRelation([page],undefined,new URL(selected)),"exact");
+  assert.equal(zalandoStructuredRelation([page],"merchant-123",new URL(selected)),"exact");
+  assert.equal(zalandoStructuredRelation([page],"QS122D0J2-A11",new URL(selected)),"unrelated");
+  assert.equal(zalandoStructuredRelation([other],"QS122D0J2-K11",new URL(selected)),"unrelated");
+  assert.equal(zalandoStructuredRelation([],undefined,new URL(selected)),"unrelated");
+  assert.equal(zalandoStructuredRelation([],"QS122D0J2-K11",new URL(selected+"&color=red")),"unrelated");
+  assert.equal(zalandoStructuredRelation([page],undefined,new URL(selected+"&color=red")),"unrelated");
+  assert.equal(zalandoStructuredRelation([page],undefined,new URL(page.replace("zalando.be","zalando.nl"))),"unrelated");
 });

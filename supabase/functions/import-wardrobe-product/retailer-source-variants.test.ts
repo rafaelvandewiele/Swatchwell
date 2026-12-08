@@ -625,3 +625,54 @@ describe("Converse exact gallery and LolaLiza product paths",()=>{
     expect(parseProduct(og(category,"Blouses","https://www.lolaliza.com/category.jpg","Shirts"),new URL(category))).toBeNull();
   });
 });
+
+describe("Zalando priority: exact article and published full-size gallery",()=>{
+  const page="https://www.zalando.be/qs-regular-fit-stehkragen-aus-oxford-overhemd-tiefblau-qs122d0j2-k11.html";
+  const selected=page+"?size=42";
+  const front="https://img01.ztat.net/article/spp-media-p1/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg";
+  const model=front.replace(/b{32}/,"cccccccccccccccccccccccccccccccc");
+  const other=front.replace(/b{32}/,"dddddddddddddddddddddddddddddddd");
+  const product={"@type":"Product",name:"Regular fit Oxford overhemd",brand:{name:"QS"},color:"Dark blue",sku:"QS122D0J2-K11",image:[
+    {url:model+"?imwidth=1800",caption:"On model front view"},
+    {url:front+"?imwidth=200",caption:"Product only front view"},
+  ]};
+  const gallery='<img srcset="'+front+'?imwidth=800 800w, '+front+'?imwidth=1800 1800w" alt="Product only front view"><img src="'+other+'?imwidth=1800" alt="Product only front view">';
+  const wrongOg='<meta property="og:url" content="'+page.replace("-k11.html","-a11.html")+'"><meta property="og:title" content="Red Oxford shirt"><meta property="product:color" content="Red"><meta property="og:image" content="'+other+'?imwidth=1800">';
+  it("uses the exact SKU even without a product URL; isolates unrelated OG and galleries",()=>{
+    const parsed=parseProduct(jsonld(product)+gallery+wrongOg,new URL(selected));
+    expect(parsed).toMatchObject({name:"Regular fit Oxford overhemd",brand:"QS",category:"Shirts",colors:["#172D50"],imageUrls:[front+"?imwidth=1800",front+"?imwidth=800",model+"?imwidth=1800"]});
+    expect(parseProduct(jsonld({...product,sku:"QS122D0J2-A11"})+gallery,new URL(page))).toBeNull();
+    expect(parseProduct(jsonld({...product,sku:undefined})+gallery,new URL(page))).toBeNull();
+    expect(parseProduct(jsonld({...product,url:page.replace("-k11.html","-a11.html")})+gallery,new URL(page))).toBeNull();
+    expect(parseProduct(jsonld({...product,url:page,sku:"QS122D0J2-A11"}),new URL(page))).toBeNull();
+    expect(parseProduct(jsonld(product),new URL(page+"?color=red"))).toBeNull();
+    expect(parseProduct(jsonld({...product,url:"https://www.zalando.be/heren/"}),new URL("https://www.zalando.be/heren/"))).toBeNull();
+  });
+  it("keeps a separately published original and larger renditions, preserving filter and exact file identity",()=>{
+    const html=jsonld({...product,url:page,image:[{url:front,caption:"Product only front view"},front+"?imwidth=200"]})+gallery;
+    expect(parseProduct(html,new URL(page))?.imageUrls).toEqual([front,front+"?imwidth=1800"]);
+    expect(isProductPhotoResponse(new URL(front+"?imwidth=1800"),new URL(page),new URL(front))).toBe(true);
+    for(const bad of [other,front+"?imwidth=200",front+"?filter=packshot",front+"?imwidth=1200&crop=center"]){
+      expect(isProductPhotoResponse(new URL(bad),new URL(page),new URL(front))).toBe(false);
+    }
+    expect(retailerUrl(front+"?imwidth=800&imwidth=1200","zalando",true)).toBeNull();
+  });
+  it("can return exact product metadata when photos are absent, without copying unrelated metadata",()=>{
+    const html='<meta property="og:url" content="'+page+'"><meta property="og:type" content="product"><meta property="og:title" content="Oxford overhemd"><meta property="product:brand" content="QS"><meta property="product:color" content="Dark blue">';
+    expect(parseProduct(html,new URL(selected))).toMatchObject({brand:"QS",category:"Shirts",colors:["#172D50"],imageUrls:[]});
+    expect(parseProduct(html.replace(page,page.replace("-k11.html","-a11.html")),new URL(selected))).toBeNull();
+    expect(parseProduct(jsonld({...product,color:undefined,image:[]})+wrongOg,new URL(page))).toMatchObject({colors:[],imageUrls:[]});
+  });
+  it("uses at most the ordinary image attempts and never retries a refused product source",async()=>{
+    const html=jsonld({...product,url:page})+gallery;
+    const get=vi.fn<typeof fetch>().mockResolvedValueOnce(markup(html)).mockResolvedValueOnce(image(1400,1800));
+    expect(await fetchRetailerProduct(retailerUrl(selected)!,get,userDirectedRetailerAccess)).toMatchObject({name:"Regular fit Oxford overhemd",brand:"QS",sourceUrl:page,photoStatus:"imported"});
+    expect(get.mock.calls.map(call=>String(call[0]))).toEqual([selected,front+"?imwidth=1800"]);
+    const denied=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null,{status:403}));
+    await expect(fetchRetailerProduct(retailerUrl(page)!,denied,userDirectedRetailerAccess)).rejects.toMatchObject({status:403});
+    expect(denied.mock.calls.map(call=>String(call[0]))).toEqual([page]);
+    const photoDenied=vi.fn<typeof fetch>().mockResolvedValueOnce(markup(html)).mockResolvedValueOnce(new Response(null,{status:403}));
+    expect(await fetchRetailerProduct(retailerUrl(page)!,photoDenied,userDirectedRetailerAccess)).toMatchObject({photoStatus:"restricted",image:null});
+    expect(photoDenied.mock.calls.map(call=>String(call[0]))).toEqual([page,front+"?imwidth=1800"]);
+  });
+});

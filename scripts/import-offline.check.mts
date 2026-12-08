@@ -21,8 +21,8 @@ for (const [id, shop] of Object.entries(retailers)) {
       assert.equal(retailerUrl('https://'+host+':444/item'),null);
     }
     for (const host of shop.images) assert.equal(retailerUrl(host==="images.only.com"?"https://images.only.com/15401078/5310018/002/only-onllaxyl-sstringdetailshirtwvnex-grijs.jpg?bg-color=%23f5f5f5&format=auto&key=productTile_mainImage-DESKTOP&metadata=c2p&quality=90&v=7e9b4073497c3d59a59d5c95a63422b8&width=700":host==="media.mayerline.be"?"https://media.mayerline.be/may/products/images/001736BLD_70_l.jpg":host==="assets.footlocker.com"?"https://assets.footlocker.com/is/image/FLDM/314206535404_01?bfc=on&fmt=webp-alpha&scl=1":host==="checkout.selected.com"?"https://checkout.selected.com/dw/image/v2/BDTC_PRD/on/demandware.static/-/Sites-pim-catalog/default/dw42e93f21/pim-static/SL/16101696/16101696_ChocolateChip_1310601_003.jpg?sm=fit&strip=false&sw=1730":host==="cdn.media.amplience.net"?"https://cdn.media.amplience.net/i/carhartt_wip/I034525_01_35-ST-01?%24ST%24=&fmt=auto&qlt=default&w=3840":host==="assets.digitalcontent.marksandspencer.app"?"https://assets.digitalcontent.marksandspencer.app/images/w_2560%2Cq_auto%2Cf_auto/SD_01_T38_5324_FS_X_EC_0/Embellished-Funnel-Neck-Knitted-Top":'https://'+host+'/image.jpg',id,true)?.retailer,id);
-    const page = new URL('https://'+shop.pages[0]+'/product');
-    const product = parseProduct(jsonld(garment()),page);
+    const page = new URL('https://'+shop.pages[0]+(id==='zalando'?'/fixture-blue-shirt-qs122d0j2-k11.html':'/product'));
+    const product = parseProduct(jsonld(garment(id==='zalando'?{url:page.href}:{})),page);
     assert.equal(product?.name,'Blue striped Oxford shirt');
     assert.equal(product?.brand,'Sample brand');
     assert.deepEqual(product?.colors,['#A9C9E9','#FFFFFF']);
@@ -373,4 +373,20 @@ test("WE Fashion and HEMA observed article routes require exact OG identity",()=
     assert.equal(parseProduct(html.replace(href,page.origin+"/category"),page),null);
     assert.equal(parseProduct(html.replace('<meta property="og:url" content="'+href+'">',""),page),null);
   }
+});
+
+test("Zalando exact SKU and published imwidth variants do not admit unrelated media",()=>{
+  const page=new URL("https://www.zalando.be/qs-regular-fit-stehkragen-aus-oxford-overhemd-tiefblau-qs122d0j2-k11.html?size=42");
+  const front="https://img01.ztat.net/article/spp-media-p1/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg";
+  const other=front.replace(/b{32}/,"cccccccccccccccccccccccccccccccc");
+  const product={"@type":"Product",name:"Oxford shirt",sku:"QS122D0J2-K11",brand:"QS",color:"Dark blue",image:front+"?imwidth=200"};
+  const gallery='<img srcset="'+front+'?imwidth=800 800w, '+front+'?imwidth=1800 1800w" alt="Product only front view"><img src="'+other+'?imwidth=1800" alt="Product only front view">';
+  const unrelated='<meta property="og:url" content="'+page.href.replace("-k11.html","-a11.html")+'"><meta property="og:image" content="'+other+'?imwidth=1800">';
+  assert.deepEqual(parseProduct(jsonld(product)+gallery+unrelated,page)?.imageUrls,[front+"?imwidth=1800",front+"?imwidth=800"]);
+  assert.equal(parseProduct(jsonld({...product,sku:"QS122D0J2-A11"})+gallery,page),null);
+  assert.equal(parseProduct(jsonld({...product,sku:undefined})+gallery,page),null);
+  assert.equal(parseProduct(jsonld(product),new URL("https://www.zalando.be/heren/")),null);
+  assert.equal(isProductPhotoResponse(new URL(front+"?imwidth=1800"),page,new URL(front)),true);
+  assert.equal(isProductPhotoResponse(new URL(other),page,new URL(front)),false);
+  assert.equal(isProductPhotoResponse(new URL(front+"?filter=packshot"),page,new URL(front)),false);
 });

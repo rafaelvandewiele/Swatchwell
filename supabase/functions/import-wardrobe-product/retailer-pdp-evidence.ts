@@ -103,3 +103,21 @@ export function hemaProductPath(page:URL):boolean{
     /^\/nl-be\/(?:[a-z0-9][a-z0-9-]{0,80}\/){1,6}[a-z0-9][a-z0-9-]{2,180}-\d{8}\.html$/i.test(page.pathname)&&
     !page.pathname.split("/").some(part=>/^(?:account|cart|checkout|login|search)$/i.test(part));
 }
+
+// Scoped Zalando media paths. Only imwidth is a rendition selector; preserve
+// the complete opaque path and any observed packshot filter as content identity.
+export function zalandoMediaPath(url:URL):boolean{
+  return /^img0[1-5]\.ztat\.net$/.test(url.hostname)&&url.pathname.startsWith("/article/spp-media-p1/");
+}
+export function zalandoPhotoAsset(url:URL):{key:string;width:number|null}|null{
+  if(!zalandoMediaPath(url)||url.protocol!=="https:"||url.username||url.password||url.port||url.hash||
+    !/^\/article\/spp-media-p1\/[a-f0-9]{32}\/[a-f0-9]{32}\.jpg$/i.test(url.pathname))return null;
+  const keys=[...url.searchParams.keys()];
+  if(keys.some(key=>!["imwidth","filter"].includes(key)||url.searchParams.getAll(key).length!==1))return null;
+  const filter=url.searchParams.get("filter"),rawWidth=url.searchParams.get("imwidth");
+  if(filter!==null&&filter!=="packshot")return null;
+  if(rawWidth!==null&&(!/^[1-9]\d{0,3}$/.test(rawWidth)||Number(rawWidth)>5760))return null;
+  const key=new URL(url.href);
+  key.searchParams.delete("imwidth");
+  return {key:key.href,width:rawWidth===null?null:Number(rawWidth)};
+}
