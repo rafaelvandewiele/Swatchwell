@@ -5,15 +5,15 @@ import {requireWebPremiumData} from "../../lib/premium-data";
 import {loadWebProfiles,listStyleProfiles,saveStyleProfile,deleteStyleProfile} from "./profile-store";
 
 const owner="account-a",current=()=>true;
-const original:StyleProfile={...presetInput("smart","Work",true),id:"profile-a",user_id:owner,excluded_item_ids:["removed-piece"]};
-const second:StyleProfile={...presetInput("sport","Sport",false),id:"profile-b",user_id:owner};
+const original:StyleProfile={...presetInput("smart","Work",true),id:"profile-a",user_id:owner,revision:0,excluded_item_ids:["removed-piece"]};
+const second:StyleProfile={...presetInput("sport","Sport",false),id:"profile-b",user_id:owner,revision:0};
 type Result={data:unknown;error:Error|null;count?:number|null};
 const verify=vi.mocked(requireWebPremiumData);
 function fixture(){
  const result:{profiles:Result;style:Result;saved:Result;deleted:Result}={
    profiles:{data:[original,second],count:2,error:null},
    style:{data:{user_id:owner,wardrobe:[{id:"shirt",category:"Shirts",name:"Oxford",color:"#ffffff"}]},error:null},
-   saved:{data:original,error:null},deleted:{data:{id:original.id,user_id:owner},error:null}
+   saved:{data:original,error:null},deleted:{data:{id:original.id,user_id:owner,revision:0},error:null}
  };
  const profiles={select:vi.fn().mockReturnThis(),eq:vi.fn().mockReturnThis(),order:vi.fn(async()=>result.profiles),delete:vi.fn().mockReturnThis(),single:vi.fn(async()=>result.deleted)};
  const style={select:vi.fn().mockReturnThis(),eq:vi.fn().mockReturnThis(),maybeSingle:vi.fn(async()=>result.style)};
@@ -51,15 +51,18 @@ describe("web style-profile account and stale-draft checks",()=>{
    await expect(saveStyleProfile(owner,presetInput("formal","Dinner",true),null,original.id,current)).rejects.toThrow("Default profile changed");
    f.result.profiles={data:Array.from({length:PROFILE_LIMIT},(_,i)=>({...second,id:"id-"+i})),count:PROFILE_LIMIT,error:null};
    await expect(saveStyleProfile(owner,presetInput("formal","Dinner"),null,null,current)).rejects.toThrow("Profile limit");
+   f.result.profiles={data:[{...original,revision:2},second],count:2,error:null};
+   await expect(saveStyleProfile(owner,original,original,original.id,current)).rejects.toThrow("Profile changed");
+   await expect(deleteStyleProfile(owner,original,current)).rejects.toThrow("Profile changed");
    expect(f.client.rpc).not.toHaveBeenCalled();expect(f.profiles.delete).not.toHaveBeenCalled();
  });
  it("validates the full acknowledgement and rechecks access without replaying an uncertain request",async()=>{
    const f=fixture();
-   const changed={...original,name:"New name"};
+   const changed={...original,name:"New name",revision:1};
    f.result.saved={data:changed,error:null};
    expect(await saveStyleProfile(owner,changed,original,original.id,current)).toEqual(changed);
-   expect(f.client.rpc).toHaveBeenCalledExactlyOnceWith("save_my_style_profile",{
-     p_account_id:owner,p_id:original.id,p_name:changed.name,p_is_default:true,p_preferred_categories:changed.preferred_categories,
+   expect(f.client.rpc).toHaveBeenCalledExactlyOnceWith("save_my_style_profile_checked",{
+     p_account_id:owner,p_id:original.id,p_expected_revision:0,p_expected_default_id:original.id,p_name:changed.name,p_is_default:true,p_preferred_categories:changed.preferred_categories,
      p_preferred_colours:changed.preferred_colours,p_formality:changed.formality,p_excluded_item_ids:changed.excluded_item_ids
    });
    f.result.saved={data:original,error:null};
@@ -78,6 +81,8 @@ describe("web style-profile account and stale-draft checks",()=>{
    await expect(deleteStyleProfile(owner,{...original,user_id:"other"},current)).rejects.toThrow("Account changed");
    expect(f.client.rpc).not.toHaveBeenCalled();expect(f.profiles.delete).not.toHaveBeenCalled();
    await deleteStyleProfile(owner,original,current);
+   expect(f.profiles.eq).toHaveBeenCalledWith("revision",0);
+   expect(f.profiles.select).toHaveBeenCalledWith("id,user_id,revision");
    f.result.deleted={data:{id:original.id,user_id:"other"},error:null};
    await expect(deleteStyleProfile(owner,original,current)).rejects.toThrow("not deleted");
    expect(f.profiles.delete).toHaveBeenCalledTimes(2);

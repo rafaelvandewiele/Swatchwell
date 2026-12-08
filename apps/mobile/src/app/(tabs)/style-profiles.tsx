@@ -14,7 +14,7 @@ import {useNativeAccount} from '../../lib/native-account';
 const subtitle='Create preferences for the different ways you dress, using the clothes you already own.';
 const tables=['user_style_profiles','user_style_data'];
 const presetLabels:Record<Preset,string>={everyday:'Everyday',school:'School / work',smart:'Smart casual',formal:'Formal',sport:'Sport'};
-interface Editor {key:number;original:StyleProfile|null;initial:ProfileInput;draft:ProfileInput;colour:string;open:boolean;reviewRequired:boolean}
+interface Editor {key:number;original:StyleProfile|null;defaultId:string|null;initial:ProfileInput;draft:ProfileInput;colour:string;open:boolean;reviewRequired:boolean}
 
 export default function StyleProfilesScreen(){
   const {account,plan,isCurrentAccount}=useNativeAccount();
@@ -45,6 +45,8 @@ function ProfilesContent({accountId,editor,setEditor,nextEditorKey}:{accountId:s
   const [deleteTarget,setDeleteTarget]=useState<StyleProfile|null>(null);
   const editorOpen=editor?.open??false,reviewRequired=editor?.reviewRequired??false;
   const profiles=resource.data?.profiles??[];
+  const defaultId=profiles.find(profile=>profile.is_default)?.id??null;
+  const defaultChanged=Boolean(editor?.draft.is_default&&editor.defaultId!==defaultId);
   const disabled=!resource.data||resource.loading||resource.busy||resource.error;
   const actionsDisabled=disabled||Boolean(editor)||Boolean(deleteTarget);
   const deleteChanged=Boolean(deleteTarget&&!sameNativeProfile(deleteTarget,profiles.find(profile=>profile.id===deleteTarget.id)));
@@ -52,7 +54,7 @@ function ProfilesContent({accountId,editor,setEditor,nextEditorKey}:{accountId:s
   function start(preset:Preset='everyday'){
     if(actionsDisabled||profiles.length>=PROFILE_LIMIT)return;
     const initial=presetInput(preset,presetLabels[preset],!profiles.some(profile=>profile.is_default));
-    setEditor({key:nextEditorKey(),original:null,initial,draft:initial,colour:'',open:true,reviewRequired:false});
+    setEditor({key:nextEditorKey(),original:null,defaultId,initial,draft:initial,colour:'',open:true,reviewRequired:false});
   }
   function edit(profile:StyleProfile){
     if(actionsDisabled||profile.user_id!==accountId)return;
@@ -60,13 +62,13 @@ function ProfilesContent({accountId,editor,setEditor,nextEditorKey}:{accountId:s
   }
   function replaceEditor(profile:StyleProfile){
     if(disabled||profile.user_id!==accountId||!sameNativeProfile(profile,profiles.find(value=>value.id===profile.id)))return;
-    const {id:_id,user_id:_owner,...initial}=profile;
-    setEditor({key:nextEditorKey(),original:profile,initial,draft:initial,colour:'',open:true,reviewRequired:false});
+    const {id:_id,user_id:_owner,revision:_revision,...initial}=profile;
+    setEditor({key:nextEditorKey(),original:profile,defaultId,initial,draft:initial,colour:'',open:true,reviewRequired:false});
   }
   function patchEditor(value:Partial<Editor>){setEditor(previous=>previous?.key===editor?.key&&previous?{...previous,...value}:previous);}
   function closeEditor(){if(!resource.busy)setEditor(null);}
   async function save(input:ProfileInput){
-    if(disabled||!editor||reviewRequired)return;
+    if(disabled||!editor||reviewRequired||(input.is_default&&editor.defaultId!==defaultId))return;
     const original=editor.original;
     await resource.mutate(async(snapshot,current)=>{
       // Set before sending so a gate interruption also requires review on
@@ -74,7 +76,8 @@ function ProfilesContent({accountId,editor,setEditor,nextEditorKey}:{accountId:s
       patchEditor({reviewRequired:true});
       if(original&&!sameNativeProfile(original,snapshot.profiles.find(profile=>profile.id===original.id)))throw new Error('Profile changed.');
       if(!original&&snapshot.profiles.length>=PROFILE_LIMIT)throw new Error('Profile limit reached.');
-      await saveNativeProfile(accountId,input,original?.id??null,current);
+      if(input.is_default&&(snapshot.profiles.find(profile=>profile.is_default)?.id??null)!==editor.defaultId)throw new Error('Default profile changed.');
+      await saveNativeProfile(accountId,input,original,editor.defaultId,current);
       if(current())setEditor(null);
       return 'Style profile saved to your account.';
     });
@@ -85,7 +88,7 @@ function ProfilesContent({accountId,editor,setEditor,nextEditorKey}:{accountId:s
     await resource.mutate(async(snapshot,current)=>{
       try{
         if(!sameNativeProfile(target,snapshot.profiles.find(profile=>profile.id===target.id)))throw new Error('Profile changed.');
-        await deleteNativeProfile(accountId,target.id,current);
+        await deleteNativeProfile(accountId,target,current);
         return 'Style profile deleted.';
       }finally{
         // A transport failure may follow a committed delete. Close the
@@ -139,7 +142,7 @@ function ProfilesContent({accountId,editor,setEditor,nextEditorKey}:{accountId:s
       <Text style={shared.body}>Preferences affect new suggestions. Pinned outfits, worn days and your wardrobe stay in place. Pull down to refresh changes made on another device.</Text>
     </Screen>
     {editor&&<NativeProfileEditor key={editor.key} visible={editorOpen} original={editor.original} initial={editor.initial} draft={editor.draft} colour={editor.colour}
-      profiles={profiles} wardrobe={resource.data?.wardrobe??[]} busy={resource.busy} loading={resource.loading} error={resource.error} reviewRequired={reviewRequired}
+      profiles={profiles} wardrobe={resource.data?.wardrobe??[]} busy={resource.busy} loading={resource.loading} error={resource.error} reviewRequired={reviewRequired} defaultChanged={defaultChanged} onConfirmDefault={()=>{if(!disabled)patchEditor({defaultId});}}
       onSave={input=>void save(input)} onCancel={closeEditor} onReload={()=>void resource.reload()} onReviewSaved={()=>patchEditor({open:false})} onReplaceWithSaved={replaceEditor}
       onPatch={value=>setEditor(previous=>previous?.key===editor.key?{...previous,draft:{...previous.draft,...value}}:previous)}
       onColourChange={colour=>patchEditor({colour})}/>}
