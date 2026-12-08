@@ -90,7 +90,14 @@ export function createImportHandler(config: ImportConfig, fetcher: typeof fetch 
     try { allowed = await reserveDailyQuota(projectUrl, serviceKey, userId, fetcher); }
     catch { return json(origin, { error: "import_unavailable" }, 503); }
     if (!allowed) return json(origin, { error: "daily_limit" }, 429);
-    return json(origin, await fetchWardrobeProduct(target, fetcher,access,{includePhoto,allowIndependentSource}));
+    const product=await fetchWardrobeProduct(target,fetcher,access,{includePhoto,allowIndependentSource});
+    // A bounded outcome helps diagnose partial imports. Never log the URL,
+    // garment name, user identity, image bytes, headers or query values.
+    console.info("wardrobe_import_result",JSON.stringify({
+      retailer:target.retailer,reason:"product_imported",photoStatus:product.photoStatus,
+      hasIndependentMatch:Boolean(product.matchedSourceUrl),
+    }));
+    return json(origin,product);
   } catch (error) {
     // Deliberately omit user IDs, pasted URLs, headers, bodies and exception
     // messages. A bounded diagnostic distinguishes an upstream HTTP refusal,

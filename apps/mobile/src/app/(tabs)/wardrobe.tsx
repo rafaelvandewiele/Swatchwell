@@ -195,8 +195,6 @@ export default function WardrobeScreen() {
   const [showRetailers, setShowRetailers] = useState(false);
   const manualProductSource = normalizeProductSourceUrl(productLink);
   const originalProductUrl = normalizePrivateImportRequestUrl(productLink);
-  const differentProductSource=Boolean(form.sourceUrl&&!sameProductSourceUrl(form.sourceUrl,manualProductSource));
-  const linkValidation=productLink.trim()?(!manualProductSource?PRODUCT_IMPORT_MESSAGES.invalid_url:differentProductSource?"This link is different from the saved product link. Remove the saved link before importing another garment.":!originalProductUrl?"This link contains an unrecognised product selector. Use local link details or open the original page.":""):"";
   const [saving, setSaving] = useState(false);
   const [items, setItems] = useState<Garment[]>([]);
   const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
@@ -210,6 +208,8 @@ export default function WardrobeScreen() {
   const [modalVisible, setModalVisible] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
+  const differentProductSource=Boolean(form.sourceUrl&&!sameProductSourceUrl(form.sourceUrl,manualProductSource));
+  const linkValidation=productLink.trim()?(!manualProductSource?PRODUCT_IMPORT_MESSAGES.invalid_url:differentProductSource?"This link is different from the saved product link. Remove the saved link before importing another garment.":!originalProductUrl?"This link contains an unrecognised product selector. Use local link details or open the original page.":""):"";
   const [formError,setFormError]=useState('');
   const editingItem = items.find(item => item.id === editingId);
   const [localPhotoInfo, setLocalPhotoInfo] = useState<{ uri: string; width: number; height: number; mimeType?:string } | null>(null);

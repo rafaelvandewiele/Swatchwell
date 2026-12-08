@@ -7,7 +7,7 @@ export const isProductVariantParameter = (key: string) =>
 function relevantQuery(url: URL, ignoreParameter: (key: string) => boolean): string {
   const params = new URLSearchParams(url.search);
   for (const key of [...params.keys()]) {
-    if (/^(?:utm_|gclid$|fbclid$|msclkid$|ttclid$|dclid$|igshid$)/i.test(key) || ignoreParameter(key)) params.delete(key);
+    if (/^(?:utm_[a-z0-9_]+|gclid|fbclid|msclkid|ttclid|dclid|igshid|srsltid|gbraid|gad_source|gad_campaignid)$/i.test(key) || ignoreParameter(key)) params.delete(key);
   }
   params.sort();
   return params.toString();
@@ -113,7 +113,7 @@ export function normalizePrivateImportRequestUrl(value: unknown): string | null 
     const keys=[...url.searchParams.keys()];
     const selectors=new Set<string>();
     for(const key of keys){
-      if(/^(?:utm_[a-z0-9_]+|gclid|fbclid|msclkid|ttclid|dclid|igshid)$/i.test(key)){
+      if(/^(?:utm_[a-z0-9_]+|gclid|fbclid|msclkid|ttclid|dclid|igshid|srsltid|gbraid|gad_source|gad_campaignid)$/i.test(key)){
         url.searchParams.delete(key);continue;
       }
       const normalizedKey=key.toLowerCase();

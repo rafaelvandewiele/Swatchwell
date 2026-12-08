@@ -17,7 +17,7 @@ export async function importWardrobeProduct(url: string): Promise<Omit<ImportedP
         // Structural checks on the server do not guarantee that the browser
         // can decode the full raster. Validate locally without reading pixels.
         const dimensions=await decodeImportedPhoto(candidate)
-        if(dimensions&&Math.min(dimensions.width,dimensions.height)>=600&&Math.max(dimensions.width,dimensions.height)>=1000){
+        if(dimensions&&Math.min(dimensions.width,dimensions.height)>=600&&Math.max(dimensions.width,dimensions.height)>=1000&&dimensions.width<=12000&&dimensions.height<=12000&&dimensions.width*dimensions.height<=32_000_000){
           image=candidate
           return {...data,image,photoDimensions:dimensions,photoStatus:"imported"}
         }
@@ -33,7 +33,7 @@ async function decodeImportedPhoto(file:File):Promise<{width:number;height:numbe
   const preview=new Image()
   let timeout:ReturnType<typeof setTimeout>|undefined
   try{
-    return await new Promise(resolve=>{
+    return await new Promise<{width:number;height:number}|null>(resolve=>{
       preview.onload=()=>resolve({width:preview.naturalWidth,height:preview.naturalHeight})
       preview.onerror=()=>resolve(null)
       timeout=setTimeout(()=>resolve(null),5000)
