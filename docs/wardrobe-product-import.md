@@ -138,3 +138,7 @@ Recover the exact colour-specific original from the observed ImageKit SEO galler
 ### Paprika / Xandres
 
 Recognise the relaunched Belgian Paprika storefront and its scoped public Shopify Product Ajax candidate, preserve the selected variant and explicit vendor, and recover the same versioned image on the observed same-host Shopify path. The legacy .com remains HTML-only. Accept exact canonical Xandres product paths with the observed article suffixes. No additional unverified CDN hosts or live passes. See QA ledger.
+
+### Shopify incomplete variant identity
+
+A selected variant without a published colour label must not inherit the parent product's colour or unassigned gallery; only its own non-conflicting featured or explicitly mapped image may be imported. Reject colour/photo selection for incomplete, oversized, malformed or duplicate variant ID lists. Even a single-colour gallery must exclude contradictory image-to-variant assignments when a selection is explicit. The isolated policy helper passed 30 local assertions and strict TypeScript; the integrated synthetic regressions require the combined CI run.

@@ -4,6 +4,7 @@ import { isProductVariantParameter, productLinkRelation, selectStructuredProduct
 import { classifyPhoto } from "./image-view.ts";
 import { mayerlineProductCode, mayerlineImageAsset, mayerlinePhotoSource } from "./mayerline-photo.ts";
 import { MIN_PHOTO_SHORT_SIDE, MIN_PHOTO_LONG_SIDE } from "./image-quality.ts";
+import { completeShopifyVariantList, shopifyGalleryScope } from "./shopify-variant-policy.ts";
 
 // Amplience is a shared CDN: accept only the observed Carhartt WIP tenant,
  // article/colour/view identifier and sizing/format parameters.
@@ -1547,6 +1548,7 @@ export function parseShopifyProduct(value: unknown, page: URL) {
   const type = clean(product.type);
   const category = inferCategory(type) ?? inferCategory(title);
   if (isNonClothing(title, category)) return null;
+  const completeVariantList=completeShopifyVariantList(product.variants);
   const variants = list(product.variants).slice(0, 250).map(record).filter((entry): entry is RecordValue => !!entry);
   // A product URL can carry a selector even when the Ajax endpoint itself
   // is unqualified. Never treat an unresolved explicit selector as a bare
@@ -1578,7 +1580,7 @@ export function parseShopifyProduct(value: unknown, page: URL) {
   // values (or repeated/conflicting variant IDs) are not equivalent.
   const matchedLabels=new Set(matchingVariants.map(entry=>normalize(variantColor(entry)??"").trim()));
   const uniqueVariantId=variantId===null||variants.filter(entry=>String(entry.id)===variantId).length===1;
-  const explicitVariant=uniqueVariantId&&(matchingVariants.length===1||
+  const explicitVariant=completeVariantList&&uniqueVariantId&&(matchingVariants.length===1||
     variantId===null&&matchingVariants.length>1&&matchedLabels.size===1&&!matchedLabels.has(""))
     ? matchingVariants.find(entry=>!!imageValue(entry.featured_image))??matchingVariants[0]:undefined;
   const unknownVariant=hasSelection&&!explicitVariant;
@@ -1592,11 +1594,13 @@ export function parseShopifyProduct(value: unknown, page: URL) {
   const variant=explicitVariant??(defaults.length&&defaultColors.size===1&&!defaultColors.has("")?defaults[0]:undefined);
   const selectedColor = variantColor(variant);
   const titleColors = inferTitleColors(title);
-  const colors = unknownVariant ? [] : selectedColor ? inferColors(selectedColor) :
-    colorValues.length > 1 ? [] : colorValues.length === 1 ? inferColors(colorValues[0]) :
+  const galleryScope=shopifyGalleryScope({completeVariantList,hasSelection,resolvedSelection:!!explicitVariant,
+    selectedColor:selectedColor??"",declaredColorCount:colorValues.length,hasColorOption:!!colorOption,
+    everyVariantHasColor:variants.every(entry=>!!variantColor(entry))});
+  const colors = galleryScope==="none" ? [] : selectedColor ? inferColors(selectedColor) :
+    hasSelection||colorValues.length > 1 ? [] : colorValues.length === 1 ? inferColors(colorValues[0]) :
       titleColors.length ? titleColors : inferColors(product.handle.replace(/-/g, " "));
   const variantImage = imageValue(variant?.featured_image);
-  const ambiguous = colorValues.length > 1 || unknownVariant || (!!colorOption && variants.some(entry => !variantColor(entry)));
   const imageObjects = [product.featured_image, ...list(product.images)];
   // Some storefronts supply additional image descriptions in media entries.
   // They may enrich a known image, never introduce unrelated colour variants.
@@ -1628,7 +1632,7 @@ export function parseShopifyProduct(value: unknown, page: URL) {
   const otherImages=new Set(variants.filter(entry=>!allowedVariantIds.has(String(entry.id))).map(entry=>candidateIdentity(imageValue(entry.featured_image),page)).filter(Boolean));
   const associatedViews=[...associations.entries()].filter(([key,entry])=>entry.valid&&entry.ids.size>0&&!otherImages.has(key)&&[...entry.ids].every(id=>allowedVariantIds.has(id))).map(([,entry])=>entry.url);
   const productImages = [primary, ...imageObjects.map(imageValue), ...mediaObjects.map(imageValue)];
-  const selectedFamily=shopId==="dstrezzed"&&!unknownVariant?dstrezzedGalleryFamily(!hasSelection?primary:variantImage,page):null;
+  const selectedFamily=shopId==="dstrezzed"&&galleryScope!=="none"&&(!hasSelection||!!selectedColor)?dstrezzedGalleryFamily(!hasSelection?primary:variantImage,page):null;
   // Do not admit an explicitly contradictory colour or variant association,
   // even when a filename appears to match the selected article family.
   const familyConflict=!!selectedFamily&&(selectedColor?
@@ -1642,13 +1646,18 @@ export function parseShopifyProduct(value: unknown, page: URL) {
   }):[];
   // Even a featured variant image is not evidence when the same file is
   // explicitly assigned to another colour or to contradictory variant IDs.
-  const provenVariantViews=[variantImage,...sameColorImages.map(imageValue)].filter(value=>{
+  const matchesSelectedPhoto=(value:string)=>{
     const key=candidateIdentity(value,page);
     const association=key?associations.get(key):undefined;
     return !!key&&!otherImages.has(key)&&(!association||association.valid&&allowedVariantIds.size>0&&[...association.ids].every(id=>allowedVariantIds.has(id)));
-  });
-  const rawImages = unknownVariant ? [] : ambiguous
-    ? [...provenVariantViews,...associatedViews,...exactFamilyViews] : [variantImage, ...productImages];
+  };
+  const provenVariantViews=[variantImage,...sameColorImages.map(imageValue)].filter(matchesSelectedPhoto);
+  const sharedViews=[variantImage,...productImages];
+  // Even a declared single-colour parent must not override an explicit
+  // association with an unknown or incompatible variant ID.
+  const rawImages = galleryScope==="none" ? [] : galleryScope==="proven"
+    ? [...provenVariantViews,...associatedViews,...exactFamilyViews]
+    : hasSelection ? sharedViews.filter(matchesSelectedPhoto) : sharedViews;
   const imageUrls = rankProductImages(rawImages, page, collectImageHints(page, rawImages, [
     ...imageObjects, ...mediaObjects, ...sameColorImages, variant?.featured_image,
   ]));

@@ -322,3 +322,17 @@ test('PUMA and Zara: selected variants cannot borrow unscoped default colour or 
     assert.deepEqual(parseProduct(html,page)?.imageUrls,[white]);
   }
 });
+
+test("Shopify missing variant colour never borrows the parent gallery",()=>{
+  const page=new URL("https://colorfulstandard.com/products/shirt?variant=102");
+  const red="https://cdn.shopify.com/red-packshot-front.jpg",blue="https://cdn.shopify.com/blue-model-front.jpg",front="https://cdn.shopify.com/selected-packshot-front.jpg";
+  const product={id:123,handle:"shirt",title:"Red Oxford shirt",options:[{name:"Size",position:1,values:["S","M"]}],
+    variants:[{id:101,sku:"RED-S",options:["S"],featured_image:{src:red}},{id:102,sku:"BLUE-M",options:["M"],featured_image:{src:blue}}],
+    featured_image:red,images:[red,blue,{src:front,variant_ids:[102]}]};
+  assert.deepEqual(parseShopifyProduct(product,page)?.colors,[]);
+  assert.deepEqual(parseShopifyProduct(product,page)?.imageUrls,[front,blue]);
+  assert.deepEqual(parseShopifyProduct({...product,variants:[...product.variants,{id:"101"}]},page)?.imageUrls,[]);
+  assert.deepEqual(parseShopifyProduct({...product,variants:[...product.variants,{id:"101"}]},new URL(page.origin+page.pathname+"?sku=BLUE-M"))?.imageUrls,[]);
+  const withoutOwnPhoto={...product,variants:[product.variants[0],{id:102,sku:"BLUE-M",options:["M"]}],images:[red]};
+  assert.deepEqual(parseShopifyProduct(withoutOwnPhoto,page)?.imageUrls,[]);
+});

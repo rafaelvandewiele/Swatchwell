@@ -234,3 +234,39 @@ describe("explicit Shopify selectors and original product photos",()=>{
     expect(fetcher.mock.calls.map(call=>call[0])).toEqual([base+".js",original,original+"&width=1600"]);
   });
 });
+
+describe("Shopify incomplete variant identity and gallery scope",()=>{
+  const base="https://colorfulstandard.com/products/oxford-shirt";
+  const red="https://cdn.shopify.com/red-packshot-front.jpg",blue="https://cdn.shopify.com/blue-model-front.jpg";
+  const explicit="https://cdn.shopify.com/opaque-blue-packshot-front.jpg";
+  const unassigned="https://cdn.shopify.com/unassigned-packshot-front.jpg";
+  const noColour={...sample,title:"Red Oxford Shirt",options:[{name:"Size",position:1,values:["S","M"]}],
+    variants:[{id:101,sku:"RED-S",options:["S"],featured_image:{src:red}},
+      {id:102,sku:"BLUE-M",options:["M"],featured_image:{src:blue}}],
+    featured_image:red,images:[red,blue,unassigned,{src:explicit,variant_ids:[102]}]};
+  it("uses only the selected variant's explicitly associated views when its colour is missing",()=>{
+    for(const selector of ["?variant=102","?sku=BLUE-M"]){
+      expect(parseShopifyProduct(noColour,new URL(base+selector))).toMatchObject({colors:[],imageUrls:[explicit,blue]});
+    }
+    const withoutOwnPhoto={...noColour,variants:[noColour.variants[0],{id:102,sku:"BLUE-M",options:["M"]}]};
+    expect(parseShopifyProduct(withoutOwnPhoto,new URL(base+"?variant=102"))?.imageUrls).toEqual([explicit]);
+    expect(parseShopifyProduct({...withoutOwnPhoto,images:[red,unassigned]},new URL(base+"?variant=102"))?.imageUrls).toEqual([]);
+  });
+  it("rejects malformed or duplicate variant identities for every kind of explicit selector",()=>{
+    const valid={...sample,variants:[{...sample.variants[0],sku:"RED-S"},{...sample.variants[1],sku:"BLUE-M"}]};
+    for(const variants of [[...valid.variants,{...valid.variants[1],id:101}], [...valid.variants,{id:"102"}],
+      [...valid.variants,{id:Number.MAX_SAFE_INTEGER+1}], [...valid.variants,{id:"01"}],
+      [...valid.variants,...Array.from({length:249},(_,i)=>({id:1000+i}))]]){
+      for(const query of ["?variant=102","?sku=BLUE-M","?color=Polar%20Blue",""]){
+        expect(parseShopifyProduct({...valid,variants},new URL(base+query))).toMatchObject({colors:[],imageUrls:[]});
+      }
+    }
+  });
+  it("keeps a proven single-colour gallery but excludes contradictory image assignments",()=>{
+    const unknown="https://cdn.shopify.com/wrong-packshot-front.jpg";
+    const data={...sample,options:[{name:"Color",position:1,values:["Blue"]}],variants:[
+      {id:101,options:["Blue"],featured_image:{src:blue}},{id:102,options:["Blue"],featured_image:{src:blue}}],
+      featured_image:blue,images:[blue,unassigned,{src:unknown,variant_ids:[999]}]};
+    expect(parseShopifyProduct(data,new URL(base+"?variant=102"))?.imageUrls).toEqual([unassigned,blue]);
+  });
+});
