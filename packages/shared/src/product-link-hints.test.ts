@@ -88,3 +88,13 @@ it("Zalando local suggestions accept confirmed Belgian size-only links without g
   expect(suggestProductFromLink("https://fr.zalando.be/femme/chemises/")).toBeNull();
   expect(suggestProductFromLink("https://fr.zalando.be/nike-sportswear-baskets-basses-white-ni112n022-a11.html")?.category).toBe("Shoes");
 });
+
+it("Zalando product-link suggestions use the actual category, not brand words",()=>{
+  const cap="https://www.zalando.be/polo-ralph-lauren-pet-dark-blue-po254b03r-k11.html";
+  const polo="https://www.zalando.be/polo-ralph-lauren-poloshirt-dark-blue-po222o0sx-k11.html";
+  const shoe="https://www.zalando.be/adidas-originals-samba-sneakers-laag-ad115o03m-a11.html";
+  expect(suggestProductFromLink(cap)).toMatchObject({category:"Accessories",color:"#172D50",brand:undefined});
+  expect(suggestProductFromLink(polo)).toMatchObject({category:"Polo shirts"});
+  expect(suggestProductFromLink(shoe+"?size=45.5")).toMatchObject({category:"Shoes",sourceUrl:shoe});
+  expect(suggestProductFromLink(cap.replace("pet-dark-blue","dark-blue"))).toBeNull();
+});

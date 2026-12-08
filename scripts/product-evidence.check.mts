@@ -79,7 +79,7 @@ test("Zalando: numeric size does not change the colour-specific article identity
     assert.equal(productLinkRelation([page],new URL(href)),"exact");
     assert.equal(sameProductSourceUrl(page,href),true);
   }
-  for(const href of [page+"?size=0",page+"?size=42&size=40",page+"?size=42.5",page+"?size=0042",page+"?size=42&Size=43",page+"?size=42&token=secret","https://www.zalando.be/heren/?size=42","https://www.zalando.be.example.org/qs-regular-fit-stehkragen-aus-oxford-overhemd-tiefblau-qs122d0j2-k11.html?size=42","https://www.brooklyn.be/qs-regular-fit-stehkragen-aus-oxford-overhemd-tiefblau-qs122d0j2-k11.html?size=42"]){
+  for(const href of [page+"?size=0",page+"?size=42&size=40",page+"?size=42.25",page+"?size=0042",page+"?size=42&Size=43",page+"?size=42&token=secret","https://www.zalando.be/heren/?size=42","https://www.zalando.be.example.org/qs-regular-fit-stehkragen-aus-oxford-overhemd-tiefblau-qs122d0j2-k11.html?size=42","https://www.brooklyn.be/qs-regular-fit-stehkragen-aus-oxford-overhemd-tiefblau-qs122d0j2-k11.html?size=42"]){
     assert.equal(serverNormalize(href),null);
     assert.equal(clientNormalize(href),null);
   }
@@ -132,4 +132,20 @@ test("Zalando: conflicting structured product and offer links cannot override ea
     assert.equal(zalandoStructuredRelation(links,"QS122D0J2-K11",url),"unrelated");
   }
   assert.equal(zalandoStructuredRelation([undefined,"#product"],"QS122D0J2-K11",url),"exact");
+});
+
+test("Zalando: published half shoe sizes preserve the exact article",()=>{
+  const page="https://www.zalando.be/adidas-originals-samba-sneakers-laag-ad115o03m-a11.html";
+  for(const size of ["45.5","42.5","40","35.5"]){
+    const selected=page+"?size="+size;
+    assert.equal(serverNormalize(selected),page);
+    assert.equal(clientNormalize(selected),page);
+    assert.equal(productLinkRelation([page],new URL(selected)),"exact");
+  }
+  for(const size of ["0.5","045.5","45.25","45.50","45,5","45.5&size=46","45.5&Size=46","45.5&token=secret"]){
+    assert.equal(serverNormalize(page+"?size="+size),null);
+    assert.equal(clientNormalize(page+"?size="+size),null);
+  }
+  assert.equal(productLinkRelation([page.replace("-a11.html","-q11.html")],new URL(page+"?size=45.5")),"unrelated");
+  assert.equal(serverNormalize("https://example.com/adidas-originals-samba-sneakers-laag-ad115o03m-a11.html?size=45.5"),null);
 });

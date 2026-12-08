@@ -6,7 +6,8 @@ import { mayerlineProductCode, mayerlineImageAsset, mayerlinePhotoSource } from 
 import { MIN_PHOTO_SHORT_SIDE, MIN_PHOTO_LONG_SIDE } from "./image-quality.ts";
 import { completeShopifyVariantList, shopifyGalleryScope, shopifySizeOnlyOption } from "./shopify-variant-policy.ts";
 import { footLockerAsset, footLockerRenditionResolution } from "./footlocker-photo.ts";
-import { nameitLegacyProductPath, bershkaProductPath, marcopoloProductPath, onlyProductArticle, onlyCdnAsset, onlyPagePhotoAsset, onlyProvenPhotoKeys, lolaLizaProductPath, converseListingPath, converseProductSku, converseCatalogPath, conversePhotoSource, converseAuditedPhotoLabel, weFashionProductPath, hemaProductPath, zalandoMediaPath, zalandoPhotoAsset } from "./retailer-pdp-evidence.ts";
+import { nameitLegacyProductPath, bershkaProductPath, marcopoloProductPath, onlyProductArticle, onlyCdnAsset, onlyPagePhotoAsset, onlyProvenPhotoKeys, lolaLizaProductPath, converseListingPath, converseProductSku, converseCatalogPath, conversePhotoSource, converseAuditedPhotoLabel, weFashionProductPath, hemaProductPath, zalandoMediaPath, zalandoPhotoAsset, zalandoPhotoHint } from "./retailer-pdp-evidence.ts";
+import { zalandoCategoryHint } from "./zalando-category.ts";
 
 // Amplience is a shared CDN: accept only the observed Carhartt WIP tenant,
  // article/colour/view identifier and sizing/format parameters.
@@ -859,6 +860,8 @@ function auditedMassimoAsset(url:URL,page:URL):"front"|"model"|null{
 }
 
 function retailerPhotoLabel(url:URL,page:URL):string{
+  const zalando=zalandoArticleSku(page)?zalandoPhotoHint(url):"";
+  if(zalando)return zalando;
   const converse=converseAuditedPhotoLabel(url,page);
   if(converse)return converse;
   const massimo=auditedMassimoAsset(url,page);
@@ -1432,7 +1435,8 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
     (shopId==="marcopolo"&&marcopoloProductPath(page))||(shopId==="only"&&!!onlyProductArticle(page));
   // An exact canonical product may publish its category separately from an
   // opaque model name (e.g. Converse). Never infer it from page navigation.
-  const pathProduct = productDetailPath(page) && !!ogTitle && !!(inferCategory(ogTitle)||inferCategory(meta.get("product:category")??"")) && (images.some(Boolean)||zalando&&exactOgProduct) &&
+  const pathCategory=zalando?(zalandoCategoryHint(meta.get("product:category")??"")??zalandoCategoryHint(ogTitle)):(inferCategory(ogTitle)||inferCategory(meta.get("product:category")??""));
+  const pathProduct = productDetailPath(page) && !!ogTitle && !!pathCategory && (images.some(Boolean)||zalando&&exactOgProduct) &&
     (!newlyRecognised||exactOgIdentity);
   const unstructuredProduct=ogProduct||(trustMicro&&productScopes===1&&(micro.has("name")||!!ogTitle));
   const isProduct = !!product || (unstructuredProduct&&(!strictCanonicalFallback||pathProduct)&&(!newlyRecognised||!ogProduct||exactOgProduct)) || pathProduct || !!skuFallback || !!asicsFallback;
@@ -1471,7 +1475,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
     ? inferColors(slug.replace(/-/g," ")) : [];
   const colors = selectedColors.length ? selectedColors : selection.ambiguous || unresolvedVariant ? [] : explicitColors.length
     ? refineColors(explicitColors, titleColors, shopId) : titleColors.length ? titleColors : slugColors;
-  const category = inferCategory(fullName) ?? inferCategory(categoryText) ?? asicsFallback?.category;
+  const category = zalando?(zalandoCategoryHint(categoryText)??zalandoCategoryHint(fullName)):(inferCategory(fullName) ?? inferCategory(categoryText) ?? asicsFallback?.category);
   if (isNonClothing(fullName, category)) return null;
   const imageObjects = list(product?.image).map(value=>resolveLinkedImage(value,page,linkedImages));
   const imageValues = imageObjects.map(imageValue);

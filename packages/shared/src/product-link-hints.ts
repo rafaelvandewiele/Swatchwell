@@ -1,4 +1,5 @@
 import { normalizeProductSourceUrl, normalizePrivateImportRequestUrl } from "./product-source";
+import { zalandoCategoryHint } from "./zalando-category";
 
 export type ProductLinkHints = {
   sourceUrl: string;
@@ -69,6 +70,7 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
   if(/%2f|%5c|%00|%2e/i.test(url.pathname))return null;
   let slug:string|undefined,brand:string|undefined;
   const path=url.pathname;
+  const zalando=["zalando.be","fr.zalando.be","zalando.nl","zalando.de","zalando.fr","zalando.com"].includes(host);
   if(host==="asics.com"){
     // GEL and GT numbered shoe lines are recognisable from ASICS's exact
     // article route. The numeric colour code is opaque: never guess a colour.
@@ -96,13 +98,13 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
     slug=path.match(/\/([a-z0-9-]{3,180})-[a-z]{3}\d{6,9}-\d{3,6}\/?$/i)?.[1];brand="PME Legend";
   }else if(host==="brooklyn.be"){
     slug=path.match(/\/([a-z0-9-]{3,180})-\d{8,12}-\d{2,8}\/?$/i)?.[1];
-  }else if(["zalando.be","fr.zalando.be","zalando.nl","zalando.de","zalando.fr","zalando.com"].includes(host)){
+  }else if(zalando){
     slug=path.match(/^\/([a-z0-9-]{3,220})-[a-z0-9]{9}-[a-z0-9]{3}\.html$/i)?.[1];
   }
   if(!slug)return null;
   const words=slug.replace(/-+/g," ").trim();
   if(words.length<3||!/[a-z]/i.test(words)||/\b(?:gift card|size guide|privacy policy|terms|collection|shop all)\b/i.test(words))return null;
-  const category=categories.find(([rule])=>rule.test(fold(words)))?.[1];
+  const category=zalando?zalandoCategoryHint(words):categories.find(([rule])=>rule.test(fold(words)))?.[1];
   // A category-only slug is not evidence of a particular garment.
   if(!category||words.split(/\s+/).length<2)return null;
   const explicit:string[]=[];

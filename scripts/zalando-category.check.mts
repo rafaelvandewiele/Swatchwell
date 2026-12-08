@@ -1,0 +1,33 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {zalandoCategoryHint as client} from "../packages/shared/src/zalando-category.ts";
+import {zalandoCategoryHint as edge} from "../supabase/functions/import-wardrobe-product/zalando-category.ts";
+
+test("Zalando: category labels are not confused with the brand",()=>{
+  const cases=[
+    ["Polo Ralph Lauren Pet - dark blue","Accessories"],
+    ["polo-ralph-lauren-pet-dark-blue","Accessories"],
+    ["Polo Ralph Lauren CLASSIC FIT EMBROIDERED MESH POLO SHIRT - Poloshirt - dark blue","Polo shirts"],
+    ["Polo Ralph Lauren CUSTOM SLIM FIT SOFT COTTON POLO SHIRT - Longsleeve - dark blue","T-shirts"],
+    ["Polo Ralph Lauren Sweater - green","Sweaters"],
+    ["U.S. Polo Assn. UMHUGO - Sweater - dark sapphire","Sweaters"],
+    ["adidas-originals-samba-sneakers-laag","Shoes"],
+    ["adidas Originals SAMBA - Baskets basses - white","Shoes"],
+    ["QS REGULAR FIT STEHKRAGEN AUS OXFORD - Overhemd - tiefblau","Shirts"],
+    ["Pier One - Chemise - dark blue","Shirts"],
+    ["Polo shirt","Polo shirts"],
+    ["T-shirt","T-shirts"],
+    ["Kleding > Heren > Overhemden","Shirts"],
+    ["Polo Ralph Lauren","undefined"],
+    ["Polo","Polo shirts"],
+    ["Polo Ralph Lauren Polo - dark blue","Polo shirts"],
+    ["polo-ralph-lauren-polo-bleu-marine","Polo shirts"],
+    ["Casquette - bleu marine","Accessories"],
+    ["Sokken - wit","Accessories"],
+  ] as const;
+  for(const [name,category] of cases){
+    const expected=category==="undefined"?undefined:category;
+    assert.equal(client(name),expected,name);
+    assert.equal(edge(name),expected,name);
+  }
+});

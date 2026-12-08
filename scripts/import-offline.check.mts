@@ -390,3 +390,14 @@ test("Zalando exact SKU and published imwidth variants do not admit unrelated me
   assert.equal(isProductPhotoResponse(new URL(other),page,new URL(front)),false);
   assert.equal(isProductPhotoResponse(new URL(front+"?filter=packshot"),page,new URL(front)),false);
 });
+
+test("Zalando category metadata and published packshot hint remain article scoped",()=>{
+  const page=new URL("https://www.zalando.be/polo-ralph-lauren-pet-dark-blue-po254b03r-k11.html");
+  const model="https://img01.ztat.net/article/spp-media-p1/703321e0047d49bdafe366823bbc4814/39b73834864b4a41a46a8c0cbb3373ab.jpg?imwidth=1800";
+  const packshot="https://img01.ztat.net/article/spp-media-p1/6cd9bc992f844c51a0b074ad104c536b/ad01ba08191c429d995cf1af1946cb74.jpg?filter=packshot&imwidth=1800";
+  const fixture={"@type":"Product",name:"Polo Ralph Lauren Pet - dark blue",url:page.href,brand:"Polo Ralph Lauren",category:"Pet",image:[model,packshot]};
+  assert.equal(parseProduct(jsonld(fixture),page)?.category,"Accessories");
+  assert.equal(parseProduct(jsonld({...fixture,category:undefined}),page)?.category,"Accessories");
+  assert.deepEqual(parseProduct(jsonld(fixture),page)?.imageUrls,[packshot,model]);
+  assert.deepEqual(parseProduct(jsonld({...fixture,image:[model,packshot.replace("1800","156")]}),page)?.imageUrls,[model]);
+});

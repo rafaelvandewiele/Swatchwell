@@ -121,3 +121,10 @@ export function zalandoPhotoAsset(url:URL):{key:string;width:number|null}|null{
   key.searchParams.delete("imwidth");
   return {key:key.href,width:rawWidth===null?null:Number(rawWidth)};
 }
+
+// A retailer-published packshot filter is a view hint, not visual proof.
+// Only use it on an already accepted exact asset; explicit on-body labels
+// still take precedence in the ordinary photo classifier.
+export function zalandoPhotoHint(url:URL):string{
+  return zalandoPhotoAsset(url)&&url.searchParams.get("filter")==="packshot"?"packshot":"";
+}

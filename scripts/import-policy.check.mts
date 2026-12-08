@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {mayerlineProductCode,mayerlineImageAsset,mayerlinePhotoSource,mayerlineRedundantColour} from '../supabase/functions/import-wardrobe-product/mayerline-photo.ts';
 import {completeShopifyVariantList,shopifyGalleryScope,shopifySizeOnlyOption} from '../supabase/functions/import-wardrobe-product/shopify-variant-policy.ts';
 import {footLockerAsset,footLockerRenditionResolution} from '../supabase/functions/import-wardrobe-product/footlocker-photo.ts';
-import {zalandoPhotoAsset,zalandoMediaPath,weFashionProductPath,hemaProductPath,lolaLizaProductPath,converseListingPath,converseProductSku,converseCatalogPath,conversePhotoSource,converseAuditedPhotoLabel,onlyProductArticle,onlyCdnAsset,onlyPagePhotoAsset,onlyProvenPhotoKeys,nameitLegacyProductPath,bershkaProductPath,marcopoloProductPath} from '../supabase/functions/import-wardrobe-product/retailer-pdp-evidence.ts';
+import {zalandoPhotoHint,zalandoPhotoAsset,zalandoMediaPath,weFashionProductPath,hemaProductPath,lolaLizaProductPath,converseListingPath,converseProductSku,converseCatalogPath,conversePhotoSource,converseAuditedPhotoLabel,onlyProductArticle,onlyCdnAsset,onlyPagePhotoAsset,onlyProvenPhotoKeys,nameitLegacyProductPath,bershkaProductPath,marcopoloProductPath} from '../supabase/functions/import-wardrobe-product/retailer-pdp-evidence.ts';
 
 // Dependency-free local tests. Synthetic URLs only; no external requests.
 test("Mayerline exact source and colour constraints",()=>{
@@ -181,4 +181,14 @@ test("Zalando: opaque media identity retains filter and only ignores a valid imw
   }
   for(const bad of [base.replace("img01.","img06."),base.replace("ztat.net","ztat.net.example.org"),base.replace("https:","http:"),base.replace("spp-media-p1","spp-media-p2"),base+"#photo",base.replace(".jpg",".svg")])assert.equal(zalandoPhotoAsset(new URL(bad)),null);
   assert.notEqual(zalandoPhotoAsset(new URL(base))?.key,zalandoPhotoAsset(new URL(base.replace("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","cccccccccccccccccccccccccccccccc")))?.key);
+});
+
+test("Zalando: the published packshot hint does not add an image or change identity",()=>{
+  const photo="https://img01.ztat.net/article/spp-media-p1/6cd9bc992f844c51a0b074ad104c536b/ad01ba08191c429d995cf1af1946cb74.jpg";
+  const published=new URL(photo+"?filter=packshot&imwidth=156");
+  assert.equal(zalandoPhotoHint(published),"packshot");
+  assert.equal(zalandoPhotoAsset(published)?.width,156);
+  assert.equal(zalandoPhotoHint(new URL(photo+"?imwidth=156")),"");
+  assert.equal(zalandoPhotoHint(new URL(photo+"?filter=packshot&imwidth=156&crop=center")),"");
+  assert.equal(zalandoPhotoHint(new URL(published.href.replace("ztat.net","ztat.net.example.org"))),"");
 });

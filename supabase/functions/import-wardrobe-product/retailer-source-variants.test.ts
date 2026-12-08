@@ -676,3 +676,23 @@ describe("Zalando priority: exact article and published full-size gallery",()=>{
     expect(photoDenied.mock.calls.map(call=>String(call[0]))).toEqual([page,front+"?imwidth=1800"]);
   });
 });
+
+describe("Zalando localized categories and packshot evidence",()=>{
+  const page="https://www.zalando.be/polo-ralph-lauren-pet-dark-blue-po254b03r-k11.html";
+  const front="https://img01.ztat.net/article/spp-media-p1/6cd9bc992f844c51a0b074ad104c536b/ad01ba08191c429d995cf1af1946cb74.jpg?filter=packshot&imwidth=1800";
+  const model="https://img01.ztat.net/article/spp-media-p1/703321e0047d49bdafe366823bbc4814/39b73834864b4a41a46a8c0cbb3373ab.jpg?imwidth=1800";
+  it("uses the supplied catalogue category before a brand-containing name",()=>{
+    const fixture={"@type":"Product",url:page,name:"Polo Ralph Lauren Pet - dark blue",brand:"Polo Ralph Lauren",category:"Pet",color:"Dark blue",image:front};
+    expect(parseProduct(jsonld(fixture),new URL(page))).toMatchObject({category:"Accessories",brand:"Polo Ralph Lauren",colors:["#172D50"]});
+    expect(parseProduct(jsonld({...fixture,category:undefined}),new URL(page))?.category).toBe("Accessories");
+    expect(parseProduct(jsonld({...fixture,name:"Polo Ralph Lauren",category:undefined}),new URL(page))?.category).toBeUndefined();
+  });
+  it("prefers an accepted published packshot hint without admitting a thumbnail or an unrelated asset",()=>{
+    const fixture={"@type":"Product",url:page,name:"Polo Ralph Lauren Pet",image:[model,front]};
+    expect(parseProduct(jsonld(fixture),new URL(page))?.imageUrls).toEqual([front,model]);
+    expect(parseProduct(jsonld({...fixture,image:[model,front.replace("1800","156")]}),new URL(page))?.imageUrls).toEqual([model]);
+    const unrelated='<img src="'+front+'" alt="Product only front view">';
+    expect(parseProduct(jsonld({...fixture,image:[model]})+unrelated,new URL(page))?.imageUrls).toEqual([model]);
+    expect(parseProduct(jsonld({...fixture,image:[{url:front,caption:"On model front view"},{url:model,caption:"Product only front view"}]}),new URL(page))?.imageUrls).toEqual([model,front]);
+  });
+});
