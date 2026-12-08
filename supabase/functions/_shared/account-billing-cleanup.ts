@@ -27,7 +27,7 @@ export async function cleanupStripeAccount(input: BillingCleanupInput, request: 
   if (subscriptionId !== null && !validId(subscriptionId, "sub_")) throw new Error("Invalid billing subscription");
   const headers = { Authorization: "Bearer " + stripeKey };
   const load = async (path: string, method = "GET") => {
-    const response = await request("https://api.stripe.com/v1/" + path, { method, headers, signal:AbortSignal.timeout(12000) });
+    const response = await request("https://api.stripe.com/v1/" + path, { method, headers, redirect:"error", signal:AbortSignal.timeout(12000) });
     return { response, body: record(await response.json()) };
   };
 

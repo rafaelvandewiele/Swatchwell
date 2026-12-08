@@ -56,7 +56,10 @@ describe("public marketing site",()=>{
     expect(render("Product")).toContain('href="/weekly-planner"');
     expect(render("Solutions")).toContain('href="/travel-capsule"');
     expect(render("Resources")).toContain("<details>");
-    expect(render("Resources")).toContain('href="/privacy"');
+    for(const href of ["/privacy","/terms","/cookies","/subscription-policy","/acceptable-use","/legal-notice"]){
+      expect(render("Home")).toContain('href="'+href+'"');
+      expect(render("Resources")).toContain('href="'+href+'"');
+    }
   });
   it("localises public price and navigation copy in all four languages",()=>{
     expect(marketingText("en","premiumPrice")).toBe("€2.99");
