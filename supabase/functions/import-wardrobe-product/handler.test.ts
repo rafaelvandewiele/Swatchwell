@@ -96,10 +96,27 @@ describe("wardrobe product import HTTP handler", () => {
     expect(fetcher).not.toHaveBeenCalled();
     const response = await handler(request());
     expect(response.status).toBe(422);
-    expect(await response.json()).toEqual({error:"retailer_unavailable"});
+    expect(await response.json()).toEqual({error:"retailer_unavailable",reason:"access_denied"});
   });
 });
 
+
+describe("ASICS upstream incident",()=>{
+  it.each([[401,"access_denied"],[403,"access_denied"],[451,"access_denied"],[429,"upstream_rate_limited"]] as const)("returns a bounded legacy-compatible result for upstream %i without alternate fetches",async(status,reason)=>{
+    const asics="https://www.asics.com/be/nl-be/gel-1130/p/1203A609-115.html";
+    const fetcher=vi.fn<typeof fetch>().mockResolvedValueOnce(auth()).mockResolvedValueOnce(quota(true)).mockResolvedValueOnce(new Response("private upstream body",{status}));
+    const response=await createImportHandler(config,fetcher)(request({url:asics,purpose:"private-wardrobe-v1",privateUse:true,includePhoto:true}));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({error:"retailer_unavailable",reason});
+    expect(fetcher.mock.calls.map(call=>call[0])).toEqual([projectUrl+"/auth/v1/user",projectUrl+"/rest/v1/rpc/reserve_wardrobe_import",asics]);
+  });
+  it("does not mislabel a temporary upstream server error as an access denial",async()=>{
+    const fetcher=vi.fn<typeof fetch>().mockResolvedValueOnce(auth()).mockResolvedValueOnce(quota(true)).mockResolvedValueOnce(new Response("private body",{status:503}));
+    const response=await createImportHandler(config,fetcher)(request());
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({error:"retailer_unavailable"});
+  });
+});
 
 describe("production user-directed import access",()=>{
   it("permits known product hosts and their configured photo hosts, not an arbitrary proxy",()=>{
