@@ -24,6 +24,28 @@ function jbcSelectedArticle(url:URL):string|null{
   const variants=queryKeys(url).filter(key=>/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key));
   return code&&variants.length<=1&&variants.every(key=>redundantJbcColour(url,key))?code.article:null;
 }
+function mayerlineProductCode(page:URL):string|null{
+  if(page.protocol!=="https:"||page.username||page.password||page.port||!["mayerline.be","www.mayerline.be"].includes(page.hostname))return null;
+  const match=page.pathname.match(/^\/nl-be\/(?:shop-mayerline|shop-ameline|shop-op-categorie)\/onze-collectie\/[a-z0-9-]{1,100}\/[a-z0-9-]{1,180}\/(\d{6}[a-z]{3})(?:\d{2}|XS|S|M|L|XL|XXL)?\.html$/i);
+  return match?.[1].toUpperCase()??null;
+}
+
+// Compare only a redundant, exact colour selection on the observed path.
+// Tracking parameters are not product selectors; every other query key is.
+function mayerlineProductKeys(page:URL):string[]{
+  const keys:string[]=[];
+  page.searchParams.forEach((_value,key)=>{if(!/^(?:utm_[a-z0-9_]+|gclid|fbclid|msclkid|ttclid|dclid|igshid|srsltid|gbraid|gad_source|gad_campaignid)$/i.test(key))keys.push(key);});
+  return keys;
+}
+function mayerlineRedundantColour(page:URL,key:string):boolean{
+  const article=mayerlineProductCode(page);
+  if(!article)return false;
+  const keys=mayerlineProductKeys(page);
+  if(keys.length!==1||keys[0]!==key||page.searchParams.getAll(key).length!==1)return false;
+  const full=page.pathname.split("/").pop()?.replace(/\.html$/i,"").toUpperCase()??"";
+  const variant=key.match(/^dwvar_([a-z0-9]+)_color$/i)?.[1]?.toUpperCase();
+  return (variant===article.slice(0,6)||variant===full)&&page.searchParams.get(key)?.toUpperCase()===article.slice(6);
+}
 // OLYMP's observed locale-specific article route has an eight-digit
 // product/colour identifier; the optional breadcrumb is not identity.
 function olympArticlePath(url:URL):string|null{
@@ -100,7 +122,7 @@ function navigationParameter(url:URL,key:string):boolean{
     /^(?:ctaref|featureref1)$/i.test(key)&&/^[a-z0-9._ -]{1,100}$/i.test(values[0]);
 }
 function redundantProductParameter(url:URL,key:string):boolean{
-  return !!jbcSelectedArticle(url)&&redundantJbcColour(url,key);
+  return (!!jbcSelectedArticle(url)&&redundantJbcColour(url,key))||mayerlineRedundantColour(url,key);
 }
 
 export function normalizeProductSourceUrl(value: unknown): string | null {

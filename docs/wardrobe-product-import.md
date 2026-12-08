@@ -146,3 +146,7 @@ A selected variant without a published colour label must not inherit the parent 
 ### Foot Locker published resolution fallback
 
 Prefer the exact FLDM original (`scl=1`); if ordinary unavailability or the binary quality gate rejects it, retain at most the largest explicitly published eligible rendition of the same view. A 500×500 or 800×800 requested box cannot satisfy the existing 600/1000 minimum sides. No guessed upscaling, no new requests budget and no fallback after explicit upstream access refusal. The isolated scoped asset/rendition helper passed 36 local assertions and strict TypeScript; the full synthetic import tests are staged for the combined run. Original-size and high-resolution live delivery remain unverified.
+
+### Exact same-colour and same-size identity follow-up
+
+Mayerline's observed colour-specific path may match a canonical URL without its exact redundant `dwvar_<article>_color` selector. All other article, size and selector distinctions remain. Client and server identity comparisons share the same scoped rule. Shopify size-only products may reuse a directly assigned featured file explicitly shared by multiple sizes, but cannot inherit other size associations or the unassigned parent gallery. Missing size metadata or contradictory image-to-variant mappings remain excluded. Synthetic regressions cover both cases; production import verification remains separate.

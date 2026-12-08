@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {mayerlineProductCode,mayerlineImageAsset,mayerlinePhotoSource} from '../supabase/functions/import-wardrobe-product/mayerline-photo.ts';
-import {completeShopifyVariantList,shopifyGalleryScope} from '../supabase/functions/import-wardrobe-product/shopify-variant-policy.ts';
+import {mayerlineProductCode,mayerlineImageAsset,mayerlinePhotoSource,mayerlineRedundantColour} from '../supabase/functions/import-wardrobe-product/mayerline-photo.ts';
+import {completeShopifyVariantList,shopifyGalleryScope,shopifySizeOnlyOption} from '../supabase/functions/import-wardrobe-product/shopify-variant-policy.ts';
 import {footLockerAsset,footLockerRenditionResolution} from '../supabase/functions/import-wardrobe-product/footlocker-photo.ts';
 
 // Dependency-free local tests. Synthetic URLs only; no external requests.
@@ -67,4 +67,23 @@ test("Foot Locker exact asset and eligible published resolution",()=>{
   for(const url of [base.replace('FLDM','FLEU'),base.replace('assets.footlocker.com','assets.footlocker.com.example.org'),base.replace('_01',''),base.replace('https:','http:'),base+'#details']){
     assert.equal(footLockerAsset(new URL(url)),false);assert.equal(footLockerRenditionResolution(new URL(url),600,1000),0);
   }
+});
+
+test("Mayerline redundant colour evidence and Shopify size-only option",()=>{
+  const page=new URL("https://www.mayerline.be/nl-be/shop-op-categorie/onze-collectie/blouses/blouse-met-strik/006168WTM.html");
+  const key="dwvar_006168_color",original="https://media.mayerline.be/may/products/images/006168WTM_70_l.jpg";
+  for(const query of ["?"+key+"=WTM","?"+key+"=wtm&utm_source=test","?dwvar_006168WTM_color=WTM"]){
+    const selected=new URL(page.href+query);
+    assert.equal(mayerlineRedundantColour(selected,selected.searchParams.keys().next().value!),true);
+    assert.equal(mayerlinePhotoSource(new URL(original),selected)?.href,original);
+  }
+  for(const query of ["?"+key+"=BLD","?"+key+"=WTM&"+key+"=WTM","?"+key+"=WTM&variant=2","?dwvar_006169_color=WTM","?color=WTM"]){
+    const selected=new URL(page.href+query);
+    assert.equal(mayerlineRedundantColour(selected,selected.searchParams.keys().next().value!),false);
+    assert.equal(mayerlinePhotoSource(new URL(original),selected),null);
+  }
+  for(const name of ["Size","Maat","Taille","Größe","Groesse","Taglia","Talla","Tamanho"]){
+    assert.equal(shopifySizeOnlyOption([{name,position:1}]),true);
+  }
+  for(const options of [undefined,[],["Size"],[{name:"Style"}],[{name:"Size / Color"}],[{name:"Size",position:2}],[{name:"Size"},{name:"Color"}]])assert.equal(shopifySizeOnlyOption(options),false);
 });

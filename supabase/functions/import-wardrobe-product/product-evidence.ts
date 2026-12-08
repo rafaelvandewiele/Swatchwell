@@ -1,4 +1,5 @@
 // Pure helpers: no network requests and no retailer-script execution.
+import { mayerlineRedundantColour } from "./mayerline-photo.ts";
 export type ProductLinkRelation = "exact" | "path" | "unrelated" | "unknown";
 
 export const isProductVariantParameter = (key: string) =>
@@ -104,7 +105,7 @@ function navigationParameter(url:URL,key:string):boolean{
     /^(?:ctaref|featureref1)$/i.test(key)&&/^[a-z0-9._ -]{1,100}$/i.test(values[0]);
 }
 function redundantProductParameter(url:URL,key:string):boolean{
-  return !!jbcSelectedArticle(url)&&redundantJbcColour(url,key);
+  return (!!jbcSelectedArticle(url)&&redundantJbcColour(url,key))||mayerlineRedundantColour(url,key);
 }
 
 export function hasMeaningfulProductVariant(url:URL):boolean{

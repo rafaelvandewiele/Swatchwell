@@ -4,7 +4,7 @@ import { isProductVariantParameter, productLinkRelation, selectStructuredProduct
 import { classifyPhoto } from "./image-view.ts";
 import { mayerlineProductCode, mayerlineImageAsset, mayerlinePhotoSource } from "./mayerline-photo.ts";
 import { MIN_PHOTO_SHORT_SIDE, MIN_PHOTO_LONG_SIDE } from "./image-quality.ts";
-import { completeShopifyVariantList, shopifyGalleryScope } from "./shopify-variant-policy.ts";
+import { completeShopifyVariantList, shopifyGalleryScope, shopifySizeOnlyOption } from "./shopify-variant-policy.ts";
 import { footLockerAsset, footLockerRenditionResolution } from "./footlocker-photo.ts";
 
 // Amplience is a shared CDN: accept only the observed Carhartt WIP tenant,
@@ -1609,6 +1609,13 @@ export function parseShopifyProduct(value: unknown, page: URL) {
   // Accept explicit image/media-to-variant mappings only if every associated
   // ID belongs to the selected colour; reject conflicting assignments.
   const allowedVariantIds=new Set((selectedColor?sameColorVariants:variant?[variant]:[]).map(entry=>String(entry.id)));
+  const selectedPhotoKey=explicitVariant&&!selectedColor&&shopifySizeOnlyOption(product.options)&&
+    variants.every(entry=>!!clean(list(entry.options)[0]??entry.option1))
+    ?candidateIdentity(variantImage,page):null;
+  const sharedSizeIds=new Set(selectedPhotoKey?variants.filter(entry=>
+    candidateIdentity(imageValue(entry.featured_image),page)===selectedPhotoKey).map(entry=>String(entry.id)):[]);
+  const allowsVariantForPhoto=(id:string,key:string|null)=>
+    allowedVariantIds.has(id)||!!selectedPhotoKey&&key===selectedPhotoKey&&sharedSizeIds.has(id);
   const associations=new Map<string,{url:string;ids:Set<string>;valid:boolean}>();
   for(const entry of [...imageObjects,...mediaObjects]){
     const object=record(entry),ids=object?.variant_ids??object?.variantIds;
@@ -1622,8 +1629,11 @@ export function parseShopifyProduct(value: unknown, page: URL) {
     }
     associations.set(key,prior);
   }
-  const otherImages=new Set(variants.filter(entry=>!allowedVariantIds.has(String(entry.id))).map(entry=>candidateIdentity(imageValue(entry.featured_image),page)).filter(Boolean));
-  const associatedViews=[...associations.entries()].filter(([key,entry])=>entry.valid&&entry.ids.size>0&&!otherImages.has(key)&&[...entry.ids].every(id=>allowedVariantIds.has(id))).map(([,entry])=>entry.url);
+  const otherImages=new Set(variants.flatMap(entry=>{
+    const key=candidateIdentity(imageValue(entry.featured_image),page);
+    return key&&!allowsVariantForPhoto(String(entry.id),key)?[key]:[];
+  }));
+  const associatedViews=[...associations.entries()].filter(([key,entry])=>entry.valid&&entry.ids.size>0&&!otherImages.has(key)&&[...entry.ids].every(id=>allowsVariantForPhoto(id,key))).map(([,entry])=>entry.url);
   const productImages = [primary, ...imageObjects.map(imageValue), ...mediaObjects.map(imageValue)];
   const selectedFamily=shopId==="dstrezzed"&&galleryScope!=="none"&&(!hasSelection||!!selectedColor)?dstrezzedGalleryFamily(!hasSelection?primary:variantImage,page):null;
   // Do not admit an explicitly contradictory colour or variant association,
@@ -1642,7 +1652,7 @@ export function parseShopifyProduct(value: unknown, page: URL) {
   const matchesSelectedPhoto=(value:string)=>{
     const key=candidateIdentity(value,page);
     const association=key?associations.get(key):undefined;
-    return !!key&&!otherImages.has(key)&&(!association||association.valid&&allowedVariantIds.size>0&&[...association.ids].every(id=>allowedVariantIds.has(id)));
+    return !!key&&!otherImages.has(key)&&(!association||association.valid&&allowedVariantIds.size>0&&[...association.ids].every(id=>allowsVariantForPhoto(id,key)));
   };
   const provenVariantViews=[variantImage,...sameColorImages.map(imageValue)].filter(matchesSelectedPhoto);
   const sharedViews=[variantImage,...productImages];

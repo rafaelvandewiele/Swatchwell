@@ -531,3 +531,23 @@ describe("Foot Locker exact published resolution fallback",()=>{
     expect(denied.mock.calls.map(call=>String(call[0]))).toEqual([page,original]);
   });
 });
+
+describe("Mayerline exact redundant colour selector",()=>{
+  const bare="https://www.mayerline.be/nl-be/shop-op-categorie/onze-collectie/blouses/blouse-met-strik/006168WTM.html";
+  const selected=bare+"?dwvar_006168_color=WTM";
+  const imageUrl="https://media.mayerline.be/may/products/images/006168WTM_70_l.jpg";
+  it("accepts a canonical link without the redundant selector, not another colour or size",async()=>{
+    expect(productLinkRelation([bare],new URL(selected))).toBe("exact");
+    expect(sameProductSourceUrl(bare,selected)).toBe(true);
+    for(const bad of [bare+"?dwvar_006168_color=BLD",selected+"&dwvar_006168_color=WTM",selected+"&variant=123",
+      bare+"?dwvar_006169_color=WTM",bare.replace("006168WTM","006168BLD"),bare.replace("006168WTM.html","006168WTM42.html")]){
+      expect(productLinkRelation([bare],new URL(bad))).not.toBe("exact");
+      expect(sameProductSourceUrl(bare,bad)).toBe(false);
+    }
+    const html=jsonld({"@type":"Product",name:"Blouse met strik",url:bare,color:"White",image:imageUrl});
+    expect(parseProduct(html,new URL(selected))?.imageUrls).toEqual([imageUrl]);
+    const get=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null,{status:302,headers:{location:bare}})).mockResolvedValueOnce(markup(html)).mockResolvedValueOnce(image());
+    expect(await fetchRetailerProduct(retailerUrl(selected)!,get,userDirectedRetailerAccess)).toMatchObject({sourceUrl:bare,photoStatus:"imported"});
+    expect(get.mock.calls.map(call=>String(call[0]))).toEqual([selected,bare,imageUrl]);
+  });
+});

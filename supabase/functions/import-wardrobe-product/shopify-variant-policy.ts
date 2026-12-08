@@ -33,3 +33,16 @@ export function shopifyGalleryScope(evidence:{
     evidence.hasColorOption&&!evidence.everyVariantHasColor)return "proven";
   return "shared";
 }
+
+// Some storefronts assign the same exact featured file to different sizes
+// without publishing a colour option. A known size-only option permits the
+// exact shared featured file, not any other sibling or parent gallery image.
+export function shopifySizeOnlyOption(value:unknown):boolean{
+  if(!Array.isArray(value)||value.length!==1)return false;
+  const option=value[0];
+  if(!option||typeof option!=="object"||Array.isArray(option))return false;
+  const name=(option as Record<string,unknown>).name;
+  if(typeof name!=="string")return false;
+  const position=(option as Record<string,unknown>).position;
+  return (position===undefined||position===1)&&/^(?:size|maat|taille|grosse|groesse|taglia|talla|tamanho)$/i.test(name.trim().normalize("NFD").replace(/\p{M}/gu,"").replace(/ß/g,"ss"));
+}

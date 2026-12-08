@@ -270,3 +270,31 @@ describe("Shopify incomplete variant identity and gallery scope",()=>{
     expect(parseShopifyProduct(data,new URL(base+"?variant=102"))?.imageUrls).toEqual([unassigned,blue]);
   });
 });
+
+describe("Shopify proven shared featured image on size-only variants",()=>{
+  const base="https://colorfulstandard.com/products/oxford-shirt";
+  const featured="https://cdn.shopify.com/s/files/1/0123/4567/8910/files/blue-front.jpg?v=1796560000";
+  const other="https://cdn.shopify.com/red-packshot-front.jpg";
+  const data={...sample,title:"Oxford Shirt",options:[{name:"Size",position:1,values:["S","M","L"]}],
+    variants:[{id:101,options:["S"],featured_image:{src:featured+"&width=1200"}},
+      {id:102,options:["M"],featured_image:{src:featured}},
+      {id:103,options:["L"],featured_image:{src:other}}],
+    featured_image:other,images:[{src:featured,variant_ids:[101,102]},{src:other,variant_ids:[103]}]};
+  it("permits the exact shared file but not other size galleries or inferred colours",()=>{
+    for(const selector of ["?variant=101","?variant=102"]){
+      expect(parseShopifyProduct(data,new URL(base+selector))).toMatchObject({colors:[],imageUrls:[featured,...(selector.endsWith("101")?[featured+"&width=1200"]:[])]});
+    }
+    const siblingOnly="https://cdn.shopify.com/opaque-packshot-front.jpg";
+    const extra={...data,images:[...data.images,{src:siblingOnly,variant_ids:[101]}]};
+    expect(parseShopifyProduct(extra,new URL(base+"?variant=102"))?.imageUrls).not.toContain(siblingOnly);
+  });
+  it("never waives contradictory or unknown mappings and requires actual size-only metadata",()=>{
+    for(const bad of [
+      {...data,options:[{name:"Style",position:1,values:["S","M","L"]}]},
+      {...data,options:[{name:"Size",position:2,values:["S","M","L"]}]},
+      {...data,variants:[...data.variants,{id:104,featured_image:{src:featured}}]},
+      {...data,images:[{src:featured,variant_ids:[101,102,999]}]},
+      {...data,images:[{src:featured,variant_ids:[101,102,103]}]},
+    ])expect(parseShopifyProduct(bad,new URL(base+"?variant=102"))?.imageUrls).toEqual([]);
+  });
+});

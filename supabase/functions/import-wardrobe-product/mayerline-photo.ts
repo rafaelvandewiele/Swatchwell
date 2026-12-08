@@ -6,17 +6,27 @@ export function mayerlineProductCode(page:URL):string|null{
   return match?.[1].toUpperCase()??null;
 }
 
+// Compare only a redundant, exact colour selection on the observed path.
+// Tracking parameters are not product selectors; every other query key is.
+function mayerlineProductKeys(page:URL):string[]{
+  const keys:string[]=[];
+  page.searchParams.forEach((_value,key)=>{if(!/^(?:utm_[a-z0-9_]+|gclid|fbclid|msclkid|ttclid|dclid|igshid|srsltid|gbraid|gad_source|gad_campaignid)$/i.test(key))keys.push(key);});
+  return keys;
+}
+export function mayerlineRedundantColour(page:URL,key:string):boolean{
+  const article=mayerlineProductCode(page);
+  if(!article)return false;
+  const keys=mayerlineProductKeys(page);
+  if(keys.length!==1||keys[0]!==key||page.searchParams.getAll(key).length!==1)return false;
+  const full=page.pathname.split("/").pop()?.replace(/\.html$/i,"").toUpperCase()??"";
+  const variant=key.match(/^dwvar_([a-z0-9]+)_color$/i)?.[1]?.toUpperCase();
+  return (variant===article.slice(0,6)||variant===full)&&page.searchParams.get(key)?.toUpperCase()===article.slice(6);
+}
 function selectedArticle(page:URL):string|null{
   const article=mayerlineProductCode(page);
   if(!article)return null;
-  const full=page.pathname.split("/").pop()?.replace(/\.html$/i,"")??"";
-  const entries=[...page.searchParams];
-  if(!entries.length)return article;
-  if(entries.length!==1)return null;
-  const [key,value]=entries[0];
-  // Only a redundant colour selector proven by the colour-specific article.
-  const variant=key.match(/^dwvar_([a-z0-9]+)_color$/i)?.[1]?.toUpperCase();
-  return (variant===article.slice(0,6)||variant===full.toUpperCase())&&value.toUpperCase()===article.slice(6)?article:null;
+  const keys=mayerlineProductKeys(page);
+  return keys.length===0||keys.length===1&&mayerlineRedundantColour(page,keys[0])?article:null;
 }
 
 export function mayerlineImageAsset(url:URL):string|null{
