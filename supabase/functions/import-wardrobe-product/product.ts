@@ -1,6 +1,6 @@
 // Pure product parsing and URL policy. Never execute scripts from retailer pages.
 import { retailers as shops } from "./retailers.ts";
-import { isProductVariantParameter, productLinkRelation, selectStructuredProduct, jbcProductCode, jbcSelectedArticle, hasMeaningfulProductVariant, olympArticlePath, eternaArticle, seidenstickerProductPath, pumaProductPath, patagoniaProductPath, footLockerArticlePath, bossProductPath } from "./product-evidence.ts";
+import { isProductVariantParameter, productLinkRelation, selectStructuredProduct, jbcProductCode, jbcSelectedArticle, hasMeaningfulProductVariant, olympArticlePath, eternaArticle, seidenstickerProductPath, pumaProductPath, patagoniaProductPath, footLockerArticlePath, bossProductPath, zaraVariantParameter } from "./product-evidence.ts";
 import { classifyPhoto } from "./image-view.ts";
 import { MIN_PHOTO_SHORT_SIDE, MIN_PHOTO_LONG_SIDE } from "./image-quality.ts";
 
@@ -829,7 +829,27 @@ function asicsProductFallback(html:string,page:URL,meta:Map<string,string>){
   return {name,brand:"ASICS",category,colorText,images:gallery};
 }
 
+function auditedMassimoAsset(url:URL,page:URL):"front"|"model"|null{
+  if(!retailerUrl(page.href,"massimo")||page.pathname!=="/be/overhemd-regular-fit-popeline-100-katoen-l01906256"||
+    page.searchParams.get("pelement")!=="67504306"||page.searchParams.getAll("pelement").length!==1||
+    [...page.searchParams.keys()].some(key=>key!=="pelement")||url.hostname!=="static.massimodutti.net"||
+    url.protocol!=="https:"||url.port||url.username||url.password||url.hash)return null;
+  const match=url.pathname.match(/^\/assets\/public\/[a-f0-9]{4}\/[a-f0-9]{4}\/[a-f0-9]{12}\/[a-f0-9]{12}\/(01906256250-o(1|6|7))\/\1\.jpg$/i);
+  if(!match)return null;
+  for(const [key,value] of url.searchParams){
+    if(url.searchParams.getAll(key).length!==1)return null;
+    if(key==="f"&&value==="auto")continue;
+    if(key==="ts"&&/^\d{13}$/.test(value))continue;
+    if(key==="w"&&/^[1-9]\d{0,3}$/.test(value))continue;
+    return null;
+  }
+  return match[2]==="1"?"front":"model";
+}
+
 function retailerPhotoLabel(url:URL,page:URL):string{
+  const massimo=auditedMassimoAsset(url,page);
+  if(massimo==="front")return "product only front view";
+  if(massimo==="model")return "on model";
   const gant=gantPhotoAsset(url,page);
   if(gant==="flat")return "product only front view";
   if(gant==="model")return "on model front view";
@@ -1344,6 +1364,8 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const exactOgProduct = ogProduct && !!ogTitle && productLinkRelation([meta.get("og:url")], page, ignoreParameter) === "exact";
   // A list or an unrelated product is not proof of this page's garment.
   if (!product && candidates.length && !skuFallback && !exactOgProduct && !asicsFallback) return null;
+  const zaraVersion=zaraVariantParameter(page,"v1");
+  if(zaraVersion&&(selection.ambiguous||!(product?selection.relation==="exact":!candidates.length&&exactOgProduct)))return null;
   const trustMicro = candidates.length === 0 || !!product;
   const strictCanonicalFallback=["olymp","eterna","seidensticker","gant","superdry","lesdeux","stateofart","puma","patagonia","footlocker","nike","gstar","boss"].includes(shopId??"");
   const newlyRecognised=strictCanonicalFallback||["as","jbc","cks","veritas","ca","asadventure"].includes(shopId??"")||
@@ -1364,7 +1386,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const retailer = shops[shopId ?? ""];
   const props = list(product?.additionalProperty).map(record).filter((entry): entry is RecordValue => !!entry);
   const property = (names: RegExp) => props.find(entry => names.test(normalize(clean(entry.name ?? entry.propertyID))))?.value;
-  const ownMetadataOnly = selection.matchedVariant;
+  const ownMetadataOnly = selection.matchedVariant||(zaraVersion&&!!product);
   const microValue = (key: string) => trustMicro && !ownMetadataOnly ? micro.get(key) : undefined;
   const metaValue = (key: string) => !ownMetadataOnly ? meta.get(key) : undefined;
   const brandValue = product?.brand ?? group?.brand ?? microValue("brand") ?? metaValue("product:brand") ?? property(/^(brand|merk|marque|marke|marca)$/) ?? skuFallback?.brand ?? asicsFallback?.brand;
@@ -1451,8 +1473,16 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const exactGallery=safeGallery&&(shopId==="brooklyn"||shopId==="pmelegend"||shopId==="scotchsoda"||shopId==="jbc"||shopId==="as"||shopId==="selected"||shopId==="footlocker"||shopId==="gant")?[...galleryImageValues(html),...exactGalleryObjects.map(imageValue),...publishedPme].filter(value=>{
     try{return knownGallery(new URL(value,page));}catch{return false;}
   }):[];
-  const extraImageValues=extraViews.map(imageValue);
-  const rawImages = selection.ambiguous||unresolvedPumaSwatch ? [] : explicitPumaSwatch ? (product?imageValues:images) : matchedVariant ? [...imageValues,...extraImageValues] : unresolvedVariant ? gallery :
+  // The explicitly matched Massimo variant may include the published
+  // standalone image of this audited article even when its primary
+  // structured image is an on-body photo. Require a proven existing
+  // gallery anchor and exact canonical/variant identity.
+  const auditedMassimoGallery=!selection.ambiguous&&!unresolvedVariant&&
+    (product?selection.relation==="exact":exactOgProduct)&&
+    (product?imageValues:images).some(value=>{try{return !!auditedMassimoAsset(new URL(value,page),page);}catch{return false;}})
+    ?galleryImageValues(html).filter(value=>{try{return !!auditedMassimoAsset(new URL(value,page),page);}catch{return false;}}):[];
+  const extraImageValues=[...extraViews.map(imageValue),...auditedMassimoGallery];
+  const rawImages = selection.ambiguous||unresolvedPumaSwatch ? [] : zaraVersion||explicitPumaSwatch ? (product?imageValues:images) : matchedVariant ? [...imageValues,...extraImageValues] : unresolvedVariant ? gallery :
     [...imageValues, ...(skuFallback?.images ?? []), ...(asicsFallback?.images??[]), ...gallery, ...extraImageValues, ...exactGallery, ...(trustMicro ? microImages : []), ...images];
   const acceptedIdentities=new Set(rawImages.map(value=>candidateIdentity(value,page)).filter(Boolean));
   const responsive=galleryImageValues(html).filter(value=>{const key=candidateIdentity(value,page);return !!key&&acceptedIdentities.has(key);});
