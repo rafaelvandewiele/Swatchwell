@@ -180,3 +180,19 @@ test("Lacoste exact colour selector is equivalent to the observed colour-suffixe
     assert.equal(clientNormalize(canonical+suffix),null);
   }
 });
+
+test("COS and Levi's: exact colour article aliases remain within their published storefront",()=>{
+  const cos="https://www.cos.com/en-eu-e/men/menswear/shirts/cottonshirts/product/cotton-oxford-shirt-white-1307720014";
+  const levis="https://www.levi.com/BE/nl_BE/kleding/heren/jeans/501-levis-original-jeans/p/005010165";
+  const short="https://www.levi.com/BE/nl_BE/p/005010165";
+  for(const [a,b] of [[cos,cos.replace("cottonshirts/product/cotton-oxford-shirt-white","formalshirts/product/oxford-shirt-white")],[levis,short]]){
+    assert.equal(productLinkRelation([b],new URL(a)),"exact");
+    assert.equal(sameProductSourceUrl(a,b),true);
+    assert.equal(productLinkRelation([b+"?color=black"],new URL(a)),"path");
+    assert.equal(sameProductSourceUrl(a,b+"?color=black"),false);
+  }
+  for(const [a,b] of [[cos,cos.replace("1307720014","1307720012")],[cos,cos.replace("en-eu-e","en-eu")],[cos,cos.replace("/men/","/account/")],[levis,short.replace("005010165","005013504")],[levis,short.replace("nl_BE","fr_BE")],[levis,short.replace("/p/","/c/")],[levis,short.replace("levi.com","levi.com.example.org")]]){
+    assert.equal(productLinkRelation([b],new URL(a)),"unrelated");
+    assert.equal(sameProductSourceUrl(a,b),false);
+  }
+});

@@ -94,7 +94,7 @@ export const retailers: Readonly<Record<string, Retailer>> = {
   lesdeux: shop("Les Deux", "lesdeux.com", "cdn.shopify.com", true, false),
   dstrezzed: shop("Dstrezzed", "dstrezzed.com", "cdn.shopify.com", true, true),
   armedangels: shop("ARMEDANGELS", "armedangels.com", "", true, false),
-  levis: shop("Levi's", "levi.com", "lsco.scene7.com", true, false, ["eu.levi.com"]),
+  levis: shop("Levi's", "levi.com", "lsco.scene7.com lscoglobal.scene7.com", true, false, ["eu.levi.com"]),
   gstar: shop("G-STAR", "g-star.com", "", true, false),
   diesel: shop("Diesel", "diesel.com", "", true, false, ["be.diesel.com","nl.diesel.com","fr.diesel.com","shop.diesel.com"]),
   replay: shop("Replay", "replayjeans.com", "replayjeans.kleecks-cdn.com", true, false),

@@ -9,6 +9,8 @@ import { footLockerAsset, footLockerRenditionResolution } from "./footlocker-pho
 import { nameitLegacyProductPath, bershkaProductPath, marcopoloProductPath, onlyProductArticle, onlyCdnAsset, onlyPagePhotoAsset, onlyProvenPhotoKeys, lolaLizaProductPath, converseListingPath, converseProductSku, converseCatalogPath, conversePhotoSource, converseAuditedPhotoLabel, weFashionProductPath, hemaProductPath, zalandoMediaPath, zalandoPhotoAsset, zalandoPhotoHint, mangoProductArticle, arketProductPath, decathlonProductPath, mangoCdnAsset, mangoPagePhotoAsset, mangoPublishedPhotoLabel } from "./retailer-pdp-evidence.ts";
 import { zalandoCategoryHint } from "./zalando-category.ts";
 import { lacosteProductRoute, lacosteSelection } from "./lacoste-article.ts";
+import { cosArticlePath, levisArticlePath } from "./fashion-article.ts";
+import { levisPhotoAsset, levisPagePhotoAsset, levisPublishedPhotoLabel } from "./levis-photo.ts";
 import { aboutYouProductId, tommyProductSku, aboutYouPhotoAsset } from "./marketplace-product.ts";
 import { lacostePhotoAsset, lacostePagePhotoAsset, adidasProductArticle, adidasPhotoAsset, adidasPagePhotoAsset } from "./retailer-article-media.ts";
 
@@ -71,12 +73,13 @@ function adidasMediaPath(url:URL):boolean{
   return url.hostname==="assets.adidas.com"&&url.pathname.startsWith("/images/w_");
 }
 function articleMediaPath(url:URL):boolean{
-  return url.hostname==="image1.lacoste.com"||adidasMediaPath(url);
+  return url.hostname==="lscoglobal.scene7.com"||url.hostname==="image1.lacoste.com"||adidasMediaPath(url);
 }
 function articleMediaAsset(url:URL,page:URL){
-  return url.hostname==="image1.lacoste.com"?lacostePagePhotoAsset(url,page):adidasMediaPath(url)?adidasPagePhotoAsset(url,page):null;
+  return url.hostname==="lscoglobal.scene7.com"?levisPagePhotoAsset(url,page):url.hostname==="image1.lacoste.com"?lacostePagePhotoAsset(url,page):adidasMediaPath(url)?adidasPagePhotoAsset(url,page):null;
 }
 function scopedRetailerImage(url:URL,retailer:string):boolean{
+  if(url.hostname==="lscoglobal.scene7.com")return retailer==="levis"&&!!levisPhotoAsset(url);
   if(url.hostname==="cdn.aboutstatic.com")return retailer==="aboutyou"&&aboutYouPhotoAsset(url);
   if(url.hostname==="image1.lacoste.com")return retailer==="lacoste"&&!!lacostePhotoAsset(url);
   if(adidasMediaPath(url))return retailer==="adidas"&&!!adidasPhotoAsset(url);
@@ -324,6 +327,8 @@ function productDetailPath(page: URL): boolean {
   if (shop === "mango" && mangoProductArticle(page)) return true;
   if (shop === "arket" && arketProductPath(page)) return true;
   if (shop === "decathlon" && decathlonProductPath(page)) return true;
+  if (shop === "cos" && cosArticlePath(page)) return true;
+  if (shop === "levis" && levisArticlePath(page)) return true;
   if (shop === "aboutyou" && aboutYouProductId(page)) return true;
   if (shop === "tommy" && tommyProductSku(page)) return true;
   if (shop === "lacoste") return !!lacosteSelection(page);
@@ -714,7 +719,10 @@ function pmePhotoAsset(url:URL,page:URL):{key:string;rendition:boolean;resolutio
 }
 
 export function explicitThumbnail(url:URL):boolean{
-  if(articleMediaPath(url)){
+  if(url.hostname==="lscoglobal.scene7.com"){
+    const asset=levisPhotoAsset(url);
+    if(!asset||Math.min(asset.width,asset.height)<MIN_PHOTO_SHORT_SIDE||Math.max(asset.width,asset.height)<MIN_PHOTO_LONG_SIDE)return true;
+  }else if(articleMediaPath(url)){
     const asset=url.hostname==="image1.lacoste.com"?lacostePhotoAsset(url):adidasPhotoAsset(url);
     if(!asset||asset.width<MIN_PHOTO_SHORT_SIDE)return true;
   }
@@ -894,6 +902,8 @@ function auditedMassimoAsset(url:URL,page:URL):"front"|"model"|null{
 }
 
 function retailerPhotoLabel(url:URL,page:URL):string{
+  const levis=levisPublishedPhotoLabel(url,page);
+  if(levis)return levis;
   const zalando=zalandoArticleSku(page)?zalandoPhotoHint(url):"";
   if(zalando)return zalando;
   const mango=mangoPublishedPhotoLabel(url,page);
@@ -1083,7 +1093,9 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
       // ChocolateChip. Strip only the proved full article/colour/variant key,
       // never the suffix or a generic image filename.
       const photoSku=sku??(selectedPhotoAsset(allowed.url,page)?selectedProductKey(page)??undefined:undefined);
-      const { score } = classifyPhoto(decodedFilename, photoSku, descriptions, primaryUniqlo, retailer === "tyrwhitt" && !!sku);
+      const classified=classifyPhoto(decodedFilename, photoSku, descriptions, primaryUniqlo, retailer === "tyrwhitt" && !!sku);
+      const focusedLevis=allowed.url.hostname==="lscoglobal.scene7.com"&&articleAsset?.article==="005010165"&&articleAsset.view==="D1"&&classified.onBody&&classified.score>=0;
+      const score=classified.score+(focusedLevis?1:0);
       if (score <= -100) continue;
       const shopifySource=shopifyPhotoSource(allowed.url,retailer);
       const original=jbcSource??asosSource??footLockerSource??mayerlineSource??converseSource??shopifySource??(retailer==="tyrwhitt"&&sku?tyrwhittOriginal(allowed.url):
@@ -1457,7 +1469,9 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const lacoste=shopId==="lacoste"&&!!lacosteProductRoute(page);
   const adidas=shopId==="adidas"&&!!adidasProductArticle(page);
   const marketplace=shopId==="aboutyou"&&!!aboutYouProductId(page)||shopId==="tommy"&&!!tommyProductSku(page);
-  const exactArticle=zalando||lacoste||adidas||marketplace;
+  const cos=shopId==="cos"&&!!cosArticlePath(page);
+  const levis=shopId==="levis"&&!!levisArticlePath(page);
+  const exactArticle=zalando||lacoste||adidas||marketplace||cos||levis;
   if(zalando&&!zalandoArticleSku(page)||lacoste&&!lacosteSelection(page))return null;
   if(shopId==="converse"&&converseListingPath(page))return null;
   const ignoreParameter = (key: string) => shopId === "tyrwhitt" && /^(?:sourceCode|pf|dwvar_[a-z0-9]+_(?:collarSize|cuffType|sleeveLength|variation-fit))$/i.test(key);
@@ -1468,7 +1482,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const relation = (candidate: RecordValue) => {
     const links=[...list(candidate.url),...list(candidate.offers).flatMap(offer => list(record(offer)?.url))];
     if(zalando)return zalandoStructuredRelation(links,candidate.sku,page);
-    if(lacoste||adidas||marketplace){
+    if(lacoste||adidas||marketplace||cos||levis){
       const relations=links.map(link=>productLinkRelation([link],page));
       return relations.includes("exact")&&!relations.some(r=>r==="path"||r==="unrelated")?"exact":"unrelated";
     }
@@ -1496,7 +1510,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   // Unscoped microdata can describe the retailer\'s default colour instead
   // of the exact selected variant. Require variant-bound structured or OG data.
   const trustMicro = !exactArticle&&!explicitRetailerVariant&&(candidates.length === 0 || !!product);
-  const observedNewPdp=lacoste||adidas||marketplace||(shopId==="mango"&&!!mangoProductArticle(page))||(shopId==="arket"&&arketProductPath(page))||(shopId==="decathlon"&&decathlonProductPath(page));
+  const observedNewPdp=lacoste||adidas||marketplace||cos||levis||(shopId==="mango"&&!!mangoProductArticle(page))||(shopId==="arket"&&arketProductPath(page))||(shopId==="decathlon"&&decathlonProductPath(page));
   const strictCanonicalFallback=observedNewPdp||["olymp","eterna","seidensticker","gant","superdry","lesdeux","stateofart","puma","patagonia","footlocker","nike","gstar","boss","mayerline","xandres","lolaliza","converse","zalando"].includes(shopId??"")||
     (shopId==="wefashion"&&weFashionProductPath(page))||(shopId==="hema"&&hemaProductPath(page));
   const newlyRecognised=strictCanonicalFallback||["as","jbc","cks","veritas","ca","asadventure"].includes(shopId??"")||
@@ -1560,7 +1574,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
       const other=clean(entry.sku,64);return !!other&&other.toLowerCase()!==selectedSku.toLowerCase();
     });
   const hasVariantParameter=hasMeaningfulProductVariant(page);
-  const extraViews=!exactArticle&&!selection.ambiguous&&!unresolvedVariant&&(!hasVariantParameter&&!matchedVariant||variantSkuProven)
+  const extraViews=(!exactArticle||cos&&selection.relation==="exact")&&!selection.ambiguous&&!unresolvedVariant&&(!hasVariantParameter&&!matchedVariant||variantSkuProven)
     ? sameArticleGallery(html,page,imageValues.length?imageValues:exactOgProduct&&!matchedVariant?images:[],variantSkuProven?selectedSku:undefined):[];
   const gallery = exactSku(page) || uniqlo ? [...galleryImageValues(html),...embedded.map(imageValue)].filter(value => {
     try {
@@ -1621,13 +1635,13 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const mangoGallery=shopId==="mango"&&!selection.ambiguous&&!unresolvedVariant&&!hasVariantParameter&&
     (product?selection.relation==="exact":exactOgIdentity&&pathProduct)?
     galleryImageValues(html).filter(value=>{try{return !!mangoPagePhotoAsset(new URL(value,page),page);}catch{return false;}}):[];
-  const articleGallery=(lacoste||adidas)&&!selection.ambiguous&&!unresolvedVariant&&
+  const articleGallery=(lacoste||adidas||levis)&&!selection.ambiguous&&!unresolvedVariant&&
     (product?selection.relation==="exact":exactOgIdentity&&pathProduct)?
     galleryImageValues(html).filter(value=>{try{return !!articleMediaAsset(new URL(value,page),page);}catch{return false;}}):[];
   const extraImageValues=[...extraViews.map(imageValue),...auditedMassimoGallery,...mangoGallery];
   // Opaque marketplace assets must be anchored in the selected product or exact OG metadata.
   // Responsive renditions of an accepted file can be added below; arbitrary galleries cannot.
-  const possibleImages = exactArticle ? (selection.ambiguous?[]:product?[...imageValues,...(!matchedVariant&&exactOgIdentity?images:[]),...articleGallery]:exactOgIdentity?[...images,...articleGallery]:[]) : selection.ambiguous||unresolvedPumaSwatch ? [] : zaraVersion||explicitPumaSwatch ? (product?imageValues:images) : matchedVariant ? [...imageValues,...extraImageValues] : unresolvedVariant ? gallery :
+  const possibleImages = exactArticle ? (selection.ambiguous?[]:product?[...imageValues,...(!matchedVariant&&exactOgIdentity?images:[]),...articleGallery,...(cos?extraViews.map(imageValue):[])]:exactOgIdentity?[...images,...articleGallery]:[]) : selection.ambiguous||unresolvedPumaSwatch ? [] : zaraVersion||explicitPumaSwatch ? (product?imageValues:images) : matchedVariant ? [...imageValues,...extraImageValues] : unresolvedVariant ? gallery :
     [...imageValues, ...(skuFallback?.images ?? []), ...(asicsFallback?.images??[]), ...gallery, ...extraImageValues, ...exactGallery, ...(trustMicro ? microImages : []), ...images];
   // ONLY's new CDN uses an opaque colour-folder identifier distinct from
   // the public product URL. Require an exact structured/OG anchor and one

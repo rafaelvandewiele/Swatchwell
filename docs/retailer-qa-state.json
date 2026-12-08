@@ -362,7 +362,14 @@
       "id": "cos",
       "name": "COS",
       "reviewedOn": "2026-12-08",
-      "sample": null,
+      "sample": {
+        "url": "https://www.cos.com/en-eu-e/men/menswear/shirts/cottonshirts/product/cotton-oxford-shirt-white-1307720014",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Cotton Oxford Shirt",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "White; article 1307720014; Belgian-linked EU storefront listing and page title; PDP body not available to research"
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -2888,7 +2895,14 @@
       "id": "levis",
       "name": "Levi's",
       "reviewedOn": "2026-12-08",
-      "sample": null,
+      "sample": {
+        "url": "https://www.levi.com/BE/nl_BE/kleding/heren/jeans/501-levis-original-jeans/p/005010165",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "501 Original Jeans",
+        "expectedCategory": "Trousers",
+        "variantEvidence": "Original Black; PC9 005010165 / image identifier 00501-0165"
+      },
       "historical": [
         {
           "date": "2026-12-06",

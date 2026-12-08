@@ -20,7 +20,7 @@ for (const [id, shop] of Object.entries(retailers)) {
       assert.equal(retailerUrl('https://'+host+'.example.org/item'),null);
       assert.equal(retailerUrl('https://'+host+':444/item'),null);
     }
-    for (const host of shop.images) assert.equal(retailerUrl(host==="cdn.aboutstatic.com"?"https://cdn.aboutstatic.com/file/images/d8f05c32a98bbeac6593c3df5eacbcb1.jpg?brightness=0.96&height=480&quality=75&trim=1&width=360":host==="image1.lacoste.com"?"https://image1.lacoste.com/dw/image/v2/AAQM_PRD/on/demandware.static/Sites-BE-Site/Sites-master/nl_BE/dwc4521a78/L1212_59X_20.jpg?impolicy=pctp&imwidth=320":host==="media.mango.com"?"https://media.mango.com/is/image/punto/37017935-50-900?wid=2048":host==="images.only.com"?"https://images.only.com/15401078/5310018/002/only-onllaxyl-sstringdetailshirtwvnex-grijs.jpg?bg-color=%23f5f5f5&format=auto&key=productTile_mainImage-DESKTOP&metadata=c2p&quality=90&v=7e9b4073497c3d59a59d5c95a63422b8&width=700":host==="media.mayerline.be"?"https://media.mayerline.be/may/products/images/001736BLD_70_l.jpg":host==="assets.footlocker.com"?"https://assets.footlocker.com/is/image/FLDM/314206535404_01?bfc=on&fmt=webp-alpha&scl=1":host==="checkout.selected.com"?"https://checkout.selected.com/dw/image/v2/BDTC_PRD/on/demandware.static/-/Sites-pim-catalog/default/dw42e93f21/pim-static/SL/16101696/16101696_ChocolateChip_1310601_003.jpg?sm=fit&strip=false&sw=1730":host==="cdn.media.amplience.net"?"https://cdn.media.amplience.net/i/carhartt_wip/I034525_01_35-ST-01?%24ST%24=&fmt=auto&qlt=default&w=3840":host==="assets.digitalcontent.marksandspencer.app"?"https://assets.digitalcontent.marksandspencer.app/images/w_2560%2Cq_auto%2Cf_auto/SD_01_T38_5324_FS_X_EC_0/Embellished-Funnel-Neck-Knitted-Top":'https://'+host+'/image.jpg',id,true)?.retailer,id);
+    for (const host of shop.images) assert.equal(retailerUrl(host==="lscoglobal.scene7.com"?"https://lscoglobal.scene7.com/is/image/lscoglobal/MB_00501-0165_LSE_CM_D1?fit=crop%2C1&fmt=jpeg&hei=2500&op_usm=0.6%2C0.6%2C8&qlt=70&resMode=sharp2&wid=2000":host==="cdn.aboutstatic.com"?"https://cdn.aboutstatic.com/file/images/d8f05c32a98bbeac6593c3df5eacbcb1.jpg?brightness=0.96&height=480&quality=75&trim=1&width=360":host==="image1.lacoste.com"?"https://image1.lacoste.com/dw/image/v2/AAQM_PRD/on/demandware.static/Sites-BE-Site/Sites-master/nl_BE/dwc4521a78/L1212_59X_20.jpg?impolicy=pctp&imwidth=320":host==="media.mango.com"?"https://media.mango.com/is/image/punto/37017935-50-900?wid=2048":host==="images.only.com"?"https://images.only.com/15401078/5310018/002/only-onllaxyl-sstringdetailshirtwvnex-grijs.jpg?bg-color=%23f5f5f5&format=auto&key=productTile_mainImage-DESKTOP&metadata=c2p&quality=90&v=7e9b4073497c3d59a59d5c95a63422b8&width=700":host==="media.mayerline.be"?"https://media.mayerline.be/may/products/images/001736BLD_70_l.jpg":host==="assets.footlocker.com"?"https://assets.footlocker.com/is/image/FLDM/314206535404_01?bfc=on&fmt=webp-alpha&scl=1":host==="checkout.selected.com"?"https://checkout.selected.com/dw/image/v2/BDTC_PRD/on/demandware.static/-/Sites-pim-catalog/default/dw42e93f21/pim-static/SL/16101696/16101696_ChocolateChip_1310601_003.jpg?sm=fit&strip=false&sw=1730":host==="cdn.media.amplience.net"?"https://cdn.media.amplience.net/i/carhartt_wip/I034525_01_35-ST-01?%24ST%24=&fmt=auto&qlt=default&w=3840":host==="assets.digitalcontent.marksandspencer.app"?"https://assets.digitalcontent.marksandspencer.app/images/w_2560%2Cq_auto%2Cf_auto/SD_01_T38_5324_FS_X_EC_0/Embellished-Funnel-Neck-Knitted-Top":'https://'+host+'/image.jpg',id,true)?.retailer,id);
     const page = new URL('https://'+shop.pages[0]+(id==='zalando'?'/fixture-blue-shirt-qs122d0j2-k11.html':'/product'));
     const product = parseProduct(jsonld(garment(id==='zalando'?{url:page.href}:{})),page);
     assert.equal(product?.name,'Blue striped Oxford shirt');
@@ -614,4 +614,48 @@ test("Tommy: exact canonical menswear article may provide title and product phot
   assert.equal(parseProduct(og,page)?.category,"Shirts");
   assert.deepEqual(parseProduct(og,page)?.imageUrls,[photo]);
   assert.equal(parseProduct(og.replace("42287ybr","422870gy"),page),null);
+});
+
+test("Levi's: published Belgian denim gallery is exact-colour scoped, with thumbnails and unqualified media rejected",async()=>{
+  const page=retailerUrl("https://www.levi.com/BE/nl_BE/kleding/heren/jeans/501-levis-original-jeans/p/005010165")!;
+  const route="https://lscoglobal.scene7.com/is/image/lscoglobal/MB_00501-0165_LSE_CM_";
+  const transform="?fit=crop%2C1&fmt=jpeg&hei=2500&op_usm=0.6%2C0.6%2C8&qlt=70&resMode=sharp2&wid=2000";
+  const main=route+"DA"+transform,front=route+"D1"+transform,full=route+"FV"+transform,back=route+"BV"+transform;
+  const smaller=front.replace("2500","1500").replace("2000","1200"),thumb=front.replace("2500","155").replace("2000","155"),square=front.replace("2500","880").replace("2000","880");
+  const wrong=front.replace("0165","0114"),campaign=front.replace("00501-0165_LSE_CM_D1","00501_GLO_CM_VD"),swatch=route.replace("LSE_CM_","GLO_CL_")+"SW?$swatch$=";
+  const og='<meta property="og:url" content="'+page.url.href+'"><meta property="og:title" content="501 Original Jeans"><meta property="og:type" content="product"><meta property="product:color" content="Zwart"><meta property="og:image" content="'+main+'">';
+  const gallery=[full,back,front,thumb,smaller,square,wrong,campaign,swatch].map(image=>'<img src="'+image+'">').join("");
+  const product=parseProduct(og+gallery,page.url);
+  assert.equal(product?.category,"Trousers");assert.deepEqual(product?.colors,["#171717"]);
+  assert.deepEqual(product?.imageUrls,[front,smaller,full,main,back]);
+  assert.equal(retailerUrl(front),null);assert.equal(retailerUrl(front,"levis",true)?.retailer,"levis");
+  for(const invalid of [campaign,swatch,front+"&wid=1800",front.replace("lscoglobal/MB_","other/MB_"),front.replace("fmt=jpeg","fmt=png"),front.replace("qlt=70","qlt=1"),front.replace("wid=2000","wid=6000")])assert.equal(retailerUrl(invalid,"levis",true),null,invalid);
+  assert.equal(isProductPhotoResponse(new URL(smaller),page.url,new URL(front)),true);
+  for(const invalid of [wrong,back,thumb,square,front.replace("2500","2000")])assert.equal(isProductPhotoResponse(new URL(invalid),page.url,new URL(front)),false,invalid);
+  const html=og+gallery;
+  const calls:string[]=[];
+  const result=await fetchRetailerProduct(page,async(input)=>{
+    const url=String(input);calls.push(url);
+    if(url===page.url.href)return htmlResponse(html);
+    if(url===front)return new Response(null,{status:302,headers:{location:wrong}});
+    if(url===smaller)return new Response(jpegFixture(1200,1500),{headers:{"content-type":"image/jpeg"}});
+    throw new Error("Unexpected request");
+  });
+  assert.equal(result.photoStatus,"imported");assert.deepEqual(calls,[page.url.href,front,smaller]);
+  assert.equal(parseProduct(html.replace(page.url.href,page.url.href.replace("005010165","005013504")),page.url),null);
+});
+
+test("COS exact product metadata and same-article gallery survive category-slug changes",()=>{
+  const page=new URL("https://www.cos.com/en-eu-e/men/menswear/shirts/cottonshirts/product/cotton-oxford-shirt-white-1307720014");
+  const canonical=page.href.replace("cottonshirts/product/cotton-oxford-shirt-white","formalshirts/product/oxford-shirt-white");
+  const main="https://media.cos.com/fixtures/1307720014_white_model_front.jpg",pack=main.replace("model_front","packshot_front");
+  const other=pack.replace("1307720014_white","1307720012_blue");
+  const product={"@type":"Product",url:canonical,name:"Cotton Oxford Shirt",color:"White",image:main};
+  const gallery='<img src="'+pack+'" alt="Product only front view"><img src="'+other+'">';
+  const result=parseProduct(jsonld(product)+gallery,page);
+  assert.equal(result?.category,"Shirts");assert.deepEqual(result?.colors,["#FFFFFF"]);assert.deepEqual(result?.imageUrls,[pack,main]);
+  assert.equal(parseProduct(jsonld({...product,url:canonical.replace("1307720014","1307720012")})+gallery,page),null);
+  const og='<meta property="og:url" content="'+canonical+'"><meta property="og:title" content="Cotton Oxford Shirt"><meta property="og:type" content="product"><meta property="og:image" content="'+main+'">';
+  assert.deepEqual(parseProduct(og,page)?.imageUrls,[main]);
+  assert.equal(parseProduct(og+'<link rel="canonical" href="'+canonical.replace("1307720014","1307720012")+'">',page),null);
 });
