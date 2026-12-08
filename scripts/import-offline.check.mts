@@ -20,7 +20,7 @@ for (const [id, shop] of Object.entries(retailers)) {
       assert.equal(retailerUrl('https://'+host+'.example.org/item'),null);
       assert.equal(retailerUrl('https://'+host+':444/item'),null);
     }
-    for (const host of shop.images) assert.equal(retailerUrl(host==="images.only.com"?"https://images.only.com/15401078/5310018/002/only-onllaxyl-sstringdetailshirtwvnex-grijs.jpg?bg-color=%23f5f5f5&format=auto&key=productTile_mainImage-DESKTOP&metadata=c2p&quality=90&v=7e9b4073497c3d59a59d5c95a63422b8&width=700":host==="media.mayerline.be"?"https://media.mayerline.be/may/products/images/001736BLD_70_l.jpg":host==="assets.footlocker.com"?"https://assets.footlocker.com/is/image/FLDM/314206535404_01?bfc=on&fmt=webp-alpha&scl=1":host==="checkout.selected.com"?"https://checkout.selected.com/dw/image/v2/BDTC_PRD/on/demandware.static/-/Sites-pim-catalog/default/dw42e93f21/pim-static/SL/16101696/16101696_ChocolateChip_1310601_003.jpg?sm=fit&strip=false&sw=1730":host==="cdn.media.amplience.net"?"https://cdn.media.amplience.net/i/carhartt_wip/I034525_01_35-ST-01?%24ST%24=&fmt=auto&qlt=default&w=3840":host==="assets.digitalcontent.marksandspencer.app"?"https://assets.digitalcontent.marksandspencer.app/images/w_2560%2Cq_auto%2Cf_auto/SD_01_T38_5324_FS_X_EC_0/Embellished-Funnel-Neck-Knitted-Top":'https://'+host+'/image.jpg',id,true)?.retailer,id);
+    for (const host of shop.images) assert.equal(retailerUrl(host==="media.mango.com"?"https://media.mango.com/is/image/punto/37017935-50-900?wid=2048":host==="images.only.com"?"https://images.only.com/15401078/5310018/002/only-onllaxyl-sstringdetailshirtwvnex-grijs.jpg?bg-color=%23f5f5f5&format=auto&key=productTile_mainImage-DESKTOP&metadata=c2p&quality=90&v=7e9b4073497c3d59a59d5c95a63422b8&width=700":host==="media.mayerline.be"?"https://media.mayerline.be/may/products/images/001736BLD_70_l.jpg":host==="assets.footlocker.com"?"https://assets.footlocker.com/is/image/FLDM/314206535404_01?bfc=on&fmt=webp-alpha&scl=1":host==="checkout.selected.com"?"https://checkout.selected.com/dw/image/v2/BDTC_PRD/on/demandware.static/-/Sites-pim-catalog/default/dw42e93f21/pim-static/SL/16101696/16101696_ChocolateChip_1310601_003.jpg?sm=fit&strip=false&sw=1730":host==="cdn.media.amplience.net"?"https://cdn.media.amplience.net/i/carhartt_wip/I034525_01_35-ST-01?%24ST%24=&fmt=auto&qlt=default&w=3840":host==="assets.digitalcontent.marksandspencer.app"?"https://assets.digitalcontent.marksandspencer.app/images/w_2560%2Cq_auto%2Cf_auto/SD_01_T38_5324_FS_X_EC_0/Embellished-Funnel-Neck-Knitted-Top":'https://'+host+'/image.jpg',id,true)?.retailer,id);
     const page = new URL('https://'+shop.pages[0]+(id==='zalando'?'/fixture-blue-shirt-qs122d0j2-k11.html':'/product'));
     const product = parseProduct(jsonld(garment(id==='zalando'?{url:page.href}:{})),page);
     assert.equal(product?.name,'Blue striped Oxford shirt');
@@ -509,3 +509,43 @@ for(const [id,shop] of Object.entries(retailers)){
     assert.deepEqual(requests,[project+"/auth/v1/user",project+"/rest/v1/rpc/reserve_wardrobe_import",page,photo]);
   });
 }
+
+test("Mango: the published colour-specific model-free asset wins over other views and colour tiles",async()=>{
+  const page=retailerUrl("https://shop.mango.com/be/nl/p/heren/overhemden/effen/100-katoenen-overhemd/37017935/50/00")!;
+  const media="https://media.mango.com/is/image/punto/37017935-50-";
+  const main=media+"002?wid=2048",pack=media+"900?wid=2048",detail=media+"004?wid=2048",swatch=media+"020?wid=40";
+  const other=pack.replace("-50-","-99-"),otherArticle=pack.replace("37017935","37017936");
+  const title="Slim-fit overhemd 100% katoen";
+  const meta='<meta property="og:url" content="'+page.url.href+'"><meta property="og:title" content="'+title+'"><meta property="og:image" content="'+main+'"><meta property="product:color" content="Hemelsblauw">';
+  const gallery='<img src="'+detail+'" alt="Detail van het artikel 1"><img src="'+swatch+'"><img src="'+pack+'" alt="Artikel zonder model"><img src="'+other+'" alt="Artikel zonder model"><img src="'+otherArticle+'"><img src="'+pack.replace("2048","1200")+'">';
+  const parsed=parseProduct(meta+gallery,page.url);
+  assert.equal(parsed?.category,"Shirts");assert.deepEqual(parsed?.colors,["#A9C9E9"]);
+  assert.deepEqual(parsed?.imageUrls,[pack,pack.replace("2048","1200"),main]);
+  assert.equal(parseProduct(meta.replace(page.url.href,page.url.href.replace("/50/","/99/"))+gallery,page.url),null);
+  assert.deepEqual(parseProduct(jsonld(garment({url:page.url.href,image:[other,otherArticle]})),page.url)?.imageUrls,[]);
+  assert.equal(retailerUrl(pack),null);assert.equal(retailerUrl(pack,"mango",true)?.retailer,"mango");
+  for(const invalid of [pack+"&wid=1200",pack+"&crop=center",pack.replace("punto","other"),pack.replace("2048","0"),pack.replace("2048","6000")])assert.equal(retailerUrl(invalid,"mango",true),null);
+  assert.equal(isProductPhotoResponse(new URL(pack.replace("2048","1200")),page.url,new URL(pack)),true);
+  for(const invalid of [other,otherArticle,main,swatch,pack.replace("2048","40")])assert.equal(isProductPhotoResponse(new URL(invalid),page.url,new URL(pack)),false);
+  const calls:string[]=[];
+  const result=await fetchRetailerProduct(page,async(input)=>{
+    const url=String(input);calls.push(url);
+    if(url===page.url.href)return htmlResponse(meta+gallery);
+    if(url===pack)return new Response(jpegFixture(1200,1800),{headers:{"content-type":"image/jpeg"}});
+    throw new Error("Unexpected request");
+  });
+  assert.equal(result.photoStatus,"imported");assert.deepEqual(calls,[page.url.href,pack]);
+});
+
+test("ARKET and Decathlon observed product paths require canonical evidence and recognise Dutch hiking trousers",()=>{
+  for(const [url,name,category,colour,expected] of [
+    ["https://www.arket.com/en-eu/product/regular-oxford-shirt-bluewhite-0989216055/","Regular Oxford Shirt","Shirts","Blue/White",["#416A9B","#FFFFFF"]],
+    ["https://www.decathlon.be/nl/p/wandelbroek-voor-heren-nh500-regular-bruin/327102/c259m8974717","Wandelbroek voor heren NH500 regular bruin","Trousers","Kaneelbruin",["#79573E"]]
+  ] as const){
+    const page=new URL(url),photo=page.origin+"/fixture-product-front.jpg";
+    const html='<meta property="og:url" content="'+url+'"><meta property="og:title" content="'+name+'"><meta property="og:image" content="'+photo+'"><meta property="product:color" content="'+colour+'">';
+    const result=parseProduct(html,page);
+    assert.equal(result?.category,category);assert.deepEqual(result?.colors,expected);assert.deepEqual(result?.imageUrls,[photo]);
+    assert.equal(parseProduct(html.replace(url,page.origin+"/category"),page),null);
+  }
+});

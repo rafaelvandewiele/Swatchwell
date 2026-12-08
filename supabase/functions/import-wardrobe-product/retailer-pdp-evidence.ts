@@ -128,3 +128,39 @@ export function zalandoPhotoAsset(url:URL):{key:string;width:number|null}|null{
 export function zalandoPhotoHint(url:URL):string{
   return zalandoPhotoAsset(url)&&url.searchParams.get("filter")==="packshot"?"packshot":"";
 }
+
+// Mango's current Belgian PDP publishes an exact eight-digit article and
+// two-digit colour in the path. Do not infer identity from the slug alone.
+export function mangoProductArticle(page:URL):string|null{
+  if(page.hostname!=="shop.mango.com"||page.protocol!=="https:"||page.username||page.password||page.port)return null;
+  const match=page.pathname.match(/^\/[a-z]{2}\/[a-z]{2}\/p\/(?:[a-z0-9][a-z0-9-]{0,100}\/){1,6}(\d{8})\/(\d{2})\/\d{2}\/?$/i);
+  return match?match[1]+"-"+match[2]:null;
+}
+export function arketProductPath(page:URL):boolean{
+  return pageHost(page,"arket.com")&&/^\/[a-z]{2}-[a-z]{2}\/product\/[a-z0-9][a-z0-9-]{2,180}-\d{10}\/?$/i.test(page.pathname);
+}
+export function decathlonProductPath(page:URL):boolean{
+  return pageHost(page,"decathlon.be")&&/^\/(?:nl|fr)\/p\/[a-z0-9][a-z0-9-]{2,180}\/\d{5,8}\/c\d{1,5}m\d{7,9}\/?$/i.test(page.pathname);
+}
+type MangoPhotoAsset={article:string;view:string;key:string;width:number};
+// Retain the published width only. No synthesized URL, other colour or view.
+export function mangoCdnAsset(url:URL):MangoPhotoAsset|null{
+  if(url.hostname!=="media.mango.com"||url.protocol!=="https:"||url.username||url.password||url.port||url.hash)return null;
+  const match=url.pathname.match(/^\/is\/image\/punto\/(\d{8}-\d{2})-(\d{3})$/);
+  const width=url.searchParams.get("wid")??"";
+  if(!match||[...url.searchParams.keys()].length!==1||url.searchParams.getAll("wid").length!==1||!/^[1-9]\d{0,3}$/.test(width)||Number(width)>5760)return null;
+  return {article:match[1],view:match[2],key:url.origin+url.pathname,width:Number(width)};
+}
+export function mangoPagePhotoAsset(url:URL,page:URL):MangoPhotoAsset|null{
+  const article=mangoProductArticle(page);
+  if(!article||[...page.searchParams.keys()].some(key=>!/^(?:utm_[a-z0-9_]+|gclid|fbclid|msclkid|ttclid|dclid|igshid|srsltid|gbraid|gad_source|gad_campaignid)$/i.test(key)))return null;
+  const asset=mangoCdnAsset(url);
+  return asset?.article===article?asset:null;
+}
+// Individually published labels from the observed shirt gallery, not a
+// claim of visual inspection or a universal numerical-view convention.
+export function mangoPublishedPhotoLabel(url:URL,page:URL):string{
+  const asset=mangoPagePhotoAsset(url,page);
+  if(asset?.article!=="37017935-50")return "";
+  return asset.view==="900"?"product only":asset.view==="004"?"detail photo":asset.view==="020"?"colour swatch":"";
+}

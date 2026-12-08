@@ -6,7 +6,7 @@ import { mayerlineProductCode, mayerlineImageAsset, mayerlinePhotoSource } from 
 import { MIN_PHOTO_SHORT_SIDE, MIN_PHOTO_LONG_SIDE } from "./image-quality.ts";
 import { completeShopifyVariantList, shopifyGalleryScope, shopifySizeOnlyOption } from "./shopify-variant-policy.ts";
 import { footLockerAsset, footLockerRenditionResolution } from "./footlocker-photo.ts";
-import { nameitLegacyProductPath, bershkaProductPath, marcopoloProductPath, onlyProductArticle, onlyCdnAsset, onlyPagePhotoAsset, onlyProvenPhotoKeys, lolaLizaProductPath, converseListingPath, converseProductSku, converseCatalogPath, conversePhotoSource, converseAuditedPhotoLabel, weFashionProductPath, hemaProductPath, zalandoMediaPath, zalandoPhotoAsset, zalandoPhotoHint } from "./retailer-pdp-evidence.ts";
+import { nameitLegacyProductPath, bershkaProductPath, marcopoloProductPath, onlyProductArticle, onlyCdnAsset, onlyPagePhotoAsset, onlyProvenPhotoKeys, lolaLizaProductPath, converseListingPath, converseProductSku, converseCatalogPath, conversePhotoSource, converseAuditedPhotoLabel, weFashionProductPath, hemaProductPath, zalandoMediaPath, zalandoPhotoAsset, zalandoPhotoHint, mangoProductArticle, arketProductPath, decathlonProductPath, mangoCdnAsset, mangoPagePhotoAsset, mangoPublishedPhotoLabel } from "./retailer-pdp-evidence.ts";
 import { zalandoCategoryHint } from "./zalando-category.ts";
 
 // Amplience is a shared CDN: accept only the observed Carhartt WIP tenant,
@@ -66,6 +66,7 @@ function footLockerPhotoSource(url:URL,page:URL):URL|null{
 }
 function scopedRetailerImage(url:URL,retailer:string):boolean{
   if(zalandoMediaPath(url))return retailer==="zalando"&&!!zalandoPhotoAsset(url);
+  if(url.hostname==="media.mango.com")return retailer==="mango"&&!!mangoCdnAsset(url);
   if(url.hostname==="images.only.com")return retailer==="only"&&!!onlyCdnAsset(url);
   if(url.hostname==="media.mayerline.be")return retailer==="mayerline"&&!!mayerlineImageAsset(url);
   if(url.hostname==="assets.footlocker.com")return retailer==="footlocker"&&footLockerAsset(url);
@@ -195,7 +196,7 @@ const colourNames: [string, string][] = [
   ["grey|gray|grijs|grijze|grau|gris|grigi[oa]", "#8B8D91"],
   ["blue|blauw(?:e)?|blau|bleu(?:e)?s?|blu|azzurr[oa]|azul", "#416A9B"],
   ["green|groen(?:e)?|grun|vert(?:e)?s?|verde", "#477653"],
-  ["brown|bruin(?:e)?|braun|marron|brun|marrone|moro|tabacco", "#79573E"],
+  ["brown|(?:kaneel)?bruin(?:e)?|braun|marron|brun|marrone|moro|tabacco", "#79573E"],
   ["red|rood|rode|rot|rouge|ross[oa]|roj[oa]", "#B43A3C"],
   ["pink|roze|rosa|rose", "#DB87A8"],
   ["purple|paars|violett|violet|lila", "#805C99"],
@@ -252,7 +253,7 @@ export function inferCategory(value: string) {
     ["polo(?: shirt)?s?|poloshirts?|polohemd(?:en)?", "Polo shirts"],
     ["t[- ]?shirts?|tee(?: shirt)?s?|tshirts?|camisetas?|magliett[ae]", "T-shirts"],
     ["sweaters?|sweatshirts?|hoodies?|pullovers?|jumpers?|cardigans?|knitwear|knitted[- ]tops?|rollneck|turtleneck|(?:baby|kinder)?trui(?:en)?|vest(?:en)?|pulls?|strick|strickjacke|gilets?|maglion[ei]|maglia|maglieria|felp[ae]|sudaderas?|jerseys?", "Sweaters"],
-    ["trousers?|pants|chinos?|jeans|shorts|broek(?:en)?|pantalons?|pantaloni|pantalones|hose[n]?|bermudas?", "Trousers"],
+    ["trousers?|pants|chinos?|jeans|shorts|(?:wandel|trainings|sport)?broek(?:en)?|pantalons?|pantaloni|pantalones|hose[n]?|bermudas?", "Trousers"],
     ["blazers?|jackets?|coats?|overcoats?|parkas?|jas(?:sen)?|mantels?|vestes?|manteaux?|jacken?|sakko|surchemises?|overshirts?|giacch[ae]|giubbott[oi]|cappott[oi]|chaquetas?|abrigos?", "Outerwear"],
     ["sneakers?|shoes?|loafers?|boots?|trainers?|schoenen|chaussures|baskets? (?:basses?|hautes?)|schuhe|stiefel|scarpe|mocassini|zapatos|zapatillas|sandal(?:en|s)?", "Shoes"],
     ["socks?|sokken|chaussettes|socken|calzini|calcetines|ties?|scarves|scarf|belts?|hats?|caps?|bags?|accessories|stropdas|sjaal|riem|cravate|echarpe|ceinture|gurtel|cravatt[ae]|cintur[ae]|borse|cinturon", "Accessories"],
@@ -305,6 +306,9 @@ function gantStudioPath(url:URL):boolean{
 function productDetailPath(page: URL): boolean {
   const shop = retailerUrl(page.href)?.retailer;
   const path = page.pathname;
+  if (shop === "mango" && mangoProductArticle(page)) return true;
+  if (shop === "arket" && arketProductPath(page)) return true;
+  if (shop === "decathlon" && decathlonProductPath(page)) return true;
   if (shop === "wefashion") return weFashionProductPath(page);
   if (shop === "hema") return hemaProductPath(page);
   if (shop === "lolaliza") return lolaLizaProductPath(page);
@@ -376,6 +380,7 @@ function candidateIdentity(value: string, page: URL): string | null {
     const allowed = retailerUrl(new URL(value, page).href, retailer, true);
     if(!allowed)return null;
     if(retailer==="zalando"&&zalandoMediaPath(allowed.url))return zalandoPhotoAsset(allowed.url)?.key??null;
+    if(allowed.url.hostname==="media.mango.com")return mangoPagePhotoAsset(allowed.url,page)?.key??null;
     if(allowed.url.hostname==="images.only.com")return onlyPagePhotoAsset(allowed.url,page)?.key??null;
     if(retailer==="converse"&&converseCatalogPath(allowed.url))return conversePhotoSource(allowed.url,page)?.href??null;
     return (retailer==="jbc"?jbcPhotoAsset(allowed.url,page)?.href:
@@ -688,6 +693,10 @@ function pmePhotoAsset(url:URL,page:URL):{key:string;rendition:boolean;resolutio
 }
 
 export function explicitThumbnail(url:URL):boolean{
+  if(url.hostname==="media.mango.com"){
+    const asset=mangoCdnAsset(url);
+    if(!asset||asset.width<MIN_PHOTO_SHORT_SIDE)return true;
+  }
   if(zalandoMediaPath(url)){
     const asset=zalandoPhotoAsset(url);
     if(!asset||asset.width!==null&&asset.width<MIN_PHOTO_SHORT_SIDE)return true;
@@ -862,6 +871,8 @@ function auditedMassimoAsset(url:URL,page:URL):"front"|"model"|null{
 function retailerPhotoLabel(url:URL,page:URL):string{
   const zalando=zalandoArticleSku(page)?zalandoPhotoHint(url):"";
   if(zalando)return zalando;
+  const mango=mangoPublishedPhotoLabel(url,page);
+  if(mango)return mango;
   const converse=converseAuditedPhotoLabel(url,page);
   if(converse)return converse;
   const massimo=auditedMassimoAsset(url,page);
@@ -904,6 +915,10 @@ export function isProductPhotoResponse(url:URL,page:URL,requested:URL):boolean{
   if(retailer==="converse"&&(converseCatalogPath(url)||converseCatalogPath(requested))){
     const expected=conversePhotoSource(requested,page),actual=conversePhotoSource(url,page);
     return !!expected&&!!actual&&expected.href===actual.href;
+  }
+  if(url.hostname==="media.mango.com"||requested.hostname==="media.mango.com"){
+    const expected=mangoPagePhotoAsset(requested,page),actual=mangoPagePhotoAsset(url,page);
+    return retailer==="mango"&&!!expected&&!!actual&&expected.key===actual.key&&actual.width>=MIN_PHOTO_SHORT_SIDE;
   }
   if(url.hostname==="images.only.com"||requested.hostname==="images.only.com"){
     const expected=onlyPagePhotoAsset(requested,page),actual=onlyPagePhotoAsset(url,page);
@@ -987,6 +1002,8 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
       const url = new URL(value, page);
       const allowed = retailerUrl(url.href, retailer, true);
       if (!allowed) continue;
+      const mangoAsset=allowed.url.hostname==="media.mango.com"?mangoPagePhotoAsset(allowed.url,page):null;
+      if(allowed.url.hostname==="media.mango.com"&&!mangoAsset)continue;
       const zalandoAsset=retailer==="zalando"?zalandoPhotoAsset(allowed.url):null;
       if(retailer==="zalando"&&zalandoMediaPath(allowed.url)&&!zalandoAsset)continue;
       if(retailer==="gant"&&gantProductKey(page)&&gantStudioPath(allowed.url)&&!gantPhotoAsset(allowed.url,page))continue;
@@ -1040,7 +1057,7 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
         retailer==="brooklyn"?brooklynSource:retailer==="asics"?asicsOriginal(allowed.url,page):null);
       const candidate=original&&retailerUrl(original.href,retailer,true)?original:allowed.url;
       if(explicitThumbnail(candidate))continue;
-      candidates.push({url: candidate, score, colourProof: uniqloCode && colour === uniqloCode ? 1 : 0, resolution: zalandoAsset?(zalandoAsset.width??Number.MAX_SAFE_INTEGER):pmeAsset?.resolution??(jbcSource||asosSource||footLockerSource||mayerlineSource||converseSource||shopifySource||originalStatic(candidate)||original&&(retailer==="uniqlo"||retailer==="belbo"||retailer==="brooklyn")?Number.MAX_SAFE_INTEGER:imageResolution(candidate)), index});
+      candidates.push({url: candidate, score, colourProof: uniqloCode && colour === uniqloCode ? 1 : 0, resolution: mangoAsset?.width??(zalandoAsset?(zalandoAsset.width??Number.MAX_SAFE_INTEGER):pmeAsset?.resolution)??(jbcSource||asosSource||footLockerSource||mayerlineSource||converseSource||shopifySource||originalStatic(candidate)||original&&(retailer==="uniqlo"||retailer==="belbo"||retailer==="brooklyn")?Number.MAX_SAFE_INTEGER:imageResolution(candidate)), index});
       // If the original is unavailable or too large, retain the exact
       // published Magento rendition as a fallback; the resolution gate
       // still rejects its 265x265 colour tile.
@@ -1058,6 +1075,7 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
   // dimensions, decides acceptance. Do not invent a URL or increase budgets.
   const renditions=new Map<string,typeof ranked>();
   const explicitSize=(url:URL)=>{
+    if(url.hostname==="media.mango.com")return (mangoPagePhotoAsset(url,page)?.width??0)>=MIN_PHOTO_SHORT_SIDE;
     if(retailer==="zalando"&&zalandoMediaPath(url)){
       const width=zalandoPhotoAsset(url)?.width;return typeof width==="number"&&width>=MIN_PHOTO_SHORT_SIDE;
     }
@@ -1073,9 +1091,9 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
     const onlySource=entry.url.hostname==="images.only.com"?onlyPagePhotoAsset(entry.url,page):null;
     const converseSource=retailer==="converse"?conversePhotoSource(entry.url,page):null;
     const zalandoAsset=retailer==="zalando"?zalandoPhotoAsset(entry.url):null;
-    const key=zalandoAsset?zalandoAsset.key:onlySource?onlySource.key:converseSource?converseSource.href+(entry.url.href===converseSource.href?"#original":"#rendition"):footLockerSource?footLockerSource.href+(footLockerRenditionResolution(entry.url,MIN_PHOTO_SHORT_SIDE,MIN_PHOTO_LONG_SIDE)>0?"#rendition":"#original"):
+    const key=mangoPagePhotoAsset(entry.url,page)?.key??(zalandoAsset?zalandoAsset.key:onlySource?onlySource.key:converseSource?converseSource.href+(entry.url.href===converseSource.href?"#original":"#rendition"):footLockerSource?footLockerSource.href+(footLockerRenditionResolution(entry.url,MIN_PHOTO_SHORT_SIDE,MIN_PHOTO_LONG_SIDE)>0?"#rendition":"#original"):
       shopifySource?shopifySource.href+(shopifySource.href===entry.url.href?"#original":"#rendition"):source?source.href+(entry.url.hostname==="brooklyn.cdn.amplifydigital.be"?"#rendition":"#original"):
-      pme?pme.key+(pme.rendition?"#rendition:"+pme.resolution:"#original"):imageIdentity(entry.url, sku);
+      pme?pme.key+(pme.rendition?"#rendition:"+pme.resolution:"#original"):imageIdentity(entry.url, sku));
     if(!sku&&!pme&&!source&&explicitSize(entry.url)){
       const group=renditions.get(key)??[];
       if(!group.some(item=>item.url.href===entry.url.href))group.push(entry);
@@ -1433,7 +1451,8 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   // Unscoped microdata can describe the retailer\'s default colour instead
   // of the exact selected variant. Require variant-bound structured or OG data.
   const trustMicro = !zalando&&!explicitRetailerVariant&&(candidates.length === 0 || !!product);
-  const strictCanonicalFallback=["olymp","eterna","seidensticker","gant","superdry","lesdeux","stateofart","puma","patagonia","footlocker","nike","gstar","boss","mayerline","xandres","lolaliza","converse","zalando"].includes(shopId??"")||
+  const observedNewPdp=(shopId==="mango"&&!!mangoProductArticle(page))||(shopId==="arket"&&arketProductPath(page))||(shopId==="decathlon"&&decathlonProductPath(page));
+  const strictCanonicalFallback=observedNewPdp||["olymp","eterna","seidensticker","gant","superdry","lesdeux","stateofart","puma","patagonia","footlocker","nike","gstar","boss","mayerline","xandres","lolaliza","converse","zalando"].includes(shopId??"")||
     (shopId==="wefashion"&&weFashionProductPath(page))||(shopId==="hema"&&hemaProductPath(page));
   const newlyRecognised=strictCanonicalFallback||["as","jbc","cks","veritas","ca","asadventure"].includes(shopId??"")||
     (shopId==="selected"&&!!selectedProductKey(page))||((shopId==="vila"||shopId==="pieces")&&legacyBestsellerPdp(page))||
@@ -1554,7 +1573,10 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
     (product?selection.relation==="exact":exactOgProduct)&&
     (product?imageValues:images).some(value=>{try{return !!auditedMassimoAsset(new URL(value,page),page);}catch{return false;}})
     ?galleryImageValues(html).filter(value=>{try{return !!auditedMassimoAsset(new URL(value,page),page);}catch{return false;}}):[];
-  const extraImageValues=[...extraViews.map(imageValue),...auditedMassimoGallery];
+  const mangoGallery=shopId==="mango"&&!selection.ambiguous&&!unresolvedVariant&&!hasVariantParameter&&
+    (product?selection.relation==="exact":exactOgIdentity&&pathProduct)?
+    galleryImageValues(html).filter(value=>{try{return !!mangoPagePhotoAsset(new URL(value,page),page);}catch{return false;}}):[];
+  const extraImageValues=[...extraViews.map(imageValue),...auditedMassimoGallery,...mangoGallery];
   // Opaque Zalando assets must be anchored in the selected product or exact OG metadata.
   // Responsive renditions of an accepted file can be added below; arbitrary galleries cannot.
   const possibleImages = zalando ? (selection.ambiguous?[]:product?[...imageValues,...(!matchedVariant&&exactOgIdentity?images:[])]:exactOgIdentity?images:[]) : selection.ambiguous||unresolvedPumaSwatch ? [] : zaraVersion||explicitPumaSwatch ? (product?imageValues:images) : matchedVariant ? [...imageValues,...extraImageValues] : unresolvedVariant ? gallery :

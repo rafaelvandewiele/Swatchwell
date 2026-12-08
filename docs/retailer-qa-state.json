@@ -331,7 +331,14 @@
       "id": "mango",
       "name": "Mango",
       "reviewedOn": "2026-12-08",
-      "sample": null,
+      "sample": {
+        "url": "https://shop.mango.com/be/nl/p/heren/overhemden/effen/100-katoenen-overhemd/37017935/50/00",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Slim-fit overhemd 100% katoen",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Hemelsblauw; article 37017935; colour 50; published gallery labels"
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -379,7 +386,14 @@
       "id": "arket",
       "name": "ARKET",
       "reviewedOn": "2026-12-08",
-      "sample": null,
+      "sample": {
+        "url": "https://www.arket.com/en-eu/product/regular-oxford-shirt-bluewhite-0989216055/",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Regular Oxford Shirt",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Blue/White; article 0989216055"
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -3221,7 +3235,14 @@
       "id": "decathlon",
       "name": "Decathlon",
       "reviewedOn": "2026-12-08",
-      "sample": null,
+      "sample": {
+        "url": "https://www.decathlon.be/nl/p/wandelbroek-voor-heren-nh500-regular-bruin/327102/c259m8974717",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Wandelbroek voor heren NH500 regular bruin",
+        "expectedCategory": "Trousers",
+        "variantEvidence": "Kaneelbruin; product 327102; model 8974717; c259"
+      },
       "historical": [
         {
           "date": "2026-12-06",

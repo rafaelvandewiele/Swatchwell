@@ -21,7 +21,7 @@ export const retailers: Readonly<Record<string, Retailer>> = {
   hm: shop("H&M", "hm.com", "image.hm.com", true, false, ["www2.hm.com"]),
   uniqlo: shop("Uniqlo", "uniqlo.com", "image.uniqlo.com", true, false),
   zalando: shop("Zalando", "zalando.be zalando.nl zalando.de zalando.fr zalando.com", "img01.ztat.net img02.ztat.net img03.ztat.net img04.ztat.net img05.ztat.net", false, false, ["fr.zalando.be"]),
-  mango: shop("Mango", "mango.com", "st.mngbcn.com static.mango.com", true, false, ["shop.mango.com"]),
+  mango: shop("Mango", "mango.com", "st.mngbcn.com static.mango.com media.mango.com", true, false, ["shop.mango.com"]),
   cos: shop("COS", "cos.com", "media.cos.com image.hm.com", true, false),
   arket: shop("ARKET", "arket.com", "media.arket.com image.hm.com", true, false),
   as: shop("ASOS", "asos.com", "images.asos-media.com", false, false),

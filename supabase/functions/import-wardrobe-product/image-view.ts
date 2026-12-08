@@ -33,7 +33,7 @@ export function classifyPhoto(filename: string, sku: string | undefined, descrip
       (requireViewEvidence && has(/\b(?:sw|swch|swtch|colou?r|fabric|texture|material|pattern|tile|close|crop)\b/)) ||
       (sku && has(/\b(?:collar|cuff|fabric|texture|logo)\b/)) ||
       (!sku && /(?:^|[_-])(?:logo|swatch|collar|cuff|fabric|texture)(?:[_-]\d+)?$/i.test(stem)) ||
-      hints.some(value => /\b(?:swatch(?:es)?|colour chip|color chip|colour selected|color selected|(?:select|choose) (?:a )?colou?r|colou?r (?:option|selector|tile)|fabric (?:sample|texture|detail)|material sample|brand logo|placeholder|lqip|close ?up|macro (?:photo|shot|view)|detail (?:photo|shot|view)|detailfoto|detailansicht|vue de detail|size (?:guide|chart))\b/.test(words(value)))) {
+      hints.some(value => /\b(?:swatch(?:es)?|colour chip|color chip|colour selected|color selected|(?:select|choose) (?:a )?colou?r|colou?r (?:option|selector|tile)|fabric (?:sample|texture|detail)|material sample|brand logo|placeholder|lqip|close ?up|macro (?:photo|shot|view)|detail (?:photo|shot|view)|detailfoto|detail van het artikel|detailansicht|vue de detail|size (?:guide|chart))\b/.test(words(value)))) {
     return { score: -100, onBody: false };
   }
   const descriptionsOfPhoto = [file, ...hints].map(describe);
