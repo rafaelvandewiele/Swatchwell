@@ -870,7 +870,11 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
       try { decodedFilename = decodeURIComponent(filenameWithCase); } catch { /* malformed escapes */ }
       const evidence=retailerPhotoLabel(allowed.url,page);
       const descriptions=[...(evidence?[evidence]:[]),...(hints.get(candidateIdentity(value,page)??"")??[])];
-      const { score } = classifyPhoto(decodedFilename, sku, descriptions, primaryUniqlo, retailer === "tyrwhitt" && !!sku);
+      // The exact colour token may itself contain a photo-role word, e.g.
+      // ChocolateChip. Strip only the proved full article/colour/variant key,
+      // never the suffix or a generic image filename.
+      const photoSku=sku??(selectedPhotoAsset(allowed.url,page)?selectedProductKey(page)??undefined:undefined);
+      const { score } = classifyPhoto(decodedFilename, photoSku, descriptions, primaryUniqlo, retailer === "tyrwhitt" && !!sku);
       if (score <= -100) continue;
       const shopifySource=shopifyPhotoSource(allowed.url,retailer);
       const original=jbcSource??asosSource??shopifySource??(retailer==="tyrwhitt"&&sku?tyrwhittOriginal(allowed.url):
