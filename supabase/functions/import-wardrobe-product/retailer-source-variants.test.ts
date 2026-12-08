@@ -286,6 +286,18 @@ describe("Sportswear and Foot Locker product routes",()=>{
     expect(parseProduct(product(puma,black,"Black")+og,new URL(pumaWhite))?.imageUrls??[]).toEqual([]);
     expect(parseProduct(jsonld({"@type":"Product",name:"Sport T-shirt",image:black,color:"Black"}),new URL(pumaWhite))?.colors??[]).toEqual([]);
   });
+  it("does not borrow default colour, pattern or name for a selected PUMA variant",()=>{
+    const white="https://images.puma.com/fixture-694317-02-front.jpg",black="https://images.puma.com/fixture-694317-01-front.jpg";
+    const defaultOg='<meta property="og:url" content="'+pumaBlack+'"><meta property="og:title" content="Black striped Sport T-shirt"><meta property="product:color" content="Black"><meta property="og:image" content="'+black+'">';
+    const defaultMicro='<div itemtype="https://schema.org/Product"><meta itemprop="name" content="Black striped Sport T-shirt"><meta itemprop="color" content="Black"><meta itemprop="pattern" content="striped"></div>';
+    const selected={"@type":"Product",name:"Sport T-shirt",url:pumaWhite,image:white};
+    const parsed=parseProduct(jsonld(selected)+defaultOg+defaultMicro,new URL(pumaWhite));
+    expect(parsed).toMatchObject({name:"Sport T-shirt",colors:[],imageUrls:[white]});
+    expect(parsed?.pattern).toBeUndefined();
+    expect(parseProduct(jsonld({...selected,name:undefined})+defaultOg+defaultMicro,new URL(pumaWhite))).toBeNull();
+    const exactOg='<meta property="og:url" content="'+pumaWhite+'"><meta property="og:type" content="product"><meta property="og:title" content="Sport T-shirt"><meta property="og:image" content="'+white+'">';
+    expect(parseProduct(exactOg+defaultMicro,new URL(pumaWhite))).toMatchObject({name:"Sport T-shirt",colors:[],imageUrls:[white]});
+  });
   it("removes Patagonia category navigation without removing colour",()=>{
     for(const normalize of [serverNormalize,clientNormalize]){
       expect(normalize(patagonia+"?cgid=mens-t-shirts")).toBe(patagonia);
@@ -397,6 +409,15 @@ describe("Zara exact version links and audited Massimo gallery",()=>{
   const get=vi.fn<typeof fetch>().mockResolvedValueOnce(markup(html)).mockResolvedValueOnce(image());
   expect(await fetchRetailerProduct(retailerUrl(chosen)!,get,userDirectedRetailerAccess)).toMatchObject({name:"Relaxed fit overhemd",sourceUrl:chosen,photoStatus:"imported"});
   expect(get.mock.calls.map(call=>String(call[0]))).toEqual([chosen,photo]);
+ });
+ it("does not infer a selected Zara version's colour from a generic slug or default metadata",()=>{
+  const blackSlug="https://www.zara.com/be/nl/black-shirt-p04391804.html?v1=561615146";
+  const product={"@type":"Product",url:blackSlug,name:"Relaxed fit overhemd",brand:"Zara",image:photo};
+  const defaults='<meta property="og:url" content="'+zara+'"><meta property="og:title" content="Black striped shirt"><meta property="product:color" content="Black"><div itemtype="https://schema.org/Product"><meta itemprop="color" content="Black"><meta itemprop="pattern" content="striped"></div>';
+  const parsed=parseProduct(jsonld(product)+defaults,new URL(blackSlug));
+  expect(parsed).toMatchObject({name:"Relaxed fit overhemd",colors:[],imageUrls:[photo]});
+  expect(parsed?.pattern).toBeUndefined();
+  expect(parseProduct(jsonld({...product,name:undefined})+defaults,new URL(blackSlug))).toBeNull();
  });
  it("prefers the audited Massimo standalone front only for the exact proven variant",()=>{
    const html=jsonld({"@type":"Product",name:"Overhemd regular fit popeline",url:m,brand:"Massimo Dutti",color:"White",image:model})+

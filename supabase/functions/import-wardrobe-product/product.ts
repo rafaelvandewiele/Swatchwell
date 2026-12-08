@@ -1366,7 +1366,11 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   if (!product && candidates.length && !skuFallback && !exactOgProduct && !asicsFallback) return null;
   const zaraVersion=zaraVariantParameter(page,"v1");
   if(zaraVersion&&(selection.ambiguous||!(product?selection.relation==="exact":!candidates.length&&exactOgProduct)))return null;
-  const trustMicro = candidates.length === 0 || !!product;
+  const explicitPumaSwatch=shopId==="puma"&&pumaProductPath(page)&&page.searchParams.has("swatch");
+  const explicitRetailerVariant=zaraVersion||explicitPumaSwatch;
+  // Unscoped microdata can describe the retailer\'s default colour instead
+  // of the exact selected variant. Require variant-bound structured or OG data.
+  const trustMicro = !explicitRetailerVariant&&(candidates.length === 0 || !!product);
   const strictCanonicalFallback=["olymp","eterna","seidensticker","gant","superdry","lesdeux","stateofart","puma","patagonia","footlocker","nike","gstar","boss"].includes(shopId??"");
   const newlyRecognised=strictCanonicalFallback||["as","jbc","cks","veritas","ca","asadventure"].includes(shopId??"")||
     (shopId==="selected"&&!!selectedProductKey(page))||((shopId==="vila"||shopId==="pieces")&&legacyBestsellerPdp(page));
@@ -1379,14 +1383,15 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   // identity from complete metadata within the bounded prefix.
   if (options.requireExplicitIdentity && !(product && selection.relation === "exact") && !exactOgProduct && !asicsFallback) return null;
   const uniqlo = retailerUrl(page.href)?.retailer === "uniqlo";
-  const rawName = clean(product?.name ?? group?.name ?? (trustMicro ? micro.get("name") : undefined) ?? (asicsFallback?.name || ogTitle || skuFallback?.title), 300);
+  const fallbackOgTitle=explicitRetailerVariant&&product&&!exactOgProduct?"":ogTitle;
+  const rawName = clean(product?.name ?? group?.name ?? (trustMicro ? micro.get("name") : undefined) ?? (asicsFallback?.name || fallbackOgTitle || skuFallback?.title), 300);
   const fullName = uniqlo ? rawName.replace(/\s*\|\s*UNIQLO(?:\s+[A-Z]{2})?$/i, "").trim() : rawName;
   const name = fullName.slice(0, 70);
   if (!name) return null;
   const retailer = shops[shopId ?? ""];
   const props = list(product?.additionalProperty).map(record).filter((entry): entry is RecordValue => !!entry);
   const property = (names: RegExp) => props.find(entry => names.test(normalize(clean(entry.name ?? entry.propertyID))))?.value;
-  const ownMetadataOnly = selection.matchedVariant||(zaraVersion&&!!product);
+  const ownMetadataOnly = selection.matchedVariant||(explicitRetailerVariant&&!!product);
   const microValue = (key: string) => trustMicro && !ownMetadataOnly ? micro.get(key) : undefined;
   const metaValue = (key: string) => !ownMetadataOnly ? meta.get(key) : undefined;
   const brandValue = product?.brand ?? group?.brand ?? microValue("brand") ?? metaValue("product:brand") ?? property(/^(brand|merk|marque|marke|marca)$/) ?? skuFallback?.brand ?? asicsFallback?.brand;
@@ -1397,7 +1402,6 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const explicitColors = inferColors(colorText);
   const selectedColors = inferColors(uniqloVariantColour(page, html));
   const titleColors = ownMetadataOnly && !clean(product?.name) ? [] : inferTitleColors(fullName);
-  const explicitPumaSwatch=shopId==="puma"&&pumaProductPath(page)&&page.searchParams.has("swatch");
   const unresolvedPumaSwatch=explicitPumaSwatch&&(product?selection.relation!=="exact":!(exactOgProduct||pathProduct));
   const unresolvedVariant = unresolvedPumaSwatch || !!product && selection.relation === "path" && hasMeaningfulProductVariant(page);
   // A proven product can have a descriptive colour-bearing slug even when its
@@ -1405,7 +1409,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const slugPath = /\/products\/[a-z0-9][a-z0-9-]{0,180}\/?$/i.test(page.pathname);
   let slug = page.pathname.split("/").filter(Boolean).pop() ?? "";
   try { slug = decodeURIComponent(slug); } catch { /* Keep the original pathname. */ }
-  const slugColors = (productDetailPath(page) || (slugPath && !!product)) && !groups.length
+  const slugColors = !explicitRetailerVariant&&(productDetailPath(page) || (slugPath && !!product)) && !groups.length
     ? inferColors(slug.replace(/-/g," ")) : [];
   const colors = selectedColors.length ? selectedColors : selection.ambiguous || unresolvedVariant ? [] : explicitColors.length
     ? refineColors(explicitColors, titleColors, shopId) : titleColors.length ? titleColors : slugColors;
