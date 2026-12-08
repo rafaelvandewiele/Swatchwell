@@ -99,3 +99,9 @@ Last updated: 2026-12-08. This is a working tracker reconstructed from the open 
 - Run a single ordinary Sengi Basic 2 PR check for the release batch, with costly integration and retailer workflows only when their scope is affected.
 - Merge only the tested tree; verify the production deployment independently.
 - Record what was actually tested; signed-in UI, real checkout, mobile installation and live retailer coverage are not implied by unit tests or a successful build.
+
+## Protected withdrawal preparation (8 December)
+
+- Exact locally validated withdrawal intake/review SQL (blob `8a8b17922a1b99352d120bacde7773247d8998e5`) was applied to production as migration `20261208131552_protected_withdrawal_intake_and_review.sql`. Both new tables are empty, RLS is enabled, ordinary client/anonymous direct access is denied, and review RPCs enforce verified administrator identity. Existing active paid subscription remains unchanged.
+- PR #45 latest local Supabase integration run 48067743742 passed all five tests, including actual HTTP intake/receipt handlers with synthetic provider responses, role isolation, immutable replay and audited review transitions. Canonical migration is recorded here; do not apply the review SQL twice.
+- Free managed Turnstile widget configured for both production domains, public site key configured only in production Pages. Intake and review activation flags remain off. Secure server credentials, genuine provider checks, monitored receipt scheduling, operational review/refund process and final legal approval are pending before activation. No live withdrawal submission, email, refund or billing operation was performed.
