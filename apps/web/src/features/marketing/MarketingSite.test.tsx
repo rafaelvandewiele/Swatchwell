@@ -2,7 +2,7 @@ import { describe,expect,it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { I18nProvider } from "../../lib/i18n";
-import MarketingSite,{paidFeatures} from "./MarketingSite";
+import MarketingSite,{paidFeatures,WardrobePreview} from "./MarketingSite";
 import { PREMIUM_FEATURES } from "../premium/premium-access";
 import type { PublicPage } from "../../lib/routes";
 import { marketingText } from "./marketing-copy";
@@ -17,12 +17,25 @@ describe("public marketing site",()=>{
     expect(html).toContain("you already own.");
     expect(html).toContain("ILLUSTRATIVE WARDROBE");
     expect(html).toContain('src="/style-editorial.jpg"');
+    expect(html).toContain("See your colours come together.");
+    expect(html).toContain("aria-pressed=\"true\"");
+    expect(html).toContain("site-demo-controls");
+    expect(html).toContain("Classic contrast");
+    expect(html).toContain("site-solution-explorer");
+    expect(html).not.toContain("site-preview-pieces");
     expect(html).toContain('class="navigation-disclosure site-mobile-disclosure');
     expect(html).toContain('href="/product"');
     expect(html).toContain('href="/pricing"');
     expect(html).toContain('href="/login"');
     expect(html).toContain('href="/register"');
     expect(html).not.toContain('class="app-shell"');
+  });
+  it("keeps the authentication illustration non-interactive",()=>{
+    const html=renderToStaticMarkup(createElement(I18nProvider,{children:createElement(WardrobePreview,{interactive:false})}));
+    expect(html).toContain("site-demo-static");
+    expect(html).not.toContain("site-demo-controls");
+    expect(html).not.toContain("site-demo-presets");
+    expect(html).not.toContain('href="/colour-combinations"');
   });
   it("renders a closed, keyboard-accessible navigation disclosure and vector arrows",()=>{
     const html=render("Home");
@@ -54,7 +67,10 @@ describe("public marketing site",()=>{
   });
   it("keeps product, solutions and resources separate and actionable",()=>{
     expect(render("Product")).toContain('href="/weekly-planner"');
-    expect(render("Solutions")).toContain('href="/travel-capsule"');
+    const solutions=render("Solutions");
+    for (const route of ["/outfits","/wardrobe","/color-analysis","/colour-combinations","/weekly-planner","/wardrobe-insights","/shopping-check","/style-profiles","/outfit-history","/travel-capsule"]) expect(solutions).toContain('href="'+route+'"');
+    expect(solutions).toContain("Know before you buy");
+    expect(solutions).toContain("Dress for the occasion");
     expect(render("Resources")).toContain("<details>");
     for(const href of ["/privacy","/terms","/cookies","/subscription-policy","/acceptable-use","/legal-notice"]){
       expect(render("Home")).toContain('href="'+href+'"');

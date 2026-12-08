@@ -119,7 +119,7 @@ export default function AuthPanel({mode,accountId,returnPath,onLanguage,onRecove
   const title=callback?m("callbackTitle"):t(titles[mode as Exclude<AuthMode,"callback">]);
   return <div className="site-shell auth-page">
     <header className="auth-page-header site-container"><BrandLink/><div><a href="/">{m("backHome")} <Icon name="arrow-up-right"/></a><label className="site-language"><span className="site-sr-only">{t("Preferred language")}</span><select aria-label={t("Preferred language")} value={language} onChange={event=>onLanguage(event.target.value as Language)}><option value="en">EN</option><option value="nl">NL</option><option value="fr">FR</option><option value="de">DE</option></select></label></div></header>
-    <main className="auth-page-main site-container"><aside className="auth-page-editorial"><span className="site-kicker">{m("eyebrow")}</span><h2>{m("authTitle")}</h2><p>{m("authBody")}</p><WardrobePreview/></aside>
+    <main className="auth-page-main site-container"><aside className="auth-page-editorial"><span className="site-kicker">{m("eyebrow")}</span><h2>{m("authTitle")}</h2><p>{m("authBody")}</p><WardrobePreview interactive={false}/></aside>
       <section className="auth-panel" aria-labelledby="auth-page-title">
         <span className="auth-eyebrow">{t("SWATCHWELL ACCOUNT")}</span><h1 id="auth-page-title">{title}</h1>
         {mode==="login"&&<p className="auth-account-note">{t("Use the same Swatchwell account you already have. Your wardrobe is stored in your account, not in the website address.")}</p>}
