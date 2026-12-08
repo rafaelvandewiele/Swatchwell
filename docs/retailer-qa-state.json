@@ -2181,7 +2181,14 @@
       "id": "lacoste",
       "name": "Lacoste",
       "reviewedOn": "2026-12-08",
-      "sample": null,
+      "sample": {
+        "url": "https://www.lacoste.com/be/nl/lacoste/heren/kleding/polos/short-sleeves/L1212-00-59X.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Classic Fit L.12.12 Original Polohemd",
+        "expectedCategory": "Polo shirts",
+        "variantEvidence": "L1212-00, Vert 59X; distinct query and suffix URL forms"
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -3046,7 +3053,14 @@
       "id": "adidas",
       "name": "adidas",
       "reviewedOn": "2026-12-08",
-      "sample": null,
+      "sample": {
+        "url": "https://www.adidas.be/fr/chaussure-samba-og/B75806.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Chaussure Samba OG",
+        "expectedCategory": "Shoes",
+        "variantEvidence": "B75806; Cloud White / Core Black / Clear Granite"
+      },
       "historical": [
         {
           "date": "2026-12-06",

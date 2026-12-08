@@ -163,3 +163,20 @@ test("Zalando: changed descriptive slug retains identity only for the exact colo
   assert.equal(productLinkRelation([current+"?color=red"],new URL(old)),"path");
   assert.equal(sameProductSourceUrl(old,current+"?color=red"),false);
 });
+
+test("Lacoste exact colour selector is equivalent to the observed colour-suffixed product URL",()=>{
+  const base="https://www.lacoste.com/be/nl/lacoste/heren/kleding/polos/short-sleeves/L1212-00";
+  const canonical=base+"-59X.html",selected=base+".html?color=59X&size=7";
+  assert.equal(productLinkRelation([canonical],new URL(selected)),"exact");
+  assert.equal(sameProductSourceUrl(canonical,selected),true);
+  assert.equal(serverNormalize(selected),base+".html?color=59X");
+  assert.equal(clientNormalize(selected),serverNormalize(selected));
+  for(const wrong of [base+"-DPD.html",base+".html",base+".html?color=DPD",canonical.replace("/be/nl/","/be/fr/")]){
+    assert.notEqual(productLinkRelation([wrong],new URL(selected)),"exact");
+    assert.equal(sameProductSourceUrl(canonical,wrong),false);
+  }
+  for(const suffix of ["?color=DPD","?color=59X&color=59X","?size=7&size=8","?variant=42","?color=59X&unknown=1"]){
+    assert.equal(serverNormalize(canonical+suffix),null);
+    assert.equal(clientNormalize(canonical+suffix),null);
+  }
+});

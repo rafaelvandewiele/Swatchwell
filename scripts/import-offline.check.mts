@@ -20,7 +20,7 @@ for (const [id, shop] of Object.entries(retailers)) {
       assert.equal(retailerUrl('https://'+host+'.example.org/item'),null);
       assert.equal(retailerUrl('https://'+host+':444/item'),null);
     }
-    for (const host of shop.images) assert.equal(retailerUrl(host==="media.mango.com"?"https://media.mango.com/is/image/punto/37017935-50-900?wid=2048":host==="images.only.com"?"https://images.only.com/15401078/5310018/002/only-onllaxyl-sstringdetailshirtwvnex-grijs.jpg?bg-color=%23f5f5f5&format=auto&key=productTile_mainImage-DESKTOP&metadata=c2p&quality=90&v=7e9b4073497c3d59a59d5c95a63422b8&width=700":host==="media.mayerline.be"?"https://media.mayerline.be/may/products/images/001736BLD_70_l.jpg":host==="assets.footlocker.com"?"https://assets.footlocker.com/is/image/FLDM/314206535404_01?bfc=on&fmt=webp-alpha&scl=1":host==="checkout.selected.com"?"https://checkout.selected.com/dw/image/v2/BDTC_PRD/on/demandware.static/-/Sites-pim-catalog/default/dw42e93f21/pim-static/SL/16101696/16101696_ChocolateChip_1310601_003.jpg?sm=fit&strip=false&sw=1730":host==="cdn.media.amplience.net"?"https://cdn.media.amplience.net/i/carhartt_wip/I034525_01_35-ST-01?%24ST%24=&fmt=auto&qlt=default&w=3840":host==="assets.digitalcontent.marksandspencer.app"?"https://assets.digitalcontent.marksandspencer.app/images/w_2560%2Cq_auto%2Cf_auto/SD_01_T38_5324_FS_X_EC_0/Embellished-Funnel-Neck-Knitted-Top":'https://'+host+'/image.jpg',id,true)?.retailer,id);
+    for (const host of shop.images) assert.equal(retailerUrl(host==="image1.lacoste.com"?"https://image1.lacoste.com/dw/image/v2/AAQM_PRD/on/demandware.static/Sites-BE-Site/Sites-master/nl_BE/dwc4521a78/L1212_59X_20.jpg?impolicy=pctp&imwidth=320":host==="media.mango.com"?"https://media.mango.com/is/image/punto/37017935-50-900?wid=2048":host==="images.only.com"?"https://images.only.com/15401078/5310018/002/only-onllaxyl-sstringdetailshirtwvnex-grijs.jpg?bg-color=%23f5f5f5&format=auto&key=productTile_mainImage-DESKTOP&metadata=c2p&quality=90&v=7e9b4073497c3d59a59d5c95a63422b8&width=700":host==="media.mayerline.be"?"https://media.mayerline.be/may/products/images/001736BLD_70_l.jpg":host==="assets.footlocker.com"?"https://assets.footlocker.com/is/image/FLDM/314206535404_01?bfc=on&fmt=webp-alpha&scl=1":host==="checkout.selected.com"?"https://checkout.selected.com/dw/image/v2/BDTC_PRD/on/demandware.static/-/Sites-pim-catalog/default/dw42e93f21/pim-static/SL/16101696/16101696_ChocolateChip_1310601_003.jpg?sm=fit&strip=false&sw=1730":host==="cdn.media.amplience.net"?"https://cdn.media.amplience.net/i/carhartt_wip/I034525_01_35-ST-01?%24ST%24=&fmt=auto&qlt=default&w=3840":host==="assets.digitalcontent.marksandspencer.app"?"https://assets.digitalcontent.marksandspencer.app/images/w_2560%2Cq_auto%2Cf_auto/SD_01_T38_5324_FS_X_EC_0/Embellished-Funnel-Neck-Knitted-Top":'https://'+host+'/image.jpg',id,true)?.retailer,id);
     const page = new URL('https://'+shop.pages[0]+(id==='zalando'?'/fixture-blue-shirt-qs122d0j2-k11.html':'/product'));
     const product = parseProduct(jsonld(garment(id==='zalando'?{url:page.href}:{})),page);
     assert.equal(product?.name,'Blue striped Oxford shirt');
@@ -548,4 +548,44 @@ test("ARKET and Decathlon observed product paths require canonical evidence and 
     assert.equal(result?.category,category);assert.deepEqual(result?.colors,expected);assert.deepEqual(result?.imageUrls,[photo]);
     assert.equal(parseProduct(html.replace(url,page.origin+"/category"),page),null);
   }
+});
+
+test("Lacoste exact colour identity and published large gallery; never borrow default colour",async()=>{
+  const base="https://www.lacoste.com/be/nl/lacoste/heren/kleding/polos/short-sleeves/L1212-00";
+  const canonical=base+"-59X.html",selected=base+".html?color=59X";
+  const page=retailerUrl(selected)!;
+  const media="https://image1.lacoste.com/dw/image/v2/AAQM_PRD/on/demandware.static/Sites-BE-Site/Sites-master/nl_BE/dwc4521a78/L1212_59X_20.jpg?impolicy=pctp&imwidth=";
+  const small=media+"320",large=media+"1600",medium=media+"1200",other=large.replace("59X","DPD");
+  const fixture={"@type":"Product",url:canonical,name:"Classic Fit L.12.12 Original Polohemd",color:"Green",image:small};
+  const gallery='<img srcset="'+medium+' 1200w, '+large+' 1600w" alt="Product only front view"><img src="'+other+'">';
+  assert.deepEqual(parseProduct(jsonld(fixture)+gallery,page.url)?.imageUrls,[large,medium]);
+  assert.equal(parseProduct(jsonld(fixture)+gallery,page.url)?.category,"Polo shirts");
+  assert.equal(parseProduct(jsonld({...fixture,url:base+"-DPD.html"}),page.url),null);
+  assert.equal(parseProduct(jsonld({...fixture,url:undefined}),page.url),null);
+  assert.equal(parseProduct(jsonld(fixture),new URL(canonical+"?color=DPD")),null);
+  assert.deepEqual(parseProduct(jsonld(fixture),page.url)?.imageUrls,[]);
+  assert.equal(isProductPhotoResponse(new URL(large),page.url,new URL(medium)),true);
+  assert.equal(isProductPhotoResponse(new URL(other),page.url,new URL(large)),false);
+  assert.equal(retailerUrl(large),null);
+  const calls:string[]=[];
+  const result=await fetchRetailerProduct(page,async(input)=>{
+    const url=String(input);calls.push(url);
+    if(url===selected)return htmlResponse(jsonld(fixture)+gallery);
+    if(url===large)return new Response(jpegFixture(1200,1600),{headers:{"content-type":"image/jpeg"}});
+    throw new Error("Unexpected request");
+  });
+  assert.equal(result.photoStatus,"imported");assert.deepEqual(calls,[selected,large]);
+});
+test("adidas exact article accepts only published same-file larger gallery renditions",()=>{
+  const page=new URL("https://www.adidas.be/fr/chaussure-samba-og/B75806.html");
+  const small="https://assets.adidas.com/images/w_500%2Cf_auto%2Cq_auto/3bbecbdf584e40398446a8bf0117cf62_9366/Chaussure_Samba_OG_Blanc_B75806_01_00_standard.jpg";
+  const large=small.replace("w_500","w_1600"),medium=small.replace("w_500","w_1200"),other=large.replace("B75806","B75807");
+  const html='<meta property="og:url" content="'+page.href+'"><meta property="og:title" content="Chaussure Samba OG"><meta property="og:image" content="'+small+'">';
+  const gallery='<img srcset="'+medium+' 1200w, '+large+' 1600w" alt="Product only side view"><img src="'+other+'">';
+  assert.deepEqual(parseProduct(html+gallery,page)?.imageUrls,[large,medium]);
+  assert.equal(parseProduct(html+gallery,page)?.category,"Shoes");
+  assert.equal(parseProduct(html.replace(page.href,page.href.replace("B75806","B75807"))+gallery,page),null);
+  assert.deepEqual(parseProduct(html,page)?.imageUrls,[]);
+  assert.equal(isProductPhotoResponse(new URL(large),page,new URL(medium)),true);
+  assert.equal(isProductPhotoResponse(new URL(other),page,new URL(large)),false);
 });

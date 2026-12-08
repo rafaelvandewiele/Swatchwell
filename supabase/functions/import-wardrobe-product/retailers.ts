@@ -77,7 +77,7 @@ export const retailers: Readonly<Record<string, Retailer>> = {
   calvinklein: shop("Calvin Klein", "calvinklein.be calvinklein.nl calvinklein.com", "", false, false),
   boss: shop("BOSS / HUGO", "hugoboss.com", "", false, false),
   gant: shop("GANT", "gant.be gant.nl gant.com", "", true, false),
-  lacoste: shop("Lacoste", "lacoste.com", "", true, false),
+  lacoste: shop("Lacoste", "lacoste.com", "image1.lacoste.com", true, false),
   fredperry: shop("Fred Perry", "fredperry.com", "", true, false),
   scotchsoda: shop("Scotch & Soda", "scotch-soda.com scotchandsoda.com", "cdn.shopify.com", true, false),
   superdry: shop("Superdry", "superdry.be superdry.com", "", true, false),

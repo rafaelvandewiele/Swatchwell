@@ -1,5 +1,6 @@
 // Pure helpers: no network requests and no retailer-script execution.
 import { mayerlineRedundantColour } from "./mayerline-photo.ts";
+import { lacosteArticlePath, lacosteColourParameter, lacosteProductRoute, lacosteSelection, lacosteSizeNavigation } from "./lacoste-article.ts";
 export type ProductLinkRelation = "exact" | "path" | "unrelated" | "unknown";
 
 export const isProductVariantParameter = (key: string) =>
@@ -100,7 +101,7 @@ function zalandoSizeNavigation(url:URL,key:string):boolean{
 }
 
 function navigationParameter(url:URL,key:string):boolean{
-  if(zalandoSizeNavigation(url,key))return true;
+  if(zalandoSizeNavigation(url,key)||lacosteSizeNavigation(url,key))return true;
   const values=url.searchParams.getAll(key);
   if(values.length!==1)return false;
   if(bossProductPath(url)&&key.toLowerCase()==="tduid"&&/^[a-f0-9]{32}$/i.test(values[0]))return true;
@@ -117,7 +118,7 @@ function navigationParameter(url:URL,key:string):boolean{
     /^(?:ctaref|featureref1)$/i.test(key)&&/^[a-z0-9._ -]{1,100}$/i.test(values[0]);
 }
 function redundantProductParameter(url:URL,key:string):boolean{
-  return (!!jbcSelectedArticle(url)&&redundantJbcColour(url,key))||mayerlineRedundantColour(url,key);
+  return (!!jbcSelectedArticle(url)&&redundantJbcColour(url,key))||mayerlineRedundantColour(url,key)||lacosteColourParameter(url,key);
 }
 
 export function hasMeaningfulProductVariant(url:URL):boolean{
@@ -142,7 +143,7 @@ export function productLinkRelation(
   let hasLink = false;
   let samePath = false;
   const host = (url: URL) => url.hostname.replace(/^www\./, "");
-  const path = (url: URL) => olympArticlePath(url) ?? footLockerArticlePath(url) ?? zaraArticlePath(url) ?? zalandoArticleSku(url) ?? url.pathname.replace(/\/$/, "");
+  const path = (url: URL) => olympArticlePath(url) ?? footLockerArticlePath(url) ?? zaraArticlePath(url) ?? zalandoArticleSku(url) ?? lacosteArticlePath(url) ?? url.pathname.replace(/\/$/, "");
   const query = relevantQuery(page, ignoreParameter);
   for (const raw of links) {
     if (typeof raw !== "string" || !raw.trim() || raw.trim().startsWith("#")) continue;
@@ -247,6 +248,7 @@ export function normalizePrivateImportRequestUrl(value: unknown): string | null 
     const url=new URL(value.trim());
     if(url.protocol!=="https:"||url.username||url.password||url.port||
        url.hash&&url.hash!=="#"||/%(?:2f|5c|00|2e)/i.test(url.pathname))return null;
+    if(lacosteProductRoute(url)&&!lacosteSelection(url))return null;
     const keys=[...url.searchParams.keys()];
     const selectors=new Set<string>();
     for(const key of keys){
