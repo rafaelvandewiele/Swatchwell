@@ -35,7 +35,7 @@ describe("Belgian retailer catalog", () => {
     expect(parseProduct(html,page)).toMatchObject({name:"Blue striped Oxford shirt",brand:"Sample brand",category:"Shirts",colors:["#A9C9E9","#FFFFFF"],pattern:"striped",imageUrls:[new URL("/product-front.jpg",page).href]});
     for (const cdn of shop.images) {
       if (!shop.pages.includes(cdn)) expect(retailerUrl("https://"+cdn+"/item",key)).toBeNull();
-      expect(retailerUrl("https://"+cdn+"/item",key,true)?.retailer).toBe(key);
+      expect(retailerUrl(cdn==="cdn.media.amplience.net"?"https://cdn.media.amplience.net/i/carhartt_wip/I034525_01_35-ST-01?%24ST%24=&fmt=auto&qlt=default&w=3840":cdn==="assets.digitalcontent.marksandspencer.app"?"https://assets.digitalcontent.marksandspencer.app/images/w_2560%2Cq_auto%2Cf_auto/SD_01_T38_5324_FS_X_EC_0/Embellished-Funnel-Neck-Knitted-Top":"https://"+cdn+"/item",key,true)?.retailer).toBe(key);
     }
     expect(retailerUrl("https://127.0.0.1/image.jpg",key,true)).toBeNull();
     expect(retailerUrl("https://unknown.example/image.jpg",key,true)).toBeNull();
@@ -56,7 +56,7 @@ describe("Belgian retailer catalog", () => {
 describe("model-free product gallery preference for the entire supported catalog",()=>{
   it.each(Object.entries(retailers))("discovers an explicitly related studio image for %s without importing another colour",(_key,shop)=>{
     const page=new URL("https://"+shop.pages[0]+"/shirt");
-    const host=shop.images[0]??shop.pages[0];
+    const host=shop.images.find(host=>!["cdn.media.amplience.net","assets.digitalcontent.marksandspencer.app"].includes(host))??shop.pages[0];
     const root="https://"+host+"/gallery/";
     const model=root+"ART123456_blue_model_front_01.jpg";
     const front=root+"ART123456_blue_packshot_front_02.jpg";
@@ -83,4 +83,29 @@ it.each([
 it("preserves the working HTML routes until the alternative gallery is proven non-regressive",()=>{
   expect(shopifyProductEndpoint(new URL("https://www.armedangels.com/fr-fr/products/rib-knit-sweater-frosted-rose"),"armedangels")).toBeNull();
   expect(shopifyProductEndpoint(new URL("https://www.scotchandsoda.com/fr-fr/products/cotton-seersucker-check-relaxed-shirt-185088-270-eggnog-check"),"scotchsoda")).toBeNull();
+});
+
+describe("Observed Carhartt WIP and Marks & Spencer gallery routes",()=>{
+  const front="https://cdn.media.amplience.net/i/carhartt_wip/I034525_01_35-ST-01?%24ST%24=&fmt=auto&qlt=default&w=3840";
+  const model=front.replace("-ST-01","-OF-01").replace("%24ST%24","%24OF%24");
+  const back=front.replace("-ST-01","-ST-02");
+  const other=front.replace("_01_35","_02_XX");
+  const page=new URL("https://www.carhartt-wip.com/en-be/p/l-s-lucas-shirt-blue-bleached-1085");
+  it("uses only the retailer tenant and known photo views, preferring the exact article's studio front",()=>{
+    const html='<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Blue shirt",color:"Blue",url:page.href,image:model})+'</script>'+
+      '<img src="'+front+'"><img src="'+back+'"><img src="'+other+'">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([front,back,model]);
+    expect(retailerUrl(front,"carharttwip")).toBeNull();
+    expect(retailerUrl(front,"carharttwip",true)?.retailer).toBe("carharttwip");
+    for(const url of [front.replace("carhartt_wip","another_tenant"),front+"&src=https://example.com/image.jpg",front.replace("%24ST%24","%24OF%24"),front+"&w=100"])expect(retailerUrl(url,"carharttwip",true)).toBeNull();
+  });
+  it("accepts a published M&S image and classifies knitted tops without enabling arbitrary CDN paths",()=>{
+    const photo="https://assets.digitalcontent.marksandspencer.app/images/w_2560%2Cq_auto%2Cf_auto/SD_01_T38_5324_FS_X_EC_0/Embellished-Funnel-Neck-Knitted-Top";
+    const page=new URL("https://www.marksandspencer.com/embellished-funnel-neck-knitted-top-with-wool/p/clp61248223");
+    const html='<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Embellished Funnel Neck Knitted Top with Wool",url:page.href,image:photo})+'</script>';
+    expect(parseProduct(html,page)).toMatchObject({category:"Sweaters",imageUrls:[photo]});
+    expect(retailerUrl(photo,"marksandspencer")).toBeNull();
+    expect(retailerUrl(photo,"marksandspencer",true)?.retailer).toBe("marksandspencer");
+    expect(retailerUrl(photo.replace("/SD_01_","/other_01_"),"marksandspencer",true)).toBeNull();
+  });
 });
