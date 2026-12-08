@@ -1,8 +1,8 @@
 
 import {describe,it,expect,vi} from "vitest";
 import {parseProduct,retailerUrl,isProductPhotoResponse,shopifyProductEndpoint,parseShopifyProduct} from "./product";
-import {productLinkRelation,normalizePrivateImportRequestUrl as serverNormalize} from "./product-evidence";
-import {normalizePrivateImportRequestUrl as clientNormalize,sameProductSourceUrl} from "@swatchwell/shared";
+import {productLinkRelation,normalizePrivateImportRequestUrl as serverNormalize,productSourceUrl} from "./product-evidence";
+import {normalizePrivateImportRequestUrl as clientNormalize,sameProductSourceUrl,normalizeProductSourceUrl} from "@swatchwell/shared";
 import {fetchRetailerProduct} from "./fetch-product";
 import {userDirectedRetailerAccess} from "./handler";
 import {jpegFixture} from "./image-fixtures";
@@ -258,5 +258,64 @@ describe("Additional observed Belgian and European product routes",()=>{
     const get=vi.fn<typeof fetch>().mockResolvedValueOnce(markup(htmlFor(cropped))).mockResolvedValueOnce(image());
     expect(await fetchRetailerProduct(retailerUrl(les)!,get,userDirectedRetailerAccess)).toMatchObject({photoStatus:"imported",category:"Shirts"});
     expect(get.mock.calls.map(call=>String(call[0]))).toEqual([les,source]);
+  });
+});
+
+
+describe("Sportswear and Foot Locker product routes",()=>{
+  const puma="https://eu.puma.com/be/nl/pd/puma-sport-logo-play-tee-men/694317",pumaWhite=puma+"?swatch=02",pumaBlack=puma+"?swatch=01";
+  const foot="https://www.footlocker.be/nl/product/nike-air-max-tuned-1-heren-schoenen/314206535404.html",footAlias="https://www.footlocker.be/nl/product/~/314206535404.html";
+  const thumb="https://assets.footlocker.com/is/image/FLDM/314206535404_01?bfc=on&fmt=webp-alpha&hei=500&wid=500";
+  const original="https://assets.footlocker.com/is/image/FLDM/314206535404_01?bfc=on&fmt=webp-alpha&scl=1";
+  const patagonia="https://eu.patagonia.com/be/en/product/mens-p-6-logo-responsili-tee/38504.html";
+  it("preserves PUMA's exact colour selector in request and source URLs",()=>{
+    for(const normalize of [serverNormalize,clientNormalize]){
+      expect(normalize(pumaWhite+"&utm_source=x")).toBe(pumaWhite);
+      for(const invalid of [puma+"?swatch=blue",pumaWhite+"&swatch=01","https://example.com/be/nl/pd/shirt/694317?swatch=02","https://eu.puma.com/be/nl/cart?swatch=02"])expect(normalize(invalid)).toBeNull();
+    }
+    expect(productSourceUrl(pumaWhite)).toBe(pumaWhite);
+    expect(normalizeProductSourceUrl(pumaWhite)).toBe(pumaWhite);
+    expect(sameProductSourceUrl(pumaWhite,pumaBlack)).toBe(false);
+    expect(productLinkRelation([pumaBlack],new URL(pumaWhite))).toBe("path");
+  });
+  it("never substitutes another PUMA colour's images when the explicit swatch is not proven",()=>{
+    const white="https://images.puma.com/fixture-694317-02-front.jpg",black="https://images.puma.com/fixture-694317-01-front.jpg";
+    const product=(url:string,photo:string,color:string)=>jsonld({"@type":"Product",name:"Sport T-shirt",url,color,image:photo});
+    const og='<meta property="og:url" content="'+pumaBlack+'"><meta property="og:image" content="'+black+'">';
+    expect(parseProduct(product(pumaWhite,white,"White")+og,new URL(pumaWhite))?.imageUrls).toEqual([white]);
+    expect(parseProduct(product(puma,black,"Black")+og,new URL(pumaWhite))?.imageUrls??[]).toEqual([]);
+    expect(parseProduct(jsonld({"@type":"Product",name:"Sport T-shirt",image:black,color:"Black"}),new URL(pumaWhite))?.colors??[]).toEqual([]);
+  });
+  it("removes Patagonia category navigation without removing colour",()=>{
+    for(const normalize of [serverNormalize,clientNormalize]){
+      expect(normalize(patagonia+"?cgid=mens-t-shirts")).toBe(patagonia);
+      expect(normalize(patagonia+"?cgid=mens-t-shirts&dwvar_38504_color=GLH")).toBe(patagonia+"?dwvar_38504_color=GLH");
+      expect(normalize(patagonia+"?cgid=mens-t-shirts&cgid=other")).toBeNull();
+    }
+    expect(productLinkRelation([patagonia],new URL(patagonia+"?cgid=mens-t-shirts"))).toBe("exact");
+  });
+  it.each([puma,patagonia,"https://www.nike.com/be/t/sportswear-t-shirt-1iXy9GyQ/IM9339-010","https://www.g-star.com/nl_be/shop/heren/overhemden/d25196-c436-h528"])("accepts exact product evidence, not another canonical: %s",url=>{
+    const make=(canonical:string)=>'<meta property="og:url" content="'+canonical+'"><meta property="og:type" content="product"><meta property="og:title" content="Blue shirt"><meta property="og:image" content="/fixture-front.jpg">';
+    expect(parseProduct(make(url),new URL(url))?.imageUrls).toEqual([new URL("/fixture-front.jpg",url).href]);
+    expect(parseProduct(make(new URL(url).origin+"/wrong"),new URL(url))).toBeNull();
+  });
+  it("accepts Foot Locker's same article redirect and only its exact gallery asset",async()=>{
+    expect(productLinkRelation([footAlias],new URL(foot))).toBe("exact");
+    expect(sameProductSourceUrl(foot,footAlias)).toBe(true);
+    expect(sameProductSourceUrl(foot,footAlias.replace("314206535404","314206535405"))).toBe(false);
+    expect(sameProductSourceUrl(foot,footAlias.replace("/nl/","/fr/"))).toBe(false);
+    expect(retailerUrl(thumb,"footlocker",true)?.retailer).toBe("footlocker");
+    expect(retailerUrl(thumb,"footlocker")).toBeNull();
+    expect(retailerUrl(thumb.replace("/FLDM/","/other/"),"footlocker",true)).toBeNull();
+    expect(retailerUrl(thumb+"&layer=1","footlocker",true)).toBeNull();
+    const html=jsonld({"@type":"Product",name:"Nike Air Max Tuned 1 shoes",url:footAlias,image:thumb})+
+      '<img src="'+thumb.replace("314206535404","314206535405")+'"><img src="https://images.footlocker.com/is/image/FLEU/314206535404?hei=250&wid=250">';
+    expect(parseProduct(html,new URL(foot))?.imageUrls).toEqual([original]);
+    expect(isProductPhotoResponse(new URL(original.replace("_01","_02")),new URL(foot),new URL(original))).toBe(false);
+    expect(isProductPhotoResponse(new URL(original.replace("314206535404","314206535405")),new URL(foot),new URL(original))).toBe(false);
+    expect(isProductPhotoResponse(new URL(thumb),new URL(foot),new URL(original))).toBe(false);
+    const get=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null,{status:301,headers:{location:footAlias}})).mockResolvedValueOnce(markup(html)).mockResolvedValueOnce(image());
+    expect(await fetchRetailerProduct(retailerUrl(foot)!,get,userDirectedRetailerAccess)).toMatchObject({photoStatus:"imported",category:"Shoes"});
+    expect(get.mock.calls.map(call=>String(call[0]))).toEqual([foot,footAlias,original]);
   });
 });

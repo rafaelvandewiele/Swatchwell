@@ -55,6 +55,22 @@ export function eternaArticle(url:URL):string|null{
   if(!["eterna.de","www.eterna.de"].includes(url.hostname))return null;
   return url.pathname.match(/^\/[a-z0-9-]{3,220}-(\d{4}[a-z][a-z0-9]{3}(?:\d{3})?\d{2})\/?$/i)?.[1]?.toLowerCase()??null;
 }
+export function pumaProductPath(url:URL):boolean{
+  return url.hostname==="eu.puma.com"&&/^\/[a-z]{2}\/[a-z]{2}\/pd\/[a-z0-9-]{3,180}\/\d{6}\/?$/i.test(url.pathname);
+}
+function pumaSwatchParameter(url:URL,key:string):boolean{
+  return key==="swatch"&&pumaProductPath(url)&&url.searchParams.getAll(key).length===1&&/^\d{2}$/.test(url.searchParams.get(key)??"");
+}
+export function patagoniaProductPath(url:URL):boolean{
+  return url.hostname==="eu.patagonia.com"&&/^\/[a-z]{2}\/[a-z]{2}\/product\/[a-z0-9-]{3,180}\/\d{5,6}\.html$/i.test(url.pathname);
+}
+// Foot Locker publishes both descriptive and tilde routes for the same
+// colour-specific twelve-digit product number, in the same storefront.
+export function footLockerArticlePath(url:URL):string|null{
+  if(!["www.footlocker.be","footlocker.be"].includes(url.hostname))return null;
+  const m=url.pathname.match(/^\/([a-z]{2})\/product\/(?:~|[a-z0-9][a-z0-9-]{2,180})\/(\d{12})\.html$/i);
+  return m?"/"+m[1]+"/product/~/"+m[2]+".html":null;
+}
 function navigationParameter(url:URL,key:string):boolean{
   const values=url.searchParams.getAll(key);
   if(values.length!==1)return false;
@@ -64,6 +80,7 @@ function navigationParameter(url:URL,key:string):boolean{
     const m=values[0].match(/^(\d{4}\.[a-z][a-z0-9]{3}\.(?:\d{3}\.)?\d{2})-\d{2,3}$/i);
     return !!m&&m[1].replace(/\./g,"").toLowerCase()===eternaArticle(url);
   }
+  if(patagoniaProductPath(url)&&key==="cgid")return /^[a-z0-9-]{1,100}$/i.test(values[0]);
   if(seidenstickerNavigation(url,key,values[0]))return true;
   if(jbcProductCode(url)&&key.toLowerCase()==="cgid")return /^\d{1,12}$/.test(values[0]);
   return ["asos.com","www.asos.com"].includes(url.hostname)&&/\/prd\/\d{6,12}\/?$/i.test(url.pathname)&&
@@ -74,7 +91,7 @@ function redundantProductParameter(url:URL,key:string):boolean{
 }
 
 export function hasMeaningfulProductVariant(url:URL):boolean{
-  return queryKeys(url).some(key=>isProductVariantParameter(key)&&!redundantProductParameter(url,key));
+  return queryKeys(url).some(key=>(isProductVariantParameter(key)||pumaProductPath(url)&&key==="swatch")&&!redundantProductParameter(url,key));
 }
 
 function relevantQuery(url: URL, ignoreParameter: (key: string) => boolean): string {
@@ -94,7 +111,7 @@ export function productLinkRelation(
   let hasLink = false;
   let samePath = false;
   const host = (url: URL) => url.hostname.replace(/^www\./, "");
-  const path = (url: URL) => olympArticlePath(url) ?? url.pathname.replace(/\/$/, "");
+  const path = (url: URL) => olympArticlePath(url) ?? footLockerArticlePath(url) ?? url.pathname.replace(/\/$/, "");
   const query = relevantQuery(page, ignoreParameter);
   for (const raw of links) {
     if (typeof raw !== "string" || !raw.trim() || raw.trim().startsWith("#")) continue;
@@ -166,7 +183,7 @@ export function productSourceUrl(value: string): string | null {
   try {
     const source = new URL(value.trim());
     if (source.protocol !== "https:" || source.username || source.password || source.port) return null;
-    for (const key of [...source.searchParams.keys()]) if (!isProductVariantParameter(key)) source.searchParams.delete(key);
+    for (const key of [...source.searchParams.keys()]) if (!isProductVariantParameter(key)&&!pumaSwatchParameter(source,key)) source.searchParams.delete(key);
     source.hash = "";
     return source.href;
   } catch { return null; }
@@ -192,7 +209,7 @@ export function normalizePrivateImportRequestUrl(value: unknown): string | null 
       const normalizedKey=key.toLowerCase();
       if(selectors.has(normalizedKey))return null;
       selectors.add(normalizedKey);
-      if(!/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)||
+      if((!/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)&&!pumaSwatchParameter(url,key))||
          url.searchParams.getAll(key).length!==1||
          !/^[a-z0-9._ -]{1,100}$/i.test(url.searchParams.get(key)??""))return null;
     }

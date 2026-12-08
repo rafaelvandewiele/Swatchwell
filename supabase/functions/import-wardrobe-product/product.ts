@@ -1,6 +1,6 @@
 // Pure product parsing and URL policy. Never execute scripts from retailer pages.
 import { retailers as shops } from "./retailers.ts";
-import { isProductVariantParameter, productLinkRelation, selectStructuredProduct, jbcProductCode, jbcSelectedArticle, hasMeaningfulProductVariant, olympArticlePath, eternaArticle, seidenstickerProductPath } from "./product-evidence.ts";
+import { isProductVariantParameter, productLinkRelation, selectStructuredProduct, jbcProductCode, jbcSelectedArticle, hasMeaningfulProductVariant, olympArticlePath, eternaArticle, seidenstickerProductPath, pumaProductPath, patagoniaProductPath, footLockerArticlePath } from "./product-evidence.ts";
 import { classifyPhoto } from "./image-view.ts";
 import { MIN_PHOTO_SHORT_SIDE, MIN_PHOTO_LONG_SIDE } from "./image-quality.ts";
 
@@ -49,7 +49,31 @@ function selectedPhotoAsset(url:URL,page:URL):boolean{
 function legacyBestsellerPdp(page:URL):boolean{
   return /^\/[a-z]{2}-[a-z]{2}\/[a-z0-9-]{1,220}-(?:\d{8}_[a-z0-9]{1,60}(?:_\d{6,8})?|\d{13})\.html$/i.test(page.pathname);
 }
+// Public Foot Locker PDP gallery, not its separate colour-tile service.
+// Only the observed FLDM tenant, full product number and numbered view.
+function footLockerAsset(url:URL):boolean{
+  if(url.hostname!=="assets.footlocker.com"||url.protocol!=="https:"||url.username||url.password||url.port||url.hash||
+    !/^\/is\/image\/FLDM\/\d{12}_\d{2}$/.test(url.pathname))return false;
+  const keys=[...url.searchParams.keys()];
+  if(keys.some(key=>!["bfc","fmt","wid","hei","scl"].includes(key)||url.searchParams.getAll(key).length!==1))return false;
+  if(url.searchParams.has("bfc")&&url.searchParams.get("bfc")!=="on")return false;
+  if(url.searchParams.has("fmt")&&url.searchParams.get("fmt")!=="webp-alpha")return false;
+  if(url.searchParams.has("scl")&&(url.searchParams.get("scl")!=="1"||url.searchParams.has("wid")||url.searchParams.has("hei")))return false;
+  for(const key of ["wid","hei"])if(url.searchParams.has(key)&&(!/^[1-9]\d{0,3}$/.test(url.searchParams.get(key)??"")||Number(url.searchParams.get(key))>5760))return false;
+  return true;
+}
+function footLockerPhotoSource(url:URL,page:URL):URL|null{
+  const path=footLockerArticlePath(page),id=path?.match(/(\d{12})\.html$/)?.[1];
+  if(!id||hasMeaningfulProductVariant(page)||!footLockerAsset(url)||!url.pathname.startsWith("/is/image/FLDM/"+id+"_"))return null;
+  // Adobe's documented scl=1 requests the same view without rescaling;
+  // no different asset, artificial enlargement or relaxed byte limit.
+  const source=new URL(url.href);
+  source.searchParams.delete("wid");source.searchParams.delete("hei");
+  source.searchParams.set("scl","1");source.searchParams.sort();
+  return source;
+}
 function scopedRetailerImage(url:URL,retailer:string):boolean{
+  if(url.hostname==="assets.footlocker.com")return retailer==="footlocker"&&footLockerAsset(url);
   if(url.hostname==="checkout.selected.com")return retailer==="selected"&&!!selectedCdnAsset(url);
   if(url.hostname==="cdn.media.amplience.net")return retailer==="carharttwip"&&!!carharttPhotoAsset(url);
   if(url.hostname==="assets.digitalcontent.marksandspencer.app")
@@ -263,6 +287,11 @@ function isNonClothing(name: string, category?: string): boolean {
 function productDetailPath(page: URL): boolean {
   const shop = retailerUrl(page.href)?.retailer;
   const path = page.pathname;
+  if (shop === "puma") return pumaProductPath(page);
+  if (shop === "patagonia") return patagoniaProductPath(page);
+  if (shop === "footlocker") return !!footLockerArticlePath(page);
+  if (shop === "nike") return /^\/[a-z]{2}\/t\/[a-z0-9-]{3,180}-[a-z0-9]{6,12}(?:\/[a-z0-9]{6}-\d{3})?\/?$/i.test(path);
+  if (shop === "gstar") return /^\/[a-z]{2}_[a-z]{2}\/shop\/[a-z0-9-]+\/[a-z0-9-]+\/[a-z0-9]{4,10}-[a-z0-9]{2,6}-[a-z0-9]{2,6}\/?$/i.test(path);
   if (shop === "olymp") return !!olympArticlePath(page);
   if (shop === "eterna") return !!eternaArticle(page);
   if (shop === "seidensticker") return seidenstickerProductPath(page);
@@ -322,7 +351,8 @@ function candidateIdentity(value: string, page: URL): string | null {
       retailer==="as"?asosPhotoAsset(allowed.url,page)?.href:
       retailer==="brooklyn"?brooklynPhotoSource(allowed.url,page)?.href:
       retailer==="pmelegend"?pmePhotoAsset(allowed.url,page)?.key:
-      retailer==="lesdeux"?lesDeuxShopifySource(allowed.url)?.href:undefined) ?? imageIdentity(allowed.url);
+      retailer==="lesdeux"?lesDeuxShopifySource(allowed.url)?.href:
+      retailer==="footlocker"?footLockerPhotoSource(allowed.url,page)?.href:undefined) ?? imageIdentity(allowed.url);
   } catch { return null; }
 }
 const photoUrlFields = ["contentUrl","src","url","imageUrl","image_url","originalSrc","original_src"] as const;
@@ -798,6 +828,10 @@ export function needsScotchPhotoGallery(imageUrls:readonly string[],page:URL):bo
 export function isProductPhotoResponse(url:URL,page:URL,requested:URL):boolean{
   if(explicitThumbnail(url))return false;
   const retailer=retailerUrl(page.href)?.retailer;
+  if(url.hostname==="assets.footlocker.com"||requested.hostname==="assets.footlocker.com"){
+    const expected=footLockerPhotoSource(requested,page),actual=footLockerPhotoSource(url,page);
+    return retailer==="footlocker"&&!!expected&&!!actual&&expected.href===actual.href&& !["wid","hei"].some(key=>url.searchParams.has(key)&&Number(url.searchParams.get(key))<MIN_PHOTO_SHORT_SIDE);
+  }
   if(url.hostname==="checkout.selected.com"||requested.hostname==="checkout.selected.com"){
     return retailer==="selected"&&selectedPhotoAsset(url,page)&&selectedPhotoAsset(requested,page)&&imageIdentity(url)===imageIdentity(requested);
   }
@@ -878,7 +912,9 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
       const asosSource=retailer==="as"?asosPhotoAsset(allowed.url,page):null;
       if(retailer==="jbc"&&jbcProductCode(page)&&!jbcSource)continue;
       if(retailer==="as"&&asosProductId(page)&&!asosSource)continue;
-      const actualAsset=jbcSource??asosSource??brooklynSource??allowed.url;
+      const footLockerSource=retailer==="footlocker"?footLockerPhotoSource(allowed.url,page):null;
+      if(allowed.url.hostname==="assets.footlocker.com"&&!footLockerSource)continue;
+      const actualAsset=jbcSource??asosSource??footLockerSource??brooklynSource??allowed.url;
       const filename = imageFilename(actualAsset);
       const colour = retailer === "uniqlo" && allowed.url.hostname === "image.uniqlo.com"
         ? filename.match(/(?:^|[a-z])goods_(\d{2})(?=[_.-]|$)/i)?.[1] : undefined;
@@ -902,13 +938,13 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
       const { score } = classifyPhoto(decodedFilename, photoSku, descriptions, primaryUniqlo, retailer === "tyrwhitt" && !!sku);
       if (score <= -100) continue;
       const shopifySource=shopifyPhotoSource(allowed.url,retailer);
-      const original=jbcSource??asosSource??shopifySource??(retailer==="tyrwhitt"&&sku?tyrwhittOriginal(allowed.url):
+      const original=jbcSource??asosSource??footLockerSource??shopifySource??(retailer==="tyrwhitt"&&sku?tyrwhittOriginal(allowed.url):
         retailer==="uniqlo"&&colour===uniqloCode?uniqloOriginal(allowed.url,uniqloId,colour):
         retailer==="belbo"?belboOriginal(allowed.url):
         retailer==="brooklyn"?brooklynSource:retailer==="asics"?asicsOriginal(allowed.url,page):null);
       const candidate=original&&retailerUrl(original.href,retailer,true)?original:allowed.url;
       if(explicitThumbnail(candidate))continue;
-      candidates.push({url: candidate, score, colourProof: uniqloCode && colour === uniqloCode ? 1 : 0, resolution: pmeAsset?.resolution??(jbcSource||asosSource||shopifySource||originalStatic(candidate)||original&&(retailer==="uniqlo"||retailer==="belbo"||retailer==="brooklyn")?Number.MAX_SAFE_INTEGER:imageResolution(candidate)), index});
+      candidates.push({url: candidate, score, colourProof: uniqloCode && colour === uniqloCode ? 1 : 0, resolution: pmeAsset?.resolution??(jbcSource||asosSource||footLockerSource||shopifySource||originalStatic(candidate)||original&&(retailer==="uniqlo"||retailer==="belbo"||retailer==="brooklyn")?Number.MAX_SAFE_INTEGER:imageResolution(candidate)), index});
       // If the original is unavailable or too large, retain the exact
       // published Magento rendition as a fallback; the resolution gate
       // still rejects its 265x265 colour tile.
@@ -1002,7 +1038,7 @@ function embeddedSkuGallery(html:string,page:URL,matches?: (url:URL)=>boolean):R
     if(typeof value!=="string"||value.length>2048||found.length>=100||(!matches&&sku&&!value.toLowerCase().includes(sku)))return;
     try{
       const url=retailerUrl(new URL(value,page).href,retailer,true)?.url;
-      if(url&&(/\.(?:jpe?g|png|webp)$/i.test(url.pathname)||carharttPhotoAsset(url)||asosPhotoAsset(url,page))&&matchesArticle(url)){
+      if(url&&(/\.(?:jpe?g|png|webp)$/i.test(url.pathname)||carharttPhotoAsset(url)||asosPhotoAsset(url,page)||footLockerPhotoSource(url,page))&&matchesArticle(url)){
         const key=url.href+"\n"+description;
         if(!observed.has(key)){observed.add(key);found.push({url:url.href,description});}
       }
@@ -1276,7 +1312,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   // A list or an unrelated product is not proof of this page's garment.
   if (!product && candidates.length && !skuFallback && !exactOgProduct && !asicsFallback) return null;
   const trustMicro = candidates.length === 0 || !!product;
-  const strictCanonicalFallback=["olymp","eterna","seidensticker","gant","superdry","lesdeux","stateofart"].includes(shopId??"");
+  const strictCanonicalFallback=["olymp","eterna","seidensticker","gant","superdry","lesdeux","stateofart","puma","patagonia","footlocker","nike","gstar"].includes(shopId??"");
   const newlyRecognised=strictCanonicalFallback||["as","jbc","cks","veritas","ca","asadventure"].includes(shopId??"")||
     (shopId==="selected"&&!!selectedProductKey(page))||((shopId==="vila"||shopId==="pieces")&&legacyBestsellerPdp(page));
   const pathProduct = productDetailPath(page) && !!inferCategory(ogTitle) && images.some(Boolean) &&
@@ -1306,7 +1342,9 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const explicitColors = inferColors(colorText);
   const selectedColors = inferColors(uniqloVariantColour(page, html));
   const titleColors = ownMetadataOnly && !clean(product?.name) ? [] : inferTitleColors(fullName);
-  const unresolvedVariant = !!product && selection.relation === "path" && hasMeaningfulProductVariant(page);
+  const explicitPumaSwatch=shopId==="puma"&&pumaProductPath(page)&&page.searchParams.has("swatch");
+  const unresolvedPumaSwatch=explicitPumaSwatch&&(product?selection.relation!=="exact":!(exactOgProduct||pathProduct));
+  const unresolvedVariant = unresolvedPumaSwatch || !!product && selection.relation === "path" && hasMeaningfulProductVariant(page);
   // A proven product can have a descriptive colour-bearing slug even when its
   // shop uses ordinary HTML rather than the optional Shopify Ajax API.
   const slugPath = /\/products\/[a-z0-9][a-z0-9-]{0,180}\/?$/i.test(page.pathname);
@@ -1352,7 +1390,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   // even when the retailer's metadata publishes only a tiny primary image.
   // Never broaden a specifically requested or unresolved variant.
   const safeGallery=!selection.ambiguous&&!unresolvedVariant&&!matchedVariant&&!hasVariantParameter&&
-    (!!product||exactOgProduct||((shopId==="jbc"||shopId==="as"||shopId==="selected")&&pathProduct));
+    (!!product||exactOgProduct||((shopId==="jbc"||shopId==="as"||shopId==="selected"||shopId==="footlocker")&&pathProduct));
   const knownGallery=(link:URL)=>{
     if(shopId==="brooklyn")return !!brooklynPhotoSource(link,page);
     if(shopId==="pmelegend")return !!pmePhotoAsset(link,page);
@@ -1360,9 +1398,10 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
     if(shopId==="jbc")return !!jbcPhotoAsset(link,page);
     if(shopId==="as")return !!asosPhotoAsset(link,page);
     if(shopId==="selected")return selectedPhotoAsset(link,page);
+    if(shopId==="footlocker")return !!footLockerPhotoSource(link,page);
     return false;
   };
-  const exactGalleryObjects=safeGallery&&(shopId==="brooklyn"||shopId==="pmelegend"||shopId==="scotchsoda"||shopId==="jbc"||shopId==="as"||shopId==="selected")?embeddedSkuGallery(html,page,knownGallery):[];
+  const exactGalleryObjects=safeGallery&&(shopId==="brooklyn"||shopId==="pmelegend"||shopId==="scotchsoda"||shopId==="jbc"||shopId==="as"||shopId==="selected"||shopId==="footlocker")?embeddedSkuGallery(html,page,knownGallery):[];
   // PME Legend also publishes the literal imgproxy URLs in serialized page
   // data. Read only the observed static route from the bounded HTML, then
   // apply the same exact-article/colour/source validation. Never execute JS.
@@ -1375,11 +1414,11 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
       try{if(knownGallery(new URL(match[1]))&&!seen.has(match[1])){seen.add(match[1]);publishedPme.push(match[1]);}}catch{/* malformed URL */}
     }
   }
-  const exactGallery=safeGallery&&(shopId==="brooklyn"||shopId==="pmelegend"||shopId==="scotchsoda"||shopId==="jbc"||shopId==="as"||shopId==="selected")?[...galleryImageValues(html),...exactGalleryObjects.map(imageValue),...publishedPme].filter(value=>{
+  const exactGallery=safeGallery&&(shopId==="brooklyn"||shopId==="pmelegend"||shopId==="scotchsoda"||shopId==="jbc"||shopId==="as"||shopId==="selected"||shopId==="footlocker")?[...galleryImageValues(html),...exactGalleryObjects.map(imageValue),...publishedPme].filter(value=>{
     try{return knownGallery(new URL(value,page));}catch{return false;}
   }):[];
   const extraImageValues=extraViews.map(imageValue);
-  const rawImages = selection.ambiguous ? [] : matchedVariant ? [...imageValues,...extraImageValues] : unresolvedVariant ? gallery :
+  const rawImages = selection.ambiguous||unresolvedPumaSwatch ? [] : explicitPumaSwatch ? (product?imageValues:images) : matchedVariant ? [...imageValues,...extraImageValues] : unresolvedVariant ? gallery :
     [...imageValues, ...(skuFallback?.images ?? []), ...(asicsFallback?.images??[]), ...gallery, ...extraImageValues, ...exactGallery, ...(trustMicro ? microImages : []), ...images];
   const acceptedIdentities=new Set(rawImages.map(value=>candidateIdentity(value,page)).filter(Boolean));
   const responsive=galleryImageValues(html).filter(value=>{const key=candidateIdentity(value,page);return !!key&&acceptedIdentities.has(key);});

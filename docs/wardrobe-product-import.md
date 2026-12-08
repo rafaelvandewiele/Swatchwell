@@ -117,3 +117,7 @@ Support the current State of Art Shopify-shaped product links with the bounded e
 ### Additional storefront routes
 
 Recognise the observed State of Art Belgian Shopify product paths and the OLYMP locale/article path aliases. Normalise ETERNA's redundant article/colour/collar-size parameter only when the article matches, and the scoped Seidensticker navigation context. Require exact canonical product evidence for unstructured fallback on the seven newly reviewed retailers. Recover Les Deux's exact original from its observed Shopify centre-crop URL; do not infer alternate photos, relax raster/byte limits or retry access denials. See QA ledger for source observations and unverified live results.
+
+### Sportswear product identity
+
+Preserve PUMA's scoped two-digit swatch selector, require exact selected-product evidence and reject unrelated variant images. Scope Patagonia `cgid` to known product paths. Match Foot Locker's same-store article redirects and recover only the exact published FLDM asset without downscaling. New image host is restricted to that gallery path; FLEU colour tiles remain excluded. Nike and G-STAR product-path fallback requires exact canonical metadata. See the QA ledger for live verification limitations.

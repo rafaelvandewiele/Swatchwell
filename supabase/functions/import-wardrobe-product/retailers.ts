@@ -110,7 +110,7 @@ export const retailers: Readonly<Record<string, Retailer>> = {
   vans: shop("Vans", "vans.be vans.com", "images.vans.com", true, false),
   decathlon: shop("Decathlon", "decathlon.be decathlon.fr decathlon.nl decathlon.com", "contents.mediadecathlon.com", false, false),
   jd: shop("JD Sports", "jdsports.be jdsports.nl jdsports.com", "", false, false),
-  footlocker: shop("Foot Locker", "footlocker.be footlocker.eu footlocker.nl", "", false, false),
+  footlocker: shop("Foot Locker", "footlocker.be footlocker.eu footlocker.nl", "assets.footlocker.com", false, false),
   snipes: shop("SNIPES", "snipes.be snipes.com", "", false, false),
   sarenza: shop("Sarenza", "sarenza.be sarenza.com", "", false, false),
   clarks: shop("Clarks", "clarks.com", "", true, false),
