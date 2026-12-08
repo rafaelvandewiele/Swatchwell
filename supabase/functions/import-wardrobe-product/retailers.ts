@@ -52,7 +52,7 @@ export const retailers: Readonly<Record<string, Retailer>> = {
   cks: shop("CKS", "cks-fashion.com", "", true, false),
   lolaliza: shop("LolaLiza", "lolaliza.com", "", true, false),
   xandres: shop("Xandres", "xandres.com", "", true, false),
-  mayerline: shop("Mayerline", "mayerline.be", "", true, false),
+  mayerline: shop("Mayerline", "mayerline.be", "media.mayerline.be", true, false),
   paprika: shop("Paprika", "paprika-shopping.com", "", true, false),
   riverwoods: shop("River Woods", "riverwoods.net", "", true, false),
   selected: shop("Selected", "selected.com", "images.bestseller.com checkout.selected.com", true, false),

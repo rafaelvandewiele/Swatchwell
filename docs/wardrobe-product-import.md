@@ -130,3 +130,7 @@ Prefer published GANT PhotoStudio flat-fv for the exact article and colour over 
 ### Zara / Massimo Dutti
 
 Preserve Zara v1 on the observed product route, require exact selected-variant evidence and recognize same-locale same-article slug redirects. Massimo Dutti's visually observed white shirt has a scoped standalone-front preference only for its exact published variant. See retailer QA ledger. Actual authenticated production imports still require separate testing.
+
+### Mayerline
+
+Recover the exact colour-specific original from the observed ImageKit SEO gallery without requesting its default-image transform. The additional image-only hostname is scoped to the published tenant and file layout. Require matching article/colour and exact canonical evidence for unstructured metadata. Reject redirects to different assets or the fallback wrapper. No new live import pass; see QA ledger.

@@ -428,3 +428,41 @@ describe("Zara exact version links and audited Massimo gallery",()=>{
    expect(parseProduct(html,new URL(m.replace("67504306","67504307")))?.imageUrls??[]).not.toContain(flat);
  });
 });
+
+describe("Mayerline scoped ImageKit originals",()=>{
+  const page="https://www.mayerline.be/nl-be/shop-ameline/onze-collectie/blouses/loose-fit-blouse-met-pofmouw/001736BLD.html";
+  const model="https://media.mayerline.be/ik-seo/may/products/images/001736BLD_10_l_model/tr%3Adi-%40%40may%40%40products%40%40images%40%40404.jpg%2Cw-300/loose-fit-blouse-met-pofmouw.jpg";
+  const other=model.replace("_10_l_model","_70_l");
+  const original="https://media.mayerline.be/may/products/images/001736BLD_70_l.jpg";
+  const modelOriginal=original.replace("_70_l","_10_l_model");
+  it("uses only the scoped exact article and removes the 404 default transform",async()=>{
+    expect(retailerUrl(other,"mayerline",true)?.retailer).toBe("mayerline");
+    expect(retailerUrl(other,"mayerline")).toBeNull();
+    expect(retailerUrl(other.replace("/may/","/other/"),"mayerline",true)).toBeNull();
+    expect(retailerUrl(other+"&unknown=1","mayerline",true)).toBeNull();
+    expect(isProductPhotoResponse(new URL(original),new URL(page),new URL(other))).toBe(true);
+    expect(isProductPhotoResponse(new URL(other),new URL(page),new URL(original))).toBe(false);
+    expect(isProductPhotoResponse(new URL(modelOriginal),new URL(page),new URL(original))).toBe(false);
+    expect(isProductPhotoResponse(new URL(original.replace("001736BLD","001736WTM")),new URL(page),new URL(original))).toBe(false);
+    const html=jsonld({"@type":"Product",name:"Loose fit blouse met pofmouw",url:page,color:"Dark blue",image:model})+
+      '<img src="'+other+'"><img src="'+other.replace("001736BLD","001736WTM")+'"><img src="'+other.replace("001736BLD","001737BLD")+'">';
+    expect(parseProduct(html,new URL(page))?.imageUrls).toEqual([original,modelOriginal]);
+    const get=vi.fn<typeof fetch>().mockResolvedValueOnce(markup(html)).mockResolvedValueOnce(image());
+    expect(await fetchRetailerProduct(retailerUrl(page)!,get,userDirectedRetailerAccess)).toMatchObject({name:"Loose fit blouse met pofmouw",category:"Shirts",photoStatus:"imported"});
+    expect(get.mock.calls.map(call=>String(call[0]))).toEqual([page,original]);
+  });
+  it("rejects a conflicting or duplicated colour selector even with an explicit gallery",()=>{
+    for(const query of ["?dwvar_001736_color=WTM","?dwvar_001736_color=BLD&dwvar_001736_color=BLD","?variant=123"]){
+      const selected=page+query;
+      const html=jsonld({"@type":"Product",name:"Loose fit blouse met pofmouw",url:selected,image:other});
+      expect(parseProduct(html,new URL(selected))?.imageUrls??[]).toEqual([]);
+    }
+    const selected=page+"?dwvar_001736_color=BLD";
+    expect(parseProduct(jsonld({"@type":"Product",name:"Loose fit blouse met pofmouw",url:selected,image:other}),new URL(selected))?.imageUrls).toEqual([original]);
+  });
+  it("requires exact product evidence for unstructured Mayerline pages",()=>{
+    const og=(canonical:string)=>'<meta property="og:url" content="'+canonical+'"><meta property="og:type" content="product"><meta property="og:title" content="Loose fit blouse met pofmouw"><meta property="og:image" content="'+other+'">';
+    expect(parseProduct(og(page),new URL(page))?.imageUrls).toEqual([original]);
+    expect(parseProduct(og(page.replace("001736BLD","001736WTM")),new URL(page))).toBeNull();
+  });
+});
