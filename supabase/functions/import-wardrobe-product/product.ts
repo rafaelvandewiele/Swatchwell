@@ -669,6 +669,17 @@ export function isProductPhotoResponse(url:URL,page:URL,requested:URL):boolean{
   if(shopifySource&&shopifyPhotoSource(url,retailer!)?.href!==shopifySource.href)return false;
   if(retailer==="asics"&&asicsProductKey(page))return asicsPhotoAsset(url,page)&&asicsPhotoAsset(requested,page)&&url.pathname===requested.pathname;
   const sku=retailer==="tyrwhitt"?exactSku(page):undefined;
+  // An opaque redirect is not proof of the same article or colour. Require
+  // the exact image identity (ignoring numeric size only), or one of the
+  // existing retailer-specific, same-source transformations below.
+  const canonicalAsset=(value:URL)=>{
+    const source=retailer==="brooklyn"?brooklynPhotoSource(value,page):
+      retailer==="pmelegend"?null:retailer==="tyrwhitt"?tyrwhittOriginal(value):
+      retailer==="belbo"?belboOriginal(value):retailer?shopifyPhotoSource(value,retailer):null;
+    if(retailer==="pmelegend")return pmePhotoAsset(value,page)?.key??imageIdentity(value);
+    return imageIdentity(source??value);
+  };
+  if(url.href!==requested.href&&canonicalAsset(url)!==canonicalAsset(requested))return false;
   if(retailer==="brooklyn"){
     const expected=brooklynPhotoSource(requested,page),actual=brooklynPhotoSource(url,page);
     if((expected&&expected.href!==actual?.href)||(brooklynProxyPath(url)&&!actual))return false;

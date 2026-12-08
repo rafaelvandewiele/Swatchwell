@@ -1,7 +1,7 @@
 import { Icon } from "../../components/Icon";
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './Wardrobe.css'
-import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, PRODUCT_IMPORT_MESSAGES, productImportErrorCode, canSuggestProductFromImportError, normalizeProductSourceUrl, normalizePrivateImportRequestUrl, suggestProductFromLink, IMPORT_RETAILER_NAMES, REMOVED_WARDROBE_PHOTO_KEY, isRemovedWardrobePhoto, wardrobePhotoKeyAfterEdit, type GarmentPattern } from '@swatchwell/shared'
+import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, PRODUCT_IMPORT_MESSAGES, productPhotoMessage, mergeImportedGarmentDetails, sameProductSourceUrl, productImportErrorCode, canSuggestProductFromImportError, normalizeProductSourceUrl, normalizePrivateImportRequestUrl, suggestProductFromLink, IMPORT_RETAILER_NAMES, REMOVED_WARDROBE_PHOTO_KEY, isRemovedWardrobePhoto, wardrobePhotoKeyAfterEdit, type GarmentPattern } from '@swatchwell/shared'
 import { importWardrobeProduct } from './product-import'
 import { reviewLoadedGarmentPhoto, type GarmentPhotoReview } from './local-photo-review'
 import { supabase } from '../../lib/supabase'
@@ -106,6 +106,9 @@ export default function Wardrobe() {
   const [manualPhoto, setManualPhoto] = useState<File | null>(null)
   const [photoReview, setPhotoReview] = useState<{ file: File; result: GarmentPhotoReview } | null>(null)
   const manualProductSource = normalizeProductSourceUrl(productLink)
+  const requestProductSource = normalizePrivateImportRequestUrl(productLink)
+  const differentProductSource = Boolean(draft.sourceUrl && !sameProductSourceUrl(draft.sourceUrl,manualProductSource))
+  const linkValidation = productLink.trim() ? (!manualProductSource ? t(PRODUCT_IMPORT_MESSAGES.invalid_url) : differentProductSource ? t("This link is different from the saved product link. Remove the saved link before importing another garment.") : !requestProductSource ? t("This link contains an unrecognised product selector. Use local link details or open the original page.") : "") : ""
   const editingItem = items.find(item => item.id === editing)
 
   useEffect(() => {
@@ -266,7 +269,7 @@ export default function Wardrobe() {
   function applyLinkHints(source: string) {
     const hints = suggestProductFromLink(productLink)
     setDraft(previous => {
-      if (previous.sourceUrl && previous.sourceUrl !== source) return previous
+      if (previous.sourceUrl && !sameProductSourceUrl(previous.sourceUrl,source)) return previous
       const blank = !previous.name.trim()
       return {
         ...previous,
@@ -286,7 +289,7 @@ export default function Wardrobe() {
     if (!userId || ownerRef.current !== userId || !readyRef.current || loading || importing || saving) return
     const source = normalizeProductSourceUrl(productLink)
     if (!source) return
-    if (draft.sourceUrl && draft.sourceUrl !== source) {
+    if (draft.sourceUrl && !sameProductSourceUrl(draft.sourceUrl,source)) {
       setImportNotice(t('This link is different from the saved product link. Remove the saved link before importing another garment.'))
       return
     }
@@ -303,10 +306,11 @@ export default function Wardrobe() {
     const requestUrl=normalizePrivateImportRequestUrl(productLink)
     if (!requestUrl) { setImportNotice(t('This link contains an unrecognised product selector. Use local link details or open the original page.')); return }
     if (!privateUse) { setImportNotice(t(PRODUCT_IMPORT_MESSAGES.private_use_required)); return }
-    if (draft.sourceUrl && draft.sourceUrl !== source) {
+    if (draft.sourceUrl && !sameProductSourceUrl(draft.sourceUrl,source)) {
       setImportNotice(t('This link is different from the saved product link. Remove the saved link before importing another garment.'))
       return
     }
+    const before = draft
     const generation = ++importGeneration.current
     const owner = userId
     const current = () => generation === importGeneration.current && ownerRef.current === owner
@@ -315,26 +319,21 @@ export default function Wardrobe() {
     setError('')
     try {
       const result = await importWardrobeProduct(requestUrl)
-      const pattern = normalizeGarmentPattern(result.pattern)
       // Copy permission is not automatically permission to analyse pixels.
       const colors = result.colors
       if (!current()) return
-      setDraft((previous) => ({
-        ...previous,
-        name: result.name,
-        brand: result.brand,
-        category: categories.includes(result.category as Category) ? result.category as Category : previous.category,
-        color: colors[0] ?? previous.color,
-        extraColors: colors.slice(1, 6),
-        pattern: pattern ?? '',
-        sourceUrl: result.sourceUrl,
-        image: result.image ?? (previous.sourceUrl === result.sourceUrl ? previous.image : null),
-      }))
+      setDraft(previous => {
+        const details=mergeImportedGarmentDetails(before,previous,result,categories.includes(result.category as Category)?result.category as Category:undefined)
+        return {...details,image:previous.image&&previous.image===manualPhoto?previous.image:
+          result.image??(sameProductSourceUrl(previous.sourceUrl,result.sourceUrl)?previous.image:null)}
+      })
       const notices = [t('Review the imported details before adding this piece. Colours and patterns are estimates.')]
       if (result.matchedSourceUrl) notices.push(t('The product was matched to the same article at another shop. Review the photo and details.'))
       if (!colors.length) notices.push(t('No reliable colour was found. Choose the correct colour manually.'))
       if (!result.category) notices.push(t('The garment category could not be detected. Select the correct category.'))
-      if (!result.image) notices.push(t('Product details imported, but no photo was available. You can upload one manually.'))
+      if (!result.image) notices.push(t(productPhotoMessage(result.photoStatus)))
+      else if(before.image&&before.image===manualPhoto)notices.push(t("Your selected photo was kept."))
+      else if(result.photoDimensions)notices.push(t("Imported photo resolution:")+" "+result.photoDimensions.width+" × "+result.photoDimensions.height+" px.")
       setImportNotice(notices.join(' '))
     } catch (error) {
       if (!current()) return
@@ -653,10 +652,10 @@ export default function Wardrobe() {
                     disabled={importing || saving} onChange={(event) => { setProductLink(event.target.value); setPrivateUse(false); setImportNotice('') }} />
                 </label>
                 <label className="wardrobe-private-use"><input type="checkbox" checked={privateUse} disabled={importing || saving} onChange={event => setPrivateUse(event.target.checked)} /><span>{t("I am importing this garment for my own lawful private use.")}</span></label>
-                <button type="button" className="primary-button" disabled={!normalizePrivateImportRequestUrl(productLink) || !privateUse || importing || saving || loading || !wardrobeReady || (!!draft.sourceUrl && draft.sourceUrl !== manualProductSource)} onClick={() => void handleImport()}>
+                <button type="button" className="primary-button" disabled={!requestProductSource || !privateUse || importing || saving || loading || !wardrobeReady || differentProductSource} onClick={() => void handleImport()}>
                   {t(importing ? 'Importing product…' : 'Import product')}
                 </button>
-                <button type="button" className="wardrobe-import-secondary" disabled={!manualProductSource || importing || saving || loading || !wardrobeReady || (!!draft.sourceUrl && draft.sourceUrl !== manualProductSource)} onClick={keepProductLink}>
+                <button type="button" className="wardrobe-import-secondary" disabled={!manualProductSource || importing || saving || loading || !wardrobeReady || differentProductSource} onClick={keepProductLink}>
                   {t("Use details from link only")}
                 </button>
                 <p className="wardrobe-field-hint">{t("Paste a product link. Where automatic access is allowed, import its details and photo. Otherwise Swatchwell can suggest details from the link itself, without contacting the shop.")}</p>
@@ -669,6 +668,7 @@ export default function Wardrobe() {
                   <p className="wardrobe-field-hint">{t('Import availability varies by shop and product. You can always keep the link and add the item manually.')}</p>
                   <div className="wardrobe-retailer-list">{IMPORT_RETAILER_NAMES.join(' · ')}</div>
                 </details>
+                {linkValidation && <p className="wardrobe-field-hint" role="status">{linkValidation}</p>}
                 {importNotice && <p className="wardrobe-field-hint" role="status" aria-live="polite">{importNotice}</p>}
               </div>
             )}

@@ -44,3 +44,16 @@ export function normalizePrivateImportRequestUrl(value: unknown): string | null 
     return url.href;
   }catch{return null;}
 }
+
+// A canonical www/non-www or trailing-slash redirect must not make a retry
+// look like a different garment. Exact product selectors still matter.
+export function sameProductSourceUrl(a:unknown,b:unknown):boolean {
+  const x=normalizeProductSourceUrl(a),y=normalizeProductSourceUrl(b);
+  if(!x||!y)return false;
+  const left=new URL(x),right=new URL(y);
+  const canonical=(url:URL)=>{
+    const query=new URLSearchParams(url.search);query.sort();
+    return url.hostname.replace(/^www\./,"")+url.pathname.replace(/\/$/,"")+"?"+query.toString();
+  };
+  return canonical(left)===canonical(right);
+}

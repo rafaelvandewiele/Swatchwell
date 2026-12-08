@@ -12,10 +12,38 @@ export async function importWardrobeProduct(url: string): Promise<Omit<ImportedP
   if (data.image && ['image/jpeg', 'image/png', 'image/webp'].includes(data.image.contentType) && typeof data.image.base64 === 'string' && data.image.base64.length <= 2_700_000) {
     try {
       const bytes = Uint8Array.from(atob(data.image.base64), (char) => char.charCodeAt(0))
-      if (bytes.length <= 2_000_000) image = new File([bytes], 'imported-product.' + (data.image.contentType === 'image/jpeg' ? 'jpg' : data.image.contentType.split('/')[1]), { type: data.image.contentType })
+      if (bytes.length <= 2_000_000) {
+        const candidate = new File([bytes], 'imported-product.' + (data.image.contentType === 'image/jpeg' ? 'jpg' : data.image.contentType.split('/')[1]), { type: data.image.contentType })
+        // Structural checks on the server do not guarantee that the browser
+        // can decode the full raster. Validate locally without reading pixels.
+        const dimensions=await decodeImportedPhoto(candidate)
+        if(dimensions&&Math.min(dimensions.width,dimensions.height)>=600&&Math.max(dimensions.width,dimensions.height)>=1000){
+          image=candidate
+          return {...data,image,photoDimensions:dimensions,photoStatus:"imported"}
+        }
+      }
     } catch { /* The other details can still be imported. */ }
   }
-  return { ...data, image }
+  return { ...data, image, ...(data.image?{photoStatus:"quality_rejected" as const,photoDimensions:undefined}:{}) }
+}
+
+async function decodeImportedPhoto(file:File):Promise<{width:number;height:number}|null>{
+  // HTMLImageElement works even when createImageBitmap is unavailable.
+  const url=URL.createObjectURL(file)
+  const preview=new Image()
+  let timeout:ReturnType<typeof setTimeout>|undefined
+  try{
+    return await new Promise(resolve=>{
+      preview.onload=()=>resolve({width:preview.naturalWidth,height:preview.naturalHeight})
+      preview.onerror=()=>resolve(null)
+      timeout=setTimeout(()=>resolve(null),5000)
+      preview.src=url
+    })
+  }finally{
+    if(timeout!==undefined)clearTimeout(timeout)
+    preview.onload=null;preview.onerror=null;preview.src=""
+    URL.revokeObjectURL(url)
+  }
 }
 
 // Local colour fallback: not garment segmentation. Always review the estimate.
