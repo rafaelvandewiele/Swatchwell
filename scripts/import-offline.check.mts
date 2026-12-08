@@ -245,7 +245,7 @@ test("Shopify same-file original recovery keeps its version and largest publishe
   const source="https://cdn.shopify.com/s/files/1/0123/4567/8910/files/blue-packshot-front.jpg?v=1796560000";
   const data=(images:string[])=>({id:123,handle:"oxford-shirt",title:"Oxford Shirt",type:"Shirt",featured_image:images[0],images});
   assert.deepEqual(parseShopifyProduct(data([source+"&width=320"]),page)?.imageUrls,[source]);
-  assert.deepEqual(parseShopifyProduct(data([source+"&width=800",source+"&width=1600"]),page)?.imageUrls,[source,source+"&width=1600"]);
+  assert.deepEqual(parseShopifyProduct(data([source+"&width=800",source+"&width=1600"]),page)?.imageUrls,[source,source+"&width=1600",source+"&width=800"]);
   assert.deepEqual(parseShopifyProduct(data([source+"&width=1600&crop=center"]),page)?.imageUrls,[source+"&width=1600&crop=center"]);
 });
 

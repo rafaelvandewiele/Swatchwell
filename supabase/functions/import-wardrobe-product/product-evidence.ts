@@ -4,10 +4,49 @@ export type ProductLinkRelation = "exact" | "path" | "unrelated" | "unknown";
 export const isProductVariantParameter = (key: string) =>
   /^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key);
 
+// Narrowly scoped, observed retailer product URLs. Ignore only navigation
+// context, never a parameter that can select another article/colour.
+function queryKeys(url:URL):string[]{
+  const keys:string[]=[];url.searchParams.forEach((_value,key)=>keys.push(key));return keys;
+}
+export function jbcProductCode(url:URL):{article:string;number:string;colour:string}|null{
+  if(!["www.jbc.be","jbc.be"].includes(url.hostname))return null;
+  const match=url.pathname.match(/\/(\d{6})([a-z]{3})\.html$/i);
+  return match?{article:(match[1]+match[2]).toUpperCase(),number:match[1],colour:match[2].toUpperCase()}:null;
+}
+function redundantJbcColour(url:URL,key:string):boolean{
+  const code=jbcProductCode(url);
+  return !!code&&new RegExp("^dwvar_"+code.number+"(?:[a-z]{3})?_(?:color|colour)$","i").test(key)&&
+    (key.toLowerCase()===("dwvar_"+code.number+"_color").toLowerCase()||
+     key.toLowerCase()===("dwvar_"+code.article+"_color").toLowerCase()||
+     key.toLowerCase()===("dwvar_"+code.number+"_colour").toLowerCase()||
+     key.toLowerCase()===("dwvar_"+code.article+"_colour").toLowerCase())&&
+    url.searchParams.getAll(key).length===1&&url.searchParams.get(key)?.toUpperCase()===code.colour;
+}
+export function jbcSelectedArticle(url:URL):string|null{
+  const code=jbcProductCode(url);
+  const variants=queryKeys(url).filter(key=>/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key));
+  return code&&variants.length<=1&&variants.every(key=>redundantJbcColour(url,key))?code.article:null;
+}
+function navigationParameter(url:URL,key:string):boolean{
+  const values=url.searchParams.getAll(key);
+  if(values.length!==1)return false;
+  if(jbcProductCode(url)&&key.toLowerCase()==="cgid")return /^\d{1,12}$/.test(values[0]);
+  return ["asos.com","www.asos.com"].includes(url.hostname)&&/\/prd\/\d{6,12}\/?$/i.test(url.pathname)&&
+    /^(?:ctaref|featureref1)$/i.test(key)&&/^[a-z0-9._ -]{1,100}$/i.test(values[0]);
+}
+function redundantProductParameter(url:URL,key:string):boolean{
+  return !!jbcSelectedArticle(url)&&redundantJbcColour(url,key);
+}
+
+export function hasMeaningfulProductVariant(url:URL):boolean{
+  return queryKeys(url).some(key=>isProductVariantParameter(key)&&!redundantProductParameter(url,key));
+}
+
 function relevantQuery(url: URL, ignoreParameter: (key: string) => boolean): string {
   const params = new URLSearchParams(url.search);
   for (const key of [...params.keys()]) {
-    if (/^(?:utm_[a-z0-9_]+|gclid|fbclid|msclkid|ttclid|dclid|igshid|srsltid|gbraid|gad_source|gad_campaignid)$/i.test(key) || ignoreParameter(key)) params.delete(key);
+    if (/^(?:utm_[a-z0-9_]+|gclid|fbclid|msclkid|ttclid|dclid|igshid|srsltid|gbraid|gad_source|gad_campaignid)$/i.test(key) || ignoreParameter(key) || navigationParameter(url,key) || redundantProductParameter(url,key)) params.delete(key);
   }
   params.sort();
   return params.toString();
@@ -113,7 +152,7 @@ export function normalizePrivateImportRequestUrl(value: unknown): string | null 
     const keys=[...url.searchParams.keys()];
     const selectors=new Set<string>();
     for(const key of keys){
-      if(/^(?:utm_[a-z0-9_]+|gclid|fbclid|msclkid|ttclid|dclid|igshid|srsltid|gbraid|gad_source|gad_campaignid)$/i.test(key)){
+      if(/^(?:utm_[a-z0-9_]+|gclid|fbclid|msclkid|ttclid|dclid|igshid|srsltid|gbraid|gad_source|gad_campaignid)$/i.test(key)||navigationParameter(url,key)){
         url.searchParams.delete(key);continue;
       }
       const normalizedKey=key.toLowerCase();

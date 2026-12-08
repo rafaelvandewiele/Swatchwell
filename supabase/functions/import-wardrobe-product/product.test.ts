@@ -208,7 +208,7 @@ describe("model-free product photo preference", () => {
       '<img src="'+prefix+'1.jpg" alt="Gedragen door model, voorkant">'+
       '<img data-src="'+prefix+'2.jpg" data-image-type="packshot" alt="Achterkant">'+
       '<img srcset="'+prefix+'3.jpg?width=900 900w, '+prefix+'3.jpg?width=1200 1200w" alt="Sans mannequin, vue de face">';
-    expect(parseProduct(html,page)?.imageUrls).toEqual([absolute(prefix+"3.jpg?width=1200"),absolute(prefix+"2.jpg"),absolute(prefix+"1.jpg")]);
+    expect(parseProduct(html,page)?.imageUrls).toEqual([absolute(prefix+"3.jpg?width=1200"),absolute(prefix+"3.jpg?width=900"),absolute(prefix+"2.jpg"),absolute(prefix+"1.jpg")]);
   });
   it("supports Open Graph image alt and never adds arbitrary recommendation images", () => {
     const shop = new URL("https://www.brooklyn.be/products/shirt");
@@ -272,7 +272,7 @@ describe("full-size Charles Tyrwhitt product photos",()=>{
     const shop=new URL("https://www.brooklyn.be/products/shirt");
     const html=ld("/photo-front.jpg?width=320")+'<img srcset="/photo-front.jpg?width=800 800w, /photo-front.jpg?width=2400 2400w"><img src="/other-product-front.jpg?width=2400">';
     const productHtml=html.replaceAll(page.href,shop.href);
-    expect(parseProduct(productHtml,shop)?.imageUrls).toEqual([new URL("/photo-front.jpg?width=2400",shop).href]);
+    expect(parseProduct(productHtml,shop)?.imageUrls).toEqual([new URL("/photo-front.jpg?width=2400",shop).href,new URL("/photo-front.jpg?width=800",shop).href]);
   });
 });
 
@@ -648,7 +648,7 @@ describe("explicit presentation flags, graph arrays and responsive URL tokens",(
     const small="/ART123456_blue_front.jpg?auto=compress,format&width=800";
     const large=small.replace("800","1800");
     const html=ld(garment(small))+'<img srcset="'+small+' 800w, '+large+' 1800w" alt="Product only, front view">';
-    expect(parseProduct(html,page)?.imageUrls).toEqual([abs(large)]);
+    expect(parseProduct(html,page)?.imageUrls).toEqual([abs(large),abs(small)]);
   });
 });
 

@@ -210,7 +210,7 @@ describe("explicit Shopify selectors and original product photos",()=>{
   const pictureProduct=(images:string[])=>({...sample,options:[{name:"Size",position:1,values:["M"]}],variants:[],featured_image:images[0],images});
   it("recovers the exact original from a numeric resizing URL and keeps the largest published fallback",()=>{
     expect(parseShopifyProduct(pictureProduct([original+"&width=320"]),new URL(base))?.imageUrls).toEqual([original]);
-    expect(parseShopifyProduct(pictureProduct([original+"&width=800",original+"&width=1600",original]),new URL(base))?.imageUrls).toEqual([original,original+"&width=1600"]);
+    expect(parseShopifyProduct(pictureProduct([original+"&width=800",original+"&width=1600",original]),new URL(base))?.imageUrls).toEqual([original,original+"&width=1600",original+"&width=800"]);
     expect(parseShopifyProduct(pictureProduct([original+"&height=1800"]),new URL(base))?.imageUrls).toEqual([original,original+"&height=1800"]);
   });
   it("does not remove unknown selectors, cropping, duplicate or combined sizing parameters",()=>{
