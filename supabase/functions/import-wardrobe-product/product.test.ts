@@ -208,7 +208,7 @@ describe("model-free product photo preference", () => {
       '<img src="'+prefix+'1.jpg" alt="Gedragen door model, voorkant">'+
       '<img data-src="'+prefix+'2.jpg" data-image-type="packshot" alt="Achterkant">'+
       '<img srcset="'+prefix+'3.jpg?width=900 900w, '+prefix+'3.jpg?width=1200 1200w" alt="Sans mannequin, vue de face">';
-    expect(parseProduct(html,page)?.imageUrls).toEqual([absolute(prefix+"3.jpg?width=1200"),absolute(prefix+"3.jpg?width=900"),absolute(prefix+"2.jpg"),absolute(prefix+"1.jpg")]);
+    expect(parseProduct(html,page)?.imageUrls).toEqual([absolute(prefix+"3.jpg?width=1200"),absolute(prefix+"2.jpg"),absolute(prefix+"1.jpg")]);
   });
   it("supports Open Graph image alt and never adds arbitrary recommendation images", () => {
     const shop = new URL("https://www.brooklyn.be/products/shirt");
