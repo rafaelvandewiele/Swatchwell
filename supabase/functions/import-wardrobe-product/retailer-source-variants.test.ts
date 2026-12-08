@@ -304,3 +304,47 @@ describe("GANT published PhotoStudio views and BOSS affiliate product URLs",()=>
     expect(parseProduct(html.replace(boss,boss.replace("_237","_238"))+'<meta property="og:type" content="product">',new URL(boss))).toBeNull();
   });
 });
+
+describe("Zara exact version links and audited Massimo gallery",()=>{
+ const zara="https://www.zara.com/be/nl/relaxed-fit-overhemd-met-zakken-p04391804.html";
+ const chosen=zara+"?v1=561615146";
+ const photo="https://static.zara.net/assets/public/cbb4/5ae4/b65f48808f9c/4c7ee0eb828e/04391804250-p/04391804250-p.jpg?f=auto&ts=1790241740374&w=1200";
+ const m="https://www.massimodutti.com/be/overhemd-regular-fit-popeline-100-katoen-l01906256?pelement=67504306";
+ const model="https://static.massimodutti.net/assets/public/4bf9/6a22/07454930addf/533c017593fc/01906256250-o6/01906256250-o6.jpg?f=auto&ts=1793190620954&w=4000";
+ const flat="https://static.massimodutti.net/assets/public/d7d5/18d0/c8f944eebc17/690e5e732452/01906256250-o1/01906256250-o1.jpg?f=auto&ts=1793015182507&w=4000";
+ it("retains the actual Zara v1 selector on supported product paths in both clients and server",()=>{
+  for(const [raw,want] of [[chosen,chosen],[chosen+"&utm_source=test",chosen],[chosen+"&v1=561615147",null],[zara+"?v1=secret",null],["https://www.zara.com/be/nl/contact?v1=561615146",null],["https://example.com/be/nl/shirt-p04391804.html?v1=561615146",null]] as const){
+    expect(clientNormalize(raw)).toBe(want);expect(serverNormalize(raw)).toBe(want);
+  }
+  expect(sameProductSourceUrl(chosen,zara)).toBe(false);
+  expect(sameProductSourceUrl(chosen,chosen.replace("561615146","561615147"))).toBe(false);
+  const old="https://www.zara.com/be/nl/overhemd-regular-fit-p04493144.html";
+  const canonical="https://www.zara.com/be/nl/regular-fit-overhemd-p04493144.html";
+  expect(productLinkRelation([canonical],new URL(old))).toBe("exact");
+  expect(sameProductSourceUrl(old,canonical)).toBe(true);
+  for(const other of [canonical.replace("04493144","04493145"),canonical.replace("/be/nl/","/nl/nl/"),canonical+"?v1=561615146"]){
+   expect(productLinkRelation([other],new URL(old))).not.toBe("exact");
+   expect(sameProductSourceUrl(old,other)).toBe(false);
+  }
+ });
+ it("requires exact Zara variant evidence and excludes default OG photographs",async()=>{
+  const selected={"@type":"Product",url:chosen,name:"Relaxed fit overhemd",brand:"Zara",color:"White",image:photo};
+  const defaultPhoto=photo.replace("04391804250","04391804800").replace("04391804250","04391804800");
+  const html=jsonld(selected)+'<meta property="og:url" content="'+zara+'"><meta property="og:image" content="'+defaultPhoto+'">';
+  expect(parseProduct(html,new URL(chosen))?.imageUrls).toEqual([photo]);
+  expect(parseProduct(jsonld({...selected,url:zara}),new URL(chosen))).toBeNull();
+  expect(parseProduct(jsonld({...selected,url:undefined}),new URL(chosen))).toBeNull();
+  expect(parseProduct(jsonld({...selected,url:chosen.replace("561615146","561615147")}),new URL(chosen))).toBeNull();
+  const get=vi.fn<typeof fetch>().mockResolvedValueOnce(markup(html)).mockResolvedValueOnce(image());
+  expect(await fetchRetailerProduct(retailerUrl(chosen)!,get,userDirectedRetailerAccess)).toMatchObject({name:"Relaxed fit overhemd",sourceUrl:chosen,photoStatus:"imported"});
+  expect(get.mock.calls.map(call=>String(call[0]))).toEqual([chosen,photo]);
+ });
+ it("prefers the audited Massimo standalone front only for the exact proven variant",()=>{
+   const html=jsonld({"@type":"Product",name:"Overhemd regular fit popeline",url:m,brand:"Massimo Dutti",color:"White",image:model})+
+     '<img src="'+flat+'"><img src="'+flat.replaceAll("01906256250","01906256800")+'"><img src="'+flat+'">';
+   const parsed=parseProduct(html,new URL(m));
+   expect(parsed?.imageUrls?.[0]).toBe(flat);
+   expect(parsed?.imageUrls).toEqual([flat,model]);
+   expect(parseProduct(html,new URL(m.replace("67504306","67504307")))?.imageUrls??[]).not.toContain(flat);
+ });
+});
