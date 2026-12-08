@@ -5,6 +5,7 @@ import { useI18n, type Language } from "../../lib/i18n";
 import { ROUTES, authHref, type PublicPage } from "../../lib/routes";
 import { PREMIUM_FEATURES, type PremiumFeature } from "../premium/premium-access";
 import { marketingText, type MarketingKey } from "./marketing-copy";
+import { LegalLinks } from "../legal/LegalPage";
 import "./MarketingSite.css";
 
 const nav = [
@@ -35,8 +36,8 @@ export function BrandLink(){
   return <a className="site-brand" href="/" aria-label="Swatchwell"><img src="/logo.png" alt="Swatchwell" width="190" /></a>;
 }
 export function SiteFooter(){
-  const {t}=useI18n(),m=useMarketingText();
-  return <footer className="site-footer site-container"><div><BrandLink/><p>{m("promise")}</p></div><nav aria-label={m("menu")}>{nav.slice(1).map(([page,key])=><a href={ROUTES[page]} key={page}>{m(key)}</a>)}</nav><nav aria-label={m("legal")}><a href="/privacy">{t("Privacy policy")}</a><a href="/terms">{t("Terms and conditions")}</a><a href="/cookies">{t("Cookie policy")}</a></nav><small>© {new Date().getFullYear()} Swatchwell</small></footer>;
+  const m=useMarketingText();
+  return <footer className="site-footer site-container"><div><BrandLink/><p>{m("promise")}</p></div><nav aria-label={m("menu")}>{nav.slice(1).map(([page,key])=><a href={ROUTES[page]} key={page}>{m(key)}</a>)}</nav><nav aria-label={m("legal")}><LegalLinks/></nav><small>© {new Date().getFullYear()} Swatchwell</small></footer>;
 }
 function LanguageSelect({onChange}:{onChange:(language:Language)=>void}){
   const {language,t}=useI18n();
@@ -117,8 +118,8 @@ function Pricing({signedIn}:{signedIn:boolean}){
   </div><div className="site-team-note"><h3>{m("teams")}</h3><p>{m("teamsBody")}</p></div></section><section className="site-container site-section"><h2 className="site-section-title">{m("comparison")}</h2><div className="site-comparison"><table><thead><tr><th scope="col">{m("product")}</th><th scope="col">{m("freePlan")}</th><th scope="col">Premium</th></tr></thead><tbody>{[...freeFeatures,...paidFeatures].map((feature,index)=><tr key={feature.page}><th scope="row">{t(feature.page)}</th><td>{index<freeFeatures.length?m("includedLabel"):m("notIncluded")}</td><td>{m("includedLabel")}</td></tr>)}</tbody></table></div></section></>;
 }
 function Resources({signedIn}:{signedIn:boolean}){
-  const {t}=useI18n(),m=useMarketingText();
-  return <><Intro kicker="resources" title="resourcesTitle" body="resourcesBody"/><section className="site-container site-section site-faq">{([["q1","a1"],["q2","a2"],["q3","a3"],["q4","a4"]] as const).map(([q,a])=><details key={q}><summary>{m(q)}</summary><p>{m(a)}</p></details>)}<div className="site-team-note"><h3>{m("legal")}</h3><div className="site-legal-links"><a href="/privacy">{t("Privacy policy")}</a><a href="/terms">{t("Terms and conditions")}</a><a href="/cookies">{t("Cookie policy")}</a></div></div></section><EndCta signedIn={signedIn}/></>;
+  const m=useMarketingText();
+  return <><Intro kicker="resources" title="resourcesTitle" body="resourcesBody"/><section className="site-container site-section site-faq">{([["q1","a1"],["q2","a2"],["q3","a3"],["q4","a4"]] as const).map(([q,a])=><details key={q}><summary>{m(q)}</summary><p>{m(a)}</p></details>)}<div className="site-team-note"><h3>{m("legal")}</h3><div className="site-legal-links"><LegalLinks/></div></div></section><EndCta signedIn={signedIn}/></>;
 }
 export default function MarketingSite({page,signedIn,onLanguage,children}:{page:PublicPage;signedIn:boolean;onLanguage:(language:Language)=>void;children?:ReactNode}){
   const m=useMarketingText();

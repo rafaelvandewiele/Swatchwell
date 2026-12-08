@@ -23,6 +23,12 @@ Last updated: 2026-12-08. This is a working tracker reconstructed from the open 
 - #32: operator requested full product details and photo import rather than a facts-only pilot. PR #92 replaces the temporary Dstrezzed scope with the established retailer/CDN allowlist and explicit user-directed handler. Keep authentication, private-use confirmation, existing per-user/global quotas, exact product/variant checks, HTTP/rights stop signals and full-size photo validation. Make full import the primary action on both clients; keep local suggestions as fallback. Verify the exact tested tree and Edge deployment; actual retailer availability remains variable.
 - The previous automatic photo pause below is historical. Do not enable live gallery QA, bulk collection or other unrelated workflows.
 
+## Legal text revision (8 December)
+
+- Six individual legal pages with 46 sections, translated in EN/NL/FR/DE, are prepared against the current code and verified Belgian/EU sources. The supplied operator name and establishment/contact address are kept outside the public Git repository in an untracked configuration; do not ask for them again. Empty enterprise and VAT fields are intentionally not displayed. This is not a claimed exemption.
+- Legal content, shared operator configuration, public routes, footer links, accessible navigation and draft noindex/no-store headers are isolated from #44's homepage redesign and #45's disabled withdrawal workflow. The policies describe actual independent-seller import, the primary Supabase European region, subscription cancellation and statutory withdrawal/refund rights. No legal identity, contact number, tax status, provider-retention promise or live withdrawal URL is invented.
+- Keep the branch review-only until operator identification, registration, tax/contact details, actual data transfer and retention settings, online withdrawal, durable contract confirmation and coordinated billing checks are complete. Do not equate drafting the policies with an approved commercial launch.
+
 ## Live launch readiness check (8 December)
 
 - The exact live Stripe subscription/customer/price, period, cancellation status and Supabase Premium projection agree for the single existing paid subscription (EUR 2.99/month). No duplicate active subscription was observed. Default live billing portal permits at-period-end cancellation, payment method updates and invoice history; the intended Stripe webhook is enabled with the seven expected event types. These are read-only checks, not a new successful Checkout or cancellation test.
