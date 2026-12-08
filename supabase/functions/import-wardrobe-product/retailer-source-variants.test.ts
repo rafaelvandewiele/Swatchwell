@@ -90,3 +90,42 @@ describe("observed retailer-specific link and image routes",()=>{
     expect(denied).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("SELECTED and legacy Bestseller product routes",()=>{
+  const selected="https://www.selected.com/nl-be/p/katoenen-overhemd/16101696_ChocolateChip_1310601";
+  const first="https://checkout.selected.com/dw/image/v2/BDTC_PRD/on/demandware.static/-/Sites-pim-catalog/default/dw42e93f21/pim-static/SL/16101696/16101696_ChocolateChip_1310601_003.jpg?sm=fit&strip=false&sw=1730";
+  const second="https://checkout.selected.com/dw/image/v2/BDTC_PRD/on/demandware.static/-/Sites-pim-catalog/default/dwb0b60872/pim-static/SL/16101696/16101696_ChocolateChip_1310601_001.jpg?sm=fit&strip=false&sw=1730";
+  it("uses only the published colour-specific SELECTED checkout image route",async()=>{
+    const page=new URL(selected);
+    const html=jsonld({"@type":"Product",name:"Katoenen overhemd",url:selected,color:"Chocolate Chip",image:first})+
+      '<img src="'+second+'" alt="Product only front view"><img src="'+first+'" alt="On model">'+
+      '<img src="'+first.replace("ChocolateChip","Black")+'"><img src="'+first.replaceAll("16101696","16101697")+'">'+
+      '<img src="'+first+'&crop=bad"><img src="https://checkout.selected.com/account">';
+    const parsed=parseProduct(html,page);
+    expect(parsed?.imageUrls).toEqual([second,first]);
+    expect(retailerUrl(first,"selected")).toBeNull();
+    expect(retailerUrl(first,"selected",true)?.retailer).toBe("selected");
+    expect(retailerUrl(first,"vila",true)).toBeNull();
+    for(const bad of ["https://checkout.selected.com/account",first+"&crop=bad",first+"&sw=1000",first.replace("/SL/","/XX/"),first.replace("/16101696/","/16101697/")])
+      expect(retailerUrl(bad,"selected",true)).toBeNull();
+    expect(isProductPhotoResponse(new URL(first.replace("sw=1730","sw=1400")),page,new URL(first))).toBe(true);
+    expect(isProductPhotoResponse(new URL(first.replace("ChocolateChip","Black")),page,new URL(first))).toBe(false);
+    expect(isProductPhotoResponse(new URL(second),page,new URL(first))).toBe(false);
+    expect(parseProduct(html,new URL(selected+"?color=black"))?.imageUrls??[]).toEqual([]);
+    const get=vi.fn<typeof fetch>().mockResolvedValueOnce(markup(html)).mockResolvedValueOnce(image());
+    expect(await fetchRetailerProduct(retailerUrl(selected)!,get,userDirectedRetailerAccess)).toMatchObject({photoStatus:"imported",category:"Shirts"});
+    expect(get.mock.calls.map(call=>String(call[0]))).toEqual([selected,second]);
+  });
+  it.each([
+    selected,
+    "https://www.vila.com/nl-be/visofie-lange-mouwen-overhemd-14121998_CoffeeBean_1339664.html",
+    "https://www.pieces.com/nl-be/pceverett-loose-overhemd-17167784_CoffeeQuartz_1333214.html",
+    "https://www.pieces.com/nl-be/pcmelia-overhemd-met-korte-mouwen-17162286_BrightWhite.html",
+    "https://www.pieces.com/nl-be/pcluna-gesmokte-taille-overhemd-5716000770519.html"
+  ])("recognises observed exact canonical PDP %s, not a wrong canonical URL",(url)=>{
+    const image=url===selected?first:"https://images.bestseller.com/fixture-shirt.jpg";
+    const html='<meta property="og:url" content="'+url+'"><meta property="og:title" content="Blue shirt"><meta property="og:image" content="'+image+'">';
+    expect(parseProduct(html,new URL(url))?.imageUrls).toEqual([image]);
+    expect(parseProduct(html.replace(url,new URL(url).origin+"/wrong"),new URL(url))).toBeNull();
+  });
+});
