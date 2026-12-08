@@ -55,6 +55,18 @@ function bossProductPath(url:URL):boolean{
   return ["hugoboss.com","www.hugoboss.com"].includes(url.hostname)&&/^\/[a-z]{2}(?:\/[a-z]{2})?\/[a-z0-9-]{1,200}\/hbeu\d{8}_\d{3}\.html$/i.test(url.pathname);
 }
 
+// Zara publishes numeric v1 product selectors. Preserve the selector;
+// it is not marketing data. Same-locale slug redirects may retain the
+// exact eight-digit article identifier, but not a different v1 or locale.
+function zaraArticlePath(url:URL):string|null{
+  if(!["www.zara.com","zara.com"].includes(url.hostname))return null;
+  const match=url.pathname.match(/^\/([a-z]{2}\/[a-z]{2})\/[a-z0-9][a-z0-9-]{0,220}-p(\d{8})\.html$/i);
+  return match?"/"+match[1].toLowerCase()+"/p"+match[2]+".html":null;
+}
+function zaraVariantParameter(url:URL,key:string):boolean{
+  return !!zaraArticlePath(url)&&key==="v1"&&url.searchParams.getAll(key).length===1&&/^[1-9]\d{5,11}$/.test(url.searchParams.get(key)??"");
+}
+
 function navigationParameter(url:URL,key:string):boolean{
   const values=url.searchParams.getAll(key);
   if(values.length!==1)return false;
@@ -82,7 +94,7 @@ export function normalizeProductSourceUrl(value: unknown): string | null {
     const keys: string[] = [];
     source.searchParams.forEach((_value,key) => keys.push(key));
     for (const key of keys) {
-      if (!/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)) source.searchParams.delete(key);
+      if (!/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)&&!zaraVariantParameter(source,key)) source.searchParams.delete(key);
     }
     source.hash = "";
     return source.href;
@@ -110,7 +122,7 @@ export function normalizePrivateImportRequestUrl(value: unknown): string | null 
       const normalizedKey=key.toLowerCase();
       if(selectors.has(normalizedKey))return null;
       selectors.add(normalizedKey);
-      if(!/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)||
+      if((!/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)&&!zaraVariantParameter(url,key))||
          url.searchParams.getAll(key).length!==1||
          !/^[a-z0-9._ -]{1,100}$/i.test(url.searchParams.get(key)??""))return null;
     }
@@ -129,7 +141,7 @@ export function sameProductSourceUrl(a:unknown,b:unknown):boolean {
     const query=new URLSearchParams(url.search);
     for(const key of queryKeys(url))if(redundantProductParameter(url,key))query.delete(key);
     query.sort();
-    return url.hostname.replace(/^www\./,"")+(olympArticlePath(url)??url.pathname.replace(/\/$/,""))+"?"+query.toString();
+    return url.hostname.replace(/^www\./,"")+(olympArticlePath(url)??zaraArticlePath(url)??url.pathname.replace(/\/$/,""))+"?"+query.toString();
   };
   return canonical(left)===canonical(right);
 }

@@ -122,3 +122,7 @@ Recognise the observed State of Art Belgian Shopify product paths and the OLYMP 
 ### GANT / BOSS
 
 Prefer published GANT PhotoStudio flat-fv for the exact article and colour over model-fv. Do not equate different cache files on redirects or import detail images. BOSS product-page recognition accepts the observed hbeu article/colour URL with a scoped removal of the Tradedoubler tracking identifier. See the [retailer QA ledger](retailer-qa-ledger.md) for limitations.
+
+### Zara / Massimo Dutti
+
+Preserve Zara v1 on the observed product route, require exact selected-variant evidence and recognize same-locale same-article slug redirects. Massimo Dutti's visually observed white shirt has a scoped standalone-front preference only for its exact published variant. See retailer QA ledger. Actual authenticated production imports still require separate testing.
