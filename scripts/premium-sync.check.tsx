@@ -37,7 +37,7 @@ const ownedIds=new Set(wardrobe.map(g=>g.item.id));
 const shopping:ShoppingStorageEntry={id:"saved-shirt",updatedAt:stamp,item:{name:"Saved Oxford",category:"shirt",color:"#20334a",extraColors:[],pattern:"solid",brand:"",priceCents:null}};
 const travelEntry=(plan:TravelPlan,updatedAt=stamp)=>projectTravelStorageRow(readTravelStorageRow({id:plan.id,user_id:owner,plan,updated_at:updatedAt},owner),ownedIds);
 const makePlan=()=>createTravelPlan({destination:"Fixture city",startDate:"2026-12-10",endDate:"2026-12-11",tripType:"city",activities:["Sightseeing"],dressCode:"Casual",weather:""},wardrobe.map(g=>g.item));
-const profile:StyleProfile={...presetInput("smart","Work",true),id:"profile-a",user_id:owner,excluded_item_ids:["missing-shirt"]};
+const profile:StyleProfile={...presetInput("smart","Work",true),id:"profile-a",user_id:owner,revision:0,excluded_item_ids:["missing-shirt"]};
 let travel:WebTravelSnapshot,shop:WebShoppingSnapshot,profiles:WebProfilesSnapshot;
 let root:Root,dom:InstanceType<typeof JSDOM>,container:HTMLDivElement;
 function deferred<T>(){let resolve!:(value:T)=>void,reject!:(reason:unknown)=>void;const promise=new Promise<T>((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject};}
@@ -160,7 +160,7 @@ describe("web Premium cross-device state",()=>{
    await click(profileText("en","edit"));
    const field=()=>container.querySelector<HTMLInputElement>('.style-editor input')!;
    expect(field().value).toBe("Work");
-   const updated={...profile,name:"Changed on mobile"};
+   const updated={...profile,name:"Changed on mobile",revision:1};
    profiles={...profiles,profiles:[updated]};
    await click("Reload latest data");
    expect(field().value).toBe("Work");

@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {presetInput,type StyleProfile} from '@swatchwell/outfit-engine';
+import {presetInput,readVersionedStyleProfiles,requireStyleProfileRevision,validateVersionedStyleProfile,type StyleProfile} from '@swatchwell/outfit-engine';
 import {readNativeProfiles,sameNativeProfile,validateSavedNativeProfile} from './native-profile-model';
 
 const profile:StyleProfile={...presetInput('smart','Work',true),id:'work',user_id:'owner',
@@ -42,5 +42,18 @@ describe('native style profile snapshots',()=>{
     expect(copy.excluded_item_ids).toEqual(['visible-piece','removed-piece']);
     copy.excluded_item_ids.push('newly-excluded');
     expect(profile.excluded_item_ids).toEqual(['visible-piece','removed-piece']);
+  });
+  it('requires server revisions for mutation snapshots and rejects stale acknowledgements',()=>{
+    const versioned={...profile,revision:0};
+    expect(readVersionedStyleProfiles([versioned],1,'owner')).toEqual([versioned]);
+    expect(requireStyleProfileRevision(versioned)).toBe(0);
+    expect(()=>readVersionedStyleProfiles([profile],1,'owner')).toThrow('revision unavailable');
+    for(const revision of [-1,0.5,2147483648,'0',null])expect(()=>readVersionedStyleProfiles([{...profile,revision}],1,'owner')).toThrow();
+    expect(sameNativeProfile(versioned,{...versioned,revision:1})).toBe(false);
+    expect(sameNativeProfile(versioned,profile)).toBe(false);
+    expect(validateVersionedStyleProfile({...versioned,revision:1},'owner',profile,versioned).revision).toBe(1);
+    expect(validateVersionedStyleProfile({...versioned,id:'new'},'owner',profile,null).revision).toBe(0);
+    expect(()=>validateVersionedStyleProfile(versioned,'owner',profile,versioned)).toThrow('revision could not be confirmed');
+    expect(()=>validateVersionedStyleProfile({...versioned,revision:2},'owner',profile,versioned)).toThrow('revision could not be confirmed');
   });
 });

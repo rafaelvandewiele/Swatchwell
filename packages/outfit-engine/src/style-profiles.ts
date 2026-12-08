@@ -22,6 +22,8 @@ export interface ProfileInput {
 export interface StyleProfile extends ProfileInput {
   id: string;
   user_id: string;
+  /** Optional on read-only legacy selectors; required by mutation stores. */
+  revision?: number;
 }
 const FORMALITY: Record<Formality,Record<ClothingCategory,number>> = {
   relaxed:{shirt:-1,tshirt:2,polo:1,sweater:1,pants:0,jacket:0,shoes:0,accessory:0},
@@ -59,7 +61,8 @@ export function normalizeProfileInput(value:unknown):ProfileInput|null{
 export function normalizeProfileRow(value:unknown,accountId:string):StyleProfile|null{
   const x=record(value),input=normalizeProfileInput(x);
   if(!x||!input||!accountId||x.user_id!==accountId||typeof x.id!=="string"||!x.id.trim())return null;
-  return {id:x.id,user_id:accountId,...input};
+  if(x.revision!==undefined&&(typeof x.revision!=="number"||!Number.isSafeInteger(x.revision)||x.revision<0||x.revision>2147483647))return null;
+  return {id:x.id,user_id:accountId,...input,...(typeof x.revision==="number"?{revision:x.revision}:{})};
 }
 /** null follows the saved default; "" explicitly turns preferences off.
  * Missing/deleted selections never silently select a different profile. */

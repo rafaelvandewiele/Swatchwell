@@ -23,6 +23,8 @@ interface EditorProps {
   loading:boolean;
   error:boolean;
   reviewRequired:boolean;
+  defaultChanged:boolean;
+  onConfirmDefault:()=>void;
   onSave:(input:ProfileInput)=>void;
   onPatch:(value:Partial<ProfileInput>)=>void;
   onColourChange:(value:string)=>void;
@@ -45,7 +47,7 @@ function Toggle({label,checked,disabled,onChange,detail}:{label:string;checked:b
 /** Kept mounted while the saved list is reviewed, so an uncertain response
  * never silently discards a draft or automatically replays its mutation. */
 export default function NativeProfileEditor(props:EditorProps){
-  const {visible,initial,draft,colour,original,profiles,wardrobe,busy,loading,error,reviewRequired}=props;
+  const {visible,initial,draft,colour,original,profiles,wardrobe,busy,loading,error,reviewRequired,defaultChanged}=props;
   const [search,setSearch]=useState('');
   const [shown,setShown]=useState(30);
   const [discarding,setDiscarding]=useState(false);
@@ -58,7 +60,7 @@ export default function NativeProfileEditor(props:EditorProps){
   const colourFull=Boolean(pendingHex&&!draft.preferred_colours.includes(pendingHex)&&draft.preferred_colours.length>=PROFILE_COLOUR_LIMIT);
   const colourInvalid=Boolean(pending&&!pendingHex);
   const input=normalizeProfileInput(pendingHex&&!colourFull?{...draft,preferred_colours:[...new Set([...draft.preferred_colours,pendingHex])]}:draft);
-  const saveDisabled=editingDisabled||loading||error||changed||duplicate||!input||colourInvalid||colourFull;
+  const saveDisabled=editingDisabled||loading||error||changed||defaultChanged||duplicate||!input||colourInvalid||colourFull;
   const dirty=JSON.stringify(draft)!==JSON.stringify(initial)||Boolean(pending);
   const suggestions=useMemo(()=>[...new Set([...wardrobe.map(garment=>garment.item.color),...baseColours])].slice(0,12),[wardrobe]);
   const availableIds=useMemo(()=>new Set(wardrobe.map(garment=>garment.item.id)),[wardrobe]);
@@ -102,6 +104,11 @@ export default function NativeProfileEditor(props:EditorProps){
             {changed&&!loading&&!error&&<View style={shared.card}>
               <Text accessibilityRole="alert" style={styles.error}>{latest?'This profile changed while you were editing. Review the saved version before making further changes.':'This profile is no longer available. Review your saved profiles before continuing.'}</Text>
               {latest&&<NativeButton secondary label="Replace draft with saved version" disabled={busy} onPress={()=>props.onReplaceWithSaved(latest)}/>}
+              <NativeButton secondary label="Review saved profiles" disabled={busy} onPress={props.onReviewSaved}/>
+            </View>}
+            {defaultChanged&&!loading&&!error&&<View style={shared.card}>
+              <Text accessibilityRole="alert" style={styles.error}>Your saved default changed on another device. Review your profiles before choosing a new default.</Text>
+              <NativeButton secondary label="Confirm my default choice" disabled={busy||changed||reviewRequired} onPress={props.onConfirmDefault}/>
               <NativeButton secondary label="Review saved profiles" disabled={busy} onPress={props.onReviewSaved}/>
             </View>}
             <View style={shared.card}>

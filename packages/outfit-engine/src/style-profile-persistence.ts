@@ -14,10 +14,10 @@ export function sameStyleProfileInput(left:ProfileInput,right:ProfileInput):bool
   const expected=comparableInput(left);
   return expected!==null&&expected===comparableInput(right);
 }
-/** Detect changes observed by a refresh; this is not a database revision lock. */
+/** Include the server revision when present; read-only legacy selectors may omit it. */
 export function sameStyleProfile(left:StyleProfile|null|undefined,right:StyleProfile|null|undefined):boolean {
   if(!left||!right)return !left&&!right;
-  return left.id===right.id&&left.user_id===right.user_id&&sameStyleProfileInput(left,right);
+  return left.id===right.id&&left.user_id===right.user_id&&left.revision===right.revision&&sameStyleProfileInput(left,right);
 }
 
 export function readStyleProfiles(value:unknown,accountId:string):StyleProfile[] {
@@ -47,4 +47,20 @@ export function validateSavedStyleProfile(value:unknown,accountId:string,input:P
 export function readCompleteStyleProfiles(value:unknown,count:unknown,accountId:string):StyleProfile[]{
   if(!Array.isArray(value)||typeof count!=='number'||!Number.isSafeInteger(count)||count!==value.length)throw new Error('Your complete style profiles could not be loaded.');
   return readStyleProfiles(value,accountId);
+}
+
+export function requireStyleProfileRevision(profile:StyleProfile):number{
+  const revision=profile.revision;
+  if(typeof revision!=='number'||!Number.isSafeInteger(revision)||revision<0||revision>2147483647)throw new Error('Style profile revision unavailable. Reload before editing.');
+  return revision;
+}
+export function readVersionedStyleProfiles(value:unknown,count:unknown,accountId:string):StyleProfile[]{
+  const profiles=readCompleteStyleProfiles(value,count,accountId);
+  for(const profile of profiles)requireStyleProfileRevision(profile);
+  return profiles;
+}
+export function validateVersionedStyleProfile(value:unknown,accountId:string,input:ProfileInput,original:StyleProfile|null):StyleProfile{
+  const saved=validateSavedStyleProfile(value,accountId,input,original?.id??null);
+  if(requireStyleProfileRevision(saved)!==(original?requireStyleProfileRevision(original)+1:0))throw new Error('The saved style profile revision could not be confirmed.');
+  return saved;
 }
