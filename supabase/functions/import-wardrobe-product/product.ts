@@ -9,6 +9,7 @@ import { footLockerAsset, footLockerRenditionResolution } from "./footlocker-pho
 import { nameitLegacyProductPath, bershkaProductPath, marcopoloProductPath, onlyProductArticle, onlyCdnAsset, onlyPagePhotoAsset, onlyProvenPhotoKeys, lolaLizaProductPath, converseListingPath, converseProductSku, converseCatalogPath, conversePhotoSource, converseAuditedPhotoLabel, weFashionProductPath, hemaProductPath, zalandoMediaPath, zalandoPhotoAsset, zalandoPhotoHint, mangoProductArticle, arketProductPath, decathlonProductPath, mangoCdnAsset, mangoPagePhotoAsset, mangoPublishedPhotoLabel } from "./retailer-pdp-evidence.ts";
 import { zalandoCategoryHint } from "./zalando-category.ts";
 import { lacosteProductRoute, lacosteSelection } from "./lacoste-article.ts";
+import { aboutYouProductId, tommyProductSku, aboutYouPhotoAsset } from "./marketplace-product.ts";
 import { lacostePhotoAsset, lacostePagePhotoAsset, adidasProductArticle, adidasPhotoAsset, adidasPagePhotoAsset } from "./retailer-article-media.ts";
 
 // Amplience is a shared CDN: accept only the observed Carhartt WIP tenant,
@@ -76,6 +77,7 @@ function articleMediaAsset(url:URL,page:URL){
   return url.hostname==="image1.lacoste.com"?lacostePagePhotoAsset(url,page):adidasMediaPath(url)?adidasPagePhotoAsset(url,page):null;
 }
 function scopedRetailerImage(url:URL,retailer:string):boolean{
+  if(url.hostname==="cdn.aboutstatic.com")return retailer==="aboutyou"&&aboutYouPhotoAsset(url);
   if(url.hostname==="image1.lacoste.com")return retailer==="lacoste"&&!!lacostePhotoAsset(url);
   if(adidasMediaPath(url))return retailer==="adidas"&&!!adidasPhotoAsset(url);
   if(zalandoMediaPath(url))return retailer==="zalando"&&!!zalandoPhotoAsset(url);
@@ -322,6 +324,8 @@ function productDetailPath(page: URL): boolean {
   if (shop === "mango" && mangoProductArticle(page)) return true;
   if (shop === "arket" && arketProductPath(page)) return true;
   if (shop === "decathlon" && decathlonProductPath(page)) return true;
+  if (shop === "aboutyou" && aboutYouProductId(page)) return true;
+  if (shop === "tommy" && tommyProductSku(page)) return true;
   if (shop === "lacoste") return !!lacosteSelection(page);
   if (shop === "adidas") return !!adidasProductArticle(page);
   if (shop === "wefashion") return weFashionProductPath(page);
@@ -394,6 +398,7 @@ function candidateIdentity(value: string, page: URL): string | null {
     if (!retailer || !value || value.length > 2048) return null;
     const allowed = retailerUrl(new URL(value, page).href, retailer, true);
     if(!allowed)return null;
+    if(allowed.url.hostname==="cdn.aboutstatic.com"&&!aboutYouProductId(page))return null;
     if(articleMediaPath(allowed.url))return articleMediaAsset(allowed.url,page)?.key??null;
     if(retailer==="zalando"&&zalandoMediaPath(allowed.url))return zalandoPhotoAsset(allowed.url)?.key??null;
     if(allowed.url.hostname==="media.mango.com")return mangoPagePhotoAsset(allowed.url,page)?.key??null;
@@ -924,6 +929,9 @@ export function needsScotchPhotoGallery(imageUrls:readonly string[],page:URL):bo
 export function isProductPhotoResponse(url:URL,page:URL,requested:URL):boolean{
   if(explicitThumbnail(url))return false;
   const retailer=retailerUrl(page.href)?.retailer;
+  if(url.hostname==="cdn.aboutstatic.com"||requested.hostname==="cdn.aboutstatic.com"){
+    return retailer==="aboutyou"&&!!aboutYouProductId(page)&&aboutYouPhotoAsset(url)&&aboutYouPhotoAsset(requested)&&imageIdentity(url)===imageIdentity(requested);
+  }
   if(articleMediaPath(url)||articleMediaPath(requested)){
     const expected=articleMediaAsset(requested,page),actual=articleMediaAsset(url,page);
     return !!expected&&!!actual&&expected.key===actual.key&&actual.width>=MIN_PHOTO_SHORT_SIDE;
@@ -1026,6 +1034,7 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
       const url = new URL(value, page);
       const allowed = retailerUrl(url.href, retailer, true);
       if (!allowed) continue;
+      if(allowed.url.hostname==="cdn.aboutstatic.com"&&!aboutYouProductId(page))continue;
       const articleAsset=articleMediaAsset(allowed.url,page);
       if(articleMediaPath(allowed.url)&&!articleAsset)continue;
       const mangoAsset=allowed.url.hostname==="media.mango.com"?mangoPagePhotoAsset(allowed.url,page):null;
@@ -1447,7 +1456,8 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const zalando=shopId==="zalando";
   const lacoste=shopId==="lacoste"&&!!lacosteProductRoute(page);
   const adidas=shopId==="adidas"&&!!adidasProductArticle(page);
-  const exactArticle=zalando||lacoste||adidas;
+  const marketplace=shopId==="aboutyou"&&!!aboutYouProductId(page)||shopId==="tommy"&&!!tommyProductSku(page);
+  const exactArticle=zalando||lacoste||adidas||marketplace;
   if(zalando&&!zalandoArticleSku(page)||lacoste&&!lacosteSelection(page))return null;
   if(shopId==="converse"&&converseListingPath(page))return null;
   const ignoreParameter = (key: string) => shopId === "tyrwhitt" && /^(?:sourceCode|pf|dwvar_[a-z0-9]+_(?:collarSize|cuffType|sleeveLength|variation-fit))$/i.test(key);
@@ -1458,7 +1468,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const relation = (candidate: RecordValue) => {
     const links=[...list(candidate.url),...list(candidate.offers).flatMap(offer => list(record(offer)?.url))];
     if(zalando)return zalandoStructuredRelation(links,candidate.sku,page);
-    if(lacoste||adidas){
+    if(lacoste||adidas||marketplace){
       const relations=links.map(link=>productLinkRelation([link],page));
       return relations.includes("exact")&&!relations.some(r=>r==="path"||r==="unrelated")?"exact":"unrelated";
     }
@@ -1486,7 +1496,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   // Unscoped microdata can describe the retailer\'s default colour instead
   // of the exact selected variant. Require variant-bound structured or OG data.
   const trustMicro = !exactArticle&&!explicitRetailerVariant&&(candidates.length === 0 || !!product);
-  const observedNewPdp=lacoste||adidas||(shopId==="mango"&&!!mangoProductArticle(page))||(shopId==="arket"&&arketProductPath(page))||(shopId==="decathlon"&&decathlonProductPath(page));
+  const observedNewPdp=lacoste||adidas||marketplace||(shopId==="mango"&&!!mangoProductArticle(page))||(shopId==="arket"&&arketProductPath(page))||(shopId==="decathlon"&&decathlonProductPath(page));
   const strictCanonicalFallback=observedNewPdp||["olymp","eterna","seidensticker","gant","superdry","lesdeux","stateofart","puma","patagonia","footlocker","nike","gstar","boss","mayerline","xandres","lolaliza","converse","zalando"].includes(shopId??"")||
     (shopId==="wefashion"&&weFashionProductPath(page))||(shopId==="hema"&&hemaProductPath(page));
   const newlyRecognised=strictCanonicalFallback||["as","jbc","cks","veritas","ca","asadventure"].includes(shopId??"")||
@@ -1615,7 +1625,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
     (product?selection.relation==="exact":exactOgIdentity&&pathProduct)?
     galleryImageValues(html).filter(value=>{try{return !!articleMediaAsset(new URL(value,page),page);}catch{return false;}}):[];
   const extraImageValues=[...extraViews.map(imageValue),...auditedMassimoGallery,...mangoGallery];
-  // Opaque Zalando assets must be anchored in the selected product or exact OG metadata.
+  // Opaque marketplace assets must be anchored in the selected product or exact OG metadata.
   // Responsive renditions of an accepted file can be added below; arbitrary galleries cannot.
   const possibleImages = exactArticle ? (selection.ambiguous?[]:product?[...imageValues,...(!matchedVariant&&exactOgIdentity?images:[]),...articleGallery]:exactOgIdentity?[...images,...articleGallery]:[]) : selection.ambiguous||unresolvedPumaSwatch ? [] : zaraVersion||explicitPumaSwatch ? (product?imageValues:images) : matchedVariant ? [...imageValues,...extraImageValues] : unresolvedVariant ? gallery :
     [...imageValues, ...(skuFallback?.images ?? []), ...(asicsFallback?.images??[]), ...gallery, ...extraImageValues, ...exactGallery, ...(trustMicro ? microImages : []), ...images];

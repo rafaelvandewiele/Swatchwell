@@ -2025,7 +2025,14 @@
       "id": "aboutyou",
       "name": "ABOUT YOU",
       "reviewedOn": "2026-12-08",
-      "sample": null,
+      "sample": {
+        "url": "https://www.aboutyou.be/p/we-fashion/overhemd-31804808",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "WE Fashion Regular fit Overhemd in Donkerbruin",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Donkerbruin; product ID 31804808; published item nr. WEFeiu5001000006"
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -2073,7 +2080,14 @@
       "id": "tommy",
       "name": "Tommy Hilfiger",
       "reviewedOn": "2026-12-08",
-      "sample": null,
+      "sample": {
+        "url": "https://be.tommy.com/regular-fit-lichtgewicht-oxford-overhemd-mw0mw42287ybr",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Regular fit lichtgewicht Oxford overhemd",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Wit; full published article MW0MW42287YBR"
+      },
       "historical": [
         {
           "date": "2026-12-06",

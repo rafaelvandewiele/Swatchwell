@@ -71,7 +71,7 @@ export const retailers: Readonly<Record<string, Retailer>> = {
   hema: shop("HEMA", "hema.be hema.nl hema.com", "static.hema.com", true, false),
   next: shop("Next", "next.be nextdirect.com next.co.uk", "", false, false),
   marksandspencer: shop("Marks & Spencer", "marksandspencer.com", "assets.digitalcontent.marksandspencer.app", true, false),
-  aboutyou: shop("ABOUT YOU", "aboutyou.be aboutyou.nl aboutyou.de aboutyou.com", "", false, false),
+  aboutyou: shop("ABOUT YOU", "aboutyou.be aboutyou.nl aboutyou.de aboutyou.com", "cdn.aboutstatic.com", false, false),
   peekcloppenburg: shop("Peek & Cloppenburg", "peek-cloppenburg.be peek-cloppenburg.nl peek-cloppenburg.de", "", false, false),
   tommy: shop("Tommy Hilfiger", "tommy.com", "", false, false, ["be.tommy.com","nl.tommy.com","fr.tommy.com","de.tommy.com"]),
   calvinklein: shop("Calvin Klein", "calvinklein.be calvinklein.nl calvinklein.com", "", false, false),

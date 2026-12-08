@@ -20,7 +20,7 @@ for (const [id, shop] of Object.entries(retailers)) {
       assert.equal(retailerUrl('https://'+host+'.example.org/item'),null);
       assert.equal(retailerUrl('https://'+host+':444/item'),null);
     }
-    for (const host of shop.images) assert.equal(retailerUrl(host==="image1.lacoste.com"?"https://image1.lacoste.com/dw/image/v2/AAQM_PRD/on/demandware.static/Sites-BE-Site/Sites-master/nl_BE/dwc4521a78/L1212_59X_20.jpg?impolicy=pctp&imwidth=320":host==="media.mango.com"?"https://media.mango.com/is/image/punto/37017935-50-900?wid=2048":host==="images.only.com"?"https://images.only.com/15401078/5310018/002/only-onllaxyl-sstringdetailshirtwvnex-grijs.jpg?bg-color=%23f5f5f5&format=auto&key=productTile_mainImage-DESKTOP&metadata=c2p&quality=90&v=7e9b4073497c3d59a59d5c95a63422b8&width=700":host==="media.mayerline.be"?"https://media.mayerline.be/may/products/images/001736BLD_70_l.jpg":host==="assets.footlocker.com"?"https://assets.footlocker.com/is/image/FLDM/314206535404_01?bfc=on&fmt=webp-alpha&scl=1":host==="checkout.selected.com"?"https://checkout.selected.com/dw/image/v2/BDTC_PRD/on/demandware.static/-/Sites-pim-catalog/default/dw42e93f21/pim-static/SL/16101696/16101696_ChocolateChip_1310601_003.jpg?sm=fit&strip=false&sw=1730":host==="cdn.media.amplience.net"?"https://cdn.media.amplience.net/i/carhartt_wip/I034525_01_35-ST-01?%24ST%24=&fmt=auto&qlt=default&w=3840":host==="assets.digitalcontent.marksandspencer.app"?"https://assets.digitalcontent.marksandspencer.app/images/w_2560%2Cq_auto%2Cf_auto/SD_01_T38_5324_FS_X_EC_0/Embellished-Funnel-Neck-Knitted-Top":'https://'+host+'/image.jpg',id,true)?.retailer,id);
+    for (const host of shop.images) assert.equal(retailerUrl(host==="cdn.aboutstatic.com"?"https://cdn.aboutstatic.com/file/images/d8f05c32a98bbeac6593c3df5eacbcb1.jpg?brightness=0.96&height=480&quality=75&trim=1&width=360":host==="image1.lacoste.com"?"https://image1.lacoste.com/dw/image/v2/AAQM_PRD/on/demandware.static/Sites-BE-Site/Sites-master/nl_BE/dwc4521a78/L1212_59X_20.jpg?impolicy=pctp&imwidth=320":host==="media.mango.com"?"https://media.mango.com/is/image/punto/37017935-50-900?wid=2048":host==="images.only.com"?"https://images.only.com/15401078/5310018/002/only-onllaxyl-sstringdetailshirtwvnex-grijs.jpg?bg-color=%23f5f5f5&format=auto&key=productTile_mainImage-DESKTOP&metadata=c2p&quality=90&v=7e9b4073497c3d59a59d5c95a63422b8&width=700":host==="media.mayerline.be"?"https://media.mayerline.be/may/products/images/001736BLD_70_l.jpg":host==="assets.footlocker.com"?"https://assets.footlocker.com/is/image/FLDM/314206535404_01?bfc=on&fmt=webp-alpha&scl=1":host==="checkout.selected.com"?"https://checkout.selected.com/dw/image/v2/BDTC_PRD/on/demandware.static/-/Sites-pim-catalog/default/dw42e93f21/pim-static/SL/16101696/16101696_ChocolateChip_1310601_003.jpg?sm=fit&strip=false&sw=1730":host==="cdn.media.amplience.net"?"https://cdn.media.amplience.net/i/carhartt_wip/I034525_01_35-ST-01?%24ST%24=&fmt=auto&qlt=default&w=3840":host==="assets.digitalcontent.marksandspencer.app"?"https://assets.digitalcontent.marksandspencer.app/images/w_2560%2Cq_auto%2Cf_auto/SD_01_T38_5324_FS_X_EC_0/Embellished-Funnel-Neck-Knitted-Top":'https://'+host+'/image.jpg',id,true)?.retailer,id);
     const page = new URL('https://'+shop.pages[0]+(id==='zalando'?'/fixture-blue-shirt-qs122d0j2-k11.html':'/product'));
     const product = parseProduct(jsonld(garment(id==='zalando'?{url:page.href}:{})),page);
     assert.equal(product?.name,'Blue striped Oxford shirt');
@@ -588,4 +588,30 @@ test("adidas exact article accepts only published same-file larger gallery rendi
   assert.deepEqual(parseProduct(html,page)?.imageUrls,[]);
   assert.equal(isProductPhotoResponse(new URL(large),page,new URL(medium)),true);
   assert.equal(isProductPhotoResponse(new URL(other),page,new URL(large)),false);
+});
+
+test("ABOUT YOU: exact product anchors permit only published larger same-file renditions",()=>{
+  const page=new URL("https://www.aboutyou.be/p/we-fashion/overhemd-31804808");
+  const small="https://cdn.aboutstatic.com/file/images/d8f05c32a98bbeac6593c3df5eacbcb1.jpg?brightness=0.96&height=480&quality=75&trim=1&width=360";
+  const large=small.replace("height=480","height=1600").replace("width=360","width=1200");
+  const unrelated=large.replace("d8f05c32a98bbeac6593c3df5eacbcb1","570cf06ce6ee14a06368258170540e2a");
+  const other=page.href.replace("31804808","31804809");
+  const product=garment({url:page.href,image:small});
+  const gallery='<img src="'+large+'"><img src="'+unrelated+'" data-image-type="packshot">';
+  assert.deepEqual(parseProduct(jsonld(product)+gallery,page)?.imageUrls,[large]);
+  assert.deepEqual(parseProduct(jsonld(product),page)?.imageUrls,[]);
+  assert.equal(parseProduct(jsonld({...product,url:other})+gallery,page),null);
+  assert.equal(retailerUrl(large,"aboutyou"),null);
+  assert.equal(retailerUrl(large,"aboutyou",true)?.retailer,"aboutyou");
+  assert.equal(retailerUrl(large+"&width=1200","aboutyou",true),null);
+  assert.equal(isProductPhotoResponse( new URL(unrelated),page,new URL(large)),false);
+  assert.equal(isProductPhotoResponse( new URL(large.replace("brightness=0.96&","")),page,new URL(large)),false);
+});
+test("Tommy: exact canonical menswear article may provide title and product photo; another colour may not",()=>{
+  const page=new URL("https://be.tommy.com/regular-fit-lichtgewicht-oxford-overhemd-mw0mw42287ybr");
+  const photo="https://be.tommy.com/fixture/product-front.jpg";
+  const og='<meta property="og:url" content="'+page.href+'"><meta property="og:type" content="product"><meta property="og:title" content="Regular fit lichtgewicht Oxford overhemd"><meta property="og:image" content="'+photo+'">';
+  assert.equal(parseProduct(og,page)?.category,"Shirts");
+  assert.deepEqual(parseProduct(og,page)?.imageUrls,[photo]);
+  assert.equal(parseProduct(og.replace("42287ybr","422870gy"),page),null);
 });
