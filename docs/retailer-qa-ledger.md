@@ -156,6 +156,19 @@ JBC category-navigation `cgid` and ASOS `ctaref` / `featureref1` are ignored onl
 
 All three improvements are synthetic-tested candidates, not current live import passes.
 
+
+### Additional storefront evidence (8 December, after #112)
+
+- [State of Art Belgian shirt](https://www.stateofart.be/products/essentials-strijkvrij-overhemd-91200-1100?variant=58309116297603): accessible product page. Published same-host Shopify gallery URLs include `/cdn/shop/files/91200-1100.jpg?v=1782136869&width=3840`. The Belgian hostname was absent. The documented Shopify Product Ajax API is enabled for the observed product paths; real Ajax response and image bytes remain unverified. Explicit variant selection is tested synthetically.
+- [Les Deux](https://lesdeux.com/products/garment-dyed-shirt-black): accessible product page; observed gallery URL `https://cdn.shopify.com/s/files/1/2987/0758/files/23495091_1002735_100-Black_1437.webp?crop=center&height=515&v=1792571618&width=400`. Scope recovery to the same tenant, file, version and known centre-crop transform. Original binary availability and studio/model view are not verified; no numbered-view semantics assumed.
+- [OLYMP](https://www.olymp.com/be_nl/Comfort-Fit/Lichtblauw/p/11802410): accessible article page with article 11802410; the official collection also publishes a longer path ending in the identical article in the identical locale. Permit only that identity-preserving path equivalence.
+- [ETERNA](https://www.eterna.de/eterna-1863-luxury-shirt-modern-fit-hemd-weiss-einfarbig-8217x65920?number=8217.X659.20-39): observed article/colour plus collar size query. Only an exact redundant article/colour may be removed.
+- [Seidensticker](https://www.seidensticker.com/eu/en/regular-business-shirt-structure-white-21128-2650?emcs0=1&emcs1=Produktdetailseite&emcs2=60.134541&emcs3=60.527411&page=2&refUid=damen-bekleidung-strick): observed recommendation navigation keys on product URLs; no change to variant selectors.
+- [GANT](https://www.gant.be/nl-be/p/hemd-van-dobbyweefsel-met-krijtstrepen-eggshell/3263042-113) and [Superdry](https://www.superdry.be/be-nl/heren/hemden/katoenen-lumberjack-overhemd-met-lange-mouwen-277859.html): product paths linked from official collections; direct product pages unavailable in the research browser. No guessed CDN host.
+
+All changes require synthetic regression tests. None of these observations proves a successful authenticated production import. See [Shopify Product API](https://shopify.dev/docs/api/ajax/reference/product) and [image_url sizing](https://shopify.dev/docs/api/liquid/filters/image_url). Existing external-access restrictions remain in force.
+
+
 ## Follow-up GANT and BOSS product routes
 
 - [GANT white Oxford shirt](https://gant.com/p/classic-regular-oxford-shirt-white/3000200-110): public page and both explicitly published model-fv and flat-fv images were viewable during research. The latter is a standalone front view of the white shirt. The Salesforce PhotoStudio path contains the article and colour, and distinct cache hashes/timestamps. [Black Oxford shirt](https://gant.com/p/regular-fit-pinpoint-oxford-shirt-black/3000300-5) publishes a flat-fv link with colour 005 for article suffix 5, but that image was not retrievable by the research tool. Match only observed photo-route shapes and exact article/colour; numeric colour padding is preserved. Prefer the actual flat front URL already published by the retailer. No derived or invented image URL and no new CDN hostname. Browser display is not a production binary-resolution or signed-in import test.
