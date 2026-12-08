@@ -1,6 +1,6 @@
 
 import {describe,it,expect,vi} from "vitest";
-import {parseProduct,retailerUrl,isProductPhotoResponse} from "./product";
+import {parseProduct,retailerUrl,isProductPhotoResponse,shopifyProductEndpoint,parseShopifyProduct} from "./product";
 import {productLinkRelation,normalizePrivateImportRequestUrl as serverNormalize} from "./product-evidence";
 import {normalizePrivateImportRequestUrl as clientNormalize,sameProductSourceUrl} from "@swatchwell/shared";
 import {fetchRetailerProduct} from "./fetch-product";
@@ -127,6 +127,59 @@ describe("SELECTED and legacy Bestseller product routes",()=>{
     const html='<meta property="og:url" content="'+url+'"><meta property="og:title" content="Blue shirt"><meta property="og:image" content="'+image+'">';
     expect(parseProduct(html,new URL(url))?.imageUrls).toEqual([image]);
     expect(parseProduct(html.replace(url,new URL(url).origin+"/wrong"),new URL(url))).toBeNull();
+  });
+});
+
+describe("State of Art, OLYMP and Seidensticker observed product routes",()=>{
+  const state="https://www.stateofart.com/products/overhemd-met-ruitpatroon-26902-3614?variant=58354576720259";
+  const olymp="https://www.olymp.com/be_nl/OLYMP-Luxor/p/78860500",canonical="https://www.olymp.com/be_nl/p/78860500";
+  const seiden="https://www.seidensticker.com/eu/en/regular-business-shirt-structure-white-21272-2650",tracked=seiden+"?emcs0=4&emcs1=Produktdetailseite&emcs2=01.942590&emcs3=01.451350&page=18&refUid=category-herrenhemdenbusiness";
+  it("uses the Shopify product candidate only on the observed State of Art product route and keeps the selected variant",async()=>{
+    const page=new URL(state),endpoint=state.split("?")[0]+".js";
+    const original="https://www.stateofart.com/cdn/shop/files/26902-3614-front.jpg?v=1796560000";
+    const small=original+"&width=300",other=original.replace("3614","5611");
+    const product={id:123,handle:"overhemd-met-ruitpatroon-26902-3614",title:"Overhemd met ruitpatroon",vendor:"State of Art",type:"Shirt",
+      options:[{name:"Size",position:1,values:["S","M"]}],variants:[{id:58354576720259,options:["S"],featured_image:{src:small}},{id:58354576720260,options:["M"]}],featured_image:small,images:[small]};
+    expect(shopifyProductEndpoint(page,"stateofart")?.href).toBe(endpoint);
+    expect(shopifyProductEndpoint(new URL("https://www.stateofart.com/collections/overhemden"),"stateofart")).toBeNull();
+    expect(parseShopifyProduct(product,page)?.imageUrls?.[0]).toBe(original);
+    expect(parseShopifyProduct(product,new URL(state.replace("58354576720259","999")))?.imageUrls).toEqual([]);
+    expect(isProductPhotoResponse(new URL(other),page,new URL(original))).toBe(false);
+    const get=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(JSON.stringify(product),{headers:{"content-type":"application/json"}})).mockResolvedValueOnce(image());
+    expect(await fetchRetailerProduct(retailerUrl(state)!,get,userDirectedRetailerAccess)).toMatchObject({name:"Overhemd met ruitpatroon",brand:"State of Art",category:"Shirts",photoStatus:"imported"});
+    expect(get.mock.calls.map(call=>String(call[0]))).toEqual([endpoint,original]);
+    const denied=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null,{status:403}));
+    await expect(fetchRetailerProduct(retailerUrl(state)!,denied,userDirectedRetailerAccess)).rejects.toMatchObject({status:403});
+    expect(denied).toHaveBeenCalledTimes(1);
+  });
+  it("recognises the same OLYMP article across observed breadcrumb paths, never a different colour, locale or selector",async()=>{
+    expect(productLinkRelation([canonical],new URL(olymp))).toBe("exact");
+    expect(sameProductSourceUrl(olymp,canonical)).toBe(true);
+    for(const bad of [canonical.replace("78860500","78860501"),canonical.replace("be_nl","de_en"),canonical.replace("/p/","/account/p/"),canonical+"?color=blue"]){
+      expect(productLinkRelation([bad],new URL(olymp))).not.toBe("exact");
+      expect(sameProductSourceUrl(olymp,bad)).toBe(false);
+    }
+    const photo="https://www.olymp.com/media/fixture-white-front.jpg";
+    const html='<meta property="og:url" content="'+canonical+'"><meta property="og:title" content="White business shirt"><meta property="og:image" content="'+photo+'">';
+    expect(parseProduct(html,new URL(olymp))).toMatchObject({category:"Shirts",imageUrls:[photo]});
+    expect(parseProduct(html.replace(canonical,canonical.replace("78860500","78860501"))+'<meta property="og:type" content="product">',new URL(olymp))).toBeNull();
+    const get=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null,{status:301,headers:{location:canonical}})).mockResolvedValueOnce(markup(html)).mockResolvedValueOnce(image());
+    expect(await fetchRetailerProduct(retailerUrl(olymp)!,get,userDirectedRetailerAccess)).toMatchObject({sourceUrl:canonical,photoStatus:"imported"});
+    expect(get.mock.calls.map(call=>String(call[0]))).toEqual([olymp,canonical,photo]);
+  });
+  it("removes only observed Seidensticker recommendation navigation, not product or colour selectors",async()=>{
+    for(const [raw,want] of [[tracked,seiden],[tracked+"&color=white",seiden+"?color=white"],[tracked+"&color=blue",seiden+"?color=blue"],[tracked+"&token=secret",null],[tracked+"&page=2",null],[tracked.replace("emcs2=01.942590","emcs2=private-token"),null],["https://www.seidensticker.com/eu/en/men?refUid=category-herrenhemdenbusiness",null],["https://example.com/eu/en/regular-business-shirt-structure-white-21272-2650?refUid=category-herrenhemdenbusiness",null]] as const){
+      expect(serverNormalize(raw)).toBe(want);expect(clientNormalize(raw)).toBe(want);
+    }
+    expect(productLinkRelation([seiden],new URL(tracked))).toBe("exact");
+    expect(productLinkRelation([seiden],new URL(tracked+"&color=blue"))).toBe("path");
+    const photo="https://www.seidensticker.com/media/fixture-white-front.jpg";
+    const html='<meta property="og:url" content="'+seiden+'"><meta property="og:title" content="White business shirt"><meta property="og:image" content="'+photo+'">';
+    expect(parseProduct(html,new URL(seiden))).toMatchObject({category:"Shirts",imageUrls:[photo]});
+    expect(parseProduct(html.replace(seiden,seiden.replace("21272","21273")),new URL(seiden))).toBeNull();
+    const get=vi.fn<typeof fetch>().mockResolvedValueOnce(markup(html)).mockResolvedValueOnce(image());
+    expect(await fetchRetailerProduct(retailerUrl(serverNormalize(tracked)!)!,get,userDirectedRetailerAccess)).toMatchObject({photoStatus:"imported",sourceUrl:seiden});
+    expect(get.mock.calls.map(call=>String(call[0]))).toEqual([seiden,photo]);
   });
 });
 

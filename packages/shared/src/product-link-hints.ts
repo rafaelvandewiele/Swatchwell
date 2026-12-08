@@ -79,10 +79,13 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
   if(Object.prototype.hasOwnProperty.call(shopify,host)){
     slug=path.match(/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:collections\/[a-z0-9-]+\/)?products\/([a-z0-9-]{3,180})\/?$/i)?.[1];
     brand=shopify[host]||undefined;
+    if(host==="stateofart.com"||host==="stateofart.be")slug=slug?.replace(/-\d{5}-\d{4}$/i,"");
     if(host==="zeb.be")slug=slug?.replace(/-\d{7,10}(?:-[a-z0-9-]+)?$/i,"");
     if(host==="scotchandsoda.com")slug=slug?.replace(/-\d{6}-[a-z0-9]{2,6}(?=-|$)/i,"");
   }else if(["charlestyrwhitt.com","ctshirts.com"].includes(host)){
     slug=path.match(/\/([a-z0-9-]{3,180})\/[a-z]{3}\d{4}[a-z0-9]{3}\.html$/i)?.[1];brand="Charles Tyrwhitt";
+  }else if(host==="seidensticker.com"){
+    slug=path.match(/^\/[a-z]{2}\/[a-z]{2}\/([a-z0-9-]{3,180})-\d{3,8}-\d{3,6}\/?$/i)?.[1];brand="Seidensticker";
   }else if(host==="suitsupply.com"){
     slug=path.match(/\/([a-z0-9-]{3,180})\/[a-z]\d{3,8}[a-z0-9]*\.html$/i)?.[1];brand="Suitsupply";
   }else if(host==="massimodutti.com"){

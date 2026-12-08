@@ -1,6 +1,6 @@
 // Pure product parsing and URL policy. Never execute scripts from retailer pages.
 import { retailers as shops } from "./retailers.ts";
-import { isProductVariantParameter, productLinkRelation, selectStructuredProduct, jbcProductCode, jbcSelectedArticle, hasMeaningfulProductVariant, olympArticleIdentity, eternaArticle, seidenstickerProductPath } from "./product-evidence.ts";
+import { isProductVariantParameter, productLinkRelation, selectStructuredProduct, jbcProductCode, jbcSelectedArticle, hasMeaningfulProductVariant, olympArticlePath, eternaArticle, seidenstickerProductPath } from "./product-evidence.ts";
 import { classifyPhoto } from "./image-view.ts";
 import { MIN_PHOTO_SHORT_SIDE, MIN_PHOTO_LONG_SIDE } from "./image-quality.ts";
 
@@ -263,7 +263,7 @@ function isNonClothing(name: string, category?: string): boolean {
 function productDetailPath(page: URL): boolean {
   const shop = retailerUrl(page.href)?.retailer;
   const path = page.pathname;
-  if (shop === "olymp") return !!olympArticleIdentity(page);
+  if (shop === "olymp") return !!olympArticlePath(page);
   if (shop === "eterna") return !!eternaArticle(page);
   if (shop === "seidensticker") return seidenstickerProductPath(page);
   if (shop === "gant") return /^\/[a-z]{2}-[a-z]{2}\/p\/[a-z0-9-]{3,180}\/\d{6,10}-\d{2,5}\/?$/i.test(path);
@@ -1282,7 +1282,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const pathProduct = productDetailPath(page) && !!inferCategory(ogTitle) && images.some(Boolean) &&
     (!newlyRecognised||productLinkRelation([meta.get("og:url")],page,ignoreParameter)==="exact");
   const unstructuredProduct=ogProduct||(trustMicro&&productScopes===1&&(micro.has("name")||!!ogTitle));
-  const isProduct = !!product || (unstructuredProduct&&(!strictCanonicalFallback||pathProduct)) || pathProduct || !!skuFallback || !!asicsFallback;
+  const isProduct = !!product || (unstructuredProduct&&(!strictCanonicalFallback||pathProduct)&&(!newlyRecognised||!ogProduct||exactOgProduct)) || pathProduct || !!skuFallback || !!asicsFallback;
   if (!isProduct) return null;
   // If the HTML exceeded the existing byte cap, accept only explicit product
   // identity from complete metadata within the bounded prefix.

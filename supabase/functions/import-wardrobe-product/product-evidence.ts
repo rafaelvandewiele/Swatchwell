@@ -28,20 +28,32 @@ export function jbcSelectedArticle(url:URL):string|null{
   const variants=queryKeys(url).filter(key=>/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key));
   return code&&variants.length<=1&&variants.every(key=>redundantJbcColour(url,key))?code.article:null;
 }
-export function olympArticleIdentity(url:URL):string|null{
-  if(!["olymp.com","www.olymp.com"].includes(url.hostname))return null;
-  const m=url.pathname.match(/^\/([a-z]{2}_[a-z]{2})\/(?:[a-z0-9-]{1,100}\/){1,6}p\/(\d{8})\/?$/i);
-  return m?"@olymp:"+m[1]+"/"+m[2]:null;
+// OLYMP's observed locale-specific article route has an eight-digit
+// product/colour identifier; the optional breadcrumb is not identity.
+export function olympArticlePath(url:URL):string|null{
+  if(!["www.olymp.com","olymp.com"].includes(url.hostname))return null;
+  const match=url.pathname.match(/^\/([a-z]{2}_[a-z]{2})(?:\/[a-z0-9][a-z0-9-]{0,100}){0,6}\/p\/(\d{8})\/?$/i);
+  if(!match||url.pathname.split("/").some(part=>/^(?:account|cart|checkout|login|search)$/i.test(part)))return null;
+  return "/"+match[1].toLowerCase()+"/p/"+match[2];
 }
+export function seidenstickerProductPath(url:URL):boolean{
+  return ["www.seidensticker.com","seidensticker.com"].includes(url.hostname)&&/^\/[a-z]{2}\/[a-z]{2}\/[a-z0-9][a-z0-9-]{2,180}-\d{3,8}-\d{3,6}\/?$/i.test(url.pathname);
+}
+function seidenstickerNavigation(url:URL,key:string,value:string):boolean{
+  if(!seidenstickerProductPath(url))return false;
+  switch(key){
+    case "emcs0":return /^\d{1,3}$/.test(value);
+    case "emcs1":return value==="Produktdetailseite";
+    case "emcs2":case "emcs3":return /^\d{2}\.\d{6}$/.test(value);
+    case "page":return /^[1-9]\d{0,3}$/.test(value);
+    case "refUid":return /^[a-z0-9-]{1,100}$/i.test(value);
+    default:return false;
+  }
+}
+
 export function eternaArticle(url:URL):string|null{
   if(!["eterna.de","www.eterna.de"].includes(url.hostname))return null;
   return url.pathname.match(/^\/[a-z0-9-]{3,220}-(\d{4}[a-z][a-z0-9]{3}(?:\d{3})?\d{2})\/?$/i)?.[1]?.toLowerCase()??null;
-}
-export function seidenstickerProductPath(url:URL):boolean{
-  return ["seidensticker.com","www.seidensticker.com"].includes(url.hostname)&&/^\/[a-z]{2}\/[a-z]{2}\/[a-z0-9-]{3,180}-\d{1,7}-\d{1,7}\/?$/i.test(url.pathname);
-}
-function canonicalProductPath(url:URL):string{
-  return olympArticleIdentity(url)??url.pathname.replace(/\/$/,"");
 }
 function navigationParameter(url:URL,key:string):boolean{
   const values=url.searchParams.getAll(key);
@@ -52,12 +64,7 @@ function navigationParameter(url:URL,key:string):boolean{
     const m=values[0].match(/^(\d{4}\.[a-z][a-z0-9]{3}\.(?:\d{3}\.)?\d{2})-\d{2,3}$/i);
     return !!m&&m[1].replace(/\./g,"").toLowerCase()===eternaArticle(url);
   }
-  if(seidenstickerProductPath(url)){
-    if(key==="emcs0"||key==="page")return /^\d{1,6}$/.test(values[0]);
-    if(key==="emcs1")return values[0]==="Produktdetailseite";
-    if(key==="emcs2"||key==="emcs3")return /^\d{1,4}\.\d{1,12}$/.test(values[0]);
-    if(key==="refUid")return /^[a-z0-9-]{1,100}$/i.test(values[0]);
-  }
+  if(seidenstickerNavigation(url,key,values[0]))return true;
   if(jbcProductCode(url)&&key.toLowerCase()==="cgid")return /^\d{1,12}$/.test(values[0]);
   return ["asos.com","www.asos.com"].includes(url.hostname)&&/\/prd\/\d{6,12}\/?$/i.test(url.pathname)&&
     /^(?:ctaref|featureref1)$/i.test(key)&&/^[a-z0-9._ -]{1,100}$/i.test(values[0]);
@@ -87,7 +94,7 @@ export function productLinkRelation(
   let hasLink = false;
   let samePath = false;
   const host = (url: URL) => url.hostname.replace(/^www\./, "");
-  const path = canonicalProductPath;
+  const path = (url: URL) => olympArticlePath(url) ?? url.pathname.replace(/\/$/, "");
   const query = relevantQuery(page, ignoreParameter);
   for (const raw of links) {
     if (typeof raw !== "string" || !raw.trim() || raw.trim().startsWith("#")) continue;
