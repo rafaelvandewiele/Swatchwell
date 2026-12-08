@@ -1,5 +1,6 @@
 import { Icon } from "../../components/Icon";
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { GarmentPreview, LayeredOutfitIllustration, useGarmentVectors, type Garment } from '../../components/OutfitIllustration';
 import { useI18n } from '../../lib/i18n';
 import {
   getFirstColourOptions,
@@ -12,51 +13,6 @@ import {
 } from './color-combinations';
 import './ColorCombinations.css';
 
-type Garment = 'upper' | 'shirt' | 'trousers';
-type GarmentSvgs = Partial<Record<Garment, string>>;
-
-const GARMENT_ASSETS: Record<Garment, string> = {
-  upper: '/garments/bovenstuk.svg.gz',
-  shirt: '/garments/shirt.svg.gz',
-  trousers: '/garments/broek.svg.gz',
-};
-
-async function loadVector(path: string): Promise<string> {
-  const response = await fetch(path);
-  if (!response.ok) throw new Error(`Unable to load garment vector: ${path}`);
-  const compressed = await response.arrayBuffer();
-  const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'));
-  return new Response(stream).text();
-}
-
-function GarmentPreview({ garment, colour, vectors }: { garment: Garment; colour: string; vectors: GarmentSvgs }) {
-  const { t } = useI18n();
-  const svg = vectors[garment];
-  // Render each supplied vector as its own image document. This isolates its
-  // viewBox and intrinsic dimensions from the other garment previews.
-  const markup = svg
-    ?.replace(
-      /(<path d=")([\s\S]*)(m-?[\d.e+-]+-?[\d.e+-]+h[\d.e+-]+v[\d.e+-]+h-[\d.e+-]+z)(" fill="#fff")/,
-      '$1$2$4',
-    )
-    .replace(/fill=(["'])#fff\1/gi, `fill="${colour}"`)
-    .replace(/fill:\s*#fff/gi, `fill:${colour}`);
-  const imageSource = markup
-    ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`
-    : undefined;
-
-  return (
-    <div className={`colour-combination-garment colour-combination-garment--${garment}`}>
-      {imageSource ? (
-        <div className="colour-combination-vector">
-          <img src={imageSource} alt={t(garment === 'upper' ? 'Upper layer' : garment === 'shirt' ? 'Shirt' : 'Trousers')} />
-        </div>
-      ) : (
-        <div className="colour-combination-vector-loading" style={{ backgroundColor: colour }} aria-hidden="true" />
-      )}
-    </div>
-  );
-}
 function ColourChoice({ colour, label, selected, onSelect }: { colour: GarmentColour; label: string; selected: boolean; onSelect: () => void }) {
   return (
     <button type="button" className={`colour-choice ${selected ? 'is-selected' : ''}`} onClick={onSelect} aria-pressed={selected}>
@@ -74,21 +30,7 @@ export default function ColorCombinations() {
   const [firstColour, setFirstColour] = useState<GarmentColour | null>(null);
   const [shirtColour, setShirtColour] = useState<GarmentColour | null>(null);
   const [thirdColour, setThirdColour] = useState<GarmentColour | null>(null);
-  const [vectors, setVectors] = useState<GarmentSvgs>({});
-  const [illustrationsLoading, setIllustrationsLoading] = useState(true);
-
-  useEffect(() => {
-    let active = true;
-    void Promise.all((Object.entries(GARMENT_ASSETS) as [Garment, string][]).map(async ([garment, path]) => {
-      try {
-        const svg = await loadVector(path);
-        if (active) setVectors((current) => ({ ...current, [garment]: svg }));
-      } catch (error) {
-        console.error(error);
-      }
-    })).then(() => { if (active) setIllustrationsLoading(false); });
-    return () => { active = false; };
-  }, []);
+  const { vectors, illustrationsLoading } = useGarmentVectors();
 
   const firstOptions = useMemo(() => firstGarment ? getFirstColourOptions(firstGarment) : [], [firstGarment]);
   const shirtOptions = useMemo(
@@ -265,21 +207,7 @@ export default function ColorCombinations() {
             </div>
           ) : step === 4 && completeOutfit ? (
             <figure className="complete-outfit-preview" aria-label={t('Your complete combination')}>
-              {vectors.upper && vectors.shirt && vectors.trousers ? (
-                <div className="complete-outfit-stage" aria-hidden="true">
-                  <div className="complete-outfit-layer complete-outfit-layer--trousers">
-                    <GarmentPreview garment="trousers" colour={completeOutfit.trousers.hex} vectors={vectors} />
-                  </div>
-                  <div className="complete-outfit-layer complete-outfit-layer--upper">
-                    <GarmentPreview garment="upper" colour={completeOutfit.upper.hex} vectors={vectors} />
-                  </div>
-                  <div className="complete-outfit-layer complete-outfit-layer--shirt">
-                    <GarmentPreview garment="shirt" colour={completeOutfit.shirt.hex} vectors={vectors} />
-                  </div>
-                </div>
-              ) : (
-                <p className="complete-outfit-status" role="status">{t(illustrationsLoading ? 'Loading outfit illustration...' : 'Illustration unavailable. Your selected colours are shown below.')}</p>
-              )}
+              <LayeredOutfitIllustration colours={completeOutfit} vectors={vectors} loading={illustrationsLoading} />
               <figcaption className="complete-outfit-palette">
                 {([['Upper layer', completeOutfit.upper], ['Shirt', completeOutfit.shirt], ['Trousers', completeOutfit.trousers]] as const).map(([label, colour]) => (
                   <div key={label}>

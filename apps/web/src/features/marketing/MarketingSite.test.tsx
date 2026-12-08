@@ -17,6 +17,10 @@ describe("public marketing site",()=>{
     expect(html).toContain("you already own.");
     expect(html).toContain("ILLUSTRATIVE WARDROBE");
     expect(html).toContain('src="/style-editorial.jpg"');
+    expect(html).toContain("See your colours come together.");
+    expect(html).toContain("aria-pressed=\"true\"");
+    expect(html).toContain("site-demo-controls");
+    expect(html).not.toContain("site-preview-pieces");
     expect(html).toContain('class="navigation-disclosure site-mobile-disclosure');
     expect(html).toContain('href="/product"');
     expect(html).toContain('href="/pricing"');
@@ -54,7 +58,10 @@ describe("public marketing site",()=>{
   });
   it("keeps product, solutions and resources separate and actionable",()=>{
     expect(render("Product")).toContain('href="/weekly-planner"');
-    expect(render("Solutions")).toContain('href="/travel-capsule"');
+    const solutions=render("Solutions");
+    for (const route of ["/outfits","/wardrobe","/color-analysis","/colour-combinations","/weekly-planner","/wardrobe-insights","/shopping-check","/style-profiles","/outfit-history","/travel-capsule"]) expect(solutions).toContain('href="'+route+'"');
+    expect(solutions).toContain("Know before you buy");
+    expect(solutions).toContain("Dress for the occasion");
     expect(render("Resources")).toContain("<details>");
     for(const href of ["/privacy","/terms","/cookies","/subscription-policy","/acceptable-use","/legal-notice"]){
       expect(render("Home")).toContain('href="'+href+'"');
