@@ -1,11 +1,13 @@
 import { useState, type ReactNode } from "react";
 import { Icon } from "../../components/Icon";
 import { NavigationDisclosure } from "../../components/NavigationDisclosure";
+import { LanguageMenu } from "../../components/LanguageMenu";
 import { useI18n, type Language } from "../../lib/i18n";
 import { ROUTES, authHref, type PublicPage } from "../../lib/routes";
 import { PREMIUM_FEATURES, type PremiumFeature } from "../premium/premium-access";
 import { marketingText, type MarketingKey } from "./marketing-copy";
 import MarketingDemo from "./MarketingDemo";
+import { featureDetail, solutionDetail, type SolutionDetailKey } from "./marketing-details";
 import { LegalLinks } from "../legal/LegalPage";
 import "./MarketingSite.css";
 
@@ -36,18 +38,14 @@ export function useMarketingText(){
 export function BrandLink(){
   return <a className="site-brand" href="/" aria-label="Swatchwell"><img src="/logo.png" alt="Swatchwell" width="190" /></a>;
 }
-export function SiteFooter(){
+export function SiteFooter({onLanguage}:{onLanguage:(language:Language)=>void}){
   const m=useMarketingText();
-  return <footer className="site-footer site-container"><div><BrandLink/><p>{m("promise")}</p></div><nav aria-label={m("menu")}>{nav.slice(1).map(([page,key])=><a href={ROUTES[page]} key={page}>{m(key)}</a>)}</nav><nav aria-label={m("legal")}><LegalLinks/></nav><small>© {new Date().getFullYear()} Swatchwell</small></footer>;
-}
-function LanguageSelect({onChange}:{onChange:(language:Language)=>void}){
-  const {language,t}=useI18n();
-  return <label className="site-language"><span className="site-sr-only">{t("Preferred language")}</span><select value={language} onChange={event=>onChange(event.target.value as Language)}><option value="en">EN</option><option value="nl">NL</option><option value="fr">FR</option><option value="de">DE</option></select></label>;
+  return <footer className="site-footer site-container"><div><BrandLink/><p>{m("promise")}</p><LanguageMenu onChange={onLanguage} placement="up"/></div><nav aria-label={m("menu")}>{nav.slice(1).map(([page,key])=><a href={ROUTES[page]} key={page}>{m(key)}</a>)}</nav><nav aria-label={m("legal")}><LegalLinks/></nav><small>© {new Date().getFullYear()} Swatchwell</small></footer>;
 }
 export function SiteHeader({page,signedIn,onLanguage}:{page?:PublicPage;signedIn:boolean;onLanguage:(language:Language)=>void}){
   const {t}=useI18n(),m=useMarketingText();
   const links = <nav className="site-nav" aria-label={m("menu")}>{nav.map(([target,key])=><a key={target} href={ROUTES[target]} aria-current={page===target?"page":undefined}>{m(key)}</a>)}</nav>;
-  const actions = <div className="site-header-actions"><LanguageSelect onChange={onLanguage}/>{signedIn?<a className="site-button" href="/dashboard">{m("dashboard")} <Icon name="arrow-up-right"/></a>:<><a className="site-login" href="/login">{t("Sign in")}</a><a className="site-button" href="/register">{t("Create account")} <Icon name="arrow-up-right"/></a></>}</div>;
+  const actions = <div className="site-header-actions"><LanguageMenu onChange={onLanguage}/>{signedIn?<a className="site-button" href="/dashboard">{m("dashboard")} <Icon name="arrow-up-right"/></a>:<><a className="site-login" href="/login">{t("Sign in")}</a><a className="site-button" href="/register">{t("Create account")} <Icon name="arrow-up-right"/></a></>}</div>;
   return <header className="site-header"><div className="site-container site-header-inner"><BrandLink/>
     <div className="site-desktop-navigation">{links}{actions}</div>
     <NavigationDisclosure key={page} className="site-mobile-disclosure" label={m("menu")}>{links}{actions}</NavigationDisclosure>
@@ -57,9 +55,9 @@ function StartLink({signedIn}:{signedIn:boolean}){
   const m=useMarketingText();
   return <a className="site-button" href={signedIn?"/dashboard":"/register"}>{m(signedIn?"openDashboard":"startFree")} <span aria-hidden="true"><Icon name="arrow-right"/></span></a>;
 }
-export function WardrobePreview({interactive=true}:{interactive?:boolean}={}){
+export function WardrobePreview({interactive=true,signedIn=false}:{interactive?:boolean;signedIn?:boolean}={}){
   const m=useMarketingText();
-  return <div className="site-demo-wrap"><MarketingDemo interactive={interactive}/><p className="site-demo-disclaimer">{m("demoDisclaimer")}</p></div>;
+  return <div className="site-demo-wrap"><MarketingDemo interactive={interactive} signedIn={signedIn}/><p className="site-demo-disclaimer">{m("demoDisclaimer")}</p></div>;
 }
 function FeatureIcon({kind}:{kind:string}){
   const paths:Record<string,ReactNode>={
@@ -73,20 +71,23 @@ function FeatureIcon({kind}:{kind:string}){
   };
   return <svg className="site-feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[kind]}</svg>;
 }
-function Pillars(){
-  const m=useMarketingText();
-  const steps = [
-    ["wardrobe","addClothes","pillarOneBody","/wardrobe"],
-    ["palette","discoverColours","pillarTwoBody","/color-analysis"],
-    ["outfit","saveLook","pillarThreeBody","/outfits"],
-  ] as const;
-  return <section className="site-section site-container site-how"><div className="site-section-heading site-section-heading-row"><div><span className="site-kicker">{m("startWith")}</span><h2>{m("howTitle")}</h2></div><p>{m("howBody")}</p></div>
-    <div className="site-pillars">{steps.map(([icon,title,body,href],index)=><article key={title}><div className="site-step-top"><span>0{index+1}</span><FeatureIcon kind={icon}/></div><h3>{m(title)}</h3><p>{m(body)}</p><a className="site-text-link" href={href}>{m("openFeature")} <Icon name="arrow-up-right"/></a></article>)}</div>
+function ProductGuide(){
+  const m=useMarketingText(),{t,language}=useI18n();
+  const features=[...freeFeatures,...paidFeatures];
+  return <section className="site-container site-section site-product-guide" id="product-tools">
+    <div className="site-section-heading"><span className="site-kicker">{m("featureIndex")}</span><h2>{m("productCoreTitle")}</h2></div>
+    <nav className="site-detail-nav" aria-label={m("featureIndex")}>{features.map(feature=><a href={"#tool-"+feature.icon+"-"+ROUTES[feature.page].slice(1)} key={feature.page}>{t(feature.page)} <Icon name="arrow-right"/></a>)}</nav>
+    {features.map((feature,index)=>{
+      const [problem,how,why]=featureDetail(language,feature.page);
+      const isPaid=index>=freeFeatures.length;
+      return <div key={feature.page}>{index===freeFeatures.length&&<div className="site-section-heading site-detail-section-heading"><span className="site-kicker">{m("premium")}</span><h2>{m("productPremiumTitle")}</h2></div>}
+        <article className="site-feature-detail" id={"tool-"+feature.icon+"-"+ROUTES[feature.page].slice(1)}>
+          <div className="site-feature-detail-intro"><div className="site-feature-detail-meta"><FeatureIcon kind={feature.icon}/><span className="site-plan-tag">{isPaid?"Premium":m("freePlan")}</span><span className="site-detail-number">{String(index+1).padStart(2,"0")}</span></div>
+            <h3>{t(feature.page)}</h3><p>{problem}</p><a className="site-text-link" href={ROUTES[feature.page]}>{m("openFeature")} <Icon name="arrow-up-right"/></a>
+          </div><div className="site-feature-detail-content"><div><span className="site-kicker">{m("featureHow")}</span><p>{how}</p></div><div><span className="site-kicker">{m("featureWhy")}</span><p>{why}</p></div></div>
+        </article></div>;
+    })}
   </section>;
-}
-function FeatureCards({premium=false}:{premium?:boolean}){
-  const {t}=useI18n(),m=useMarketingText();
-  return <div className="site-feature-grid">{(premium?paidFeatures:freeFeatures).map(feature=><article className="site-feature-card" key={feature.page}><div className="site-feature-top"><FeatureIcon kind={feature.icon}/><span className="site-plan-tag">{premium?"Premium":m("freePlan")}</span></div><h3>{t(feature.page)}</h3><p>{m(feature.copy)}</p><a href={ROUTES[feature.page]}>{m("openFeature")} <span aria-hidden="true"><Icon name="arrow-up-right"/></span></a></article>)}</div>;
 }
 function EndCta({signedIn}:{signedIn:boolean}){
   const m=useMarketingText();
@@ -97,7 +98,7 @@ function Intro({kicker,title,body}:{kicker:MarketingKey;title:MarketingKey;body:
   return <section className="site-container site-intro"><span className="site-kicker">{m(kicker)}</span><h1>{m(title)}</h1><p>{m(body)}</p></section>;
 }
 type SolutionTool = typeof freeFeatures[number]["page"] | PremiumFeature;
-const solutionCases: readonly {id:string;icon:string;title:MarketingKey;body:MarketingKey;tools:readonly SolutionTool[]}[] = [
+const solutionCases: readonly {id:SolutionDetailKey;icon:string;title:MarketingKey;body:MarketingKey;tools:readonly SolutionTool[]}[] = [
   {id:"everyday",icon:"outfit",title:"everyday",body:"everydayBody",tools:["Outfits","Outfit history"]},
   {id:"colour",icon:"palette",title:"solutionPalette",body:"solutionPaletteBody",tools:["Color analysis","Colour combinations"]},
   {id:"weekly",icon:"calendar",title:"solutionWeek",body:"solutionWeekBody",tools:["Weekly planner","Outfit history"]},
@@ -107,82 +108,77 @@ const solutionCases: readonly {id:string;icon:string;title:MarketingKey;body:Mar
   {id:"travel",icon:"travel",title:"journey",body:"journeyBody",tools:["Travel capsule","Weekly planner"]},
 ];
 function SolutionCards(){
-  const m=useMarketingText(),{t}=useI18n();
-  return <div className="site-solution-grid">{solutionCases.map((item,index)=><article id={item.id} className="site-solution-card" key={item.id}>
-    <div className="site-solution-top"><span className="site-solution-number">0{index+1}</span><FeatureIcon kind={item.icon}/></div>
-    <h3>{m(item.title)}</h3><p>{m(item.body)}</p>
-    <div className="site-solution-tools"><span className="site-kicker">{m("solutionTools")}</span>{item.tools.map(tool=><a href={ROUTES[tool]} key={tool}><span>{t(tool)}</span><span className="site-plan-tag">{Object.prototype.hasOwnProperty.call(PREMIUM_FEATURES,tool)?"Premium":m("freePlan")}</span><Icon name="arrow-up-right"/></a>)}</div>
-  </article>)}</div>;
+  const m=useMarketingText(),{t,language}=useI18n();
+  return <div className="site-solution-details">{solutionCases.map((item,index)=>{
+    const [problem,example]=solutionDetail(language,item.id);
+    return <article id={item.id} className="site-solution-detail-card" key={item.id}>
+      <div className="site-solution-situation"><div className="site-solution-top"><span className="site-detail-number">0{index+1}</span><FeatureIcon kind={item.icon}/></div><span className="site-kicker">{m("situation")}</span><h3>{m(item.title)}</h3><p>{problem}</p></div>
+      <div className="site-solution-example"><span className="site-kicker">{m("example")}</span><p>{example}</p><span className="site-kicker">{m("outcome")}</span><p>{m(item.body)}</p>
+      <div className="site-solution-tools">{item.tools.map(tool=><a href={ROUTES[tool]} key={tool}><span>{t(tool)}</span><span className="site-plan-tag">{Object.prototype.hasOwnProperty.call(PREMIUM_FEATURES,tool)?"Premium":m("freePlan")}</span><Icon name="arrow-up-right"/></a>)}</div></div>
+    </article>;
+  })}</div>;
 }
 function SolutionExplorer(){
-  const m=useMarketingText(),{t}=useI18n();
+  const m=useMarketingText(),{language}=useI18n();
   const [selectedId,setSelectedId]=useState(solutionCases[0].id);
   const selected=solutionCases.find(item=>item.id===selectedId) ?? solutionCases[0];
-  return <div className="site-solution-explorer">
-    <div className="site-solution-choices" role="group" aria-label={m("solutionQuestion")}>
-      <span className="site-kicker">{m("solutionQuestion")}</span>
-      {solutionCases.map((item,index)=><button type="button" key={item.id} aria-pressed={selected.id===item.id} onClick={()=>setSelectedId(item.id)}>
-        <span className="site-solution-choice-index">0{index+1}</span><span>{m(item.title)}</span><Icon name="arrow-right"/>
-      </button>)}
-    </div>
-    <div className="site-solution-detail">
-      <div className="site-solution-detail-heading"><FeatureIcon kind={selected.icon}/><span className="site-kicker">{m("solutionSelected")}</span></div>
-      <h3 aria-live="polite">{m(selected.title)}</h3><p>{m(selected.body)}</p>
-      <div className="site-solution-detail-tools">{selected.tools.map(tool=>{
-        const feature=freeFeatures.find(item=>item.page===tool) ?? paidFeatures.find(item=>item.page===tool);
-        if(!feature)return null;
-        return <a key={tool} href={ROUTES[tool]}><div><span className="site-plan-tag">{Object.prototype.hasOwnProperty.call(PREMIUM_FEATURES,tool)?"Premium":m("freePlan")}</span><h4>{t(tool)}</h4><p>{m(feature.copy)}</p></div><Icon name="arrow-up-right"/></a>;
-      })}</div>
-    </div>
+  const [problem]=solutionDetail(language,selected.id);
+  return <div className="site-solution-explorer"><div className="site-solution-choices" role="group" aria-label={m("solutionQuestion")}><span className="site-kicker">{m("solutionQuestion")}</span>{solutionCases.map((item,index)=><button type="button" key={item.id} aria-pressed={selected.id===item.id} onClick={()=>setSelectedId(item.id)}><span className="site-solution-choice-index">0{index+1}</span><span>{m(item.title)}</span><Icon name="arrow-right"/></button>)}</div>
+    <div className="site-solution-detail"><div className="site-solution-detail-heading"><FeatureIcon kind={selected.icon}/><span className="site-kicker">{m("situation")}</span></div><h3 aria-live="polite">{m(selected.title)}</h3><p>{problem}</p><a className="site-button" href={"#"+selected.id}>{m("example")} <Icon name="arrow-right"/></a></div>
   </div>;
-}
-function SolutionsSection(){
-  const m=useMarketingText();
-  return <section className="site-container site-section site-home-solutions"><div className="site-section-heading site-section-heading-row"><div><span className="site-kicker">{m("solutionKicker")}</span><h2>{m("solutionHeadline")}</h2></div><a className="site-text-link" href="/solutions">{m("allSolutions")} <Icon name="arrow-up-right"/></a></div><SolutionExplorer/></section>;
-}
-function PremiumStory({signedIn}:{signedIn:boolean}){
-  const m=useMarketingText();
-  return <section className="site-container site-section"><div className="site-premium-story"><div><span className="site-kicker">{m("premium")}</span><h2>{m("premiumStory")}</h2><p>{m("premiumStoryBody")}</p><div className="site-premium-actions"><a className="site-button" href="/pricing">{m("pricing")} <Icon name="arrow-right"/></a><StartLink signedIn={signedIn}/></div></div><div className="site-premium-price"><span>{m("premium")}</span><strong>{m("premiumPrice")}</strong><span>{m("month")}</span><p>{m("billing")}</p></div></div></section>;
 }
 function Home({signedIn}:{signedIn:boolean}){
   const m=useMarketingText();
   return <>
     <section className="site-hero site-container site-hero-product">
-      <div className="site-hero-copy"><span className="site-kicker">{m("eyebrow")}</span><h1>{m("hero")} <em>{m("heroEm")}</em></h1><p>{m("heroBody")}</p><div className="site-hero-actions"><StartLink signedIn={signedIn}/><a className="site-button site-button-secondary" href="/product">{m("explore")} <Icon name="arrow-up-right"/></a></div><small>{m("promise")}</small>
-        <div className="site-hero-benefits">{(["pillarOne","pillarTwo","pillarThree"] as const).map(key=><span key={key}><i aria-hidden="true"/>{m(key)}</span>)}</div>
-      </div>
-      <WardrobePreview/>
+      <div className="site-hero-copy"><span className="site-kicker">{m("eyebrow")}</span><h1>{m("hero")} <em>{m("heroEm")}</em></h1><p>{m("heroBody")}</p><div className="site-hero-actions"><StartLink signedIn={signedIn}/><a className="site-button site-button-secondary" href="/product">{m("explore")} <Icon name="arrow-up-right"/></a></div><small>{m("promise")}</small></div>
+      <WardrobePreview signedIn={signedIn}/>
     </section>
-    <Pillars/>
-    <section className="site-container site-section site-editorial-story"><figure className="site-editorial"><img src="/style-editorial.jpg" width="1200" height="1200" alt="" loading="lazy" decoding="async"/><figcaption><span>SWATCHWELL.</span><span>{m("eyebrow")}</span></figcaption></figure><div><span className="site-kicker">{m("noNewClothes")}</span><h2>{m("pillars")}</h2><p>{m("productBody")}</p><a className="site-button site-button-secondary" href="/product">{m("explore")} <Icon name="arrow-up-right"/></a></div></section>
-    <SolutionsSection/><PremiumStory signedIn={signedIn}/><EndCta signedIn={signedIn}/>
+    <section className="site-container site-section site-editorial-story site-problem-story"><figure className="site-editorial"><img src="/style-editorial.jpg" width="1200" height="1200" alt="" loading="lazy" decoding="async"/><figcaption><span>SWATCHWELL.</span><span>{m("eyebrow")}</span></figcaption></figure><div><span className="site-kicker">{m("problemKicker")}</span><h2>{m("problemTitle")}</h2><p>{m("problemBody")}</p><a className="site-text-link" href="/solutions">{m("allSolutions")} <Icon name="arrow-up-right"/></a></div></section>
+    <section className="site-container site-section site-home-benefit-section"><div className="site-section-heading site-section-heading-row"><div><span className="site-kicker">{m("product")}</span><h2>{m("benefitTitle")}</h2></div><a className="site-text-link" href="/product">{m("explore")} <Icon name="arrow-up-right"/></a></div><div className="site-home-benefit-grid">{([["wardrobe","benefit1","benefit1Body"],["palette","benefit2","benefit2Body"],["calendar","benefit3","benefit3Body"]] as const).map(([icon,title,body])=><article key={title}><FeatureIcon kind={icon}/><h3>{m(title)}</h3><p>{m(body)}</p></article>)}</div></section>
+    <section className="site-container site-section"><div className="site-premium-story site-home-plan"><div><span className="site-kicker">{m("premium")}</span><h2>{m("homePlansTitle")}</h2><p>{m("homePlansBody")}</p><div className="site-premium-actions"><a className="site-button" href="/pricing">{m("pricing")} <Icon name="arrow-right"/></a><StartLink signedIn={signedIn}/></div></div><div className="site-premium-price"><span>{m("premium")}</span><strong>{m("premiumPrice")}</strong><span>{m("month")}</span><p>{m("billing")}</p></div></div></section>
+    <EndCta signedIn={signedIn}/>
   </>;
 }
 function Product({signedIn}:{signedIn:boolean}){
   const m=useMarketingText();
-  return <><Intro kicker="product" title="productTitle" body="productBody"/><section id="colour-studio" className="site-container site-section site-product-preview"><WardrobePreview/><div><span className="site-kicker">{m("experience")}</span><h2>{m("demoTitle")}</h2><p>{m("combinations")}</p><StartLink signedIn={signedIn}/></div></section><Pillars/><section className="site-container site-section"><div className="site-section-heading"><span className="site-kicker">{m("freePlan")}</span><h2>{m("core")}</h2></div><FeatureCards/></section><section className="site-container site-section"><div className="site-section-heading"><span className="site-kicker">{m("premium")}</span><h2>{m("premiumStory")}</h2></div><FeatureCards premium/></section><PremiumStory signedIn={signedIn}/><EndCta signedIn={signedIn}/></>;
+  return <><Intro kicker="product" title="productTitle" body="productBody"/><ProductGuide/>
+    <section id="colour-studio" className="site-container site-section site-product-preview"><WardrobePreview signedIn={signedIn}/><div><span className="site-kicker">{m("experience")}</span><h2>{m("demoTitle")}</h2><p>{m("combinations")}</p><a className="site-button site-button-secondary" href="/pricing">{m("pricing")} <Icon name="arrow-right"/></a></div></section><EndCta signedIn={signedIn}/></>;
 }
 function Solutions({signedIn}:{signedIn:boolean}){
   const m=useMarketingText();
-  return <><section className="site-container site-intro site-solutions-intro"><span className="site-kicker">{m("solutionKicker")}</span><h1>{m("solutionHeadline")}</h1><p>{m("solutionLead")}</p><div className="site-hero-actions"><StartLink signedIn={signedIn}/><a className="site-button site-button-secondary" href="/product">{m("explore")}</a></div></section>
-    <section className="site-container site-section"><SolutionExplorer/></section><section className="site-container site-section site-solutions-directory"><div className="site-section-heading"><span className="site-kicker">{m("solutionKicker")}</span><h2>{m("allSolutions")}</h2></div><nav className="site-solution-nav" aria-label={m("solutions")}>{solutionCases.map(item=><a key={item.id} href={"#"+item.id}>{m(item.title)} <Icon name="arrow-right"/></a>)}</nav><SolutionCards/></section>
-    <section className="site-container site-section site-product-preview"><WardrobePreview/><div><span className="site-kicker">{m("experience")}</span><h2>{m("solutionPalette")}</h2><p>{m("solutionPaletteBody")}</p><a className="site-button site-button-secondary" href="/product#colour-studio">{m("explore")} <Icon name="arrow-up-right"/></a></div></section>
-    <PremiumStory signedIn={signedIn}/><EndCta signedIn={signedIn}/></>;
+  return <><section className="site-container site-intro site-solutions-intro"><span className="site-kicker">{m("solutionKicker")}</span><h1>{m("solutionHeadline")}</h1><p>{m("solutionLead")}</p></section>
+    <section className="site-container site-section"><SolutionExplorer/></section>
+    <section className="site-container site-section site-solutions-directory"><div className="site-section-heading"><span className="site-kicker">{m("solutionKicker")}</span><h2>{m("allSolutions")}</h2></div><SolutionCards/></section>
+    <EndCta signedIn={signedIn}/></>;
 }
 function Pricing({signedIn}:{signedIn:boolean}){
   const {t}=useI18n(),m=useMarketingText();
   return <><Intro kicker="pricing" title="pricingTitle" body="pricingBody"/><section className="site-container site-section"><span className="site-kicker">{m("individual")}</span><div className="site-pricing-grid">
     <article className="site-price-card"><span className="site-kicker">{m("individual")}</span><h2>{m("freePlan")}</h2><p>{m("freeBody")}</p><div className="site-price"><strong>{m("freePrice")}</strong><span> / {m("month")}</span></div><StartLink signedIn={signedIn}/><ul>{freeFeatures.map(feature=><li key={feature.page}>{t(feature.page)}</li>)}</ul></article>
     <article className="site-price-card site-price-premium"><span className="site-kicker">{m("individual")}</span><h2>Premium</h2><p>{m("premiumBody")}</p><div className="site-price"><strong>{m("premiumPrice")}</strong><span> / {m("month")}</span></div><a className="site-button" href={signedIn?"/settings":authHref("Create account","/settings")}>{m("manage")} <span aria-hidden="true"><Icon name="arrow-right"/></span></a><p className="site-billing-note">{m("billing")}</p><strong className="site-plan-included">{m("included")}</strong><ul>{paidFeatures.map(feature=><li key={feature.page}>{t(feature.page)}</li>)}</ul></article>
-  </div><div className="site-team-note"><h3>{m("teams")}</h3><p>{m("teamsBody")}</p></div></section><section className="site-container site-section"><h2 className="site-section-title">{m("comparison")}</h2><div className="site-comparison"><table><thead><tr><th scope="col">{m("product")}</th><th scope="col">{m("freePlan")}</th><th scope="col">Premium</th></tr></thead><tbody>{[...freeFeatures,...paidFeatures].map((feature,index)=><tr key={feature.page}><th scope="row">{t(feature.page)}</th><td>{index<freeFeatures.length?m("includedLabel"):m("notIncluded")}</td><td>{m("includedLabel")}</td></tr>)}</tbody></table></div></section><EndCta signedIn={signedIn}/></>;
+  </div></section><section className="site-container site-section"><h2 className="site-section-title">{m("comparison")}</h2><div className="site-comparison"><table><thead><tr><th scope="col">{m("product")}</th><th scope="col">{m("freePlan")}</th><th scope="col">Premium</th></tr></thead><tbody>{[...freeFeatures,...paidFeatures].map((feature,index)=><tr key={feature.page}><th scope="row">{t(feature.page)}</th><td>{index<freeFeatures.length?m("includedLabel"):m("notIncluded")}</td><td>{m("includedLabel")}</td></tr>)}</tbody></table></div></section><section className="site-container site-section"><div className="site-section-heading"><h2>{m("planChoiceTitle")}</h2></div><div className="site-plan-fit"><article><span className="site-kicker">{m("freePlan")}</span><p>{m("freeFit")}</p><StartLink signedIn={signedIn}/></article><article><span className="site-kicker">{m("premium")}</span><p>{m("premiumFit")}</p><a className="site-button site-button-secondary" href={signedIn?"/settings":authHref("Create account","/settings")}>{m("manage")} <Icon name="arrow-right"/></a></article></div></section><section className="site-container site-section site-billing-info"><h2 className="site-section-title">{m("billingTitle")}</h2><p>{m("billingBody")}</p><a className="site-text-link" href="/subscription-policy">{m("legal")} <Icon name="arrow-up-right"/></a><FaqGroup title="faqAccount" items={[["q6","a6"],["q9","a9"]]}/><div className="site-team-note"><h3>{m("teams")}</h3><p>{m("teamsBody")}</p></div></section><EndCta signedIn={signedIn}/></>;
+}
+function FaqGroup({title,items}:{title:MarketingKey;items:readonly (readonly [MarketingKey,MarketingKey])[]}){
+  const m=useMarketingText();
+  return <div className="site-faq-group"><h3>{m(title)}</h3>{items.map(([q,a])=><details key={q}><summary>{m(q)}<Icon name="arrow-right"/></summary><p>{m(a)}</p></details>)}</div>;
 }
 function Resources({signedIn}:{signedIn:boolean}){
   const m=useMarketingText();
-  return <><Intro kicker="resources" title="resourcesTitle" body="resourcesBody"/><section className="site-container site-section site-faq">{([["q1","a1"],["q2","a2"],["q3","a3"],["q4","a4"],["q5","a5"],["q6","a6"]] as const).map(([q,a])=><details key={q}><summary>{m(q)}</summary><p>{m(a)}</p></details>)}<div className="site-team-note"><h3>{m("legal")}</h3><div className="site-legal-links"><LegalLinks/></div></div></section><SolutionsSection/><EndCta signedIn={signedIn}/></>;
+  return <><Intro kicker="resources" title="resourcesTitle" body="resourcesBody"/>
+    <section className="site-container site-section site-start-guide"><div className="site-section-heading"><h2>{m("guideTitle")}</h2><p>{m("guideBody")}</p></div><div className="site-guide-grid">{([["addClothes","guide1","/wardrobe"],["discoverColours","guide2","/color-analysis"],["saveLook","guide3","/outfits"]] as const).map(([title,body,href],index)=><article key={title}><span className="site-detail-number">0{index+1}</span><h3>{m(title)}</h3><p>{m(body)}</p><a className="site-text-link" href={href}>{m("openFeature")} <Icon name="arrow-up-right"/></a></article>)}</div></section>
+    <section className="site-container site-section site-faq"><div className="site-section-heading"><h2>{m("faqTitle")}</h2></div><div className="site-faq-layout">
+      <FaqGroup title="faqWardrobe" items={[["q1","a1"],["q2","a2"],["q7","a7"]]}/>
+      <FaqGroup title="faqColours" items={[["q3","a3"],["q8","a8"],["q10","a10"]]}/>
+      <FaqGroup title="faqAccount" items={[["q4","a4"],["q5","a5"],["q6","a6"],["q9","a9"],["q11","a11"]]}/>
+    </div></section>
+    <section className="site-container site-section"><div className="site-section-heading"><h2>{m("supportNext")}</h2></div><div className="site-support-links">{([["product","supportProduct","/product"],["pricing","supportPricing","/pricing"],["accountSettings","supportSettings",signedIn?"/settings":authHref("Create account","/settings")]] as const).map(([title,body,href])=><a href={href} key={title}><strong>{m(title)}</strong><span>{m(body)}</span><Icon name="arrow-up-right"/></a>)}</div></section>
+    <section className="site-container site-section site-resources-legal"><h2 className="site-section-title">{m("legal")}</h2><div className="site-legal-links"><LegalLinks/></div></section>
+  </>;
 }
 export default function MarketingSite({page,signedIn,onLanguage,children}:{page:PublicPage;signedIn:boolean;onLanguage:(language:Language)=>void;children?:ReactNode}){
   const m=useMarketingText();
   return <div className="site-shell"><a className="site-skip" href="#site-content">{m("skip")}</a><SiteHeader page={page} signedIn={signedIn} onLanguage={onLanguage}/><main id="site-content" className="site-main">
     {page==="Home"?<Home signedIn={signedIn}/>:page==="Product"?<Product signedIn={signedIn}/>:page==="Solutions"?<Solutions signedIn={signedIn}/>:page==="Pricing"?<Pricing signedIn={signedIn}/>:page==="Resources"?<Resources signedIn={signedIn}/>:children}
-    </main><SiteFooter/></div>;
+    </main><SiteFooter onLanguage={onLanguage}/></div>;
 }

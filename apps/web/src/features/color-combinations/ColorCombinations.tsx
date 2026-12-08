@@ -1,246 +1,40 @@
+import { useState } from "react";
 import { Icon } from "../../components/Icon";
-import { useMemo, useState } from 'react';
-import { GarmentPreview, LayeredOutfitIllustration, useGarmentVectors, type Garment } from '../../components/OutfitIllustration';
-import { useI18n } from '../../lib/i18n';
-import {
-  getFirstColourOptions,
-  getMatchingShirtColours,
-  getMatchingThirdColours,
-  getApprovedCombinations,
-  getCompleteOutfitColours,
-  type FirstGarment,
-  type GarmentColour,
-} from './color-combinations';
-import './ColorCombinations.css';
-
-function ColourChoice({ colour, label, selected, onSelect }: { colour: GarmentColour; label: string; selected: boolean; onSelect: () => void }) {
-  return (
-    <button type="button" className={`colour-choice ${selected ? 'is-selected' : ''}`} onClick={onSelect} aria-pressed={selected}>
-      <span className="colour-choice-swatch" style={{ backgroundColor: colour.hex }} />
-      <span className="colour-choice-name">{label}</span>
-      <span className="colour-choice-hex">{colour.hex}</span>
-    </button>
-  );
-}
+import { LayeredOutfitIllustration, useGarmentVectors } from "../../components/OutfitIllustration";
+import { useI18n } from "../../lib/i18n";
+import { StudioSwatches } from "./StudioSwatches";
+import { changeStudioColour, initialStudioCombination, STUDIO_GARMENTS, STUDIO_LABELS, studioOptions, studioPresets } from "./studio-model";
+import { studioText } from "./studio-copy";
+import type { FirstGarment } from "./color-combinations";
+import "./ColorCombinations.css";
 
 export default function ColorCombinations() {
-  const { t } = useI18n();
-  const [step, setStep] = useState(0);
-  const [firstGarment, setFirstGarment] = useState<FirstGarment | null>(null);
-  const [firstColour, setFirstColour] = useState<GarmentColour | null>(null);
-  const [shirtColour, setShirtColour] = useState<GarmentColour | null>(null);
-  const [thirdColour, setThirdColour] = useState<GarmentColour | null>(null);
-  const { vectors, illustrationsLoading } = useGarmentVectors();
-
-  const firstOptions = useMemo(() => firstGarment ? getFirstColourOptions(firstGarment) : [], [firstGarment]);
-  const shirtOptions = useMemo(
-    () => firstGarment && firstColour ? getMatchingShirtColours(firstGarment, firstColour.hex) : [],
-    [firstGarment, firstColour],
-  );
-  const thirdOptions = useMemo(
-    () => firstGarment && firstColour && shirtColour ? getMatchingThirdColours(firstGarment, firstColour.hex, shirtColour.hex) : [],
-    [firstGarment, firstColour, shirtColour],
-  );
-  const approved = useMemo(
-    () => firstGarment && firstColour && shirtColour ? getApprovedCombinations(firstGarment, firstColour.hex, shirtColour.hex) : [],
-    [firstGarment, firstColour, shirtColour],
-  );
-
-  const thirdGarment: Garment | null = firstGarment === 'upper' ? 'trousers' : firstGarment === 'trousers' ? 'upper' : null;
-  const currentGarment: Garment | null = step === 1 ? firstGarment : step === 2 ? 'shirt' : step === 3 ? thirdGarment : null;
-  const currentOptions = step === 1 ? firstOptions : step === 2 ? shirtOptions : step === 3 ? thirdOptions : [];
-  const currentSelection = step === 1 ? firstColour : step === 2 ? shirtColour : step === 3 ? thirdColour : null;
-
-  function chooseFirstGarment(value: FirstGarment) {
-    setFirstGarment(value);
-    setFirstColour(null);
-    setShirtColour(null);
-    setThirdColour(null);
-    setStep(1);
-  }
-
-  function chooseFirstColour(value: GarmentColour) {
-    setFirstColour(value);
-    setShirtColour(null);
-    setThirdColour(null);
-  }
-
-  function chooseShirtColour(value: GarmentColour) {
-    setShirtColour(value);
-    setThirdColour(null);
-  }
-
-  function goNext() {
-    if (step === 1 && firstColour) setStep(2);
-    else if (step === 2 && shirtColour) setStep(3);
-    else if (step === 3 && thirdColour) setStep(4);
-  }
-
-  function reset() {
-    setStep(0);
-    setFirstGarment(null);
-    setFirstColour(null);
-    setShirtColour(null);
-    setThirdColour(null);
-  }
-
-  function goBack() {
-    if (step === 1) setStep(0);
-    if (step === 2) { setStep(1); setShirtColour(null); setThirdColour(null); }
-    if (step === 3) { setStep(2); setThirdColour(null); }
-    if (step === 4) setStep(3);
-  }
-
-  const firstLabel = firstGarment === 'upper' ? t('Upper layer') : t('Trousers');
-  const thirdLabel = firstGarment === 'upper' ? t('Trousers') : t('Upper layer');
-  const completeOutfit = firstGarment && firstColour && shirtColour && thirdColour
-    ? getCompleteOutfitColours(firstGarment, firstColour, shirtColour, thirdColour)
-    : null;
-
-  return (
-    <div className="page-content colour-combinations-page">
-      <header className="colour-combinations-heading">
-        <div>
-          <div className="eyebrow">{t('CURATED COLOUR PAIRINGS')}</div>
-          <h1>{t('Colour combinations')}</h1>
-          <p>{t('Build a balanced outfit in three simple colour choices. Every option is part of a curated combination.')}</p>
-        </div>
-        <button type="button" className="colour-combinations-reset" onClick={reset}>{t('Start over')}</button>
-      </header>
-
-      <div className="colour-combinations-progress" aria-label={t('Progress')}>
-        {[0, 1, 2, 3, 4].map((index) => (
-          <div key={index} className={step >= index ? 'is-current' : ''}>
-            <span>{index + 1}</span>
-            <small>{[t('Garment'), t('First colour'), t('Shirt colour'), t('Final colour'), t('Complete')][index]}</small>
-          </div>
-        ))}
+  const { t,language } = useI18n();
+  const [combination,setCombination]=useState(initialStudioCombination);
+  const [anchor,setAnchor]=useState<FirstGarment>("upper");
+  const {vectors,illustrationsLoading}=useGarmentVectors();
+  return <div className="page-content colour-combinations-page">
+    <header className="colour-combinations-heading">
+      <div><div className="eyebrow">{t("CURATED COLOUR PAIRINGS")}</div><h1>{t("Colour combinations")}</h1><p>{studioText(language,"intro")}</p></div>
+      <button type="button" className="colour-combinations-reset" onClick={()=>{setAnchor("upper");setCombination(initialStudioCombination());}}><Icon name="refresh"/> {t("Start over")}</button>
+    </header>
+    <section className="colour-combinations-panel studio-dashboard">
+      <div className="colour-combinations-controls">
+        <h2>{studioText(language,"palette")}</h2>
+        <div className="studio-anchor" role="group" aria-label={studioText(language,"anchor")}><span>{studioText(language,"anchor")}</span>{(["upper","trousers"] as const).map(garment=><button type="button" aria-pressed={anchor===garment} key={garment} onClick={()=>setAnchor(garment)}>{t(STUDIO_LABELS[garment])}</button>)}</div>
+        <p>{studioText(language,"adjust")}</p>
+        <div className="studio-dashboard-presets" role="group" aria-label={studioText(language,"presetTitle")}>{studioPresets().map(({label,combination:preset})=><button type="button" key={preset.id} aria-pressed={combination.id===preset.id} onClick={()=>setCombination(preset)}><span aria-hidden="true">{STUDIO_GARMENTS.map(g=><i key={g} style={{backgroundColor:preset[g].hex}}/>)}</span>{studioText(language,label)}</button>)}</div>
+        <div className="studio-dashboard-choices">{STUDIO_GARMENTS.map(garment=><StudioSwatches key={garment} label={t(STUDIO_LABELS[garment])} selected={combination[garment]} options={studioOptions(combination,garment,"full",anchor)} showName onSelect={hex=>setCombination(current=>changeStudioColour(current,garment,hex,"full",anchor))}/>)}</div>
+        <div className="approved-combination-note"><strong>{t("Why these colours work")}</strong><p aria-live="polite">{language==="en"?combination.note:studioText(language,"guidance")}</p></div>
       </div>
-
-      <section className="colour-combinations-panel">
-        <div className="colour-combinations-controls">
-          <div className="colour-combinations-step-label">{t('STEP')} {Math.min(step + 1, 5)} {t('OF')} 5</div>
-          {step === 0 ? (
-            <>
-              <h2>{t('Which item would you like to start with?')}</h2>
-              <p>{t('Choose an upper layer or a pair of trousers. You will complete the outfit with a shirt and the remaining item.')}</p>
-              <div className="garment-start-options">
-                <button type="button" onClick={() => chooseFirstGarment('upper')}>
-                  <span className="garment-start-icon">01</span>
-                  <strong>{t('Upper layer')}</strong>
-                  <small>{t('Sweater, cardigan or blazer')}</small>
-                </button>
-                <button type="button" onClick={() => chooseFirstGarment('trousers')}>
-                  <span className="garment-start-icon">02</span>
-                  <strong>{t('Trousers')}</strong>
-                  <small>{t('A tailored or casual pair')}</small>
-                </button>
-              </div>
-            </>
-          ) : step === 4 ? (
-            <>
-              <h2>{t('Your combination is ready')}</h2>
-              <p>{t('Your three selected garments are shown together. Each garment keeps its own selected colour.')}</p>
-              <div className="approved-combination-note">
-                <strong>{t('Why these colours work')}</strong>
-                <p>{t(approved.find((item) => (thirdGarment === 'upper' ? item.upper.hex : item.trousers.hex) === thirdColour?.hex)?.note ?? 'A balanced combination built around wearable colour relationships, neutral anchors and clear contrast.')}</p>
-              </div>
-            </>
-          ) : (
-            <>
-              <h2>{step === 1 ? t('Choose the first colour') : step === 2 ? t('Choose a matching shirt colour') : t('Choose the final colour')}</h2>
-              <p>
-                {step === 1
-                  ? t('Start with a colour you would like to wear. The next options are limited to combinations that work with it.')
-                  : step === 2
-                    ? t('These shirt colours have been selected to complement your first choice.')
-                    : t('Choose the final colour. Every option below is documented as a complete, harmonious combination.')}
-              </p>
-              <div className="colour-choice-list">
-                {currentOptions.map((colour) => (
-                  <ColourChoice
-                    key={colour.hex}
-                    colour={colour}
-                    label={t(colour.name)}
-                    selected={currentSelection?.hex === colour.hex}
-                    onSelect={() => {
-                      if (step === 1) chooseFirstColour(colour);
-                      else if (step === 2) chooseShirtColour(colour);
-                      else setThirdColour(colour);
-                    }}
-                  />
-                ))}
-              </div>
-              {step === 3 && thirdColour ? (
-                <div className="approved-combination-note">
-                  <strong>{t('Why these colours work')}</strong>
-                  <p>{t(approved.find((item) => (thirdGarment === 'upper' ? item.upper.hex : item.trousers.hex) === thirdColour.hex)?.note ?? 'A balanced combination built around wearable colour relationships, neutral anchors and clear contrast.')}</p>
-                </div>
-              ) : null}
-            </>
-          )}
-          <div className="colour-combinations-actions">
-            {step > 0 ? <button type="button" className="secondary-button" onClick={goBack}>{t('Previous')}</button> : null}
-            {step > 0 && step < 4 ? (
-              <button
-                type="button"
-                className="primary-button"
-                onClick={goNext}
-                disabled={!currentSelection}
-              >
-                {t('Next')} <span><Icon name="arrow-right"/></span>
-              </button>
-            ) : null}
-            {step === 4 ? <button type="button" className="primary-button" onClick={reset}>{t('Create another combination')} <span><Icon name="arrow-up-right"/></span></button> : null}
-          </div>
-        </div>
-
-        <div className="colour-combinations-preview">
-          <div className="colour-combinations-preview-header">
-            <span>{t('OUTFIT PREVIEW')}</span>
-            <small>{step === 0 ? t('Your selected pieces will appear here') : step === 4 ? t('Your complete combination') : t('Live colour preview')}</small>
-          </div>
-          {step === 0 ? (
-            <div className="colour-combinations-placeholder">
-              <span>SWATCHWELL</span>
-              <p>{t('Choose your first garment to begin.')}</p>
-            </div>
-          ) : step === 4 && completeOutfit ? (
-            <figure className="complete-outfit-preview" aria-label={t('Your complete combination')}>
-              <LayeredOutfitIllustration colours={completeOutfit} vectors={vectors} loading={illustrationsLoading} />
-              <figcaption className="complete-outfit-palette">
-                {([['Upper layer', completeOutfit.upper], ['Shirt', completeOutfit.shirt], ['Trousers', completeOutfit.trousers]] as const).map(([label, colour]) => (
-                  <div key={label}>
-                    <span className="complete-outfit-swatch" style={{ backgroundColor: colour.hex }} aria-hidden="true" />
-                    <span><strong>{t(label)}</strong><small>{t(colour.name)}</small></span>
-                  </div>
-                ))}
-              </figcaption>
-            </figure>
-          ) : currentGarment && currentSelection ? (
-            <div className="single-garment-preview">
-              <GarmentPreview garment={currentGarment} colour={currentSelection.hex} vectors={vectors} />
-              <div>
-                <strong>{currentGarment === 'shirt' ? t('Shirt') : currentGarment === 'upper' ? t('Upper layer') : t('Trousers')}</strong>
-                <span>{t(currentSelection.name)} · {currentSelection.hex}</span>
-              </div>
-            </div>
-          ) : (
-            <div className="colour-combinations-placeholder">
-              <span>SWATCHWELL</span>
-              <p>{t('Select a colour to preview this garment.')}</p>
-            </div>
-          )}
-          {step > 0 && step < 4 && firstColour ? (
-            <div className="colour-combinations-selection-summary">
-              <span>{t('FIRST CHOICE')}</span><strong>{firstLabel}: {t(firstColour.name)}</strong>
-              {shirtColour ? <><span>{t('SHIRT')}</span><strong>{t(shirtColour.name)}</strong></> : null}
-              {thirdColour ? <><span>{t('FINAL CHOICE')}</span><strong>{thirdLabel}: {t(thirdColour.name)}</strong></> : null}
-            </div>
-          ) : null}
-        </div>
-      </section>
-      <p className="colour-combinations-disclaimer">{t('Combinations are curated by Swatchwell and can be expanded in the colour-combination catalogue. The recommendations are styling guidance, not fixed rules.')}</p>
-    </div>
-  );
+      <div className="colour-combinations-preview">
+        <div className="colour-combinations-preview-header"><span>{t("OUTFIT PREVIEW")}</span><small>{t("Live colour preview")}</small></div>
+        <figure className="complete-outfit-preview" aria-label={t("Your complete combination")}>
+          <LayeredOutfitIllustration colours={combination} vectors={vectors} loading={illustrationsLoading}/>
+          <figcaption className="complete-outfit-palette" aria-live="polite">{STUDIO_GARMENTS.map(garment=><div key={garment}><span className="complete-outfit-swatch" style={{backgroundColor:combination[garment].hex}} aria-hidden="true"/><span><strong>{t(STUDIO_LABELS[garment])}</strong><small>{t(combination[garment].name)}</small></span></div>)}</figcaption>
+        </figure>
+      </div>
+    </section>
+    <p className="colour-combinations-disclaimer">{studioText(language,"guidance")}</p>
+  </div>;
 }

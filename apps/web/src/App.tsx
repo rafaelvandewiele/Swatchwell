@@ -16,6 +16,7 @@ import TravelCapsule from "./features/travel-capsule/TravelCapsule";
 import ShoppingCheck from "./features/shopping-check/ShoppingCheck";
 import StyleProfilesPage from "./features/style-profiles/StyleProfilesPage";
 import ColorCombinations from "./features/color-combinations/ColorCombinations";
+import { LanguageMenu } from "./components/LanguageMenu";
 import PremiumFeatureGate from "./features/premium/PremiumFeatureGate";
 import { isPremiumFeature } from "./features/premium/premium-access";
 import { usePremiumAccess } from "./features/premium/usePremiumAccess";
@@ -396,14 +397,7 @@ function App() {
           ))}
         </nav>
   );
-  const languageControl = (
-    <label className="top-language">
-      <span className="site-sr-only">{t("Preferred language")}</span>
-      <select aria-label={t("Preferred language")} value={language} onChange={(event) => void changeLanguage(event.target.value as Language)}>
-        <option value="nl">NL</option><option value="en">EN</option><option value="fr">FR</option><option value="de">DE</option>
-      </select>
-    </label>
-  );
+  const languageControl = <LanguageMenu onChange={next=>void changeLanguage(next)}/>;
 
   return (
     <div className="app-shell" key={page === "Confirm account deletion" ? "deletion-confirmation" : (authenticatedUserId ?? 'signed-out') + ':' + accountViewVersion}>
