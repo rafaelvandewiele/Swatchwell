@@ -1,5 +1,6 @@
 import "./popup.css";
 import {retailerUrl} from "../../supabase/functions/import-wardrobe-product/product.ts";
+import {normalizePrivateImportRequestUrl} from "../../supabase/functions/import-wardrobe-product/product-evidence.ts";
 import {readOpenedProduct,copyOpenedPhoto} from "./capture.js";
 import {parseOpenedProduct,checkedPhoto,makeTransfer} from "./transfer.ts";
 
@@ -31,7 +32,8 @@ $("capture").addEventListener("click",async()=>{
   busy=true;clearPhoto();snapshot=null;tabId=null;page=null;$("product").hidden=true;sync();status("Reading the opened page…");
   try{
     const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
-    if(!tab?.id||!tab.url||!retailerUrl(tab.url)){status("Open a supported HTTPS retailer product page first.");return;}
+    const requestUrl=normalizePrivateImportRequestUrl(tab?.url);
+    if(!tab?.id||!tab.url||!requestUrl||!retailerUrl(requestUrl)){status("Open a supported HTTPS product page with a known product selector first.");return;}
     if(!$("private-use").checked||generation!==request)return;
     const [result]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:readOpenedProduct,args:[tab.url]});
     if(!$("private-use").checked||generation!==request)return;
