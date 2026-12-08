@@ -466,3 +466,44 @@ describe("Mayerline scoped ImageKit originals",()=>{
     expect(parseProduct(og(page.replace("001736BLD","001736WTM")),new URL(page))).toBeNull();
   });
 });
+
+describe("Relaunched Belgian Paprika and Xandres product pages",()=>{
+  const paprika="https://www.paprika-shopping.be/nl/products/blouse-met-tuniekhals-en-zebraprint-h26t000232";
+  const variant="56072514994516";
+  const selected=paprika+"?variant="+variant;
+  const endpoint=paprika+".js";
+  const blue="https://www.paprika-shopping.be/cdn/shop/files/fixture-blue-packshot-front.png?v=1781878190";
+  const red=blue.replace("blue","red");
+  const sample={id:123,handle:"blouse-met-tuniekhals-en-zebraprint-h26t000232",title:"Blouse met tuniekhals",vendor:"Example brand",type:"Blouses",
+    options:[{name:"Kleur",position:1,values:["Blue","Red"]},{name:"Maat",position:2,values:["46"]}],
+    variants:[{id:56072514994516,options:["Blue","46"],featured_image:{src:blue+"&width=500"}},{id:56072514994517,options:["Red","46"],featured_image:{src:red}}],
+    featured_image:red,images:[red,blue+"&width=500"]};
+  it("recognises the current Belgian host and scopes the optional public Ajax route",()=>{
+    expect(retailerUrl(selected)?.retailer).toBe("paprika");
+    expect(retailerUrl(selected.replace("paprika-shopping.be","paprika-shopping.be.example.org"))).toBeNull();
+    expect(shopifyProductEndpoint(new URL(selected),"paprika")?.href).toBe(endpoint);
+    expect(shopifyProductEndpoint(new URL(selected.replace(".be/",".com/")),"paprika")).toBeNull();
+    expect(shopifyProductEndpoint(new URL("https://www.paprika-shopping.be/nl/collections/blouses"),"paprika")).toBeNull();
+  });
+  it("keeps the selected colour, published vendor and exact original, never the default photo",async()=>{
+    expect(parseShopifyProduct(sample,new URL(selected))).toMatchObject({name:"Blouse met tuniekhals",brand:"Example brand",category:"Shirts",imageUrls:[blue]});
+    expect(parseShopifyProduct(sample,new URL(paprika+"?variant=999"))).toMatchObject({colors:[],imageUrls:[]});
+    expect(isProductPhotoResponse(new URL(red),new URL(selected),new URL(blue))).toBe(false);
+    expect(isProductPhotoResponse(new URL(blue.replace("1781878190","1781878191")),new URL(selected),new URL(blue))).toBe(false);
+    const get=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(JSON.stringify(sample),{headers:{"content-type":"application/json"}})).mockResolvedValueOnce(image());
+    expect(await fetchRetailerProduct(retailerUrl(selected)!,get,userDirectedRetailerAccess)).toMatchObject({sourceUrl:selected,photoStatus:"imported",brand:"Example brand"});
+    expect(get.mock.calls.map(call=>String(call[0]))).toEqual([endpoint,blue]);
+  });
+  it("requires the exact canonical Xandres product, without inventing a CDN or API",()=>{
+    for(const url of [
+      "https://www.xandres.com/nl-be/products/hemd-van-organisch-katoen-wit-14621-01-0166",
+      "https://www.xandres.com/nl-be/products/hemd-van-organisch-katoen-wit-ess091-01-0161",
+      "https://www.xandres.com/nl-nl/products/blouse-met-contrasterende-strepen-blauw-61806-01-2486",
+    ]){
+      const og=(canonical:string)=>'<meta property="og:url" content="'+canonical+'"><meta property="og:type" content="product"><meta property="og:title" content="Hemd van organisch katoen"><meta property="og:image" content="/fixture-front.jpg">';
+      expect(parseProduct(og(url),new URL(url))?.imageUrls).toEqual([new URL("/fixture-front.jpg",url).href]);
+      expect(parseProduct(og(url.replace(/-\d{4}$/,"-9999")),new URL(url))).toBeNull();
+      expect(shopifyProductEndpoint(new URL(url),"xandres")).toBeNull();
+    }
+  });
+});

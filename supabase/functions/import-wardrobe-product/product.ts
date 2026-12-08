@@ -312,6 +312,7 @@ function gantStudioPath(url:URL):boolean{
 function productDetailPath(page: URL): boolean {
   const shop = retailerUrl(page.href)?.retailer;
   const path = page.pathname;
+  if (shop === "xandres") return /^\/nl-(?:be|nl)\/products\/[a-z0-9-]{3,180}-(?:\d{5}|ess\d{3})-\d{2}-\d{4}\/?$/i.test(path);
   if (shop === "mayerline") return !!mayerlineProductCode(page);
   if (shop === "puma") return pumaProductPath(page);
   if (shop === "patagonia") return patagoniaProductPath(page);
@@ -588,6 +589,7 @@ function lesDeuxShopifySource(url:URL):URL|null{
   return original;
 }
 function shopifyPhotoSource(url:URL,retailer:string):URL|null{
+  if(retailer==="paprika"&&!["paprika-shopping.be","www.paprika-shopping.be"].includes(url.hostname))return null;
   if(retailer==="lesdeux"){
     const original=lesDeuxShopifySource(url);
     if(original&&retailerUrl(original.href,retailer,true))return original;
@@ -1382,7 +1384,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   // Unscoped microdata can describe the retailer\'s default colour instead
   // of the exact selected variant. Require variant-bound structured or OG data.
   const trustMicro = !explicitRetailerVariant&&(candidates.length === 0 || !!product);
-  const strictCanonicalFallback=["olymp","eterna","seidensticker","gant","superdry","lesdeux","stateofart","puma","patagonia","footlocker","nike","gstar","boss","mayerline"].includes(shopId??"");
+  const strictCanonicalFallback=["olymp","eterna","seidensticker","gant","superdry","lesdeux","stateofart","puma","patagonia","footlocker","nike","gstar","boss","mayerline","xandres"].includes(shopId??"");
   const newlyRecognised=strictCanonicalFallback||["as","jbc","cks","veritas","ca","asadventure"].includes(shopId??"")||
     (shopId==="selected"&&!!selectedProductKey(page))||((shopId==="vila"||shopId==="pieces")&&legacyBestsellerPdp(page));
   const pathProduct = productDetailPath(page) && !!inferCategory(ogTitle) && images.some(Boolean) &&
@@ -1511,6 +1513,9 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
 // retailer domains are enabled; never construct requests to arbitrary shops.
 export function shopifyProductEndpoint(page: URL, retailer: string): URL | null {
   if (!shops[retailer]?.shopify || !retailerUrl(page.href, retailer)) return null;
+  // The new Paprika storefront uses the Belgian domain. The legacy .com
+  // host has not been verified to expose a Product Ajax endpoint.
+  if(retailer==="paprika"&&!["paprika-shopping.be","www.paprika-shopping.be"].includes(page.hostname))return null;
   const match = page.pathname.match(/^\/(?:([a-z]{2}(?:-[a-z]{2})?)\/)?(?:collections\/[a-z0-9-]+\/)?products\/([a-z0-9][a-z0-9-]{0,180})\/?$/i);
   if (!match) return null;
   return new URL((match[1] ? "/" + match[1] : "") + "/products/" + match[2] + ".js", page.origin);

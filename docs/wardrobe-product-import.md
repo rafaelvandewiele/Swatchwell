@@ -134,3 +134,7 @@ Preserve Zara v1 on the observed product route, require exact selected-variant e
 ### Mayerline
 
 Recover the exact colour-specific original from the observed ImageKit SEO gallery without requesting its default-image transform. The additional image-only hostname is scoped to the published tenant and file layout. Require matching article/colour and exact canonical evidence for unstructured metadata. Reject redirects to different assets or the fallback wrapper. No new live import pass; see QA ledger.
+
+### Paprika / Xandres
+
+Recognise the relaunched Belgian Paprika storefront and its scoped public Shopify Product Ajax candidate, preserve the selected variant and explicit vendor, and recover the same versioned image on the observed same-host Shopify path. The legacy .com remains HTML-only. Accept exact canonical Xandres product paths with the observed article suffixes. No additional unverified CDN hosts or live passes. See QA ledger.

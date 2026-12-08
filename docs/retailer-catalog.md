@@ -42,9 +42,9 @@ Recognized official storefronts, not a guarantee that every product can be impor
 | Arte Antwerp | `arte-antwerp.com` | Public Shopify Product Ajax API for recognized product paths; otherwise HTML |
 | CKS | `cks-fashion.com` | Product JSON-LD / Open Graph / microdata |
 | LolaLiza | `lolaliza.com` | Product JSON-LD / Open Graph / microdata |
-| Xandres | `xandres.com` | Product JSON-LD / Open Graph / microdata |
-| Mayerline | `mayerline.be` | Product JSON-LD / Open Graph / microdata |
-| Paprika | `paprika-shopping.com` | Product JSON-LD / Open Graph / microdata |
+| Xandres | `xandres.com` | Product JSON-LD / exact canonical Open Graph on observed routes |
+| Mayerline | `mayerline.be` | Product JSON-LD / exact canonical Open Graph; scoped ImageKit gallery |
+| Paprika | `paprika-shopping.be`, `paprika-shopping.com` | Public Shopify Product Ajax candidate on Belgian host; HTML otherwise |
 | River Woods | `riverwoods.net` | Product JSON-LD / Open Graph / microdata |
 | Selected | `selected.com` | Product JSON-LD / Open Graph / microdata |
 | ONLY | `only.com` | Product JSON-LD / Open Graph / microdata |
