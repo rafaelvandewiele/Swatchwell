@@ -6,6 +6,10 @@ Last updated: 2026-12-07. This is a working tracker reconstructed from the open 
 
 - An actual ASICS GEL-1130 request returned 422 after the restored import deployment. Official indexed product evidence confirms article 1203A609-115, White/Storm Cloud, separate full-product and colour-swatch URLs. Extend the exact ASICS product/gallery parser for extensionless Scene7 assets, prefer the same observed original, preserve the raster quality gate, and support local model/brand/category suggestions without guessing colour. Log only retailer and bounded error category/status, never URLs, tokens or user IDs. Live upstream reachability is separate from parser tests; do not claim a denied or timed-out request works.
 
+## ASICS production follow-up (8 December)
+
+- The version 20 production diagnostic recorded ASICS upstream HTTP 403 at 20:54 UTC on 7 December. This confirms upstream refusal, not a local parser failure. Distinguish the upstream access-denied and rate-limit outcomes from Swatchwell's own quota, auth and generic transport errors using a bounded, backwards-compatible response reason; apply the same local link suggestions on both clients and add an explicit original-product-page action in native. Do not retry denied requests through alternate routes. Product link hints do not establish product colour or photo availability. A permitted and accessible source is still needed for a fully automatic ASICS import. Test with synthetic responses; do not activate live gallery workflows.
+
 ## Priority correction: restore user-directed product link import (7 December)
 
 - #32: operator requested full product details and photo import rather than a facts-only pilot. PR #92 replaces the temporary Dstrezzed scope with the established retailer/CDN allowlist and explicit user-directed handler. Keep authentication, private-use confirmation, existing per-user/global quotas, exact product/variant checks, HTTP/rights stop signals and full-size photo validation. Make full import the primary action on both clients; keep local suggestions as fallback. Verify the exact tested tree and Edge deployment; actual retailer availability remains variable.

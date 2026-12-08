@@ -1,7 +1,7 @@
 import { Icon } from "../../components/Icon";
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './Wardrobe.css'
-import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, PRODUCT_IMPORT_MESSAGES, productImportErrorCode, normalizeProductSourceUrl, normalizePrivateImportRequestUrl, suggestProductFromLink, IMPORT_RETAILER_NAMES, REMOVED_WARDROBE_PHOTO_KEY, isRemovedWardrobePhoto, wardrobePhotoKeyAfterEdit, type GarmentPattern } from '@swatchwell/shared'
+import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, PRODUCT_IMPORT_MESSAGES, productImportErrorCode, canSuggestProductFromImportError, normalizeProductSourceUrl, normalizePrivateImportRequestUrl, suggestProductFromLink, IMPORT_RETAILER_NAMES, REMOVED_WARDROBE_PHOTO_KEY, isRemovedWardrobePhoto, wardrobePhotoKeyAfterEdit, type GarmentPattern } from '@swatchwell/shared'
 import { importWardrobeProduct } from './product-import'
 import { reviewLoadedGarmentPhoto, type GarmentPhotoReview } from './local-photo-review'
 import { supabase } from '../../lib/supabase'
@@ -338,7 +338,7 @@ export default function Wardrobe() {
     } catch (error) {
       if (!current()) return
       const code = productImportErrorCode(error instanceof Error ? error.message : '')
-      if (['rights_not_verified','unsupported_retailer','retailer_unavailable','not_a_product','import_unavailable','daily_limit','rate_limited'].includes(code)) {
+      if (canSuggestProductFromImportError(code)) {
         const notice=applyLinkHints(source)
         setImportNotice(t(PRODUCT_IMPORT_MESSAGES[code])+' '+notice)
       } else setImportNotice(t(PRODUCT_IMPORT_MESSAGES[code]))

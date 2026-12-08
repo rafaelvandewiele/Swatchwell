@@ -1,11 +1,12 @@
 import { File } from 'expo-file-system';
-import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, normalizeImportedProduct, readProductImportError, productImportErrorCode, PRODUCT_IMPORT_MESSAGES, normalizeProductSourceUrl, normalizePrivateImportRequestUrl, suggestProductFromLink, IMPORT_RETAILER_NAMES, photoDimensionQuality, REMOVED_WARDROBE_PHOTO_KEY, isRemovedWardrobePhoto, type GarmentPattern } from '@swatchwell/shared';
+import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, normalizeImportedProduct, readProductImportError, productImportErrorCode, canSuggestProductFromImportError, PRODUCT_IMPORT_MESSAGES, normalizeProductSourceUrl, normalizePrivateImportRequestUrl, suggestProductFromLink, IMPORT_RETAILER_NAMES, photoDimensionQuality, REMOVED_WARDROBE_PHOTO_KEY, isRemovedWardrobePhoto, type GarmentPattern } from '@swatchwell/shared';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Image,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -193,6 +194,7 @@ export default function WardrobeScreen() {
   const [importNotice, setImportNotice] = useState('');
   const [showRetailers, setShowRetailers] = useState(false);
   const manualProductSource = normalizeProductSourceUrl(productLink);
+  const originalProductUrl = normalizePrivateImportRequestUrl(productLink);
   const [saving, setSaving] = useState(false);
   const [items, setItems] = useState<Garment[]>([]);
   const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
@@ -498,7 +500,7 @@ export default function WardrobeScreen() {
     } catch (error) {
       if (current()) {
         const code = productImportErrorCode(error instanceof Error ? error.message : '');
-        if (['rights_not_verified','unsupported_retailer','retailer_unavailable','not_a_product','import_unavailable','daily_limit','rate_limited'].includes(code))
+        if (canSuggestProductFromImportError(code))
           setImportNotice(PRODUCT_IMPORT_MESSAGES[code]+' '+applyLinkHints(source));
         else setImportNotice(PRODUCT_IMPORT_MESSAGES[code]);
       }
@@ -997,6 +999,9 @@ export default function WardrobeScreen() {
                 </Pressable>
                 <Text style={styles.helperText}>Paste a product link. Where automatic access is allowed, import its details and photo. Otherwise Swatchwell can suggest details from the link itself, without contacting the shop.</Text>
                 <Text style={styles.helperText}>Choose Import product to retrieve details and a product photo when available. Check the result before saving.</Text>
+                {originalProductUrl && <Pressable accessibilityRole="link" disabled={importing || saving} accessibilityState={{disabled:importing || saving}} onPress={() => void Linking.openURL(originalProductUrl).catch(() => Alert.alert('Could not open product page', 'Open the link in your browser.'))}>
+                  <Text style={[styles.importSecondaryText,(importing || saving)&&styles.importSecondaryDisabled]}>Open original product page</Text>
+                </Pressable>}
 
                 <Pressable accessibilityRole="button" accessibilityState={{expanded: showRetailers}} onPress={() => setShowRetailers(value => !value)}>
                   <Text style={styles.importSecondaryText}>Recognised shops ({IMPORT_RETAILER_NAMES.length}) {showRetailers ? '−' : '+'}</Text>

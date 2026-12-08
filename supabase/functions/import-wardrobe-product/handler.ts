@@ -99,6 +99,12 @@ export function createImportHandler(config: ImportConfig, fetcher: typeof fetch 
       error instanceof Error&&["TimeoutError","AbortError"].includes(error.name)?"timeout":"transport_or_parse";
     console.info("wardrobe_import_result",JSON.stringify({retailer:target.retailer,reason,...(error instanceof RetailerHttpError?{upstreamStatus:error.status}:{})}));
     if(error instanceof RetailerRightsError)return json(origin,{error:"rights_not_verified"},403);
+    // Retain the legacy error code so already-installed clients still use
+    // their local link fallback. New clients recognise only bounded reasons.
+    if(error instanceof RetailerHttpError){
+      const reason=[401,403,451].includes(error.status)?"access_denied":error.status===429?"upstream_rate_limited":undefined;
+      if(reason)return json(origin,{error:"retailer_unavailable",reason},422);
+    }
     return json(origin, { error: error instanceof ProductImportError ? error.code : "retailer_unavailable" }, 422);
   } finally { release(); }
   };

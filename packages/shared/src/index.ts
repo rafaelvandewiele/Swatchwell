@@ -57,6 +57,8 @@ export const PRODUCT_IMPORT_MESSAGES = {
   "invalid_url": "Enter a valid HTTPS product link.",
   "not_a_product": "No usable product details were found. Check the link or enter the garment manually.",
   "retailer_unavailable": "The shop could not be reached or does not allow automatic import. Add the piece manually instead.",
+  "retailer_blocked": "The shop denied automatic access. Open the original product page and add a photo manually.",
+  "retailer_busy": "The shop is limiting automatic requests. Use the link details or try again later.",
   "import_unavailable": "Product import is temporarily unavailable. Manual entry is still available.",
   "import_failed": "Could not import this product. Check the link or add the piece manually."
 } as const;
@@ -65,6 +67,10 @@ export function productImportErrorCode(value: unknown): ProductImportErrorCode {
   return typeof value === "string" && Object.prototype.hasOwnProperty.call(PRODUCT_IMPORT_MESSAGES, value)
     ? value as ProductImportErrorCode : "import_failed";
 }
+// Keep the fallback behaviour identical on web and native clients.
+export function canSuggestProductFromImportError(code: ProductImportErrorCode): boolean {
+  return ["rights_not_verified","unsupported_retailer","retailer_unavailable","retailer_blocked","retailer_busy","not_a_product","import_unavailable","daily_limit","rate_limited"].includes(code);
+}
 export async function readProductImportError(error: unknown): Promise<ProductImportErrorCode> {
   const context = error && typeof error === "object" && "context" in error ? error.context : null;
   if (context && typeof context === "object" && "json" in context && typeof context.json === "function") {
@@ -72,6 +78,10 @@ export async function readProductImportError(error: unknown): Promise<ProductImp
       const body: unknown = await context.json();
       if (body && typeof body === "object" && "error" in body) {
         const code = productImportErrorCode(body.error);
+        if (code === "retailer_unavailable" && "reason" in body) {
+          if (body.reason === "access_denied") return "retailer_blocked";
+          if (body.reason === "upstream_rate_limited") return "retailer_busy";
+        }
         if (code !== "import_failed") return code;
       }
     } catch { /* An HTTP proxy can return a non-JSON response. */ }
