@@ -5,7 +5,8 @@ let watchSequence=0;
 
 /** Re-read account-owned cloud data rather than treating Realtime payloads as state.
  * Coalesce bursts, catch up on foreground/reconnect, and never interrupt a draft. */
-export function useStyleDataRefresh(accountId:string|null,refresh:()=>void|Promise<void>,paused=false) {
+export function useStyleDataRefresh(accountId:string|null,refresh:()=>void|Promise<void>,paused=false,extraTables:readonly string[]=[]) {
+  const tableKey=[...new Set(extraTables.filter(table=>table==='user_travel_plans'||table==='user_shopping_shortlist'))].sort().join(',');
   const latest=useRef(refresh);
   const pauseRef=useRef(paused);
   const flushRef=useRef<()=>void>(()=>{});
@@ -32,12 +33,18 @@ export function useStyleDataRefresh(accountId:string|null,refresh:()=>void|Promi
     }
     function request(){pending=true;flush();}
     flushRef.current=flush;
-    const channel=client.channel('style-data-'+accountId+'-'+(++watchSequence))
-      .on('postgres_changes',{event:'INSERT',schema:'public',table:'user_style_data',filter:'user_id=eq.'+accountId},request)
-      .on('postgres_changes',{event:'UPDATE',schema:'public',table:'user_style_data',filter:'user_id=eq.'+accountId},request)
-      .subscribe(status=>{if(status==='SUBSCRIBED')request();});
+    const channel=client.channel('style-data-'+accountId+'-'+(++watchSequence));
+    for(const table of ['user_style_data',...tableKey.split(',').filter(Boolean)]){
+      // Postgres Changes cannot reliably filter DELETE events by owner. Do
+      // not subscribe to unfiltered deletion payloads from other accounts.
+      // Foreground, reconnect and explicit refresh cover removals.
+      channel.on('postgres_changes',{event:'INSERT',schema:'public',table,filter:'user_id=eq.'+accountId},request)
+        .on('postgres_changes',{event:'UPDATE',schema:'public',table,filter:'user_id=eq.'+accountId},request);
+    }
+    channel.subscribe(status=>{if(status==='SUBSCRIBED')request();});
     function onVisibility(){if(document.visibilityState==='visible')request();}
     window.addEventListener('focus',request);
+    window.addEventListener('pageshow',request);
     window.addEventListener('online',request);
     document.addEventListener('visibilitychange',onVisibility);
     return ()=>{
@@ -45,9 +52,10 @@ export function useStyleDataRefresh(accountId:string|null,refresh:()=>void|Promi
       if(timer!==undefined)window.clearTimeout(timer);
       flushRef.current=()=>{};
       window.removeEventListener('focus',request);
+      window.removeEventListener('pageshow',request);
       window.removeEventListener('online',request);
       document.removeEventListener('visibilitychange',onVisibility);
       void client.removeChannel(channel);
     };
-  },[accountId]);
+  },[accountId,tableKey]);
 }

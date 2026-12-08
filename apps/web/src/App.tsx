@@ -737,7 +737,7 @@ function App() {
         {isPremiumFeature(page) && (
           <PremiumFeatureGate key={page + ":" + premiumAccess + ":" + accountViewVersion} feature={page} access={premiumAccess} accountId={authenticatedUserId} onSignIn={openAccount} onRetry={refreshPremiumAccess}>
             {page === "Outfit history" && <OutfitHistory isPremium={isPremium} onSignIn={openAccount} accountId={authenticatedUserId} />}
-            {page === "Travel capsule" && <TravelCapsule isPremium={isPremium} />}
+            {page === "Travel capsule" && authenticatedUserId && <TravelCapsule accountId={authenticatedUserId} />}
             {page === "Shopping check" && authenticatedUserId && <ShoppingCheck accountId={authenticatedUserId} />}
             {page === "Style profiles" && authenticatedUserId && <StyleProfilesPage accountId={authenticatedUserId} />}
             {page === "Wardrobe insights" && <WardrobeInsights isPremium={isPremium} onSignIn={openAccount} accountId={authenticatedUserId} />}
