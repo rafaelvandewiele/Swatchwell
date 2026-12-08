@@ -30,6 +30,11 @@ Last updated: 2026-12-08. This is a working tracker reconstructed from the open 
 - Current production importer v22 and Cloudflare commit 09b9dd7 are confirmed from the tested tree. No authenticated production browser session or separate Supabase sandbox is available through the current tools. Keep #32 open for signed-in import/save/sync acceptance.
 - Before a larger paid launch: test checkout duplication/retry, account deletion with recurring billing, webhook ordering, failed-payment recovery and cancellation in an isolated Stripe/Supabase environment; complete operator disclosures and finalise the withdrawal workflow. Do not treat successful read-only comparison as full end-to-end billing approval. Supabase security check has no reported critical issues, but leaked-password protection is disabled and three intentionally callable security-definer functions require privilege review. No paid upgrade authorised.
 
+## Billing operation coordination (8 December, review)
+
+- Carry forward #42 checkout/deletion hardening on exact current main. Serialize checkout and confirmed deletion using a service-role-only lease RPC; preserve a deletion fence after a failed cleanup and prevent new wardrobe photo writes for that account. Reserve deletion confirmations atomically and retain valid links after uncertain delivery. Verify complete Stripe-owned checkout/subscription history, expire open checkouts before customer deletion and retain uncertain leases. Client confirmation wording must ship only with the verified backend. The review SQL remains out of production migrations until local Auth/Postgres/Storage and provider-sandbox tests pass; no live Stripe or schema mutations.
+- Legal PR #97 passed 989 unit tests, 135 offline importer checks, 166 header checks, web build and mobile checks. Keep review status until operator configuration and statutory gates are complete. PR #45 still requires current-base withdrawal integration and operation verification.
+
 ## Current batch: account and billing release safety (7 December)
 
 - #86 and #87 were merged and deployed; exact Sengi CI and isolated PostgREST integration passed. Full and production npm audits showed 0 high/critical; 12 moderate findings (4 in production dependencies) remain. Do not downgrade Expo to fix transitive tooling advisories.
