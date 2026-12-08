@@ -105,6 +105,7 @@ export const retailers: Readonly<Record<string, Retailer>> = {
   puma: shop("PUMA", "puma.com", "images.puma.com", true, false, ["eu.puma.com"]),
   newbalance: shop("New Balance", "newbalance.be newbalance.eu newbalance.com", "nb.scene7.com", true, false),
   asics: shop("ASICS", "asics.com", "images.asics.com", true, false),
+  notre: shop("Notre", "notre-shop.com", "cdn.shopify.com", false, true),
   converse: shop("Converse", "converse.com", "", true, false),
   vans: shop("Vans", "vans.be vans.com", "images.vans.com", true, false),
   decathlon: shop("Decathlon", "decathlon.be decathlon.fr decathlon.nl decathlon.com", "contents.mediadecathlon.com", false, false),

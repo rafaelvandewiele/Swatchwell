@@ -2,7 +2,7 @@ import { jpegFixture } from "../supabase/functions/import-wardrobe-product/image
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseProduct, parseShopifyProduct, retailerUrl, inferColors, inferTitleColors } from '../supabase/functions/import-wardrobe-product/product.ts';
-import { fetchRetailerProduct as importWithRights, readBoundedPrefix } from '../supabase/functions/import-wardrobe-product/fetch-product.ts';
+import { fetchRetailerProduct as importWithRights, fetchWardrobeProduct, readBoundedPrefix } from '../supabase/functions/import-wardrobe-product/fetch-product.ts';
 import { userDirectedRetailerAccess } from '../supabase/functions/import-wardrobe-product/handler.ts';
 import { retailers } from '../supabase/functions/import-wardrobe-product/retailers.ts';
 import { IMPORT_RETAILER_NAMES } from '../packages/shared/src/retailer-directory.ts';
@@ -161,4 +161,64 @@ test("ASICS full import retrieves exact original and keeps quality checks",async
   assert.equal(value,asicsAsset+"?scl=1&fmt=jpg");return new Response(jpegFixture(),{headers:{"content-type":"image/jpeg"}});
  });
  assert.equal(result.image?.contentType,"image/jpeg");assert.equal(result.sourceUrl,asicsPage.href);assert.equal(calls.length,2);
+});
+
+// Independent seller recovery is deliberately limited to an exact manufacturer
+// colour article and a normal user-initiated request.
+const originalAsics = retailerUrl("https://www.asics.com/be/nl-be/gel-1130/p/1203A609-115.html")!;
+const notreProduct = "https://www.notre-shop.com/products/gel-1130-sneaker-in-white-storm-cloud.js";
+const notrePhoto = "https://www.notre-shop.com/cdn/shop/files/1203A609-115-front.jpg";
+const notrePayload = (sku="1203A609-115-55") => ({
+  id: 101, handle: "gel-1130-sneaker-in-white-storm-cloud", vendor:"ASICS",
+  title:"GEL-1130 White / Storm Cloud", type:"Sneakers",
+  variants:[{id:201,sku,options:["5.5"]},{id:202,sku:"1203A609-115-60",options:["6"]}],
+  options:[{name:"Size",position:1,values:["5.5","6"]}],
+  featured_image:notrePhoto,images:[notrePhoto]
+});
+const notreJson=(sku?:string)=>new Response(JSON.stringify(notrePayload(sku)),{headers:{"content-type":"application/json"}});
+test("ASICS HTTP 403 can resolve an independent exact-article product without another ASICS request",async()=>{
+  const calls:string[]=[];
+  const fetcher:typeof fetch=async(input,init)=>{
+    const u=String(input);calls.push(u);
+    assert.equal(new Headers(init?.headers).get("authorization"),null);
+    if(u===originalAsics.url.href)return new Response(null,{status:403});
+    if(u===notreProduct)return notreJson();
+    if(u===notrePhoto)return new Response(jpegFixture(),{headers:{"content-type":"image/jpeg"}});
+    throw new Error("Unexpected URL");
+  };
+  const result=await fetchWardrobeProduct(originalAsics,fetcher,userDirectedRetailerAccess,{includePhoto:true,allowIndependentSource:true});
+  assert.equal(result.sourceUrl,originalAsics.url.href);
+  assert.equal(new URL(result.matchedSourceUrl!).hostname,"www.notre-shop.com");
+  assert.equal(result.brand,"ASICS");
+  assert.equal(result.category,"Shoes");
+  assert.equal(result.image?.contentType,"image/jpeg");
+  assert.deepEqual(calls,[originalAsics.url.href,notreProduct,notrePhoto]);
+});
+test("ASICS independent lookup rejects a different colour, and does not fetch its images",async()=>{
+  let calls=0;
+  const fetcher:typeof fetch=async()=>++calls===1?new Response(null,{status:403}):notreJson("1203A609-999-55");
+  await assert.rejects(fetchWardrobeProduct(originalAsics,fetcher,userDirectedRetailerAccess,{allowIndependentSource:true}),/Retailer unavailable/);
+  assert.equal(calls,2);
+});
+test("ASICS alternate lookup is opt-in and does not run after a rights stop or rate limit",async()=>{
+  for(const [enabled,status,headers] of [[false,403,{}],[true,429,{}],[true,403,{"tdm-reservation":"1"}]] as const){
+    let calls=0;
+    const fetcher:typeof fetch=async()=>{calls++;return new Response(null,{status,headers});};
+    await assert.rejects(fetchWardrobeProduct(originalAsics,fetcher,userDirectedRetailerAccess,{allowIndependentSource:enabled}));
+    assert.equal(calls,1);
+  }
+});
+test("ASICS independent search accepts one exact candidate and rejects ambiguous matches",async()=>{
+  const other=retailerUrl("https://www.asics.com/be/nl-be/gel-1130/p/1203A609-999.html")!;
+  let calls=0;
+  const fetcher:typeof fetch=async(input)=>{
+    calls++;
+    if(calls===1)return new Response(null,{status:403});
+    const search=new URL(String(input));
+    assert.equal(search.hostname,"www.notre-shop.com");
+    assert.equal(search.searchParams.get("q"),"1203A609-999");
+    return new Response(JSON.stringify({resources:{results:{products:[{vendor:"ASICS",handle:"first"},{vendor:"ASICS",handle:"second"}]}}}),{headers:{"content-type":"application/json"}});
+  };
+  await assert.rejects(fetchWardrobeProduct(other,fetcher,userDirectedRetailerAccess,{allowIndependentSource:true}),/Retailer unavailable/);
+  assert.equal(calls,2);
 });

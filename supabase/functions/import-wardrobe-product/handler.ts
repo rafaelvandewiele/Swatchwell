@@ -1,6 +1,6 @@
 import { retailerUrl } from "./product.ts";
 import { normalizePrivateImportRequestUrl } from "./product-evidence.ts";
-import { fetchRetailerProduct, ProductImportError, RetailerHttpError, readBounded } from "./fetch-product.ts";
+import { fetchWardrobeProduct, ProductImportError, RetailerHttpError, readBounded } from "./fetch-product.ts";
 import { createImportLimiter } from "./limiter.ts";
 import { reserveDailyQuota } from "./quota.ts";
 import { reviewedRetailerAccess, RetailerRightsError, type RetailerAccess } from "./rights-policy.ts";
@@ -62,6 +62,7 @@ export function createImportHandler(config: ImportConfig, fetcher: typeof fetch 
   let link: string;
   let privateUse=false;
   let includePhoto=false;
+  let allowIndependentSource=false;
   try {
     if (Number(req.headers.get("content-length")) > 4096) throw new Error("Too large");
     const body=JSON.parse(new TextDecoder().decode(await readBounded(new Response(req.body),4096)));
@@ -69,6 +70,7 @@ export function createImportHandler(config: ImportConfig, fetcher: typeof fetch 
     link=body.url.trim();
     privateUse=body.purpose==="private-wardrobe-v1"&&body.privateUse===true;
     includePhoto=body.includePhoto===true;
+    allowIndependentSource=body.allowIndependentSource===true;
   }
   catch { return json(origin, { error: "invalid_url" }, 400); }
   const normalized=normalizePrivateImportRequestUrl(link);
@@ -88,7 +90,7 @@ export function createImportHandler(config: ImportConfig, fetcher: typeof fetch 
     try { allowed = await reserveDailyQuota(projectUrl, serviceKey, userId, fetcher); }
     catch { return json(origin, { error: "import_unavailable" }, 503); }
     if (!allowed) return json(origin, { error: "daily_limit" }, 429);
-    return json(origin, await fetchRetailerProduct(target, fetcher,access,{includePhoto}));
+    return json(origin, await fetchWardrobeProduct(target, fetcher,access,{includePhoto,allowIndependentSource}));
   } catch (error) {
     // Deliberately omit user IDs, pasted URLs, headers, bodies and exception
     // messages. A bounded diagnostic distinguishes an upstream HTTP refusal,

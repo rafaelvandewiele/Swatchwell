@@ -21,6 +21,12 @@ describe("shared product import response", () => {
     expect(normalizeProductSourceUrl(null)).toBeNull();
     expect(normalizeImportedProduct({...product,sourceUrl:"https://example.com/item?variant=42&token=secret"})?.sourceUrl).toBe("https://example.com/item?variant=42");
   });
+  it("preserves safe alternative source provenance without replacing the original link",()=>{
+    const result=normalizeImportedProduct({...product,matchedSourceUrl:"https://www.notre-shop.com/products/shoe?utm_source=x"});
+    expect(result?.sourceUrl).toBe("https://example.com/product");
+    expect(result?.matchedSourceUrl).toBe("https://www.notre-shop.com/products/shoe");
+    for(const matchedSourceUrl of ["javascript:alert(1)","https://user:pass@www.notre-shop.com/products/shoe","https://example.com/product"])expect(normalizeImportedProduct({...product,matchedSourceUrl})?.matchedSourceUrl).toBeUndefined();
+  });
   it("maps HTTP errors without displaying arbitrary server messages", async () => {
     expect(await readProductImportError({context:new Response('{"error":"rights_not_verified"}',{status:403})})).toBe("rights_not_verified");
     expect(await readProductImportError({context:new Response('{"error":"daily_limit"}',{status:429})})).toBe("daily_limit");

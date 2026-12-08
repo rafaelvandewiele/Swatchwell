@@ -331,6 +331,7 @@ export default function Wardrobe() {
         image: result.image ?? (previous.sourceUrl === result.sourceUrl ? previous.image : null),
       }))
       const notices = [t('Review the imported details before adding this piece. Colours and patterns are estimates.')]
+      if (result.matchedSourceUrl) notices.push(t('The product was matched to the same article at another shop. Review the photo and details.'))
       if (!colors.length) notices.push(t('No reliable colour was found. Choose the correct colour manually.'))
       if (!result.category) notices.push(t('The garment category could not be detected. Select the correct category.'))
       if (!result.image) notices.push(t('Product details imported, but no photo was available. You can upload one manually.'))
@@ -660,6 +661,7 @@ export default function Wardrobe() {
                 </button>
                 <p className="wardrobe-field-hint">{t("Paste a product link. Where automatic access is allowed, import its details and photo. Otherwise Swatchwell can suggest details from the link itself, without contacting the shop.")}</p>
                 <p className="wardrobe-field-hint">{t("Choose Import product to retrieve details and a product photo when available. Check the result before saving.")}</p>
+                <p className="wardrobe-field-hint">{t("If ASICS is unavailable, Swatchwell may check a separate shop for the exact same article.")}</p>
 
                 {normalizePrivateImportRequestUrl(productLink) && <a className="wardrobe-import-secondary" href={normalizePrivateImportRequestUrl(productLink) ?? undefined} target="_blank" rel="noopener noreferrer">{t("Open original product page")}</a>}
                 <details className="wardrobe-retailer-details">

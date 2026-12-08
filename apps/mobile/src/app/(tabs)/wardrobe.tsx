@@ -472,7 +472,7 @@ export default function WardrobeScreen() {
     setImporting(true);
     setImportNotice('');
     try {
-      const { data: raw, error } = await supabase.functions.invoke<unknown>('import-wardrobe-product', { body: { url: requestUrl,purpose:"private-wardrobe-v1",privateUse:true,includePhoto:true } });
+      const { data: raw, error } = await supabase.functions.invoke<unknown>('import-wardrobe-product', { body: { url: requestUrl,purpose:"private-wardrobe-v1",privateUse:true,includePhoto:true,allowIndependentSource:true } });
       if (error) throw new Error(await readProductImportError(error));
       const data = normalizeImportedProduct(raw);
       if (!data) throw new Error('import_failed');
@@ -493,6 +493,7 @@ export default function WardrobeScreen() {
       }));
       setImportNotice([
         'Review the imported details before saving. Colours and patterns are estimates.',
+        data.matchedSourceUrl ? 'The product was matched to the same article at another shop. Review the photo and details.' : '',
         !colors.length ? 'No colour was detected; select it manually.' : '',
         !data.category ? 'Select the correct category.' : '',
         !photo ? 'No photo was available; you can choose one manually.' : '',
@@ -999,6 +1000,7 @@ export default function WardrobeScreen() {
                 </Pressable>
                 <Text style={styles.helperText}>Paste a product link. Where automatic access is allowed, import its details and photo. Otherwise Swatchwell can suggest details from the link itself, without contacting the shop.</Text>
                 <Text style={styles.helperText}>Choose Import product to retrieve details and a product photo when available. Check the result before saving.</Text>
+                <Text style={styles.helperText}>If ASICS is unavailable, Swatchwell may check a separate shop for the exact same article.</Text>
                 {originalProductUrl && <Pressable accessibilityRole="link" disabled={importing || saving} accessibilityState={{disabled:importing || saving}} onPress={() => void Linking.openURL(originalProductUrl).catch(() => Alert.alert('Could not open product page', 'Open the link in your browser.'))}>
                   <Text style={[styles.importSecondaryText,(importing || saving)&&styles.importSecondaryDisabled]}>Open original product page</Text>
                 </Pressable>}
