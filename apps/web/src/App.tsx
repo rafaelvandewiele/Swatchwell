@@ -418,10 +418,10 @@ function App() {
         >
           <img
             className="brand-logo"
-            src="/logo.png"
-            alt="Swatchwell"
+            src="/logo-full.svg"
+            alt="Swatchwell — Tomorrow's outfit starts today."
+            width="190" height="60"
           />
-          <span className="workspace-brand-tagline">{marketingText(language,"brandTagline")}</span>
         </a>
 
         <div className="sidebar-label">{t("MENU")}</div>

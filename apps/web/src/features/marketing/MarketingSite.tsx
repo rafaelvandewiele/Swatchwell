@@ -35,13 +35,12 @@ export function useMarketingText(){
   const {language}=useI18n();
   return (key:MarketingKey)=>marketingText(language,key);
 }
-export function BrandLink(){
-  const m=useMarketingText();
-  return <a className="site-brand site-brand--full" href="/"><img src="/logo.png" alt="Swatchwell" width="190" /><span className="site-brand-tagline">{m("brandTagline")}</span></a>;
+export function BrandLink({compactOnMobile=true}:{compactOnMobile?:boolean}={}){
+  return <a className="site-brand site-brand--full" href="/"><picture>{compactOnMobile&&<source media="(max-width: 600px)" srcSet="/logo.png"/>}<img src="/logo-full.svg" alt="Swatchwell — Tomorrow's outfit starts today." width="210" height="67"/></picture></a>;
 }
 export function SiteFooter({onLanguage}:{onLanguage:(language:Language)=>void}){
   const m=useMarketingText();
-  return <footer className="site-footer site-container"><div><BrandLink/><LanguageMenu onChange={onLanguage} placement="up"/></div><nav aria-label={m("menu")}>{nav.slice(1).map(([page,key])=><a href={ROUTES[page]} key={page}>{m(key)}</a>)}</nav><nav aria-label={m("legal")}><LegalLinks/></nav><small>© {new Date().getFullYear()} Swatchwell</small></footer>;
+  return <footer className="site-footer site-container"><div><BrandLink compactOnMobile={false}/><LanguageMenu onChange={onLanguage} placement="up"/></div><nav aria-label={m("menu")}>{nav.slice(1).map(([page,key])=><a href={ROUTES[page]} key={page}>{m(key)}</a>)}</nav><nav aria-label={m("legal")}><LegalLinks/></nav><small>© {new Date().getFullYear()} Swatchwell</small></footer>;
 }
 export function SiteHeader({page,signedIn,onLanguage}:{page?:PublicPage;signedIn:boolean;onLanguage:(language:Language)=>void}){
   const {t}=useI18n(),m=useMarketingText();

@@ -12,7 +12,9 @@ describe("dedicated authentication pages",()=>{
     expect(html).not.toContain('aria-modal');
     expect(html).toContain("Welcome back");
     expect(html).toContain("<h2>Your style, all in one place.</h2>");
-    expect(html).toContain('class="site-brand-tagline">Tomorrow&#x27;s outfit starts today.</span>');
+    expect(html).toContain('src="/logo-full.svg"');
+    expect(html).toContain("Swatchwell — Tomorrow&#x27;s outfit starts today.");
+    expect(html).not.toContain('class="site-brand-tagline"');
     expect(html).toContain('autoComplete="current-password"');
     expect(html).toContain('href="/register?next=%2Fweekly-planner"');
     expect(html).toContain('href="/forgot-password?next=%2Fweekly-planner"');
