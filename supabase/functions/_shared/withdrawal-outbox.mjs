@@ -30,7 +30,7 @@ export async function sendWithdrawalAcknowledgement(admin,resendKey,payload,subm
     if(claimError||!claim)return "pending";
     if(claim.status==="accepted")return "accepted";
     if(claim.status!=="claimed"||typeof claim.claim!=="string"||!Number.isFinite(Date.parse(claim.claim))||!verifiedReceiptBody(claim.receipt_body,valid.email))return "pending";
-    const result=await request("https://api.resend.com/emails",{method:"POST",
+    const result=await request("https://api.resend.com/emails",{method:"POST",redirect:"error",
       headers:{Authorization:"Bearer "+resendKey,"Content-Type":"application/json","Idempotency-Key":"swatchwell-withdrawal-"+valid.id},
       body:claim.receipt_body,
       signal:AbortSignal.timeout(12000)});

@@ -109,4 +109,18 @@ describe.skipIf(!enabled)("local withdrawal intake and receipt concurrency",()=>
     expect(health.error).toBeNull();expect(health.data.overdue_receipts).toBeGreaterThanOrEqual(1);
     expect(health.data.pending_review).toBeGreaterThanOrEqual(4);
   },90000);
+  it("atomically limits new declarations while preserving an exact replay at the limit",async()=>{
+    const {admin,writer}=clients(),email="intake-quota-"+crypto.randomUUID()+"@example.invalid";
+    const declarations=Array.from({length:11},()=>fixture(email));
+    const results=await Promise.all(declarations.map((p,i)=>record(i%2?writer:admin,p)));
+    expect(results.filter(x=>x.status==="recorded")).toHaveLength(10);
+    expect(results.filter(x=>x.status==="rate_limited")).toHaveLength(1);
+    const accepted=results.findIndex(x=>x.status==="recorded"),denied=results.findIndex(x=>x.status==="rate_limited");
+    expect(await record(writer,declarations[accepted])).toEqual(results[accepted]);
+    expect(await record(writer,{...declarations[accepted],contract:"DIFFERENT"})).toEqual({status:"conflict"});
+    const notRecorded=await admin.from("withdrawal_requests").select("id").eq("id",declarations[denied].id).maybeSingle();
+    expect(notRecorded.error).toBeNull();expect(notRecorded.data).toBeNull();
+    expect((await admin.from("withdrawal_requests").update({submitted_at:new Date(Date.now()-61*60000).toISOString()}).eq("id",declarations[accepted].id)).error).toBeNull();
+    expect(await record(writer,declarations[denied])).toMatchObject({status:"recorded"});
+  },90000);
 });

@@ -3,7 +3,9 @@ import { validateWithdrawal } from "../_shared/withdrawal.mjs";
 import { withdrawalCorsHeaders } from "../_shared/withdrawal-transport.mjs";
 import { withdrawalArgs, sendWithdrawalAcknowledgement } from "../_shared/withdrawal-outbox.mjs";
 
-const MAX_BYTES=4096;
+import { verifyWithdrawalChallenge } from "../_shared/withdrawal-challenge.mjs";
+
+const MAX_BYTES=8192;
 async function boundedBody(req:Request){
   if(Number(req.headers.get("content-length"))>MAX_BYTES||!req.body)throw new Error("invalid_body");
   const reader=req.body.getReader(),decoder=new TextDecoder("utf-8",{fatal:true});let length=0,body="";
@@ -27,16 +29,25 @@ Deno.serve(async(req)=>{
   const url=Deno.env.get("SUPABASE_URL"),key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"),resend=Deno.env.get("RESEND_API_KEY");
   if(Deno.env.get("WITHDRAWAL_ENABLED")!=="true"||!url||!key)return reply({error:"unavailable"},503);
   if(!/^application\/json(?:;|$)/i.test(req.headers.get("content-type")??""))return reply({error:"invalid_content_type"},415);
-  let declaration;
-  try{declaration=validateWithdrawal(await boundedBody(req));}catch{return reply({error:"invalid_declaration"},400);}
+  const secret=Deno.env.get("WITHDRAWAL_TURNSTILE_SECRET");
+  if(!secret)return reply({error:"unavailable"},503);
+  if(!origin)return reply({error:"origin_not_allowed"},403);
+  let declaration,challenge;
+  try{
+    const body=await boundedBody(req);
+    if(!body||typeof body!=="object"||Array.isArray(body)||Object.keys(body).sort().join(",")!=="challenge,declaration")throw new Error();
+    declaration=validateWithdrawal(body.declaration);challenge=body.challenge;
+  }catch{return reply({error:"invalid_declaration"},400);}
   if(!declaration)return reply({error:"invalid_declaration"},400);
+  const proof=await verifyWithdrawalChallenge(secret,challenge,declaration.id,new URL(origin).hostname);
+  if(proof!=="verified")return reply({error:proof==="unavailable"?"challenge_unavailable":"challenge_invalid"},proof==="unavailable"?503:400);
   const admin=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
   const args=withdrawalArgs(declaration);
   let recorded;
   try{
     const {data,error}=await admin.rpc("record_withdrawal_request",args);
     if(error||data?.status!=="recorded"||data.id!==declaration.id||typeof data.submitted_at!=="string"||
-      !Number.isFinite(Date.parse(data.submitted_at)))return reply({error:"submission_not_confirmed"},data?.status==="conflict"?409:503);
+      !Number.isFinite(Date.parse(data.submitted_at)))return reply({error:"submission_not_confirmed"},data?.status==="conflict"?409:data?.status==="rate_limited"?429:503);
     recorded=data;
   }catch{return reply({error:"submission_not_confirmed"},503);}
   const receipt=(acknowledgement:"accepted"|"pending")=>reply({id:declaration.id,submittedAt:recorded.submitted_at,acknowledgement});

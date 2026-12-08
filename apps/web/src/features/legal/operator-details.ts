@@ -1,24 +1,35 @@
 import type { Language } from "../../lib/i18n";
 import { localized } from "./legal-copy";
 
-// The authorised operator fills and verifies these values. Do not guess.
-export const LEGAL_DETAILS: Record<"name"|"legalForm"|"address"|"enterpriseNumber"|"vatNumber"|"email"|"phone"|"privacyContact"|"effectiveDate"|"regions"|"transfers"|"retention"|"deviceStorage"|"withdrawalFunction"|"tax",string> = {
-  "name": "Rafael Van de Wiele",
-  "legalForm": "",
-  "address": "Stas de Richellelaan 27, 9820 Merelbeke-Melle, Belgium",
-  "enterpriseNumber": "",
-  "vatNumber": "",
-  "email": "swatchwell@veyca.dev",
-  "phone": "",
-  "privacyContact": "",
-  "effectiveDate": "",
-  "regions": "",
-  "transfers": "",
-  "retention": "",
-  "deviceStorage": "",
-  "withdrawalFunction": "",
-  "tax": ""
-};
+// These values are intended to be public on an APPROVED production site,
+// but are not committed as residential/contact information to the public
+// repository or injected into preview builds. Never put secrets in VITE_ vars.
+type Details = Record<"name"|"legalForm"|"address"|"enterpriseNumber"|"vatNumber"|"email"|"phone"|"privacyContact"|"effectiveDate"|"regions"|"transfers"|"retention"|"deviceStorage"|"withdrawalFunction"|"tax",string>;
+type LegalEnvironment = Readonly<Record<string,unknown>>;
+const read = (env:LegalEnvironment,key:string):string => typeof env[key]==="string" ? (env[key] as string).trim() : "";
+export function readLegalDetails(env:LegalEnvironment):Details{
+  const contact=read(env,"VITE_LEGAL_CONTACT_EMAIL")||"swatchwell@veyca.dev";
+  const email=/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(contact)?contact:"";
+  return {
+    name:read(env,"VITE_LEGAL_OPERATOR_NAME"),
+    legalForm:read(env,"VITE_LEGAL_OPERATOR_FORM"),
+    address:read(env,"VITE_LEGAL_OPERATOR_ADDRESS"),
+    enterpriseNumber:read(env,"VITE_LEGAL_ENTERPRISE_NUMBER"),
+    vatNumber:read(env,"VITE_LEGAL_VAT_NUMBER"),
+    email,
+    phone:read(env,"VITE_LEGAL_OPERATOR_PHONE"),
+    privacyContact:email,
+    effectiveDate:read(env,"VITE_LEGAL_EFFECTIVE_DATE"),
+    regions:"Supabase: eu-west-1",
+    transfers:read(env,"VITE_LEGAL_TRANSFER_DETAILS"),
+    retention:read(env,"VITE_LEGAL_RETENTION_DETAILS"),
+    deviceStorage:read(env,"VITE_LEGAL_STORAGE_REVIEW"),
+    withdrawalFunction:read(env,"VITE_LEGAL_WITHDRAWAL_URL"),
+    tax:read(env,"VITE_LEGAL_TAX_DETAILS")
+  };
+}
+export const LEGAL_DETAILS=readLegalDetails(import.meta.env);
+export const LEGAL_TEXT_REVISION="2026-12-08";
 export type LegalField=keyof typeof LEGAL_DETAILS;
 const labels={
   "name": [
@@ -71,10 +82,10 @@ const labels={
     "Gültig ab"
   ],
   "regions": [
-    "Verified hosting and processor locations",
-    "Gecontroleerde hosting- en verwerkerslocaties",
-    "Localisations vérifiées des prestataires",
-    "Geprüfte Hosting- und Verarbeitungsstandorte"
+    "Primary database region",
+    "Primaire databaseregio",
+    "Région principale de la base de données",
+    "Primäre Datenbankregion"
   ],
   "transfers": [
     "Transfer safeguards and access to copies",
@@ -108,6 +119,11 @@ const labels={
   ]
 } as const;
 export const operatorFields=["name","legalForm","address","enterpriseNumber","vatNumber","email","phone"] as const satisfies readonly LegalField[];
+// Empty registration numbers are deliberately omitted, not represented as a
+// claimed exemption. Only the operator's confirmed fields can be displayed.
+export function visibleLegalFields(fields:readonly LegalField[],details:Details=LEGAL_DETAILS):LegalField[]{
+  return [...new Set(fields)].filter(field=>details[field].trim().length>0);
+}
 export function legalFieldLabel(key:LegalField,language:Language):string{return localized(labels[key],language);}
 export const LEGAL_REVIEW_COMPLETE=false;
 // Flip only after docs/legal-release-checklist.md is completed and approved.

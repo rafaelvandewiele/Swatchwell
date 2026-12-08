@@ -1,17 +1,16 @@
 import { useI18n } from "../../lib/i18n";
 import { Icon } from "../../components/Icon";
 import { LEGAL_LINKS, getLegalDocument, type LegalKind } from "./legal-copy";
-import { LEGAL_DETAILS, legalFieldLabel, legalReady, operatorFields, type LegalField } from "./operator-details";
+import { LEGAL_DETAILS, LEGAL_TEXT_REVISION, legalFieldLabel, legalReady, operatorFields, visibleLegalFields, type LegalField } from "./operator-details";
+import {WithdrawalLink} from "./WithdrawalPage";
 import "./LegalPage.css";
-import { WithdrawalLink } from "./WithdrawalPage";
 
 const ui={
   "en": {
     "draft": "Draft · not effective yet",
-    "draftBody": "This policy is being prepared for review. The highlighted information is incomplete, and operational requirements must be verified before commercial publication.",
+    "draftBody": "These proposed policies are available for review. The effective version and remaining operational and statutory details have not yet been approved.",
     "onThis": "On this page",
-    "details": "Operator details and required confirmations",
-    "missing": "To be completed by operator",
+    "details": "Operator and contact details",
     "other": "Related policies",
     "back": "Back to Swatchwell",
     "authority": "Data Protection Authority (Belgium)",
@@ -23,10 +22,9 @@ const ui={
   },
   "nl": {
     "draft": "Ontwerp · nog niet van kracht",
-    "draftBody": "Dit beleid wordt voorbereid ter beoordeling. De gemarkeerde informatie is onvolledig en operationele vereisten moeten vóór commerciële publicatie worden gecontroleerd.",
+    "draftBody": "Deze voorgestelde teksten zijn beschikbaar ter beoordeling. De ingangsversie en resterende operationele en wettelijke gegevens zijn nog niet goedgekeurd.",
     "onThis": "Op deze pagina",
-    "details": "Uitbatersgegevens en vereiste bevestigingen",
-    "missing": "In te vullen door de uitbater",
+    "details": "Uitbater en contactgegevens",
     "other": "Gerelateerde policies",
     "back": "Terug naar Swatchwell",
     "authority": "Gegevensbeschermingsautoriteit (België)",
@@ -38,10 +36,9 @@ const ui={
   },
   "fr": {
     "draft": "Projet · pas encore en vigueur",
-    "draftBody": "Cette politique est en préparation. Les informations signalées sont incomplètes et les exigences opérationnelles doivent être vérifiées avant publication commerciale.",
+    "draftBody": "Ces textes sont proposés pour examen. La version applicable et les dernières informations légales et opérationnelles n’ont pas encore été approuvées.",
     "onThis": "Sur cette page",
-    "details": "Coordonnées et confirmations nécessaires",
-    "missing": "À compléter par l’exploitant",
+    "details": "Exploitant et coordonnées",
     "other": "Politiques associées",
     "back": "Retour à Swatchwell",
     "authority": "Autorité de protection des données (Belgique)",
@@ -53,10 +50,9 @@ const ui={
   },
   "de": {
     "draft": "Entwurf · noch nicht in Kraft",
-    "draftBody": "Diese Richtlinie wird zur Prüfung vorbereitet. Markierte Angaben fehlen, und operative Anforderungen müssen vor kommerzieller Veröffentlichung geprüft werden.",
+    "draftBody": "Diese vorgeschlagenen Texte stehen zur Prüfung bereit. Die wirksame Fassung und ausstehenden gesetzlichen und betrieblichen Angaben sind noch nicht freigegeben.",
     "onThis": "Auf dieser Seite",
-    "details": "Betreiberangaben und erforderliche Bestätigungen",
-    "missing": "Vom Betreiber zu ergänzen",
+    "details": "Betreiber und Kontaktdaten",
     "other": "Weitere Richtlinien",
     "back": "Zurück zu Swatchwell",
     "authority": "Datenschutzbehörde (Belgien)",
@@ -68,8 +64,8 @@ const ui={
   }
 } as const;
 const extraFields:Record<LegalKind,readonly LegalField[]>={
-  privacy:["privacyContact","regions","transfers","retention"],
-  terms:[],cookies:["deviceStorage"],subscription:["withdrawalFunction","tax"],acceptable:[],notice:["privacyContact"]
+  privacy:["regions","transfers","retention"],
+  terms:[],cookies:["deviceStorage"],subscription:["withdrawalFunction","tax"],acceptable:[],notice:[]
 };
 export function LegalLinks(){
   const {language}=useI18n();
@@ -78,18 +74,19 @@ export function LegalLinks(){
 export default function LegalPage({kind}:{kind:LegalKind}){
   const {language}=useI18n();
   const c=ui[language],doc=getLegalDocument(kind,language);
-  const fields=[...operatorFields,...extraFields[kind]];
+  const fields=visibleLegalFields([...operatorFields,...extraFields[kind]]);
   return <article className="site-container legal-document">
     <header className="legal-document-header"><a className="site-text-link" href="/"><Icon name="arrow-left"/> {c.back}</a><span className="site-kicker">SWATCHWELL / LEGAL</span><h1>{doc.title}</h1><p>{doc.intro}</p>
-      {!legalReady()?<div className="legal-draft" role="note"><strong>{c.draft}</strong><p>{c.draftBody}</p></div>:<small>{c.date}: {LEGAL_DETAILS.effectiveDate}</small>}
+      {!legalReady()?<div className="legal-draft" role="note"><strong>{c.draft} · {LEGAL_TEXT_REVISION}</strong><p>{c.draftBody}</p></div>:<small>{c.date}: {LEGAL_DETAILS.effectiveDate}</small>}
     </header>
     <div className="legal-document-layout">
       <aside className="legal-toc"><nav aria-label={c.onThis}><h2>{c.onThis}</h2><ol>{doc.sections.map(section=><li key={section.id}><a href={"#"+section.id}>{section.title}</a></li>)}<li><a href="#operator-details">{c.details}</a></li></ol></nav></aside>
-      <div className="legal-document-content">{kind==="subscription"&&<WithdrawalLink className="site-text-link"/>}{doc.sections.map((section,index)=><section id={section.id} key={section.id}><h2><span aria-hidden="true">{String(index+1).padStart(2,"0")}</span>{section.title}</h2>{section.body.split("\n").map((paragraph,i)=><p key={i}>{paragraph}</p>)}</section>)}
-        <section id="operator-details"><h2>{c.details}</h2><dl className="legal-details">{fields.map(key=><div key={key}><dt>{legalFieldLabel(key,language)}</dt><dd className={LEGAL_DETAILS[key]?"":"legal-missing"}>{LEGAL_DETAILS[key] || "["+c.missing+"]"}</dd></div>)}</dl></section>
+      <div className="legal-document-content">{kind==="subscription"&&<WithdrawalLink className="site-button"/>}{doc.sections.map((section,index)=><section id={section.id} key={section.id}><h2><span aria-hidden="true">{String(index+1).padStart(2,"0")}</span>{section.title}</h2>{section.body.split("\n").map((paragraph,i)=><p key={i}>{paragraph}</p>)}</section>)}
+        <section id="operator-details"><h2>{c.details}</h2><dl className="legal-details">{fields.map(key=><div key={key}><dt>{legalFieldLabel(key,language)}</dt><dd>{key==="email"?<a href={"mailto:"+LEGAL_DETAILS.email}>{LEGAL_DETAILS.email}</a>:LEGAL_DETAILS[key]}</dd></div>)}</dl></section>
         <div className="legal-reference-links">
           {kind==="privacy"&&<><a href="https://www.gegevensbeschermingsautoriteit.be/">{c.authority}</a><a href="https://eur-lex.europa.eu/eli/reg/2016/679/oj">{c.gdpr}</a></>}
           {kind==="cookies"&&<a href="https://www.gegevensbeschermingsautoriteit.be/professioneel/thema-s/internet/cookies">{c.cookieGuide}</a>}
+          {(kind==="privacy"||kind==="cookies")&&<><a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a><a href="https://supabase.com/privacy">Supabase</a><a href="https://stripe.com/privacy">Stripe</a><a href="https://resend.com/legal/privacy-policy">Resend</a></>}
           {(kind==="terms"||kind==="subscription"||kind==="notice")&&<><a href="https://consumentenombudsdienst.be/">{c.mediation}</a><a href="https://economie.fgov.be/nl/themas/verkoop/reglementering/herroepingstermijnen/herroepingsrecht-bij-aankoop">{c.consumer}</a></>}
         </div>
       </div>

@@ -4,9 +4,18 @@ import { supabase, accountDataClient, isSupabaseConfigured } from "../../lib/sup
 import { verifiedAccountToken } from "@swatchwell/shared";
 import { submitPublicWithdrawal } from "../../../../../supabase/functions/_shared/withdrawal-transport.mjs";
 import { withdrawalCopy, validateWithdrawal, receiptText, type WithdrawalPayload } from "../../../../../supabase/functions/_shared/withdrawal.mjs";
+import WithdrawalChallenge from "./WithdrawalChallenge";
+import { LEGAL_DETAILS } from "./operator-details";
 import "./WithdrawalPage.css";
 
-export const withdrawalEnabled=import.meta.env.VITE_WITHDRAWAL_ENABLED==="true";
+const challengeSiteKey=String(import.meta.env.VITE_WITHDRAWAL_TURNSTILE_SITE_KEY??"").trim();
+export const withdrawalEnabled=import.meta.env.VITE_WITHDRAWAL_ENABLED==="true"&&!!challengeSiteKey;
+const fallbackCopy={
+  en:"If you cannot submit this form, send your withdrawal declaration by email. Include your name and contract reference. Your right to withdraw does not depend on this form.",
+  nl:"Lukt het verzenden niet? Stuur je herroepingsverklaring per e-mail met je naam en contractreferentie. Je herroepingsrecht hangt niet af van dit formulier.",
+  fr:"Si vous ne pouvez pas envoyer ce formulaire, transmettez votre déclaration de rétractation par e-mail avec votre nom et la référence du contrat. Votre droit ne dépend pas de ce formulaire.",
+  de:"Falls Sie dieses Formular nicht absenden können, senden Sie Ihren Widerruf per E-Mail mit Namen und Vertragsreferenz. Ihr Widerrufsrecht hängt nicht von diesem Formular ab.",
+} as const;
 export function WithdrawalLink({className}:{className?:string}){
   const {language}=useI18n();
   return withdrawalEnabled?<a className={className} href="/withdraw">{withdrawalCopy[language].link}</a>:null;
@@ -22,6 +31,7 @@ export default function WithdrawalPage({accountId}:{accountId:string|null}){
   const {language}=useI18n(),c=withdrawalCopy[language];
   const [name,setName]=useState(""),[contract,setContract]=useState(""),[email,setEmail]=useState("");
   const [payload,setPayload]=useState<WithdrawalPayload|null>(null),[receipt,setReceipt]=useState<Receipt|null>(null);
+  const [challenge,setChallenge]=useState<string|null>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState(""),[accountNotice,setAccountNotice]=useState("");
   const busyRef=useRef(false),mounted=useRef(true),formRef=useRef<HTMLFormElement>(null),heading=useRef<HTMLHeadingElement>(null);
   const accountVersion=useRef(0),submissionVersion=useRef(0),submitStarted=useRef(false);
@@ -39,7 +49,7 @@ export default function WithdrawalPage({accountId}:{accountId:string|null}){
       submissionVersion.current++;
       submitStarted.current=false;busyRef.current=false;
       setBoundOwner(null);setName("");setContract("");setEmail("");setPayload(null);
-      setReceipt(null);setError("");setBusy(false);
+      setReceipt(null);setError("");setBusy(false);setChallenge(null);
       setAccountNotice(mayHaveSubmitted?"after-submit":"account-changed");
     }
   },[accountId,ownerChanged]);
@@ -74,15 +84,15 @@ export default function WithdrawalPage({accountId}:{accountId:string|null}){
     bindManualEntry();setError("");
     const value=validateWithdrawal({id:crypto.randomUUID(),language,name,contract,email,confirmed:true});
     if(!value){setError(c.invalid);return;}
-    setPayload(value);
+    setChallenge(null);setPayload(value);
   }
   async function submit(){
-    if(!payload||!isSupabaseConfigured||!withdrawalEnabled||busyRef.current||ownerChanged)return;
+    if(!payload||!challenge||!isSupabaseConfigured||!withdrawalEnabled||busyRef.current||ownerChanged)return;
     const version=++submissionVersion.current;
     const current=()=>mounted.current&&version===submissionVersion.current;
-    submitStarted.current=true;busyRef.current=true;setBusy(true);setError("");
+    submitStarted.current=true;busyRef.current=true;setBusy(true);setError("");setChallenge(null);
     try{
-      const data=await submitPublicWithdrawal(import.meta.env.VITE_SUPABASE_URL,import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,payload);
+      const data=await submitPublicWithdrawal(import.meta.env.VITE_SUPABASE_URL,import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,payload,challenge);
       const verified=verifiedReceipt(data,payload.id);
       if(!verified)throw new Error();
       if(receipt&&receipt.submittedAt!==verified.submittedAt)throw new Error();
@@ -97,6 +107,7 @@ export default function WithdrawalPage({accountId}:{accountId:string|null}){
     a.href=url;a.download="swatchwell-withdrawal-"+receipt.id+".txt";a.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
+  const securityCheck=payload&&!busy?<WithdrawalChallenge key={payload.id} siteKey={challengeSiteKey} id={payload.id} language={payload.language} onToken={setChallenge}/>:null;
   const declaration=payload?withdrawalCopy[payload.language]:c;
   const notice=accountNotice==="after-submit"?c.accountChangedAfterSubmit:accountNotice==="account-changed"?c.accountChanged:accountNotice==="unavailable"?c.accountUnavailable:"";
   return <section className="site-container withdrawal-page">
@@ -106,11 +117,13 @@ export default function WithdrawalPage({accountId}:{accountId:string|null}){
         <h2 tabIndex={-1} ref={heading}>{declaration.received}</h2><p>{receipt.acknowledgement==="accepted"?declaration.sent:declaration.pending}</p>
         <dl><dt>{declaration.ref}</dt><dd>{receipt.id}</dd><dt>{declaration.time}</dt><dd>{new Date(receipt.submittedAt).toISOString()}</dd></dl>
         <pre className="withdrawal-receipt">{receiptText(payload,receipt.submittedAt,withdrawalCopy)}</pre>
-        <div className="withdrawal-actions"><button type="button" className="site-button" onClick={saveReceipt}>{declaration.download}</button>{receipt.acknowledgement==="pending"&&<button type="button" className="site-button site-button-secondary" disabled={busy} onClick={()=>void submit()}>{busy?c.busy:declaration.retry}</button>}</div>
+        {receipt.acknowledgement==="pending"&&securityCheck}
+        <div className="withdrawal-actions"><button type="button" className="site-button" onClick={saveReceipt}>{declaration.download}</button>{receipt.acknowledgement==="pending"&&<button type="button" className="site-button site-button-secondary" disabled={busy||!challenge} onClick={()=>void submit()}>{busy?c.busy:declaration.retry}</button>}</div>
       </div>:payload?<div className="withdrawal-panel">
         <h2 tabIndex={-1} ref={heading}>{declaration.review}</h2><p>{declaration.statement}</p>
         <dl><dt>{declaration.name}</dt><dd>{payload.name}</dd><dt>{declaration.contract}</dt><dd>{payload.contract}</dd><dt>{declaration.email}</dt><dd>{payload.email}</dd></dl>
-        <div className="withdrawal-actions"><button type="button" className="site-button" disabled={busy} onClick={()=>void submit()}>{busy?declaration.busy:declaration.confirm}</button><button type="button" className="site-button site-button-secondary" disabled={busy||!!error} onClick={()=>setPayload(null)}>{declaration.back}</button></div>
+        {securityCheck}
+        <div className="withdrawal-actions"><button type="button" className="site-button" disabled={busy||!challenge} onClick={()=>void submit()}>{busy?declaration.busy:declaration.confirm}</button><button type="button" className="site-button site-button-secondary" disabled={busy||!!error} onClick={()=>{setChallenge(null);setPayload(null);}}>{declaration.back}</button></div>
       </div>:<form className="withdrawal-panel" ref={formRef} onSubmit={review}>
         {accountId&&<button type="button" className="site-button site-button-secondary" onClick={()=>void fillAccount()}>{c.useAccount}</button>}
         {notice&&<p role="status">{notice}</p>}
@@ -121,6 +134,7 @@ export default function WithdrawalPage({accountId}:{accountId:string|null}){
       </form>}
       {error&&<p role="alert" className="withdrawal-error">{error}</p>}
     </>}
+    <p>{fallbackCopy[language]} <a href={"mailto:"+(LEGAL_DETAILS.email||"swatchwell@veyca.dev")}>{LEGAL_DETAILS.email||"swatchwell@veyca.dev"}</a></p>
     <a className="site-text-link" href="/privacy">{c.privacy}</a>
   </section>;
 }

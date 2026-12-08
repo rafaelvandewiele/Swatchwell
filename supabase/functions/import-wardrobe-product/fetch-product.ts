@@ -2,6 +2,7 @@ import { parseProduct, parseShopifyProduct, retailerUrl, shopifyProductEndpoint,
 import { productSourceUrl, productLinkRelation } from "./product-evidence.ts";
 import { reviewedRetailerAccess, RetailerRightsError, responseReservesRights, pageReservesRights, type RetailerAccess } from "./rights-policy.ts";
 import { inspectRasterImage, isFullSizeProductPhoto } from "./image-quality.ts";
+import { asicsArticle, knownIndependentListing, independentSearchUrl, uniqueIndependentListing, matchesAsicsArticle } from "./asics-independent.ts";
 
 export async function readBounded(response: Response, maxBytes: number): Promise<Uint8Array> {
   if (!response.body) throw new Error("Missing body");
@@ -53,7 +54,7 @@ export async function readBoundedPrefix(response: Response, maxBytes: number): P
   return { bytes, truncated };
 }
 
-class RetailerHttpError extends Error {
+export class RetailerHttpError extends Error {
   constructor(public readonly status: number) { super("Retailer unavailable"); }
 }
 
@@ -103,14 +104,15 @@ export class ProductImportError extends Error {
   constructor(code: "not_a_product") { super(code); this.code = code; }
 }
 
-export async function fetchRetailerProduct(target: { url: URL; retailer: string }, fetcher: typeof fetch = fetch, access:RetailerAccess=reviewedRetailerAccess,options:{includePhoto?:boolean}={}) {
+export async function fetchRetailerProduct(target: { url: URL; retailer: string }, fetcher: typeof fetch = fetch, access:RetailerAccess=reviewedRetailerAccess,options:{includePhoto?:boolean; signal?:AbortSignal; expectedAsicsArticle?:string}={}) {
   if(!access(target.retailer,target.url,"product-metadata"))throw new RetailerRightsError();
-  const signal = AbortSignal.timeout(14000);
+  const signal = options.signal ?? AbortSignal.timeout(14000);
   let pageUrl = target.url;
   let product: ReturnType<typeof parseProduct> = null;
   let photoAllowed=options.includePhoto!==false;
   const proposedEndpoint = shopifyProductEndpoint(target.url, target.retailer);
   const endpoint=proposedEndpoint&&access(target.retailer,proposedEndpoint,"product-metadata")?proposedEndpoint:null;
+  if(options.expectedAsicsArticle&&(!endpoint||target.retailer!=="notre"))throw new ProductImportError("not_a_product");
   if (endpoint) {
     // Some official shops expose HTML product pages but not the optional
     // Ajax endpoint. Fall back only if the endpoint is explicitly absent.
@@ -129,10 +131,12 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
       throw new ProductImportError("not_a_product");
     }
     const value = JSON.parse(new TextDecoder().decode(await readBounded(data.response, 1_500_000)));
+    if(options.expectedAsicsArticle&&!matchesAsicsArticle(value,options.expectedAsicsArticle))throw new ProductImportError("not_a_product");
     product = parseShopifyProduct(value, target.url);
-    if (!product) throw new ProductImportError("not_a_product");
+    if (!product||options.expectedAsicsArticle&&product.category!=="Shoes") throw new ProductImportError("not_a_product");
     }
   }
+  if(options.expectedAsicsArticle&&!product)throw new ProductImportError("not_a_product");
   if (!product) {
     const page = await getRetailerResponse(target.url, target.retailer, false, signal, fetcher,undefined,access);
     pageUrl = page.url;
@@ -201,4 +205,39 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
     if (!source) throw new ProductImportError("not_a_product");
     return { ...details, sourceUrl: source, image: images[0] ?? null };
 
+}
+
+// A user-directed import may consult a separate seller after an ASICS page
+// HTTP 403. Never retry ASICS or its CDN after that refusal; rights, auth and
+// quota errors do not qualify. Both lookups share the original time limit.
+export async function fetchWardrobeProduct(target:{url:URL;retailer:string},fetcher:typeof fetch=fetch,access:RetailerAccess=reviewedRetailerAccess,options:{includePhoto?:boolean;allowIndependentSource?:boolean}={}):Promise<Awaited<ReturnType<typeof fetchRetailerProduct>>&{matchedSourceUrl?:string}>{
+  const signal=AbortSignal.timeout(14000);
+  const article=options.allowIndependentSource&&target.retailer==="asics"?asicsArticle(target.url):null;
+  try{
+    return await fetchRetailerProduct(target,fetcher,access,{includePhoto:options.includePhoto,signal});
+  }catch(original){
+    if(!article||signal.aborted||!(original instanceof RetailerHttpError)||original.status!==403)throw original;
+    try{
+      let listing=knownIndependentListing(article);
+      if(!listing){
+        const search=independentSearchUrl(article);
+        if(!search)throw new ProductImportError("not_a_product");
+        const {response}=await getRetailerResponse(search,"notre",false,signal,fetcher,"application/json",access);
+        if(!/^application\/json(?:;|$)/i.test(response.headers.get("content-type")??"")){
+          await response.body?.cancel();
+          throw new ProductImportError("not_a_product");
+        }
+        listing=uniqueIndependentListing(JSON.parse(new TextDecoder().decode(await readBounded(response,200_000))));
+      }
+      const alternate=listing&&retailerUrl(listing.href,"notre");
+      if(!alternate)throw new ProductImportError("not_a_product");
+      const result=await fetchRetailerProduct(alternate,fetcher,access,{includePhoto:options.includePhoto,signal,expectedAsicsArticle:article});
+      const sourceUrl=productSourceUrl(target.url.href);
+      if(!sourceUrl)throw new ProductImportError("not_a_product");
+      return {...result,sourceUrl,matchedSourceUrl:result.sourceUrl};
+    }catch(error){
+      console.info("wardrobe_independent_source_result",JSON.stringify({retailer:"notre",reason:error instanceof RetailerHttpError?"upstream_http":error instanceof RetailerRightsError?"rights_restriction":error instanceof ProductImportError?"product_evidence":"transport_or_parse",...(error instanceof RetailerHttpError?{upstreamStatus:error.status}:{})}));
+      throw original;
+    }
+  }
 }

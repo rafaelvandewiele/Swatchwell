@@ -13,7 +13,6 @@ verify_jwt = true
 [functions.wear-history-mutate]
 verify_jwt = false
 
-# Public withdrawal intake; disabled unless the server release flag is enabled.
 [functions.submit-withdrawal]
 verify_jwt = false
 

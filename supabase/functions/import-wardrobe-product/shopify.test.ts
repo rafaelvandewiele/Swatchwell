@@ -1,6 +1,6 @@
 import { jpegFixture } from "./image-fixtures";
 import { describe, expect, it, vi } from "vitest";
-import { retailerUrl, shopifyProductEndpoint, parseShopifyProduct } from "./product";
+import { retailerUrl, shopifyProductEndpoint, parseShopifyProduct, isProductPhotoResponse } from "./product";
 import { fetchRetailerProduct as importWithRights } from "./fetch-product";
 
 const url = new URL("https://colorfulstandard.com/en-be/products/oxford-shirt?variant=102");
@@ -177,3 +177,60 @@ describe("human-reviewed opaque photo identities",()=>{
 
 // Synthetic mocked fixtures only, never production permissions.
 function fetchRetailerProduct(target:Parameters<typeof importWithRights>[0],fetcher:typeof fetch){return importWithRights(target,fetcher,()=>true);}
+
+describe("explicit Shopify selectors and original product photos",()=>{
+  const base="https://colorfulstandard.com/products/oxford-shirt";
+  const blue="//cdn.shopify.com/blue.jpg",red="//cdn.shopify.com/red.jpg";
+  const data={...sample,variants:[
+    {...sample.variants[0],sku:"RED-S"},
+    {...sample.variants[1],sku:"BLUE-M"},
+    {id:103,sku:"BLUE-L",options:["Polar Blue","L"],featured_image:{src:blue}}
+  ]};
+  it("uses a published colour label or exact SKU, including case-insensitive selector keys",()=>{
+    for(const query of ["?color=Polar%20Blue","?colour=polar-blue","?selectedcolor=Polar%20Blue","?VARIANT=102","?sku=BLUE-M","?variant=102&color=Polar%20Blue","?variant=102&sku=BLUE-M"]){
+      expect(parseShopifyProduct(data,new URL(base+query))).toMatchObject({colors:["#A9C9E9"],imageUrls:[new URL(blue,base).href]});
+    }
+  });
+  it("never substitutes a default colour for conflicting, repeated or unknown selectors",()=>{
+    for(const query of ["?variant=102&color=red","?variant=102&sku=RED-S","?sku=UNKNOWN","?color=blue","?colorid=123","?variant=102&VARIANT=102","?colour=red&color=red","?variant=999"]){
+      expect(parseShopifyProduct(data,new URL(base+query))).toMatchObject({colors:[],imageUrls:[]});
+    }
+    const duplicate={...data,variants:[...data.variants,{...data.variants[1]}]};
+    expect(parseShopifyProduct(duplicate,new URL(base+"?variant=102"))).toMatchObject({colors:[],imageUrls:[]});
+    const single={...data,options:[{name:"Color",position:1,values:["Red"]}],variants:[data.variants[0]],featured_image:red,images:[red]};
+    expect(parseShopifyProduct(single,new URL(base+"?color=blue"))).toMatchObject({colors:[],imageUrls:[]});
+  });
+  it("does not use a featured photo also assigned to a different colour",()=>{
+    const conflicting={...data,variants:data.variants.map(v=>({...v,featured_image:{src:blue}})),images:[blue]};
+    expect(parseShopifyProduct(conflicting,new URL(base+"?variant=102"))).toMatchObject({colors:["#A9C9E9"],imageUrls:[]});
+    const explicitlyWrong={...data,images:[{src:blue,variant_ids:[101]},red]};
+    expect(parseShopifyProduct(explicitlyWrong,new URL(base+"?variant=102"))?.imageUrls).toEqual([]);
+  });
+  const original="https://cdn.shopify.com/s/files/1/0123/4567/8910/files/blue-packshot-front.jpg?v=1796560000";
+  const pictureProduct=(images:string[])=>({...sample,options:[{name:"Size",position:1,values:["M"]}],variants:[],featured_image:images[0],images});
+  it("recovers the exact original from a numeric resizing URL and keeps the largest published fallback",()=>{
+    expect(parseShopifyProduct(pictureProduct([original+"&width=320"]),new URL(base))?.imageUrls).toEqual([original]);
+    expect(parseShopifyProduct(pictureProduct([original+"&width=800",original+"&width=1600",original]),new URL(base))?.imageUrls).toEqual([original,original+"&width=1600"]);
+    expect(parseShopifyProduct(pictureProduct([original+"&height=1800"]),new URL(base))?.imageUrls).toEqual([original,original+"&height=1800"]);
+  });
+  it("does not remove unknown selectors, cropping, duplicate or combined sizing parameters",()=>{
+    for(const query of ["&width=1600&view=blue","&width=1600&crop=center","&width=1600&height=1800","&width=1600&width=1700"]){
+      expect(parseShopifyProduct(pictureProduct([original+query]),new URL(base))?.imageUrls).toEqual([original+query]);
+    }
+    expect(parseShopifyProduct(pictureProduct([original+"&width=1600&blur=8"]),new URL(base))?.imageUrls).toEqual([]);
+  });
+  it("rejects a redirected unrelated file, but allows a rendition of the same versioned asset",()=>{
+    const page=new URL(base);
+    expect(isProductPhotoResponse(new URL(original+"&width=1600"),page,new URL(original))).toBe(true);
+    expect(isProductPhotoResponse(new URL(original.replace("blue-packshot","red-packshot")),page,new URL(original))).toBe(false);
+    expect(isProductPhotoResponse(new URL(original.replace("1796560000","1796560001")),page,new URL(original))).toBe(false);
+  });
+  it("falls back to the largest published rendition when the original exceeds the byte limit",async()=>{
+    const fetcher=vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(JSON.stringify(pictureProduct([original+"&width=800",original+"&width=1600"])),{headers:{"content-type":"application/json"}}))
+      .mockResolvedValueOnce(new Response("too large",{headers:{"content-type":"image/jpeg","content-length":"2000001"}}))
+      .mockResolvedValueOnce(new Response(jpegFixture(),{headers:{"content-type":"image/jpeg"}}));
+    expect((await fetchRetailerProduct(retailerUrl(base)!,fetcher)).image?.contentType).toBe("image/jpeg");
+    expect(fetcher.mock.calls.map(call=>call[0])).toEqual([base+".js",original,original+"&width=1600"]);
+  });
+});

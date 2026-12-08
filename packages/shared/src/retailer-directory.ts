@@ -65,6 +65,7 @@ export const IMPORT_RETAILER_NAMES = [
   "Next",
   "Nike",
   "No Excess",
+  "Notre",
   "OLYMP",
   "ONLY",
   "Paprika",

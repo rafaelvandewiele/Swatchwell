@@ -4,7 +4,7 @@ import { photoPalette } from './photo-colours'
 
 export async function importWardrobeProduct(url: string): Promise<Omit<ImportedProduct, 'image'> & { image: File | null }> {
   if (!supabase) throw new Error('not_configured')
-  const { data: raw, error } = await supabase.functions.invoke<unknown>('import-wardrobe-product', { body: { url, purpose: "private-wardrobe-v1", privateUse: true, includePhoto: true } })
+  const { data: raw, error } = await supabase.functions.invoke<unknown>('import-wardrobe-product', { body: { url, purpose: "private-wardrobe-v1", privateUse: true, includePhoto: true, allowIndependentSource: true } })
   if (error) throw new Error(await readProductImportError(error))
   const data = normalizeImportedProduct(raw)
   if (!data) throw new Error('import_failed')

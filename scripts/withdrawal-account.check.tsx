@@ -32,6 +32,10 @@ vi.mock("../apps/web/src/lib/supabase.ts",()=>({
 }));
 vi.mock("../supabase/functions/_shared/withdrawal-transport.mjs",()=>({submitPublicWithdrawal:fake.submit}));
 
+vi.mock("../apps/web/src/features/legal/WithdrawalChallenge",async()=>{
+  const {useEffect}=await import("react");
+  return {default:({onToken}:{onToken:(value:string)=>void})=>{useEffect(()=>onToken("test-challenge"),[onToken]);return null;}};
+});
 let Component:typeof import("../apps/web/src/features/legal/WithdrawalPage.tsx").default;
 let dom:InstanceType<typeof JSDOM>,root:Root,container:HTMLDivElement;
 const user=(id:string)=>({id,email:id+"@example.invalid",email_confirmed_at:"2026-01-01T00:00:00Z"});
@@ -66,6 +70,7 @@ function expectCleared(){
 }
 beforeAll(async()=>{
   vi.stubEnv("VITE_WITHDRAWAL_ENABLED","true");
+  vi.stubEnv("VITE_WITHDRAWAL_TURNSTILE_SITE_KEY","test-site-key");
   vi.stubEnv("VITE_SUPABASE_URL","https://fixture.supabase.co");
   vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY","sb_publishable_fixture");
   Component=(await import("../apps/web/src/features/legal/WithdrawalPage.tsx")).default;

@@ -6,7 +6,7 @@ import { ROUTES, authHref, type PublicPage } from "../../lib/routes";
 import { PREMIUM_FEATURES, type PremiumFeature } from "../premium/premium-access";
 import { marketingText, type MarketingKey } from "./marketing-copy";
 import { LegalLinks } from "../legal/LegalPage";
-import { WithdrawalLink } from "../legal/WithdrawalPage";
+import {WithdrawalLink} from "../legal/WithdrawalPage";
 import "./MarketingSite.css";
 
 const nav = [
@@ -83,6 +83,10 @@ function FeatureIcon({kind}:{kind:string}){
   };
   return <svg className="site-feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[kind]}</svg>;
 }
+function Pillars(){
+  const m=useMarketingText();
+  return <section className="site-section site-container"><div className="site-section-heading"><span className="site-kicker">{m("core")}</span><h2>{m("pillars")}</h2></div><div className="site-pillars">{([["wardrobe","pillarOne","pillarOneBody"],["palette","pillarTwo","pillarTwoBody"],["outfit","pillarThree","pillarThreeBody"]] as const).map(([icon,title,body])=><article key={title}><FeatureIcon kind={icon}/><h3>{m(title)}</h3><p>{m(body)}</p></article>)}</div></section>;
+}
 function FeatureCards({premium=false}:{premium?:boolean}){
   const {t}=useI18n(),m=useMarketingText();
   return <div className="site-feature-grid">{(premium?paidFeatures:freeFeatures).map(feature=><article className="site-feature-card" key={feature.page}><FeatureIcon kind={feature.icon}/><h3>{t(feature.page)}</h3><p>{m(feature.copy)}</p><a href={ROUTES[feature.page]}>{m("openFeature")} <span aria-hidden="true"><Icon name="arrow-up-right"/></span></a></article>)}</div>;
@@ -96,40 +100,8 @@ function Intro({kicker,title,body}:{kicker:MarketingKey;title:MarketingKey;body:
   return <section className="site-container site-intro"><span className="site-kicker">{m(kicker)}</span><h1>{m(title)}</h1><p>{m(body)}</p></section>;
 }
 function Home({signedIn}:{signedIn:boolean}){
-  const m=useMarketingText(),{t}=useI18n();
-  const steps=[["01","wardrobe","pillarOne","homeStep1"],["02","palette","pillarTwo","homeStep2"],["03","outfit","pillarThree","homeStep3"]] as const;
-  const uses=[["outfit","homeUse1","homeUse1Body","/outfits"],["wardrobe","homeUse2","homeUse2Body","/shopping-check"],["travel","homeUse3","homeUse3Body","/travel-capsule"]] as const;
-  return <>
-    <section className="site-hero site-container">
-      <div className="site-hero-copy"><span className="site-kicker">{m("eyebrow")}</span><h1>{m("hero")} <em>{m("heroEm")}</em></h1><p>{m("homeLead")}</p>
-        <div className="site-hero-actions"><StartLink signedIn={signedIn}/><a className="site-button site-button-secondary" href="#how-it-works">{m("homeHow")}</a></div>
-        <small>{m("promise")}</small>
-      </div>
-      <figure className="site-editorial"><img src="/style-editorial.jpg" width="1200" height="1200" alt="" fetchPriority="high" decoding="async"/><figcaption><span>SWATCHWELL.</span><span>{m("eyebrow")}</span></figcaption></figure>
-    </section>
-    <div className="site-container site-trust-strip" aria-label="Swatchwell"><span>{m("homeTrust1")}</span><span>{m("homeTrust2")}</span><span>{m("homeTrust3")}</span></div>
-    <section id="how-it-works" className="site-section site-container site-method">
-      <div className="site-section-heading"><span className="site-kicker">{m("homeStepsKicker")}</span><h2>{m("homeStepsTitle")}</h2><p>{m("homeStepsBody")}</p></div>
-      <ol className="site-step-grid">{steps.map(([number,icon,title,body])=><li key={number}><div className="site-step-top"><span>{number}</span><FeatureIcon kind={icon}/></div><h3>{m(title)}</h3><p>{m(body)}</p></li>)}</ol>
-    </section>
-    <section className="site-container site-section"><div className="site-section-heading site-section-heading-row"><div><span className="site-kicker">{m("core")}</span><h2>{m("homeFreeTitle")}</h2><p>{m("homeFreeBody")}</p></div><a className="site-text-link" href="/product">{m("explore")} <Icon name="arrow-up-right"/></a></div><FeatureCards/></section>
-    <section className="site-container site-section site-product-preview site-home-preview"><WardrobePreview/><div><span className="site-kicker">{m("product")}</span><h2>{m("productTitle")}</h2><p>{m("productBody")}</p><a className="site-button site-button-secondary" href="/product">{m("explore")} <Icon name="arrow-up-right"/></a></div></section>
-    <section className="site-container site-section site-colour-editorial">
-      <div className="site-editorial-visual"><div className="site-editorial-swatches" aria-hidden="true"><div style={{background:"#28394d"}}/><div style={{background:"#f6f0df"}}/><div style={{background:"#bbab8d"}}/></div><div className="site-editorial-outfit"><GarmentArt kind="jacket" colour="#28394d"/><GarmentArt kind="shirt" colour="#f6f0df"/><GarmentArt kind="trousers" colour="#bbab8d"/></div><span>{m("preview")}</span></div>
-      <div className="site-editorial-copy"><span className="site-kicker">{m("homeEditorialKicker")}</span><h2>{m("homeEditorialTitle")}</h2><p>{m("homeEditorialBody")}</p><small>{m("homeEditorialNote")}</small><a className="site-text-link" href="/color-analysis">{t("Color analysis")} <Icon name="arrow-up-right"/></a></div>
-    </section>
-    <section className="site-container site-section"><div className="site-section-heading site-section-heading-row"><div><span className="site-kicker">SWATCHWELL PREMIUM</span><h2>{m("homePremiumTitle")}</h2><p>{m("homePremiumBody")}</p></div><a className="site-text-link" href="/pricing">{m("homeCompare")} <Icon name="arrow-up-right"/></a></div><FeatureCards premium/></section>
-    <section className="site-container site-section"><div className="site-section-heading"><span className="site-kicker">{m("solutions")}</span><h2>{m("homeUseTitle")}</h2></div><div className="site-use-grid">{uses.map(([icon,title,body,href])=><article key={title}><FeatureIcon kind={icon}/><h3>{m(title)}</h3><p>{m(body)}</p><a className="site-text-link" href={href}>{m("openFeature")} <Icon name="arrow-up-right"/></a></article>)}</div></section>
-    <section className="site-container site-section site-home-pricing"><div className="site-section-heading"><span className="site-kicker">{m("pricing")}</span><h2>{m("homePlanTitle")}</h2><p>{m("homePlanBody")}</p></div>
-      <div className="site-pricing-grid">
-        <article className="site-price-card"><span className="site-kicker">{m("individual")}</span><h3>{m("freePlan")}</h3><p>{m("freeBody")}</p><div className="site-price"><strong>{m("freePrice")}</strong><span> / {m("month")}</span></div><ul>{freeFeatures.map(feature=><li key={feature.page}>{t(feature.page)}</li>)}</ul><StartLink signedIn={signedIn}/></article>
-        <article className="site-price-card site-price-premium"><span className="site-kicker">{m("individual")}</span><h3>Premium</h3><p>{m("premiumBody")}</p><div className="site-price"><strong>{m("premiumPrice")}</strong><span> / {m("month")}</span></div><strong className="site-plan-included">{m("included")}</strong><ul>{paidFeatures.map(feature=><li key={feature.page}>{t(feature.page)}</li>)}</ul><a className="site-button" href="/pricing">{m("homeCompare")} <Icon name="arrow-right"/></a><p className="site-billing-note">{m("billing")}</p></article>
-      </div>
-    </section>
-    <section className="site-container site-section site-faq"><div className="site-section-heading"><span className="site-kicker">FAQ</span><h2>{m("homeFaqTitle")}</h2></div>{([["q1","a1"],["q2","a2"],["q3","a3"],["homeQ5","homeA5"],["homeQ6","homeA6"],["q4","a4"]] as const).map(([q,a])=><details key={q}><summary>{m(q)}</summary><p>{m(a)}</p></details>)}</section>
-    <section className="site-container site-section site-trust-copy"><div><span className="site-kicker">SWATCHWELL.</span><h2>{m("homeTrustTitle")}</h2><p>{m("homeTrustBody")}</p></div><a className="site-text-link" href="/privacy">{m("homeSeePrivacy")} <Icon name="arrow-up-right"/></a></section>
-    <EndCta signedIn={signedIn}/>
-  </>;
+  const m=useMarketingText();
+  return <><section className="site-hero site-container"><div className="site-hero-copy"><span className="site-kicker">{m("eyebrow")}</span><h1>{m("hero")} <em>{m("heroEm")}</em></h1><p>{m("heroBody")}</p><div className="site-hero-actions"><StartLink signedIn={signedIn}/><a className="site-button site-button-secondary" href="/product">{m("explore")}</a></div><small>{m("promise")}</small></div><figure className="site-editorial"><img src="/style-editorial.jpg" width="1200" height="1200" alt="" fetchPriority="high" decoding="async"/><figcaption><span>SWATCHWELL.</span><span>{m("eyebrow")}</span></figcaption></figure></section><Pillars/><section className="site-container site-section site-product-preview site-home-preview"><WardrobePreview/><div><span className="site-kicker">{m("product")}</span><h2>{m("productTitle")}</h2><p>{m("productBody")}</p><a className="site-button site-button-secondary" href="/product">{m("explore")} <Icon name="arrow-up-right"/></a></div></section><section className="site-container site-section"><div className="site-section-heading site-section-heading-row"><div><span className="site-kicker">{m("premium")}</span><h2>{m("productTitle")}</h2></div><a className="site-text-link" href="/product">{m("explore")} <Icon name="arrow-up-right"/></a></div><FeatureCards premium/></section><EndCta signedIn={signedIn}/></>;
 }
 function Product({signedIn}:{signedIn:boolean}){
   const m=useMarketingText();

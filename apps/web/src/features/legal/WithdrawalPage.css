@@ -14,3 +14,5 @@
 .withdrawal-actions button{white-space:normal;max-width:100%}
 .withdrawal-error{color:#8e2c2c!important;font-weight:600}
 .withdrawal-receipt{white-space:pre-wrap;overflow-wrap:anywhere;background:#fbfaf7;border:1px solid #d6cec0;padding:15px;margin:0;font:inherit;font-size:13px;line-height:1.6}
+
+.withdrawal-challenge{display:grid;gap:10px;min-width:0;max-width:100%}.withdrawal-challenge>div{min-width:0;max-width:100%}

@@ -23,18 +23,30 @@ revoke all on public.withdrawal_requests from public, anon, authenticated;
 grant select,insert,update on public.withdrawal_requests to service_role;
 create index withdrawal_receipt_email_idx on public.withdrawal_requests(acknowledgement_email,receipt_claimed_at);
 create index withdrawal_receipt_claimed_idx on public.withdrawal_requests(receipt_claimed_at);
+create index withdrawal_intake_time_idx on public.withdrawal_requests(submitted_at);
+create index withdrawal_intake_email_time_idx on public.withdrawal_requests(acknowledgement_email,submitted_at);
 create index withdrawal_pending_review_idx on public.withdrawal_requests(submitted_at) where review_status='pending';
 
 -- The UUID is a client-generated idempotency key, not an account credential.
 -- A collision with different fields never reveals the original declaration.
 create function public.record_withdrawal_request(p_id uuid,p_language text,p_name text,p_contract text,p_email text)
 returns jsonb language plpgsql security invoker set search_path='' as $$
-declare row_record public.withdrawal_requests%rowtype;
+declare row_record public.withdrawal_requests%rowtype; stamp timestamptz;
 begin
   if current_user<>'service_role' then raise exception 'service role required' using errcode='42501';end if;
-  insert into public.withdrawal_requests(id,language,consumer_name,contract_reference,acknowledgement_email)
-  values(p_id,p_language,p_name,p_contract,p_email) on conflict(id) do nothing;
+  -- Serialize admission, not receipt delivery. Exact replay consumes no new slot.
+  perform pg_advisory_xact_lock(821463,2);
   select * into row_record from public.withdrawal_requests where id=p_id;
+  if not found then
+    stamp:=clock_timestamp();
+    if (select count(*) from public.withdrawal_requests where submitted_at>stamp-interval '1 minute')>=60
+      or (select count(*) from public.withdrawal_requests where submitted_at>stamp-interval '1 hour')>=300
+      or (select count(*) from public.withdrawal_requests where acknowledgement_email=p_email and submitted_at>stamp-interval '1 hour')>=10 then
+      return jsonb_build_object('status','rate_limited');
+    end if;
+    insert into public.withdrawal_requests(id,language,consumer_name,contract_reference,acknowledgement_email,submitted_at)
+    values(p_id,p_language,p_name,p_contract,p_email,stamp) returning * into row_record;
+  end if;
   if row_record.id is null or row_record.language is distinct from p_language or row_record.consumer_name is distinct from p_name
     or row_record.contract_reference is distinct from p_contract or row_record.acknowledgement_email is distinct from p_email then
     return jsonb_build_object('status','conflict');
