@@ -1,13 +1,12 @@
 import type {ColorSeason} from '@swatchwell/color-engine';
 import type {TravelPlan} from '@swatchwell/outfit-engine';
-import {requireNativePremium} from './native-premium';
+import {requireNativePremiumData,loadNativePremiumPhotos} from './native-premium-data';
 import {normalizeNativeWardrobe,readNativeColourAnalysis,type NativeGarment} from './native-style-data';
-import {loadNativeWardrobePhotos} from './wardrobe-photos';
 import {NATIVE_TRAVEL_PAGE_SIZE,nativeTravelWritePlan,nextNativeTravelStamp,projectNativeTravelRow,readNativeTravelPage,readNativeTravelRow,
   sameNativeTravelEntry,sortNativeTravelEntries,validateSavedNativeTravel,type NativeTravelEntry,type NativeTravelRow} from './native-travel-model';
 
 const columns='id,user_id,plan,updated_at';
-type Verified=Awaited<ReturnType<typeof requireNativePremium>>;
+type Verified=Awaited<ReturnType<typeof requireNativePremiumData>>;
 export interface NativeTravelSnapshot {plans:NativeTravelEntry[];wardrobe:NativeGarment[];season?:ColorSeason;photos:Record<string,string>}
 function ensureCurrent(accountId:string,current:()=>boolean){
   if(!accountId||!current())throw new Error('Account changed.');
@@ -39,7 +38,7 @@ async function loadRows(verified:Verified,accountId:string,current:()=>boolean):
 }
 export async function loadNativeTravel(accountId:string,current:()=>boolean):Promise<NativeTravelSnapshot>{
   ensureCurrent(accountId,current);
-  const verified=await requireNativePremium(accountId);
+  const verified=await requireNativePremiumData(accountId,current);
   ensureCurrent(accountId,current);
   const [rows,style]=await Promise.all([
     loadRows(verified,accountId,current),
@@ -50,9 +49,9 @@ export async function loadNativeTravel(accountId:string,current:()=>boolean):Pro
   const collection=readStyle(style.data,accountId);
   const owned=new Set(collection.wardrobe.map(garment=>garment.item.id));
   const plans=sortNativeTravelEntries(rows.map(row=>projectNativeTravelRow(row,owned)));
-  const photos=await loadNativeWardrobePhotos(accountId,collection.wardrobe.map(garment=>({id:garment.item.id,imageKey:garment.imageKey})));
+  const photos=await loadNativePremiumPhotos(verified.client,accountId,collection.wardrobe.map(garment=>({id:garment.item.id,imageKey:garment.imageKey})),current);
   ensureCurrent(accountId,current);
-  await requireNativePremium(accountId);
+  await requireNativePremiumData(accountId,current);
   ensureCurrent(accountId,current);
   return {...collection,plans,photos};
 }
@@ -64,7 +63,7 @@ export async function saveNativeTravel(accountId:string,plan:TravelPlan,original
   const stamp=nextNativeTravelStamp(original?.updatedAt??plan.updatedAt);
   const payload=nativeTravelWritePlan(plan,original,stamp);
   ensureCurrent(accountId,current);
-  const {client}=await requireNativePremium(accountId);
+  const {client}=await requireNativePremiumData(accountId,current);
   ensureCurrent(accountId,current);
   const table=client.from('user_travel_plans');
   const result=original
@@ -73,15 +72,17 @@ export async function saveNativeTravel(accountId:string,plan:TravelPlan,original
   ensureCurrent(accountId,current);
   if(result.error)throw result.error;
   validateSavedNativeTravel(result.data,accountId,payload,stamp);
+  await requireNativePremiumData(accountId,current);
 }
 export async function deleteNativeTravel(accountId:string,original:NativeTravelEntry,current:()=>boolean):Promise<void>{
   requireOriginal(accountId,original);
   ensureCurrent(accountId,current);
-  const {client}=await requireNativePremium(accountId);
+  const {client}=await requireNativePremiumData(accountId,current);
   ensureCurrent(accountId,current);
   const {data,error}=await client.from('user_travel_plans').delete().eq('user_id',accountId).eq('id',original.id)
     .eq('updated_at',original.updatedAt).select(columns).single();
   ensureCurrent(accountId,current);
   if(error)throw error;
   if(!sameNativeTravelEntry(readNativeTravelRow(data,accountId),original))throw new Error('The deleted travel plan could not be confirmed.');
+  await requireNativePremiumData(accountId,current);
 }
