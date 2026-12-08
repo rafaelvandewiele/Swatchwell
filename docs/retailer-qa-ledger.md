@@ -45,7 +45,7 @@ Historical logs: [#346](https://github.com/rafaelvandewiele/Swatchwell/actions/r
 | Essentiel Antwerp | unavailable; HTTP 404 | — | Current authorised product/photo verification |
 | Arte Antwerp | complete (1500×2250) | — | Current authorised product/photo verification |
 | CKS | no_product_link; HTTP 200 | — | Official product URL recorded below; current authorised import unverified |
-| LolaLiza | no_product_link; HTTP 200 | — | Official example contains blocked encoded slash; find a safe representative URL |
+| LolaLiza | no_product_link; HTTP 200 | — | Safe Belgian PDP examples recorded below; current authorised import unverified |
 | Xandres | no_product_link; HTTP 200 | — | Official Belgian product links recorded below; CDN unverified |
 | Mayerline | unavailable | — | Current authorised product/photo verification |
 | Paprika | unavailable | — | Current authorised product/photo verification |
@@ -101,7 +101,7 @@ Historical logs: [#346](https://github.com/rafaelvandewiele/Swatchwell/actions/r
 | New Balance | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
 | ASICS | unavailable; HTTP 403 | — | Recent production HTTP 403; permitted-source verification required |
 | Notre | Not in baseline | — | Added after baseline; exact ASICS independent-source fixture only; broader coverage unverified |
-| Converse | partial | — | Current authorised product/photo verification |
+| Converse | partial (category page, not a PDP) | — | Reject category false positive; scoped French PDP and published same-SKU photo route recorded below |
 | Vans | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
 | Decathlon | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
 | JD Sports | unavailable | — | Current authorised product/photo verification |
@@ -204,3 +204,8 @@ The new fixtures are synthetic and do not establish live product/photo delivery.
 - [Bershka brown checked long-sleeve shirt](https://www.bershka.com/be/nl/overhemd-met-lange-mouw-en-ruitenprint-c0p251466584.html) indexed with reference 3625/335/700; direct page unavailable. Support observed Belgian `c0p` product route and exact canonical evidence. No new CDN or variant inference.
 - [Marc O'Polo striped organic cotton Oxford shirt](https://www.marc-o-polo.com/nl-be/p/oxford-overhemd-regular-gemaakt-van-gestreept-biologisch-katoen-5000009436_4440) linked from official Belgian catalogue, direct page unavailable. Exact article-colour route only; no new CDN or guessed photo.
 - River Woods, Pull&Bear and Stradivarius: representative individual Belgian product URLs not established by this research. Category results are not a successful product import. No guessed routes, access workarounds or live-pass claim.
+
+## Follow-up Converse and LolaLiza — 8 December 2026
+
+- [Converse French Chuck Taylor All Star Classic](https://www.converse.com/fr/shop/p/chuck-taylor-all-star-classic-unisexe/M7652C_120.html) publishes SKU M7652C, colour Blanc optique, and eight photos. Three actual image renditions were viewed: `dw0e0d9210/images/a_107/M7652C_A_107X1.jpg?strip=false&sw=964` (isolated side), `dw21b31ca9/images/a_08/M7652C_A_08X1.jpg?strip=false&sw=406` (isolated side), `dw6c727d8e/images/f_08/M7652C_F_08X1.jpg?strip=false&sw=406` (isolated rear). Preserve the complete published static Salesforce path, remove only its observed resizing wrapper, and require matching SKU and no conflicting selectors. Original-size binary availability unverified. These labels are not assumed for other articles. The historical Converse result was a category URL, not a successful individual-product import. Belgian [Dutch category](https://www.converse.com/be/nl/products/alles/iconen/alle-klassieke-chucks) confirms the listing route; individual Belgian PDP variant delivery remains unverified. No new host.
+- LolaLiza: [blouse met overslag](https://www.lolaliza.com/be-nl/wrap-over_blouse-05702694.html), [blouse met kant, optical white](https://www.lolaliza.com/be-nl/blouse_met_kant-optical_white-1115585.html), [luchtige zwarte blouse](https://www.lolaliza.com/be-nl/luchtige_blouse_met_fonkelende_details-black-05703333_1119.html) establish safe seven/eight-digit product ID paths, including a colour suffix. Indexed product pages identify the articles; direct retrieval of the photo/metadata was unavailable. Require exact canonical product evidence for the fallback; no new CDN or encoded-slash exception. The original, category, colour, photo and save/reload must still be checked in a current authorised import.

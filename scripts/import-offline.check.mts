@@ -348,3 +348,15 @@ test("Foot Locker: largest published same-view fallback, never a small tile",()=
   assert.equal(isProductPhotoResponse(new URL(medium),page,new URL(original)),false);
   assert.equal(isProductPhotoResponse(new URL(largest.replace("_01","_02")),page,new URL(original)),false);
 });
+
+test("Converse category is not a garment; exact product uses published original",()=>{
+  const page=new URL("https://www.converse.com/fr/shop/p/chuck-taylor-all-star-classic-unisexe/M7652C_120.html");
+  const photo="https://www.converse.com/dw/image/v2/BJJF_PRD/on/demandware.static/-/Sites-cnv-master-catalog-we/default/dw0e0d9210/images/a_107/M7652C_A_107X1.jpg?strip=false&sw=964";
+  const original=photo.split("?")[0].replace("/dw/image/v2/BJJF_PRD","");
+  const listing=new URL("https://www.converse.com/fr/products/femme/sneakers-femme/converse-hautes-femme");
+  assert.equal(parseProduct(jsonld({"@type":"Product",url:listing.href,name:"Sneakers",image:photo}),listing),null);
+  const html='<meta property="og:url" content="'+page.href+'"><meta property="og:type" content="product"><meta property="og:title" content="Chuck Taylor All Star Classic"><meta property="product:category" content="Shoes"><meta property="og:image" content="'+photo+'">';
+  assert.deepEqual(parseProduct(html,page)?.imageUrls,[original,photo]);
+  assert.equal(parseProduct(html,page)?.category,"Shoes");
+  assert.deepEqual(parseProduct(html.replace("M7652C_A","M9166_A"),page)?.imageUrls,[]);
+});

@@ -50,3 +50,46 @@ export function onlyProvenPhotoKeys(values:readonly string[],page:URL):Set<strin
   }
   return new Set(new Set(assets.map(asset=>asset.family)).size===1?assets.map(asset=>asset.key):[]);
 }
+
+// LolaLiza publishes both product IDs and explicit colour-suffixed IDs in
+// Belgian PDP slugs. Do not accept encoded path separators or category URLs.
+export function lolaLizaProductPath(page:URL):boolean{
+  return pageHost(page,"lolaliza.com")&&/^\/be-nl\/[a-z0-9][a-z0-9_-]{1,180}-\d{7,8}(?:_\d{4})?\.html$/i.test(page.pathname);
+}
+
+// Converse's /products/ paths are category pages, not individual shoes.
+// Its observed French and US PDPs use /shop/p/<slug>/<SKU>[_size].html.
+export function converseListingPath(page:URL):boolean{
+  return pageHost(page,"converse.com")&&/^\/(?:fr\/|be\/(?:nl\/|fr\/)?|)?products(?:\/|$)/i.test(page.pathname);
+}
+export function converseProductSku(page:URL):string|null{
+  if(!pageHost(page,"converse.com"))return null;
+  return page.pathname.match(/^\/(?:fr\/|be\/(?:nl\/|fr\/)?|)?shop\/p\/[a-z0-9][a-z0-9-]{2,180}\/([a-z0-9]{5,12})(?:_\d{3})?\.html$/i)?.[1]?.toUpperCase()??null;
+}
+export function converseCatalogPath(url:URL):boolean{
+  return pageHost(url,"converse.com")&&/\/Sites-cnv-master-catalog-we\//.test(url.pathname);
+}
+// Preserve the complete published Salesforce asset path, including its
+// cache hash and view. Remove only the observed strip=false/sw rendition.
+export function conversePhotoSource(url:URL,page:URL):URL|null{
+  const sku=converseProductSku(page);
+  if(!sku||!pageHost(url,"converse.com")||url.hash||
+    [...page.searchParams.keys()].some(key=>!/^(?:utm_[a-z0-9_]+|gclid|fbclid|msclkid|ttclid|dclid|igshid|srsltid|gbraid|gad_source|gad_campaignid)$/i.test(key)))return null;
+  const match=url.pathname.match(/^(\/dw\/image\/v2\/BJJF_PRD)?(\/on\/demandware\.static\/-\/Sites-cnv-master-catalog-we\/default\/dw[a-f0-9]{8}\/images\/([a-z])_(\d{2,3})\/([a-z0-9]{5,12})_([a-z])_(\d{2,3})X1\.jpg)$/i);
+  if(!match||match[5].toUpperCase()!==sku||match[3].toLowerCase()!==match[6].toLowerCase()||match[4]!==match[7])return null;
+  if(match[1]){
+    const keys=[...url.searchParams.keys()];
+    if(keys.length!==2||url.searchParams.getAll("strip").length!==1||url.searchParams.get("strip")!=="false"||url.searchParams.getAll("sw").length!==1||!(/^[1-9]\d{0,3}$/.test(url.searchParams.get("sw")??""))||Number(url.searchParams.get("sw"))>5760)return null;
+  }else if(url.search)return null;
+  return new URL(match[2],url.origin);
+}
+// Only these three views were individually observed as complete white shoes
+// without a person. Do not extrapolate their view labels to other articles.
+export function converseAuditedPhotoLabel(url:URL,page:URL):string{
+  if(converseProductSku(page)!=="M7652C")return "";
+  const asset=conversePhotoSource(url,page)?.pathname;
+  if(!asset)return "";
+  if(asset.endsWith("/dw0e0d9210/images/a_107/M7652C_A_107X1.jpg")||asset.endsWith("/dw21b31ca9/images/a_08/M7652C_A_08X1.jpg"))return "product only side view";
+  if(asset.endsWith("/dw6c727d8e/images/f_08/M7652C_F_08X1.jpg"))return "product only rear view";
+  return "";
+}

@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {mayerlineProductCode,mayerlineImageAsset,mayerlinePhotoSource,mayerlineRedundantColour} from '../supabase/functions/import-wardrobe-product/mayerline-photo.ts';
 import {completeShopifyVariantList,shopifyGalleryScope,shopifySizeOnlyOption} from '../supabase/functions/import-wardrobe-product/shopify-variant-policy.ts';
 import {footLockerAsset,footLockerRenditionResolution} from '../supabase/functions/import-wardrobe-product/footlocker-photo.ts';
-import {onlyProductArticle,onlyCdnAsset,onlyPagePhotoAsset,onlyProvenPhotoKeys,nameitLegacyProductPath,bershkaProductPath,marcopoloProductPath} from '../supabase/functions/import-wardrobe-product/retailer-pdp-evidence.ts';
+import {lolaLizaProductPath,converseListingPath,converseProductSku,converseCatalogPath,conversePhotoSource,converseAuditedPhotoLabel,onlyProductArticle,onlyCdnAsset,onlyPagePhotoAsset,onlyProvenPhotoKeys,nameitLegacyProductPath,bershkaProductPath,marcopoloProductPath} from '../supabase/functions/import-wardrobe-product/retailer-pdp-evidence.ts';
 
 // Dependency-free local tests. Synthetic URLs only; no external requests.
 test("Mayerline exact source and colour constraints",()=>{
@@ -123,4 +123,30 @@ test("ONLY same published version and scoped product paths",()=>{
     assert.equal(check(new URL(url.replace("www.","www.example.org."))),false);
     assert.equal(check(new URL(url.replace(/\/[^/]+$/,"/category"))),false);
   }
+});
+
+test("Converse exact product and original photo routes; LolaLiza product IDs",()=>{
+  const page=new URL("https://www.converse.com/fr/shop/p/chuck-taylor-all-star-classic-unisexe/M7652C_120.html");
+  const photo=new URL("https://www.converse.com/dw/image/v2/BJJF_PRD/on/demandware.static/-/Sites-cnv-master-catalog-we/default/dw0e0d9210/images/a_107/M7652C_A_107X1.jpg?strip=false&sw=964");
+  const original=photo.origin+photo.pathname.replace("/dw/image/v2/BJJF_PRD","");
+  assert.equal(converseProductSku(page),"M7652C");
+  assert.equal(converseProductSku(new URL("https://www.converse.com/shop/p/chuck-taylor-all-star-canvas-unisex-low-top-shoe/M9166_030.html")),"M9166");
+  assert.equal(converseProductSku(new URL("https://www.converse.com/be/nl/shop/p/chuck-taylor-all-star-classic-unisexe/M7652C_120.html")),"M7652C");
+  assert.equal(converseListingPath(new URL("https://www.converse.com/fr/products/femme/sneakers-femme/converse-hautes-femme")),true);
+  assert.equal(converseListingPath(new URL("https://www.converse.com/be/nl/products/alles/iconen/alle-klassieke-chucks")),true);
+  assert.equal(converseListingPath(page),false);
+  assert.equal(converseCatalogPath(photo),true);
+  assert.equal(conversePhotoSource(photo,page)?.href,original);
+  assert.equal(conversePhotoSource(new URL(original),page)?.href,original);
+  assert.equal(conversePhotoSource(photo,new URL(page.href+"?utm_source=fixture"))?.href,original);
+  for(const bad of [photo.href.replace("M7652C_A","M9166_A"),photo.href.replace("a_107/","f_107/"),photo.href.replace("a_107/","a_108/"),photo.href+"&sw=1200",photo.href+"&crop=center",photo.href.replace("strip=false","strip=true"),photo.href.replace("sw=964","sw=0"),photo.href.replace("sw=964","sw=5761"),photo.href.replace("Sites-cnv-master-catalog-we","Sites-other"),photo.href.replace("www.converse.com","www.converse.com.example.org"),original+"?sw=1200"]){
+    assert.equal(conversePhotoSource(new URL(bad),page),null);
+  }
+  for(const query of ["?color=black","?dwvar_M7652C_color=black","?unknown=1"])assert.equal(conversePhotoSource(photo,new URL(page.href+query)),null);
+  assert.equal(converseAuditedPhotoLabel(photo,page),"product only side view");
+  assert.equal(converseAuditedPhotoLabel(new URL(original.replace("dw0e0d9210","dw1e0d9210")),page),"");
+  assert.equal(converseAuditedPhotoLabel(new URL("https://www.converse.com/dw/image/v2/BJJF_PRD/on/demandware.static/-/Sites-cnv-master-catalog-we/default/dw6c727d8e/images/f_08/M7652C_F_08X1.jpg?strip=false&sw=406"),page),"product only rear view");
+  for(const path of ["wrap-over_blouse-05702694.html","blouse_met_kant-optical_white-1115585.html","luchtige_blouse_met_fonkelende_details-black-05703333_1119.html"])assert.equal(lolaLizaProductPath(new URL("https://www.lolaliza.com/be-nl/"+path)),true);
+  for(const path of ["vetements/blouses_et_chemisiers/blouses/11056","search","high_waist_straight_7%252F8_jeans-dark_blue-22000675_0501.html","blouse-123.html"])assert.equal(lolaLizaProductPath(new URL("https://www.lolaliza.com/be-nl/"+path)),false);
+  assert.equal(lolaLizaProductPath(new URL("https://lolaliza.com.example.org/be-nl/wrap-over_blouse-05702694.html")),false);
 });

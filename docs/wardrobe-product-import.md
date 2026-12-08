@@ -154,3 +154,7 @@ Mayerline's observed colour-specific path may match a canonical URL without its 
 ### ONLY, NAME IT, Bershka and Marc O'Polo
 
 Recognise the observed Belgian product paths with exact canonical evidence. ONLY's new image-only host is scoped to the published asset shape, transform keys and version; require a unique opaque colour-folder among exact canonical image anchors and accept only explicitly published renditions of an anchored same file. Never infer view types or generate a new image width. Existing binary and access limits stay in force. See the QA ledger for direct retrieval limitations.
+
+### Converse and LolaLiza
+
+Reject observed Converse `/products/` category paths instead of treating a category as a wardrobe item. For published `/shop/p/` products, accept exact canonical product evidence and a separately provided category. For scoped same-SKU Converse Salesforce catalogue photos, recover only the exact published static original and retain an eligible published rendition. No new image host; original delivery is unverified. Recognise observed LolaLiza Belgian product IDs without relaxing encoded-path protections. All 12 local policy/evidence test groups passed; integrated fixtures have not been executed on the combined head.

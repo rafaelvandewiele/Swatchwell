@@ -589,3 +589,39 @@ describe("ONLY exact published CDN and observed product links",()=>{
     expect(parseProduct(html.replace(url,new URL(url).origin+"/wrong"),new URL(url))).toBeNull();
   });
 });
+
+describe("Converse exact gallery and LolaLiza product paths",()=>{
+  const page="https://www.converse.com/fr/shop/p/chuck-taylor-all-star-classic-unisexe/M7652C_120.html";
+  const shoe="https://www.converse.com/dw/image/v2/BJJF_PRD/on/demandware.static/-/Sites-cnv-master-catalog-we/default/dw0e0d9210/images/a_107/M7652C_A_107X1.jpg?strip=false&sw=964";
+  const original=shoe.split("?")[0].replace("/dw/image/v2/BJJF_PRD","");
+  const listing="https://www.converse.com/fr/products/femme/sneakers-femme/converse-hautes-femme";
+  const og=(url:string,name:string,photo:string,category:string)=>'<meta property="og:url" content="'+url+'"><meta property="og:type" content="product"><meta property="og:title" content="'+name+'"><meta property="og:image" content="'+photo+'"><meta property="product:category" content="'+category+'">';
+  it("rejects a known category page even when it publishes product-like metadata",()=>{
+    expect(parseProduct(og(listing,"Chaussures et baskets montantes pour femme",shoe,"Shoes"),new URL(listing))).toBeNull();
+    expect(parseProduct(jsonld({"@type":"Product",url:listing,name:"Sneakers",image:shoe}),new URL(listing))).toBeNull();
+  });
+  it("recovers only the original of the exact published SKU and accepts an explicit category for an opaque model name",async()=>{
+    const html=og(page,"Chuck Taylor All Star Classic",shoe,"Shoes");
+    expect(parseProduct(html,new URL(page))).toMatchObject({name:"Chuck Taylor All Star Classic",category:"Shoes",imageUrls:[original,shoe]});
+    expect(parseProduct(og(page.replace("M7652C","M9166"),"Chuck Taylor All Star Classic",shoe,"Shoes"),new URL(page))).toBeNull();
+    expect(parseProduct(html.replace("M7652C_A","M9166_A"),new URL(page))?.imageUrls).toEqual([]);
+    expect(isProductPhotoResponse(new URL(shoe),new URL(page),new URL(original))).toBe(true);
+    expect(isProductPhotoResponse(new URL(original.replace("dw0e0d9210","dw1e0d9210")),new URL(page),new URL(original))).toBe(false);
+    const get=vi.fn<typeof fetch>().mockResolvedValueOnce(markup(html)).mockResolvedValueOnce(image(1400,1300));
+    expect(await fetchRetailerProduct(retailerUrl(page)!,get,userDirectedRetailerAccess)).toMatchObject({category:"Shoes",photoStatus:"imported"});
+    expect(get.mock.calls.map(call=>String(call[0]))).toEqual([page,original]);
+  });
+  it("requires exact canonical product evidence for observed safe LolaLiza links",()=>{
+    for(const source of [
+      "https://www.lolaliza.com/be-nl/wrap-over_blouse-05702694.html",
+      "https://www.lolaliza.com/be-nl/blouse_met_kant-optical_white-1115585.html",
+      "https://www.lolaliza.com/be-nl/luchtige_blouse_met_fonkelende_details-black-05703333_1119.html",
+    ]){
+      const photo=new URL("/fixture-front.jpg",source).href;
+      expect(parseProduct(og(source,"Blouse",photo,"Shirts"),new URL(source))?.imageUrls).toEqual([photo]);
+      expect(parseProduct(og(source.replace(".html","99.html"),"Blouse",photo,"Shirts"),new URL(source))).toBeNull();
+    }
+    const category="https://www.lolaliza.com/be-nl/vetements/blouses_et_chemisiers/blouses/11056";
+    expect(parseProduct(og(category,"Blouses","https://www.lolaliza.com/category.jpg","Shirts"),new URL(category))).toBeNull();
+  });
+});
