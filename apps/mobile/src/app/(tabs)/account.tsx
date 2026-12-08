@@ -76,7 +76,7 @@ export default function AccountScreen(){
     operation.current=true;setBusy(true);setError('');setMessage('');
     try{
       if(mode==='register'){
-        const {error:authError}=await client.auth.signUp({email:email.trim(),password,options:{emailRedirectTo:nativeAuthCallbackUrl(),data:{first_name:firstName.trim(),last_name:lastName.trim()}}});
+        const {error:authError}=await client.auth.signUp({email:email.trim(),password,options:{emailRedirectTo:nativeAuthCallbackUrl(),data:{first_name:firstName.trim(),last_name:lastName.trim(),full_name:firstName.trim()+' '+lastName.trim(),name:firstName.trim()+' '+lastName.trim(),preferred_language:'en'}}});
         if(authError)throw authError;
         if(current()){setPassword('');setMessage('Check your email to verify your account on this installation.');}
       }else if(mode==='login'){

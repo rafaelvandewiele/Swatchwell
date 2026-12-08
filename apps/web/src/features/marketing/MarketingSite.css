@@ -127,7 +127,7 @@
 .site-demo-stage-label { color:#72634f; letter-spacing:1.2px; font-weight:650; font-size:9px; text-align:center; }
 .site-demo-stage .complete-outfit-stage { width:min(100%, 150px); filter:drop-shadow(0 6px 6px #302c2826); }
 .site-demo-stage .complete-outfit-status { margin:auto 0; }
-.site-demo-palette { display:flex; gap:4px; width:100%; max-width:142px; height:13px; border-radius:3px; overflow:hidden; }
+.site-demo-palette { display:flex; justify-content:center; margin-inline:auto; gap:4px; width:100%; max-width:142px; height:13px; border-radius:3px; overflow:hidden; }
 .site-demo-palette>span { flex:1; border:1px solid #31281f19; }
 .site-demo-controls { min-width:0; display:flex; flex-direction:column; gap:11px; justify-content:center; }
 .site-demo-choice { display:grid; gap:8px; }

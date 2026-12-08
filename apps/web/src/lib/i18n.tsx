@@ -3,10 +3,11 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
-import { supabase } from './supabase'
+import { supabase,accountDataClient } from './supabase'
 
 export type Language = 'nl' | 'en' | 'fr' | 'de'
 
@@ -14,6 +15,8 @@ type Dictionary = Record<string, string>
 
 const translations: Record<Language, Dictionary> = {
   en: {
+    "Display language": "Display language",
+    "Your preferred language is saved only when you change it here and save. Header and footer language choices affect this device only.": "Your preferred language is saved only when you change it here and save. Header and footer language choices affect this device only.",
     "Your colour profile changed on another device. Reload the latest profile before trying again.": "Your colour profile changed on another device. Reload the latest profile before trying again.",
     "Reset your saved colour profile?": "Reset your saved colour profile?",
     "Discard unsaved answers and reload the latest profile?": "Discard unsaved answers and reload the latest profile?",
@@ -197,6 +200,8 @@ const translations: Record<Language, Dictionary> = {
     "Trips can be planned for up to 31 days.": "Trips can be planned for up to 31 days.",
   },
   nl: {
+    "Display language": "Weergavetaal",
+    "Your preferred language is saved only when you change it here and save. Header and footer language choices affect this device only.": "Je voorkeurstaal wordt alleen opgeslagen wanneer je die hier aanpast en opslaat. Taalkeuzes in de header en footer gelden alleen op dit apparaat.",
     "Your colour profile changed on another device. Reload the latest profile before trying again.": "Je kleurprofiel is gewijzigd op een ander toestel. Laad het nieuwste profiel opnieuw voordat je het nog eens probeert.",
     "Reset your saved colour profile?": "Je opgeslagen kleurprofiel opnieuw instellen?",
     "Discard unsaved answers and reload the latest profile?": "Niet-opgeslagen antwoorden verwijderen en het nieuwste profiel laden?",
@@ -992,6 +997,8 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Wordt alleen gebruikt voor je persoonlijke inzichten over kostprijs per draagbeurt.",
   },
   fr: {
+    "Display language": "Langue d’affichage",
+    "Your preferred language is saved only when you change it here and save. Header and footer language choices affect this device only.": "Votre langue préférée est enregistrée uniquement si vous la modifiez ici et enregistrez. Les choix dans l’en-tête et le pied de page ne concernent que cet appareil.",
     "Your colour profile changed on another device. Reload the latest profile before trying again.": "Votre profil de couleurs a été modifié sur un autre appareil. Rechargez le profil le plus récent avant de réessayer.",
     "Reset your saved colour profile?": "Réinitialiser votre profil de couleurs enregistré ?",
     "Discard unsaved answers and reload the latest profile?": "Abandonner les réponses non enregistrées et recharger le profil le plus récent ?",
@@ -1786,6 +1793,8 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Utilisé uniquement pour vos analyses privées du coût par port.",
   },
   de: {
+    "Display language": "Anzeigesprache",
+    "Your preferred language is saved only when you change it here and save. Header and footer language choices affect this device only.": "Deine bevorzugte Sprache wird nur gespeichert, wenn du sie hier änderst und speicherst. Die Sprachauswahl in Kopf- und Fußzeile gilt nur auf diesem Gerät.",
     "Your colour profile changed on another device. Reload the latest profile before trying again.": "Dein Farbprofil wurde auf einem anderen Gerät geändert. Lade das neueste Profil, bevor du es erneut versuchst.",
     "Reset your saved colour profile?": "Dein gespeichertes Farbprofil zurücksetzen?",
     "Discard unsaved answers and reload the latest profile?": "Nicht gespeicherte Antworten verwerfen und das neueste Profil laden?",
@@ -2593,63 +2602,53 @@ function isLanguage(value: unknown): value is Language {
   return value === 'nl' || value === 'en' || value === 'fr' || value === 'de'
 }
 
-// Store only the language explicitly selected on this device. No auth or
-// wardrobe data is put into the public language preference.
+// The interface locale is local to this browser. The saved account
+// preference is only a default when no local choice has been made.
 const LANGUAGE_KEY = 'swatchwell-language-preference';
-function guestLanguage(): Language {
+function readDeviceLanguage(): Language|null {
   try {
     const value = typeof window === 'undefined' ? null : window.localStorage.getItem(LANGUAGE_KEY);
-    return isLanguage(value) ? value : 'en';
-  } catch { return 'en'; }
+    return isLanguage(value) ? value : null;
+  } catch { return null; }
 }
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const [language, setLanguageState] = useState<Language>(guestLanguage)
+  const [initialDeviceLanguage]=useState(readDeviceLanguage)
+  const deviceLanguage=useRef<Language|null>(initialDeviceLanguage)
+  const [language, setLanguageState] = useState<Language>(initialDeviceLanguage??'en')
 
   useEffect(() => {
     if (!supabase) return
-
     let active = true
     let requestId = 0
-
-    async function loadLanguage(userId: string | null) {
-      const currentRequest = ++requestId
-
-      if (!userId) {
-        if (active) setLanguageState(guestLanguage())
-        return
-      }
-
-      try {
-        const { data, error } = await supabase!
-          .from('profiles')
-          .select('language')
-          .eq('id', userId)
-          .maybeSingle()
-
-        if (!active || currentRequest !== requestId) return
-        setLanguageState(error || !data || !isLanguage(data.language) ? guestLanguage() : data.language)
-      } catch {
-        if (active && currentRequest === requestId) setLanguageState(guestLanguage())
-      }
-    }
-
+    let owner: string|null|undefined
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-      // Supabase auth subscribers must not start another auth-dependent
-      // operation while the session lock is held. Defer until the next task.
-      const userId = session?.user.email_confirmed_at ? session.user.id : null
-      window.setTimeout(() => {
-        if (active) void loadLanguage(userId)
-      }, 0)
+      const userId=session?.user.email_confirmed_at?session.user.id:null
+      // Auth events such as token refresh or metadata update must not reset
+      // the currently selected display locale or re-save the account setting.
+      if(owner===userId)return
+      owner=userId
+      const request=++requestId
+      const token=session?.access_token
+      if(deviceLanguage.current!==null){setLanguageState(deviceLanguage.current);return}
+      setLanguageState('en')
+      if(!userId||!token)return
+      // Defer I/O outside the auth lock. Bind reads to the captured account
+      // token and ignore stale results after account or display changes.
+      window.setTimeout(()=>{
+        void (async()=>{
+          if(!active||request!==requestId||deviceLanguage.current!==null)return
+          try{
+            const {data:profile,error}=await accountDataClient(token).from('profiles').select('language').eq('id',userId).maybeSingle()
+            if(active&&request===requestId&&deviceLanguage.current===null&&!error&&profile&&isLanguage(profile.language))setLanguageState(profile.language)
+          }catch{/* keep the local fallback */}
+        })()
+      },0)
     })
-
-    return () => {
-      active = false
-      requestId++
-      data.subscription.unsubscribe()
-    }
+    return () => {active=false;requestId++;data.subscription.unsubscribe()}
   }, [])
 
   const setLanguage = useCallback((next: Language) => {
+    deviceLanguage.current=next
     setLanguageState(next)
     try { window.localStorage.setItem(LANGUAGE_KEY,next) } catch { /* Storage is optional. */ }
   }, [])
