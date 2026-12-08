@@ -13,9 +13,10 @@ function render(page:PublicPage,signedIn=false){
 describe("public marketing site",()=>{
   it("shows a real product homepage instead of the private app shell",()=>{
     const html=render("Home");
-    expect(html).toContain("Tomorrow&#x27;s outfit");
-    expect(html).toContain("starts today.");
-    expect(html).not.toContain("Nothing to wear?");
+    expect(html).toContain("<h1>A full wardrobe. <em>Nothing to wear?</em></h1>");
+    expect(html).toContain('class="site-brand-tagline">Tomorrow&#x27;s outfit starts today.</span>');
+    expect(html.match(/<h1[^>]*>.*?<\/h1>/)?.[0]).not.toContain("starts today.");
+    expect(html.match(/<footer[\s\S]*?<\/footer>/)?.[0]).toContain("Tomorrow&#x27;s outfit starts today.");
     expect(html).toContain("ILLUSTRATIVE WARDROBE");
     expect(html).toContain('src="/style-editorial.jpg"');
     expect(html).toContain("See your colours come together.");
@@ -93,6 +94,8 @@ describe("public marketing site",()=>{
   });
   it("localises public price and navigation copy in all four languages",()=>{
     expect(marketingText("en","premiumPrice")).toBe("€2.99");
+    expect(marketingText("nl","hero")+" "+marketingText("nl","heroEm")).toBe("Een volle kledingkast. Niets om aan te trekken?");
+    expect(marketingText("nl","brandTagline")).toBe("De outfit van morgen begint vandaag.");
     expect(marketingText("nl","premiumPrice")).toBe("€2,99");
     expect(marketingText("fr","month")).toBe("par mois");
     expect(marketingText("de","month")).toBe("pro Monat");
