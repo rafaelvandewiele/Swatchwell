@@ -119,3 +119,25 @@ Historical logs: [#346](https://github.com/rafaelvandewiele/Swatchwell/actions/r
 
 - [Carhartt WIP Lucas shirt](https://www.carhartt-wip.com/en-be/p/l-s-lucas-shirt-blue-bleached-1085): published same-article ST and OF gallery URLs on the Amplience tenant. [Frontier shirt](https://www.carhartt-wip.com/en-be/p/s-s-frontier-t-shirt-white-1220) independently shows the ST-01 product-only front. Preserve exact article and colour identifiers and reject other tenants/unknown transforms. These observations are not a successful live Edge Function import.
 - [Marks & Spencer knitted top](https://www.marksandspencer.com/embellished-funnel-neck-knitted-top-with-wool/p/clp61248223): published product image uses the scoped digitalcontent route. Do not infer model-free status from its numerical view suffix. Verify actual binary delivery separately.
+
+## Follow-up public-link evidence — 8 December, after #110
+
+The following are real public product URLs discovered in indexed storefront pages or official catalogue links. This is URL/metadata research, **not** a successful live Swatchwell import or a binary-image audit. No copied retailer image is stored in this repository. Where the source tool could not open the product page, that is explicitly noted.
+
+| Retailer ID | Example | Observation |
+|---|---|---|
+| as | [Product](https://www.asos.com/nl/asos-design/asos-design-regular-fit-oxford-overhemd-in-blauw/prd/211324690) | indexed product and observed extensionless gallery; direct source handling candidate |
+| jbc | [Product](https://www.jbc.be/nl-be/heren/kleding/hemden/blauw-hemd-slim-fit-lichtblauw-iveo/318946BLL.html?dwvar_318946_color=BLL) | indexed product, exact article code and observed 300px ImageKit gallery |
+| ca | [Product](https://www.c-and-a.com/be/nl/shop/business-overhemd-regular-fit-kent-strijkvrij-gestreept-2258399/2) | linked by official catalogue; direct page unavailable to browser tool |
+| asadventure | [Product](https://www.asadventure.com/nl/p/fynch-hatton-hemd-16098780-A12BCB1024.html?colour=10296) | linked by official catalogue; direct page unavailable to browser tool; no CDN scope inferred from swatch |
+| veritas | [Product](https://www.veritas.be/nl_be/effen-thermosokken-met-comfortboord-118159560002-i40) | indexed individual product; socks mapped to Accessories |
+| cks | [Product](https://www.cks-fashion.com/nl-nl/blouse-korte-mouwen-rosaline-blauw-143727BLM.html) | indexed individual product; exact URL shape |
+| lolaliza | [Product](https://www.lolaliza.com/be-nl/high_waist_straight_7%252F8_jeans-dark_blue-22000675_0501.html) | linked by official catalogue; direct page unavailable; encoded slash remains rejected for automatic import |
+| xandres | [Product](https://www.xandres.com/nl-nl/products/blouse-met-contrasterende-strepen-blauw-61806-01-2486) | indexed individual product; no new API/CDN route enabled |
+| converse | [Product](https://www.converse.com/shop/p/chuck-taylor-all-star-canvas-unisex-low-top-shoe/M9166_070.html) | indexed US product, not confirmation of Belgian product availability |
+
+JBC publishes an ImageKit SEO URL such as `https://media.jbc.be/ik-seo/jbc/products/images/318946BLL_2_l_model/tr%3Adi-%40%40jbc%40%40products%40%40images%40%40404.jpg%2Cw-300/blauw-hemd%2C-slim-fit.jpg` and an exact same-article gallery view ending in `318946BLL_50_l`. The latter is not claimed to be a verified packshot. The documented `ik-seo` route identifies the underlying asset; the `di` transform can substitute a 404 image. The importer may recover the same original filename without the default-image transform. [ImageKit SEO URLs](https://imagekit.io/docs/seo-friendly-url), [ImageKit transformation and default image](https://imagekit.io/docs/image-transformation).
+
+ASOS publishes `https://images.asos-media.com/products/asos-design-regular-fit-oxford-overhemd-in-blauw/211324690-1-blue?%24n_640w%24=&fit=constrain&wid=513` and same-ID numbered views. The bounded source recovery preserves the exact path and removes only the observed sizing/preset parameters. The direct original's binary dimensions, accessibility and model-free status still need actual verification. No numeric view is automatically classified as a studio photo.
+
+JBC category-navigation `cgid` and ASOS `ctaref` / `featureref1` are ignored only on their observed product path shapes and never remove a meaningful colour/variant. JBC's exact article suffix and matching redundant colour selector may match the bare canonical URL; a conflicting selector must not. New URL-shape and photo-recovery tests use synthetic JPEGs. General image ranking keeps one smaller explicitly published same-identity rendition as a fallback; existing byte, dimension, request and time budgets remain unchanged.
