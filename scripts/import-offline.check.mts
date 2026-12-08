@@ -1,7 +1,8 @@
 import { jpegFixture } from "../supabase/functions/import-wardrobe-product/image-fixtures.ts";
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseProduct, parseShopifyProduct, retailerUrl, inferColors, inferTitleColors } from '../supabase/functions/import-wardrobe-product/product.ts';
+import { parseProduct, parseShopifyProduct, retailerUrl, inferColors, inferTitleColors, shopifyProductEndpoint, isProductPhotoResponse } from '../supabase/functions/import-wardrobe-product/product.ts';
+import { mayerlineProductCode, mayerlineImageAsset, mayerlinePhotoSource } from '../supabase/functions/import-wardrobe-product/mayerline-photo.ts';
 import { fetchRetailerProduct as importWithRights, fetchWardrobeProduct, readBoundedPrefix } from '../supabase/functions/import-wardrobe-product/fetch-product.ts';
 import { userDirectedRetailerAccess } from '../supabase/functions/import-wardrobe-product/handler.ts';
 import { retailers } from '../supabase/functions/import-wardrobe-product/retailers.ts';
@@ -269,4 +270,55 @@ test("partial product response keeps metadata and gives a bounded photo failure"
    const result=await fetchRetailerProduct(target,async()=>++calls===1?htmlResponse(jsonld(garment())):new Response(null,{status}));
    assert.equal(result.name,"Blue striped Oxford shirt");assert.equal(result.image,null);assert.equal(result.photoStatus,photoStatus);assert.equal(calls,2);
  }
+});
+
+test('Mayerline: exact published ImageKit path, no colour or fallback substitution',()=>{
+  const page=new URL('https://www.mayerline.be/nl-be/shop-ameline/onze-collectie/blouses/loose-fit-blouse-met-pofmouw/001736BLD.html');
+  const wrapped=new URL('https://media.mayerline.be/ik-seo/may/products/images/001736BLD_70_l/tr%3Adi-%40%40may%40%40products%40%40images%40%40404.jpg%2Cw-300/loose-fit-blouse-met-pofmouw.jpg');
+  const original='https://media.mayerline.be/may/products/images/001736BLD_70_l.jpg';
+  assert.equal(mayerlineProductCode(page),'001736BLD');
+  assert.equal(mayerlinePhotoSource(wrapped,page)?.href,original);
+  assert.equal(mayerlinePhotoSource(new URL(original),page)?.href,original);
+  assert.equal(mayerlinePhotoSource(new URL(wrapped.href.replace('001736BLD','001736WTM')),page),null);
+  assert.equal(mayerlinePhotoSource(wrapped,new URL(page.href+'?dwvar_001736_color=WTM')),null);
+  assert.equal(mayerlinePhotoSource(wrapped,new URL(page.href+'?dwvar_001736_color=BLD'))?.href,original);
+  assert.equal(mayerlinePhotoSource(wrapped,new URL(page.href+'?dwvar_001736_color=BLD&dwvar_001736_color=BLD')),null);
+  assert.equal(mayerlinePhotoSource(wrapped,new URL(page.href+'?variant=123')),null);
+  assert.equal(mayerlinePhotoSource(wrapped,new URL(page.href.replace('001736BLD.html','001736BLD42.html')))?.href,original);
+  assert.equal(mayerlineProductCode(new URL(page.href.replace('www.mayerline.be','example.org'))),null);
+  assert.equal(mayerlineProductCode(new URL(page.href.replace('/shop-ameline/','/search/'))),null);
+  assert.equal(mayerlineImageAsset(new URL(wrapped.href.replace('w-300','w-300%2Cfo-auto'))),null);
+  assert.equal(mayerlineImageAsset(new URL(wrapped.href.replace('%40%40may','%40%40other'))),null);
+  assert.equal(mayerlineImageAsset(new URL(wrapped.href.replace('/ik-seo/may/','/ik-seo/other/'))),null);
+  assert.equal(mayerlineImageAsset(new URL(original+'?width=300')),null);
+  assert.equal(mayerlineImageAsset(new URL(original.replace('001736BLD_70_l','404'))),null);
+  assert.equal(mayerlineImageAsset(new URL(wrapped.href.replace('media.mayerline.be','media.mayerline.be.example.org'))),null);
+  assert.equal(mayerlineImageAsset(new URL(wrapped.href.replace('001736BLD_70_l','001736BLD_10_l_model'))),'001736BLD_10_l_model');
+  const model=wrapped.href.replace('_70_l','_10_l_model');
+  const html=jsonld(garment({url:page.href,image:model}))+'<img src="'+wrapped.href+'"><img src="'+wrapped.href.replace('001736BLD','001736WTM')+'">';
+  assert.deepEqual(parseProduct(html,page)?.imageUrls,[original,original.replace('_70_l','_10_l_model')]);
+  assert.equal(isProductPhotoResponse(new URL(original),page,wrapped),true);
+  assert.equal(isProductPhotoResponse(wrapped,page,new URL(original)),false);
+});
+test('Paprika: only the current Belgian host gets the optional Ajax route',()=>{
+  const page=new URL('https://www.paprika-shopping.be/nl/products/blouse-met-tuniekhals-en-zebraprint-h26t000232?variant=56072514994516');
+  assert.equal(retailerUrl(page.href)?.retailer,'paprika');
+  assert.equal(shopifyProductEndpoint(page,'paprika')?.href,page.origin+page.pathname+'.js');
+  assert.equal(shopifyProductEndpoint(new URL(page.href.replace('.be/','.com/')),'paprika'),null);
+  const blue=page.origin+'/cdn/shop/files/fixture-blue-packshot-front.png?v=1781878190',red=blue.replace('blue','red');
+  const product={id:123,handle:'blouse-met-tuniekhals-en-zebraprint-h26t000232',title:'Blouse',vendor:'Example',options:[{name:'Kleur',position:1,values:['Blue','Red']}],variants:[{id:56072514994516,options:['Blue'],featured_image:{src:blue+'&width=500'}},{id:56072514994517,options:['Red'],featured_image:{src:red}}],featured_image:red,images:[red,blue+'&width=500']};
+  assert.deepEqual(parseShopifyProduct(product,page)?.imageUrls,[blue]);
+  assert.deepEqual(parseShopifyProduct(product,new URL(page.href.replace('56072514994516','999')))?.imageUrls,[]);
+});
+test('PUMA and Zara: selected variants cannot borrow unscoped default colour or photos',()=>{
+  for(const page of [
+    new URL('https://eu.puma.com/be/nl/pd/puma-sport-logo-play-tee-men/694317?swatch=02'),
+    new URL('https://www.zara.com/be/nl/relaxed-fit-overhemd-met-zakken-p04391804.html?v1=561615146'),
+  ]){
+    const white=page.origin+'/product-front.jpg',black=page.origin+'/black-front.jpg';
+    const html=jsonld({'@type':'Product',url:page.href,name:'Shirt',image:white})+
+      '<meta property="og:url" content="'+page.origin+page.pathname+'"><meta property="product:color" content="Black"><meta property="og:image" content="'+black+'"><div itemtype="https://schema.org/Product"><meta itemprop="color" content="Black"></div>';
+    assert.deepEqual(parseProduct(html,page)?.colors,[]);
+    assert.deepEqual(parseProduct(html,page)?.imageUrls,[white]);
+  }
 });
