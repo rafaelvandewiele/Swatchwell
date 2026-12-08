@@ -1,0 +1,54 @@
+import { describe,it,expect,vi } from "vitest";
+import { applyBillingSnapshot,isStripePortalUrl,reminderDue,reminderKey,readBillingSnapshot } from "./billing-sync.mjs";
+
+const now=1800000000000;
+const projection={stripe_subscription_id:"sub_a",stripe_price_id:"price_a",status:"past_due",current_period_start:"2026-12-01T00:00:00Z",current_period_end:"2027-01-01T00:00:00Z",cancel_at_period_end:false,failed_at:new Date(now-86400000).toISOString(),last_dunning_email_at:null,entitled:true};
+const snapshot={userId:"u_a",customerId:"cus_a",previous:{stripe_subscription_id:"sub_a",updated_at:"2026-12-05T00:00:00.123456Z"},projection};
+describe("atomic billing boundary",()=>{
+  it("uses the exact prior version and trusts only database-computed entitlement",async()=>{
+    const rpc=vi.fn().mockResolvedValue({data:{status:"applied",updated_at:"2026-12-05T01:00:00.123456Z",failed_at:projection.failed_at,last_dunning_email_at:null,subscription_entitled:false},error:null});
+    expect((await applyBillingSnapshot({rpc},snapshot)).entitled).toBe(false);
+    const args=rpc.mock.calls[0][1];
+    expect(args.p_expected_updated_at).toBe(snapshot.previous.updated_at);
+    expect(args.p_expected_subscription_id).toBe("sub_a");
+    expect(args.p_projection).not.toHaveProperty("entitled");
+    expect(args.p_projection).not.toHaveProperty("failed_at");
+  });
+  it("refuses conflicts, missing accounts and provider/database errors",async()=>{
+    for(const result of [{data:{status:"conflict"},error:null},{data:{status:"missing_account"},error:null},{data:null,error:{message:"failed"}},{data:{status:"applied"},error:null}]){
+      await expect(applyBillingSnapshot({rpc:vi.fn().mockResolvedValue(result)},snapshot)).rejects.toThrow();
+    }
+  });
+  it("verifies the customer and provider mode before projecting an approved subscription",async()=>{
+    const admin={from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:null,error:null})})})})};
+    const customer={object:"customer",id:"cus_a",livemode:false,metadata:{user_id:"u_a"}};
+    const row={object:"subscription",id:"sub_a",customer:"cus_a",livemode:false,metadata:{user_id:"u_a"},created:100,status:"active",cancel_at_period_end:false,items:{has_more:false,data:[{quantity:1,price:{object:"price",livemode:false,id:"price_a",currency:"eur",unit_amount:299,recurring:{interval:"month",interval_count:1}},current_period_start:1799990000,current_period_end:1802590000}]}};
+    const reply=(value:unknown)=>new Response(JSON.stringify(value),{status:200});
+    const request=vi.fn<typeof fetch>().mockResolvedValueOnce(reply(customer)).mockResolvedValueOnce(reply({data:[row],has_more:false}));
+    expect((await readBillingSnapshot(admin,"sk_test_fixture","u_a","cus_a","sub_a","price_a",request)).projection.entitled).toBe(true);
+    expect(request).toHaveBeenCalledTimes(2);
+    const wrong=vi.fn<typeof fetch>().mockResolvedValueOnce(reply({...customer,livemode:true}));
+    await expect(readBillingSnapshot(admin,"sk_test_fixture","u_a","cus_a","sub_a","price_a",wrong)).rejects.toThrow("customer_owner_or_mode");
+    expect(wrong).toHaveBeenCalledTimes(1);
+    const wrongPrice=vi.fn<typeof fetch>().mockResolvedValueOnce(reply(customer)).mockResolvedValueOnce(reply({data:[row],has_more:false}));
+    await expect(readBillingSnapshot(admin,"sk_test_fixture","u_a","cus_a","sub_a","price_other",wrongPrice)).rejects.toThrow("price");
+  });
+  it("accepts only real Stripe portal URL shapes",()=>{
+    expect(isStripePortalUrl("https://billing.stripe.com/p/session/test_example")).toBe(true);
+    for(const url of ["https://billing.stripe.com.evil.example/p/session/x","https://billing.stripe.com@evil.example/p/session/x","http://billing.stripe.com/p/session/x","https://billing.stripe.com:444/p/session/x","https://billing.stripe.com/p/session/","https://billing.stripe.com/other","javascript:alert(1)",null]){
+      expect(isStripePortalUrl(url)).toBe(false);
+    }
+  });
+  it("sends reminders only for fresh overdue states within the grace period",()=>{
+    expect(reminderDue(projection,now)).toBe(true);
+    expect(reminderDue({...projection,status:"active"},now)).toBe(false);
+    expect(reminderDue({...projection,failed_at:new Date(now-5*86400000).toISOString()},now)).toBe(false);
+    expect(reminderDue({...projection,last_dunning_email_at:new Date(now-1000).toISOString()},now)).toBe(false);
+    expect(reminderDue({...projection,failed_at:"invalid"},now)).toBe(false);
+  });
+  it("creates stable provider idempotency keys per subscription, failure episode and day",()=>{
+    expect(reminderKey("sub_a",projection.failed_at,now)).toBe(reminderKey("sub_a",projection.failed_at,now+1000));
+    expect(reminderKey("sub_a",projection.failed_at,now)).not.toBe(reminderKey("sub_b",projection.failed_at,now));
+    expect(reminderKey("sub_a",projection.failed_at,now)).not.toBe(reminderKey("sub_a",projection.failed_at,now+86400000));
+  });
+});
