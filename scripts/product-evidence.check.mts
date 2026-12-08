@@ -121,3 +121,15 @@ test("Zalando: exact French Belgian storefront and observed letter-size links",(
     assert.equal(clientNormalize(href),null);
   }
 });
+
+
+test("Zalando: conflicting structured product and offer links cannot override each other",()=>{
+  const page="https://www.zalando.be/qs-regular-fit-stehkragen-aus-oxford-overhemd-tiefblau-qs122d0j2-k11.html";
+  const other=page.replace("-k11.html","-a11.html");
+  const url=new URL(page+"?size=42");
+  assert.equal(zalandoStructuredRelation([page+"?size=40",page+"?size=42",undefined,"#product"],"QS122D0J2-K11",url),"exact");
+  for(const links of [[page,other],[other,page],[page,page+"?color=red"],[page,page.replace("zalando.be","example.org")],[page,"https://user@www.zalando.be/"],[page,page+"?size=42&size=40"]]){
+    assert.equal(zalandoStructuredRelation(links,"QS122D0J2-K11",url),"unrelated");
+  }
+  assert.equal(zalandoStructuredRelation([undefined,"#product"],"QS122D0J2-K11",url),"exact");
+});

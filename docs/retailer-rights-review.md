@@ -80,3 +80,12 @@ The live request normalizer is stricter than manual link retention: only establi
 Reviewed route scopes do not relax exact product identity: metadata redirects are accepted only for the same canonical resource and unchanged product selectors, before contacting the redirected URL. Product response headers can independently suppress photo retrieval. The importer sends no credentials or referrer to shops. Web and mobile retain an existing draft photo after a successful import only when its saved source matches the returned product, so a failed photo import cannot silently retain an image from a different item.
 
 The local link suggestion action is primary on web and mobile. It uses no remote requests or quota, preserves manual price and notes, and does not authorize or attach photos. Remote import is secondary, requires consent, and remains denied without an independently reviewed rights grant. Duplicate selectors (including case variants) are refused. The extension entry point is hidden in the wardrobe interface.
+
+
+## Zalando — priority access investigation (8 December)
+
+An upstream HTTP 403 is recorded in the historical diagnostics and production aggregates. The indexed public article examples establish useful route/colour evidence, not permission or successful server access. The Belgian Dutch and French storefronts are recognised in draft #117. No alternate locale retry, proxy, undocumented API, credential sharing or bulk audit is introduced.
+
+Zalando's official partner integration documentation concerns merchants submitting product and inventory information; it does not establish a general consumer-wide catalogue reading feed. Affiliate listings (including separate Lounge programmes) do not by themselves establish permission for Swatchwell to copy and store Zalando product photography. No applicable grant or working feed has been verified, no account has been created and no provider has been contacted.
+
+Seek an approved, scoped product data and image route that resolves the user's exact colour-specific article SKU, covers the intended Belgian storefronts, identifies allowed metadata and published photo renditions, permits the intended private wardrobe retention/display, and specifies rate limits and revocation. Verify rights and live behaviour independently before claiming full support. Preserve the existing user-directed safety and resource controls. Until then, keep the current failure status truthful and retain editable local hints/manual photo entry.

@@ -11,7 +11,7 @@ Recognized official storefronts, not a guarantee that every product can be impor
 | Ralph Lauren | `ralphlauren.com`, `ralphlauren.eu`, `ralphlauren.nl`, `ralphlauren.be` | Product JSON-LD / Open Graph / microdata |
 | H&M | `hm.com` | Product JSON-LD / Open Graph / microdata |
 | Uniqlo | `uniqlo.com` | Product JSON-LD / Open Graph / microdata |
-| Zalando | `zalando.be`, `zalando.nl`, `zalando.de`, `zalando.fr`, `zalando.com` | Product JSON-LD / Open Graph / microdata |
+| Zalando | `zalando.be`, `fr.zalando.be`, `zalando.nl`, `zalando.de`, `zalando.fr`, `zalando.com` | Exact colour-specific article JSON-LD / canonical Open Graph; published same-asset image renditions (draft; live access unverified) |
 | Mango | `mango.com` | Product JSON-LD / Open Graph / microdata |
 | COS | `cos.com` | Product JSON-LD / Open Graph / microdata |
 | ARKET | `arket.com` | Product JSON-LD / Open Graph / microdata |

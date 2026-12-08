@@ -15,7 +15,7 @@ Historical logs: [#346](https://github.com/rafaelvandewiele/Swatchwell/actions/r
 | Ralph Lauren | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
 | H&M | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
 | Uniqlo | partial | #350 complete (1500×2000); #351 complete (1500×2000); #353 complete (1500×2000) | Current authorised product/photo verification |
-| Zalando | unavailable; HTTP 403 | — | Recent production HTTP 403; permitted-source verification required |
+| Zalando | unavailable; HTTP 403 | — | **P0 launch priority**; exact Belgian NL/FR article and media policy implemented in draft; permitted-source verification required |
 | Mango | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
 | COS | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
 | ARKET | unavailable; HTTP 403 | — | Confirm permitted product source; do not bypass refusal |
@@ -221,3 +221,11 @@ The new fixtures are synthetic and do not establish live product/photo delivery.
 - [Portuguese Flannel Denim Shirt](https://www.portugueseflannel.com/products/denim-shirt-2) is a public product page matching the historical partial result. The current exact colour/variant and decoded photo are not established. Existing Shopify support remains unchanged.
 
 All three remain unverified end-to-end.
+
+## P0 — Zalando (8 December, draft #117)
+
+- The operator prioritises Zalando while retaining the 106-retailer launch scope. Historical HTTP 403 and a production access denial remain unresolved; no new live import is asserted.
+- Public indexed product references: [QS dark blue, size 42](https://www.zalando.be/qs-regular-fit-stehkragen-aus-oxford-overhemd-tiefblau-qs122d0j2-k11.html?size=42), [Pier One dark blue, size S](https://fr.zalando.be/pier-one-chemise-dark-blue-pi922da31-k12.html?size=S), [Pier One light blue, size 3XL](https://fr.zalando.be/pier-one-chemise-light-blue-pi922da31-k11.html?size=3XL). The colour suffix is part of the article identity, unlike the observed size selector. These are indexed references, not successfully retrieved product pages or verified images.
+- Added explicit French Belgian storefront, matching URL or explicit colour-specific article SKU, contradictory link rejection, localized colour/category hints, and same-asset published image width handling (imwidth). Preserve content filters and the full opaque media path; no generated gallery URLs or automatic packshot guessing. Keep the existing raster, resource and access checks.
+- Seventeen dependency-free local test groups passed; helper modules passed strict TypeScript. Full integrated parser/fetch tests are staged, not executed. DNS prevented full checkout; remaining Sengi allowance is not verified. No live audit, paid service, or new production deployment.
+- Acceptance: authorised successful product response on Belgian Dutch and French product URLs; correct article/colour across separate colour SKUs and selected sizes; correct front photo or explicitly documented fallback, largest eligible published same asset, decoded dimensions, verified account wardrobe save/reload and web/mobile sync. A source access denial is a blocker, not a pass. See [rights review](retailer-rights-review.md).

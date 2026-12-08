@@ -165,9 +165,12 @@ export function zalandoStructuredRelation(links:readonly unknown[],sku:unknown,p
   if(!expected)return "unrelated";
   const actual=typeof sku==="string"&&/^[a-z0-9]{9}-[a-z0-9]{3}$/i.test(sku.trim())?sku.trim().toUpperCase():null;
   if(actual&&actual!==expected)return "unrelated";
-  const relation=productLinkRelation(links,page);
-  if(relation==="exact")return "exact";
-  return relation==="unknown"&&actual===expected&&!relevantQuery(page,()=>false)?"exact":"unrelated";
+  // Every explicit link must agree. One matching offer cannot override a
+  // conflicting product URL or a different colour/selector in another offer.
+  const relations=links.map(link=>productLinkRelation([link],page));
+  if(relations.some(relation=>relation==="path"||relation==="unrelated"))return "unrelated";
+  if(relations.includes("exact"))return "exact";
+  return actual===expected&&!relevantQuery(page,()=>false)?"exact":"unrelated";
 }
 
 export interface ProductSelection<T> {

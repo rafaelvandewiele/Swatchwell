@@ -301,12 +301,12 @@
       "name": "Zalando",
       "reviewedOn": "2026-12-08",
       "sample": {
-        "url": "https://www.zalando.be/jack-and-jones-premium-hawaii-hemd-relaxed-fit-hawaii-hemd-overhemd-faded-denim-jam22d0gm-k11.html",
-        "evidence": "historical_diagnostic_input",
-        "observedOn": "2026-12-06",
-        "expectedTitle": null,
-        "expectedCategory": null,
-        "variantEvidence": null
+        "url": "https://www.zalando.be/qs-regular-fit-stehkragen-aus-oxford-overhemd-tiefblau-qs122d0j2-k11.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "QS regular fit Oxford overhemd",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Indexed colour-specific article QS122D0J2-K11, tiefblau; published size=42. Historical HTTP 403 remains unresolved; not a current import pass."
       },
       "historical": [
         {
