@@ -192,7 +192,7 @@ export function sameProductSourceUrl(a:unknown,b:unknown):boolean {
     const query=new URLSearchParams(url.search);
     for(const key of queryKeys(url))if(redundantProductParameter(url,key))query.delete(key);
     query.sort();
-    return url.hostname.replace(/^www\./,"")+(olympArticlePath(url)??footLockerArticlePath(url)??zaraArticlePath(url)??url.pathname.replace(/\/$/,""))+"?"+query.toString();
+    return url.hostname.replace(/^www\./,"")+(olympArticlePath(url)??footLockerArticlePath(url)??zaraArticlePath(url)??zalandoArticleSku(url)??url.pathname.replace(/\/$/,""))+"?"+query.toString();
   };
   return canonical(left)===canonical(right);
 }

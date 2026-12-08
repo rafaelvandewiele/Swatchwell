@@ -1372,6 +1372,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const micro = new Map<string, string>();
   const microImages: string[] = [];
   const images: string[] = [];
+  const ogUrls:string[]=[];
   const productScopes = [...html.matchAll(/itemtype\s*=\s*["']https?:\/\/schema\.org\/Product["']/gi)].length;
   if (productScopes === 1) {
     for (const match of html.matchAll(/<(?:meta|link|img)\b[^>]*>/gi)) {
@@ -1387,6 +1388,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
     const attr = attributes(match[0]);
     const key = (attr.property ?? attr.name ?? "").toLowerCase();
     if (key && attr.content && !meta.has(key)) meta.set(key, attr.content);
+    if(key==="og:url")ogUrls.push(attr.content??"");
     if (["og:image", "og:image:secure_url", "og:image:url"].includes(key)) images.push(attr.content ?? "");
   }
   for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
@@ -1416,7 +1418,11 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const asicsFallback=shopId==="asics"?asicsProductFallback(html,page,meta):null;
   const ogTitle = clean(meta.get("og:title"), 300);
   const ogProduct = /^product(?:[.:][a-z]+)?$/i.test(meta.get("og:type") ?? "") || meta.has("product:price:amount") || meta.has("product:retailer_item_id");
-  const exactOgIdentity=productLinkRelation([meta.get("og:url")],page,ignoreParameter)==="exact";
+  // An exact Zalando article may have a renamed slug, but all published
+  // page identity declarations must agree before borrowing OG details/photos.
+  const canonicalLinks=zalando?[...html.matchAll(/<link\b[^>]*>/gi)].map(match=>attributes(match[0])).filter(attr=>attr.rel?.toLowerCase().split(/\s+/).includes("canonical")).map(attr=>attr.href??""):[];
+  const exactOgIdentity=zalando?ogUrls.length>0&&[...ogUrls,...canonicalLinks].every(link=>productLinkRelation([link],page,ignoreParameter)==="exact"):
+    productLinkRelation([meta.get("og:url")],page,ignoreParameter)==="exact";
   const exactOgProduct = ogProduct && !!ogTitle && exactOgIdentity;
   // A list or an unrelated product is not proof of this page's garment.
   if (!product && candidates.length && !skuFallback && !exactOgProduct && !asicsFallback) return null;

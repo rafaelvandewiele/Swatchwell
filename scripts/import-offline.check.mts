@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { parseProduct, parseShopifyProduct, retailerUrl, inferColors, inferTitleColors, shopifyProductEndpoint, isProductPhotoResponse } from '../supabase/functions/import-wardrobe-product/product.ts';
 import { mayerlineProductCode, mayerlineImageAsset, mayerlinePhotoSource } from '../supabase/functions/import-wardrobe-product/mayerline-photo.ts';
 import { fetchRetailerProduct as importWithRights, fetchWardrobeProduct, readBoundedPrefix } from '../supabase/functions/import-wardrobe-product/fetch-product.ts';
-import { userDirectedRetailerAccess } from '../supabase/functions/import-wardrobe-product/handler.ts';
+import { createUserDirectedImportHandler, userDirectedRetailerAccess } from '../supabase/functions/import-wardrobe-product/handler.ts';
 import { retailers } from '../supabase/functions/import-wardrobe-product/retailers.ts';
 import { IMPORT_RETAILER_NAMES } from '../packages/shared/src/retailer-directory.ts';
 import { normalizeProductSourceUrl } from '../packages/shared/src/product-source.ts';
@@ -261,7 +261,7 @@ test("opaque image redirect cannot silently replace the exact product image",asy
  });
  assert.equal(result.photoStatus,"imported");
  assert.deepEqual(result.photoDimensions,{width:1200,height:1800});
- assert.deepEqual(calls.map(value=>new URL(value).pathname),["/products/shirt","/opaque-one.jpg","/unrelated.jpg","/opaque-two.jpg"]);
+ assert.deepEqual(calls.map(value=>new URL(value).pathname),["/products/shirt","/opaque-one.jpg","/opaque-two.jpg"]);
 });
 test("partial product response keeps metadata and gives a bounded photo failure",async()=>{
  const target=retailerUrl("https://www.brooklyn.be/products/shirt")!;
@@ -401,3 +401,111 @@ test("Zalando category metadata and published packshot hint remain article scope
   assert.deepEqual(parseProduct(jsonld(fixture),page)?.imageUrls,[packshot,model]);
   assert.deepEqual(parseProduct(jsonld({...fixture,image:[model,packshot.replace("1800","156")]}),page)?.imageUrls,[model]);
 });
+
+test("Zalando: a canonical slug redirect preserves exact article identity without borrowing another colour",async()=>{
+  const page=retailerUrl("https://www.zalando.be/old-description-qs122d0j2-k11.html")!;
+  const canonical="https://www.zalando.be/oxford-shirt-dark-blue-qs122d0j2-k11.html";
+  const photo="https://img01.ztat.net/article/spp-media-p1/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg?imwidth=1800";
+  const wrong=canonical.replace("-k11","-a11");
+  const html=jsonld(garment({url:canonical,sku:"QS122D0J2-K11",image:photo}));
+  for(const destination of [canonical,wrong]){
+    const calls:string[]=[];
+    const run=fetchRetailerProduct(page,async(input)=>{
+      const url=String(input);calls.push(url);
+      if(url===page.url.href)return new Response(null,{status:302,headers:{location:destination}});
+      if(url===canonical)return htmlResponse(html);
+      if(url===photo)return new Response(jpegFixture(1200,1800),{headers:{"content-type":"image/jpeg"}});
+      throw new Error("Unexpected request");
+    });
+    if(destination===canonical){
+      const result=await run;
+      assert.equal(result.sourceUrl,canonical);
+      assert.equal(result.photoStatus,"imported");
+      assert.deepEqual(calls,[page.url.href,canonical,photo]);
+    }else{
+      await assert.rejects(run,/not_a_product/);
+      assert.deepEqual(calls,[page.url.href]);
+    }
+  }
+});
+
+test("Zalando: contradictory page declarations cannot enrich exact structured metadata or substitute photos",()=>{
+  const page=new URL("https://www.zalando.be/oxford-shirt-dark-blue-qs122d0j2-k11.html");
+  const own="https://img01.ztat.net/article/spp-media-p1/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg?imwidth=1800";
+  const other=own.replace(/b{32}/,"cccccccccccccccccccccccccccccccc");
+  const base='<meta property="og:url" content="'+page.href+'"><meta property="og:type" content="product"><meta property="og:title" content="Red shirt"><meta property="og:image" content="'+other+'"><meta property="product:color" content="Red">';
+  const ownMarkup=jsonld({"@type":"Product",name:"Oxford shirt",url:page.href,sku:"QS122D0J2-K11",image:own});
+  for(const conflict of ['<meta property="og:url" content="'+page.href.replace("-k11","-a11")+'">','<link rel="canonical" href="'+page.href.replace("-k11","-a11")+'">']){
+    assert.equal(parseProduct(base+conflict,page),null);
+    const result=parseProduct(ownMarkup+base+conflict,page);
+    assert.equal(result?.name,"Oxford shirt");
+    assert.deepEqual(result?.colors,[]);
+    assert.deepEqual(result?.imageUrls,[own]);
+  }
+  assert.deepEqual(parseProduct(base+'<link rel="canonical" href="'+page.href.replace("oxford-shirt-dark-blue","new-description")+'">',page)?.imageUrls,[other]);
+});
+
+test("Zalando: exact media redirects are validated before another request",async()=>{
+  const page=retailerUrl("https://www.zalando.be/oxford-shirt-dark-blue-qs122d0j2-k11.html")!;
+  const original="https://img01.ztat.net/article/spp-media-p1/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg?imwidth=1800";
+  const same=original.replace("1800","1600"),wrong=original.replace(/b{32}/,"cccccccccccccccccccccccccccccccc");
+  const html=jsonld(garment({url:page.url.href,sku:"QS122D0J2-K11",image:original}));
+  for(const location of [same,wrong,original+"&filter=packshot"]){
+    const calls:string[]=[];
+    const result=await fetchRetailerProduct(page,async(input)=>{
+      const url=String(input);calls.push(url);
+      if(url===page.url.href)return htmlResponse(html);
+      if(url===original)return new Response(null,{status:302,headers:{location}});
+      if(url===same)return new Response(jpegFixture(1200,1800),{headers:{"content-type":"image/jpeg"}});
+      throw new Error("Unexpected request");
+    });
+    assert.equal(result.photoStatus,location===same?"imported":"quality_rejected");
+    assert.deepEqual(calls,location===same?[page.url.href,original,same]:[page.url.href,original]);
+  }
+});
+
+// Exercise the real authenticated Edge handler, quota reservation and fetcher
+// for every allowlisted retailer. No production service or retailer is called.
+for(const [id,shop] of Object.entries(retailers)){
+  test(shop.name+": authenticated import handler with controlled upstream responses",async()=>{
+    const project="https://swatchwell-test.example.org";
+    const page="https://"+shop.pages[0]+(id==="zalando"?"/fixture-blue-shirt-qs122d0j2-k11.html":"/fixture-blue-shirt");
+    const photo=new URL("/fixture-product-front.jpg",page).href;
+    const userId="12345678-1234-1234-1234-123456789abc";
+    const requests:string[]=[];
+    const handler=createUserDirectedImportHandler({projectUrl:project,anonKey:"fixture-anon",serviceKey:"fixture-service"},async(input,init)=>{
+      const url=String(input);requests.push(url);
+      const headers=new Headers(init?.headers);
+      if(url===project+"/auth/v1/user"){
+        assert.equal(headers.get("authorization"),"Bearer fixture-user");
+        assert.equal(headers.get("apikey"),"fixture-anon");
+        return Response.json({id:userId,email_confirmed_at:"2026-01-01T00:00:00Z"});
+      }
+      if(url===project+"/rest/v1/rpc/reserve_wardrobe_import"){
+        assert.equal(headers.get("authorization"),"Bearer fixture-service");
+        assert.deepEqual(JSON.parse(String(init?.body)),{p_user_id:userId});
+        return Response.json(true);
+      }
+      assert.equal(headers.has("authorization"),false);
+      assert.equal(headers.has("apikey"),false);
+      assert.equal(init?.credentials,"omit");
+      if(url===page)return htmlResponse(jsonld(garment({url:page,image:photo})));
+      if(url===photo)return new Response(jpegFixture(1200,1800),{headers:{"content-type":"image/jpeg"}});
+      throw new Error("Unexpected request");
+    });
+    const response=await handler(new Request(project+"/functions/v1/import-wardrobe-product",{
+      method:"POST",headers:{Authorization:"Bearer fixture-user",Origin:"https://swatchwell.app","Content-Type":"application/json"},
+      body:JSON.stringify({url:page,purpose:"private-wardrobe-v1",privateUse:true,includePhoto:true}),
+    }));
+    assert.equal(response.status,200);
+    assert.equal(response.headers.get("access-control-allow-origin"),"https://swatchwell.app");
+    const result=await response.json();
+    assert.equal(result.sourceUrl,page);
+    assert.equal(result.name,"Blue striped Oxford shirt");
+    assert.equal(result.category,"Shirts");
+    assert.equal(result.photoStatus,"imported");
+    assert.equal(result.image.contentType,"image/jpeg");
+    assert.deepEqual(result.photoDimensions,{width:1200,height:1800});
+    assert.deepEqual(requests,[project+"/auth/v1/user",project+"/rest/v1/rpc/reserve_wardrobe_import",page,photo]);
+  });
+}

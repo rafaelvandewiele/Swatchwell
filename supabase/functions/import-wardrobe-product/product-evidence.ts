@@ -134,14 +134,15 @@ function relevantQuery(url: URL, ignoreParameter: (key: string) => boolean): str
 }
 
 // A retailer may publish a www/non-www canonical URL. Never equate different
-// retailer domains, paths, or colour-variant query parameters.
+// retailer domains or colour-variant query parameters. Some observed
+// article routes have a stable colour-specific identity independent of the slug.
 export function productLinkRelation(
   links: readonly unknown[], page: URL, ignoreParameter: (key: string) => boolean = () => false,
 ): ProductLinkRelation {
   let hasLink = false;
   let samePath = false;
   const host = (url: URL) => url.hostname.replace(/^www\./, "");
-  const path = (url: URL) => olympArticlePath(url) ?? footLockerArticlePath(url) ?? zaraArticlePath(url) ?? url.pathname.replace(/\/$/, "");
+  const path = (url: URL) => olympArticlePath(url) ?? footLockerArticlePath(url) ?? zaraArticlePath(url) ?? zalandoArticleSku(url) ?? url.pathname.replace(/\/$/, "");
   const query = relevantQuery(page, ignoreParameter);
   for (const raw of links) {
     if (typeof raw !== "string" || !raw.trim() || raw.trim().startsWith("#")) continue;

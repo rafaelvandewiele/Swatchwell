@@ -149,3 +149,17 @@ test("Zalando: published half shoe sizes preserve the exact article",()=>{
   assert.equal(productLinkRelation([page.replace("-a11.html","-q11.html")],new URL(page+"?size=45.5")),"unrelated");
   assert.equal(serverNormalize("https://example.com/adidas-originals-samba-sneakers-laag-ad115o03m-a11.html?size=45.5"),null);
 });
+
+test("Zalando: changed descriptive slug retains identity only for the exact colour article and storefront",()=>{
+  const old="https://www.zalando.be/previous-description-qs122d0j2-k11.html";
+  const current="https://zalando.be/oxford-shirt-dark-blue-QS122D0J2-K11.html";
+  assert.equal(productLinkRelation([current],new URL(old+"?size=42")),"exact");
+  assert.equal(zalandoStructuredRelation([current],"QS122D0J2-K11",new URL(old)),"exact");
+  assert.equal(sameProductSourceUrl(old,current),true);
+  for(const other of [current.replace("-K11","-A11"),current.replace("zalando.be","fr.zalando.be"),current.replace("zalando.be","zalando.nl"),current.replace("zalando.be","zalando.be.example.org"),current.replace("/oxford","/heren/oxford")]){
+    assert.equal(productLinkRelation([other],new URL(old)),"unrelated");
+    assert.equal(sameProductSourceUrl(old,other),false);
+  }
+  assert.equal(productLinkRelation([current+"?color=red"],new URL(old)),"path");
+  assert.equal(sameProductSourceUrl(old,current+"?color=red"),false);
+});
