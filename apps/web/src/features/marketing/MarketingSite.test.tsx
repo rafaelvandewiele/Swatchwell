@@ -13,8 +13,8 @@ function render(page:PublicPage,signedIn=false){
 describe("public marketing site",()=>{
   it("shows a real product homepage instead of the private app shell",()=>{
     const html=render("Home");
-    expect(html).toContain("Wear more of what");
-    expect(html).toContain("you already own.");
+    expect(html).toContain("A full wardrobe.");
+    expect(html).toContain("Nothing to wear?");
     expect(html).toContain("ILLUSTRATIVE WARDROBE");
     expect(html).toContain('src="/style-editorial.jpg"');
     expect(html).toContain("See your colours come together.");
@@ -24,7 +24,8 @@ describe("public marketing site",()=>{
     expect(html).not.toContain("site-demo-select-wrap");
     expect(html).toContain("language-menu--up");
     expect(html).toContain("Classic contrast");
-    expect(html).toContain("site-solution-explorer");
+    expect(html).not.toContain("site-solution-explorer");
+    expect(html).toContain("site-problem-story");
     expect(html).not.toContain("site-preview-pieces");
     expect(html).toContain('class="navigation-disclosure site-mobile-disclosure');
     expect(html).toContain('href="/product"');
@@ -76,7 +77,14 @@ describe("public marketing site",()=>{
     for (const route of ["/outfits","/wardrobe","/color-analysis","/colour-combinations","/weekly-planner","/wardrobe-insights","/shopping-check","/style-profiles","/outfit-history","/travel-capsule"]) expect(solutions).toContain('href="'+route+'"');
     expect(solutions).toContain("Know before you buy");
     expect(solutions).toContain("Dress for the occasion");
-    expect(render("Resources")).toContain("<details>");
+    const resources=render("Resources");
+    expect(resources).toContain("<details>");
+    expect(resources).not.toContain("site-solution-explorer");
+    expect(resources.indexOf("site-start-guide")).toBeLessThan(resources.indexOf("site-faq-layout"));
+    expect(resources.indexOf("site-faq-layout")).toBeLessThan(resources.indexOf("site-resources-legal"));
+    expect(solutions).toContain("site-solution-explorer");
+    expect(solutions).not.toContain("site-live-demo");
+    expect(render("Product")).toContain("site-feature-detail");
     for(const href of ["/privacy","/terms","/cookies","/subscription-policy","/acceptable-use","/legal-notice"]){
       expect(render("Home")).toContain('href="'+href+'"');
       expect(render("Resources")).toContain('href="'+href+'"');

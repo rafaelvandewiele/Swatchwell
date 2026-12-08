@@ -43,7 +43,7 @@ export default function MarketingDemo({ interactive = true, signedIn = false }: 
     </div>
     <figcaption className="site-demo-caption">
       <div><span className="site-demo-check" aria-hidden="true">✓</span><strong>{marketingText(language, "demoGuide")}</strong></div>
-      <p aria-live="polite" aria-atomic="true">{DEMO_GARMENTS.map(garment => t(combination[garment].name)).join(" · ")}</p>
+      <p className="site-sr-only" aria-live="polite" aria-atomic="true">{DEMO_GARMENTS.map(garment => t(combination[garment].name)).join(" · ")}</p>
       {interactive && <div className="site-demo-upgrade"><p>{marketingText(language,"demoLimited")}</p><a className="site-button" href={signedIn?"/colour-combinations":authHref("Create account","/colour-combinations")}>{marketingText(language,signedIn?"demoOpen":"demoUnlock")} <Icon name="arrow-right"/></a></div>}
     </figcaption>
   </figure>;
