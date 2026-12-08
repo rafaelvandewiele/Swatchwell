@@ -1,5 +1,7 @@
 import {describe,it,expect} from "vitest";
 import {createClient} from "@supabase/supabase-js";
+import {createWithdrawalHandler} from "../functions/submit-withdrawal/handler";
+import {createWithdrawalWorker} from "../functions/withdrawal-receipt-worker/handler";
 import {validateWithdrawal,receiptText,withdrawalCopy} from "../functions/_shared/withdrawal.mjs";
 import {withdrawalArgs,sendWithdrawalAcknowledgement} from "../functions/_shared/withdrawal-outbox.mjs";
 
@@ -31,6 +33,69 @@ async function claim(client:Client,payload:ReturnType<typeof fixture>,receiptBod
   expect(result.error).toBeNull();return result.data;
 }
 describe.skipIf(!enabled)("local withdrawal intake and receipt concurrency",()=>{
+  it("runs the real anonymous HTTP intake and secret-protected retry worker against local Supabase with synthetic providers",async()=>{
+    const {admin}=clients(),payload=fixture();
+    const env:Record<string,string>={SUPABASE_URL:process.env.SWATCHWELL_LOCAL_URL!,SUPABASE_SERVICE_ROLE_KEY:process.env.SWATCHWELL_LOCAL_SERVICE_KEY!,WITHDRAWAL_ENABLED:"true",WITHDRAWAL_WORKER_ENABLED:"true",WITHDRAWAL_TURNSTILE_SECRET:"fixture-challenge-secret",WITHDRAWAL_WORKER_SECRET:"fixture-worker-secret-32-characters-only",RESEND_API_KEY:"fixture-resend-key"};
+    let checks=0,sendAttempts=0,providerAvailable=false;
+    const proofs=new Map<string,{id:string;hostname:string;action:string}>(),used=new Set<string>(),bodies:string[]=[],idempotency:string[]=[];
+    const proof=(id=payload.id,hostname="swatchwell.app",action="withdrawal")=>{
+      const token="fixture-"+crypto.randomUUID();proofs.set(token,{id,hostname,action});return token;
+    };
+    const external:typeof fetch=async(input,init)=>{
+      expect(init?.redirect).toBe("error");
+      if(String(input)==="https://challenges.cloudflare.com/turnstile/v0/siteverify"){
+        checks++;const body=JSON.parse(String(init?.body));
+        expect(body.secret).toBe(env.WITHDRAWAL_TURNSTILE_SECRET);
+        const binding=proofs.get(body.response);
+        if(!binding||used.has(body.response))return Response.json({success:false});
+        used.add(body.response);
+        return Response.json({success:true,hostname:binding.hostname,action:binding.action,cdata:binding.id,challenge_ts:new Date().toISOString()});
+      }
+      if(String(input)==="https://api.resend.com/emails"){
+        sendAttempts++;expect(new Headers(init?.headers).get("authorization")).toBe("Bearer "+env.RESEND_API_KEY);
+        const body=String(init?.body);expect(JSON.parse(body).to).toEqual([payload.email]);bodies.push(body);
+        idempotency.push(new Headers(init?.headers).get("idempotency-key")??"");
+        return Response.json(providerAvailable?{id:"fixture-http-receipt"}:{error:"synthetic outage"},{status:providerAvailable?200:503});
+      }
+      throw Error("Unexpected external request in isolated fixture");
+    };
+    const submit=createWithdrawalHandler(createClient,name=>env[name],external),worker=createWithdrawalWorker(createClient,name=>env[name],external);
+    const send=(challenge:string,declaration:unknown=payload,origin:string|null="https://swatchwell.app",contentType="application/json")=>submit(new Request("https://fixture.invalid/submit",{method:"POST",headers:{...(origin?{Origin:origin}:{}),"Content-Type":contentType},body:JSON.stringify({declaration,challenge})}));
+    const count=async()=>{const r=await admin.from("withdrawal_requests").select("id",{count:"exact",head:true}).eq("id",payload.id);expect(r.error).toBeNull();return r.count;};
+    env.WITHDRAWAL_ENABLED="false";expect((await send(proof())).status).toBe(503);env.WITHDRAWAL_ENABLED="true";
+    expect((await send(proof(),payload,"https://swatchwell.app.attacker.invalid")).status).toBe(403);
+    expect((await send(proof(),payload,null)).status).toBe(403);
+    expect((await send(proof(),payload,"https://swatchwell.app","text/plain")).status).toBe(415);
+    expect((await send(proof(),{...payload,untrusted:"extra"})).status).toBe(400);
+    expect(checks).toBe(0);
+    for(const bad of ["unknown-proof",proof(crypto.randomUUID()),proof(payload.id,"swatchwell.veyca.dev"),proof(payload.id,"swatchwell.app","login")])expect((await send(bad)).status).toBe(400);
+    expect(await count()).toBe(0);expect(sendAttempts).toBe(0);
+    const token=proof(),first=await send(token);expect(first.status).toBe(200);
+    expect(first.headers.get("cache-control")).toBe("no-store");expect(first.headers.get("access-control-allow-origin")).toBe("https://swatchwell.app");
+    const recorded=await first.json();expect(recorded).toMatchObject({id:payload.id,acknowledgement:"pending"});
+    expect(Number.isFinite(Date.parse(recorded.submittedAt))).toBe(true);
+    expect((await send(token)).status).toBe(400);expect(await count()).toBe(1);
+    const conflicting=await send(proof(),{...payload,contract:"OTHER"});expect(conflicting.status).toBe(409);expect(await conflicting.json()).toEqual({error:"submission_not_confirmed"});
+    const replay=await send(proof());expect(replay.status).toBe(200);expect(await replay.json()).toEqual(recorded);expect(sendAttempts).toBe(1);
+    const row=await admin.from("withdrawal_requests").select("receipt_body,receipt_attempts,submitted_at").eq("id",payload.id).single();
+    expect(row.error).toBeNull();expect(row.data).toMatchObject({receipt_body:bodies[0],receipt_attempts:1,submitted_at:recorded.submittedAt});
+    // Simulate only the elapsed lease in this disposable database; the real
+    // worker must send the stored body and retain the original timestamp.
+    expect((await admin.from("withdrawal_requests").update({receipt_claimed_at:new Date(Date.now()-61000).toISOString()}).eq("id",payload.id)).error).toBeNull();
+    const work=(secret:string)=>worker(new Request("https://fixture.invalid/worker",{method:"POST",headers:{Authorization:"Bearer "+secret}}));
+    expect((await work("incorrect")).status).toBe(401);expect(sendAttempts).toBe(1);
+    env.WITHDRAWAL_WORKER_ENABLED="false";expect((await work(env.WITHDRAWAL_WORKER_SECRET)).status).toBe(503);
+    env.WITHDRAWAL_WORKER_ENABLED="true";env.WITHDRAWAL_ENABLED="false";providerAvailable=true;
+    const delivered=await work(env.WITHDRAWAL_WORKER_SECRET);expect(delivered.status).toBe(200);
+    const stats=await delivered.json();expect(stats.accepted).toBe(1);expect(JSON.stringify(stats)).not.toContain(payload.email);
+    expect(sendAttempts).toBe(2);expect(bodies[1]).toBe(bodies[0]);expect(idempotency).toEqual(["swatchwell-withdrawal-"+payload.id,"swatchwell-withdrawal-"+payload.id]);
+    expect((await work(env.WITHDRAWAL_WORKER_SECRET)).status).toBe(200);expect(sendAttempts).toBe(2);
+    env.WITHDRAWAL_ENABLED="true";
+    const finished=await send(proof(payload.id,"swatchwell.veyca.dev"),payload,"https://swatchwell.veyca.dev");
+    expect(finished.status).toBe(200);expect(await finished.json()).toEqual({...recorded,acknowledgement:"accepted"});expect(sendAttempts).toBe(2);
+    expect(await count()).toBe(1);
+  },90000);
+
   it("isolates declarations and serializes concurrent exact/conflicting replays and receipt claims",async()=>{
     const {admin,writer,anonymous,user}=clients();
     const payload=fixture(),args=withdrawalArgs(payload);

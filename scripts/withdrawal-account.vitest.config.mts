@@ -6,5 +6,5 @@ const webRequire=createRequire(new URL("../apps/web/package.json",import.meta.ur
 export default defineConfig({
   root:fileURLToPath(new URL("../",import.meta.url)),
   resolve:{alias:{react:dirname(webRequire.resolve("react/package.json")),"react-dom":dirname(webRequire.resolve("react-dom/package.json"))},dedupe:["react","react-dom"]},
-  test:{include:["scripts/withdrawal-account.check.tsx"],environment:"node"},
+  test:{include:["scripts/withdrawal-account.check.tsx","scripts/withdrawal-challenge.check.tsx"],environment:"node"},
 });
