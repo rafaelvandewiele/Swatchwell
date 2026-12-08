@@ -507,3 +507,27 @@ describe("Relaunched Belgian Paprika and Xandres product pages",()=>{
     }
   });
 });
+
+describe("Foot Locker exact published resolution fallback",()=>{
+  const page="https://www.footlocker.be/nl/product/nike-air-max-tuned-1-heren-schoenen/314206535404.html";
+  const root="https://assets.footlocker.com/is/image/FLDM/314206535404_01?bfc=on&fmt=webp-alpha";
+  const original=root+"&scl=1",small=root+"&wid=500&hei=500",medium=root+"&wid=800&hei=800";
+  const large=root+"&wid=1200&hei=1200",largest=root+"&wid=1600&hei=1600";
+  const html=jsonld({"@type":"Product",name:"Nike Air Max Tuned 1 shoes",url:page,image:[small,medium,large,largest]});
+  it("tries the original and the largest published eligible rendition of exactly that view",()=>{
+    expect(parseProduct(html,new URL(page))?.imageUrls).toEqual([original,largest]);
+    expect(parseProduct(jsonld({"@type":"Product",name:"Shoes",url:page,image:[small,medium]}),new URL(page))?.imageUrls).toEqual([original]);
+    expect(isProductPhotoResponse(new URL(largest),new URL(page),new URL(original))).toBe(true);
+    for(const bad of [small,medium,largest.replace("_01","_02"),largest.replace("314206535404","314206535405"),largest+"&layer=1"]){
+      expect(isProductPhotoResponse(new URL(bad),new URL(page),new URL(original))).toBe(false);
+    }
+  });
+  it("uses an eligible published fallback only after ordinary image unavailability",async()=>{
+    const get=vi.fn<typeof fetch>().mockResolvedValueOnce(markup(html)).mockResolvedValueOnce(new Response(null,{status:404})).mockResolvedValueOnce(image(1600,1600));
+    expect(await fetchRetailerProduct(retailerUrl(page)!,get,userDirectedRetailerAccess)).toMatchObject({photoStatus:"imported",photoDimensions:{width:1600,height:1600}});
+    expect(get.mock.calls.map(call=>String(call[0]))).toEqual([page,original,largest]);
+    const denied=vi.fn<typeof fetch>().mockResolvedValueOnce(markup(html)).mockResolvedValueOnce(new Response(null,{status:403}));
+    expect(await fetchRetailerProduct(retailerUrl(page)!,denied,userDirectedRetailerAccess)).toMatchObject({photoStatus:"restricted",image:null});
+    expect(denied.mock.calls.map(call=>String(call[0]))).toEqual([page,original]);
+  });
+});

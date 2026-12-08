@@ -336,3 +336,15 @@ test("Shopify missing variant colour never borrows the parent gallery",()=>{
   const withoutOwnPhoto={...product,variants:[product.variants[0],{id:102,sku:"BLUE-M",options:["M"]}],images:[red]};
   assert.deepEqual(parseShopifyProduct(withoutOwnPhoto,page)?.imageUrls,[]);
 });
+
+test("Foot Locker: largest published same-view fallback, never a small tile",()=>{
+  const page=new URL("https://www.footlocker.be/nl/product/nike-air-max-tuned-1-heren-schoenen/314206535404.html");
+  const root="https://assets.footlocker.com/is/image/FLDM/314206535404_01?bfc=on&fmt=webp-alpha";
+  const original=root+"&scl=1",small=root+"&wid=500&hei=500",medium=root+"&wid=800&hei=800";
+  const large=root+"&wid=1200&hei=1200",largest=root+"&wid=1600&hei=1600";
+  const html=jsonld({"@type":"Product",name:"Shoes",url:page.href,image:[small,medium,large,largest]});
+  assert.deepEqual(parseProduct(html,page)?.imageUrls,[original,largest]);
+  assert.equal(isProductPhotoResponse(new URL(largest),page,new URL(original)),true);
+  assert.equal(isProductPhotoResponse(new URL(medium),page,new URL(original)),false);
+  assert.equal(isProductPhotoResponse(new URL(largest.replace("_01","_02")),page,new URL(original)),false);
+});

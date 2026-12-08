@@ -5,6 +5,7 @@ import { classifyPhoto } from "./image-view.ts";
 import { mayerlineProductCode, mayerlineImageAsset, mayerlinePhotoSource } from "./mayerline-photo.ts";
 import { MIN_PHOTO_SHORT_SIDE, MIN_PHOTO_LONG_SIDE } from "./image-quality.ts";
 import { completeShopifyVariantList, shopifyGalleryScope } from "./shopify-variant-policy.ts";
+import { footLockerAsset, footLockerRenditionResolution } from "./footlocker-photo.ts";
 
 // Amplience is a shared CDN: accept only the observed Carhartt WIP tenant,
  // article/colour/view identifier and sizing/format parameters.
@@ -50,19 +51,6 @@ function selectedPhotoAsset(url:URL,page:URL):boolean{
 }
 function legacyBestsellerPdp(page:URL):boolean{
   return /^\/[a-z]{2}-[a-z]{2}\/[a-z0-9-]{1,220}-(?:\d{8}_[a-z0-9]{1,60}(?:_\d{6,8})?|\d{13})\.html$/i.test(page.pathname);
-}
-// Public Foot Locker PDP gallery, not its separate colour-tile service.
-// Only the observed FLDM tenant, full product number and numbered view.
-function footLockerAsset(url:URL):boolean{
-  if(url.hostname!=="assets.footlocker.com"||url.protocol!=="https:"||url.username||url.password||url.port||url.hash||
-    !/^\/is\/image\/FLDM\/\d{12}_\d{2}$/.test(url.pathname))return false;
-  const keys=[...url.searchParams.keys()];
-  if(keys.some(key=>!["bfc","fmt","wid","hei","scl"].includes(key)||url.searchParams.getAll(key).length!==1))return false;
-  if(url.searchParams.has("bfc")&&url.searchParams.get("bfc")!=="on")return false;
-  if(url.searchParams.has("fmt")&&url.searchParams.get("fmt")!=="webp-alpha")return false;
-  if(url.searchParams.has("scl")&&(url.searchParams.get("scl")!=="1"||url.searchParams.has("wid")||url.searchParams.has("hei")))return false;
-  for(const key of ["wid","hei"])if(url.searchParams.has(key)&&(!/^[1-9]\d{0,3}$/.test(url.searchParams.get(key)??"")||Number(url.searchParams.get(key))>5760))return false;
-  return true;
 }
 function footLockerPhotoSource(url:URL,page:URL):URL|null{
   const path=footLockerArticlePath(page),id=path?.match(/(\d{12})\.html$/)?.[1];
@@ -894,7 +882,9 @@ export function isProductPhotoResponse(url:URL,page:URL,requested:URL):boolean{
   }
   if(url.hostname==="assets.footlocker.com"||requested.hostname==="assets.footlocker.com"){
     const expected=footLockerPhotoSource(requested,page),actual=footLockerPhotoSource(url,page);
-    return retailer==="footlocker"&&!!expected&&!!actual&&expected.href===actual.href&& !["wid","hei"].some(key=>url.searchParams.has(key)&&Number(url.searchParams.get(key))<MIN_PHOTO_SHORT_SIDE);
+    const resized=url.searchParams.has("wid")||url.searchParams.has("hei");
+    return retailer==="footlocker"&&!!expected&&!!actual&&expected.href===actual.href&&
+      (!resized||footLockerRenditionResolution(url,MIN_PHOTO_SHORT_SIDE,MIN_PHOTO_LONG_SIDE)>0);
   }
   if(url.hostname==="checkout.selected.com"||requested.hostname==="checkout.selected.com"){
     return retailer==="selected"&&selectedPhotoAsset(url,page)&&selectedPhotoAsset(requested,page)&&imageIdentity(url)===imageIdentity(requested);
@@ -1015,8 +1005,9 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
       // If the original is unavailable or too large, retain the exact
       // published Magento rendition as a fallback; the resolution gate
       // still rejects its 265x265 colour tile.
-      if((shopifySource||retailer==="belbo"||retailer==="brooklyn"||retailer==="asics")&&original&&candidate.href!==allowed.url.href&&!explicitThumbnail(allowed.url)){
-        candidates.push({url:allowed.url,score,colourProof:0,resolution:imageResolution(allowed.url),index:index+0.5});
+      const footLockerFallback=footLockerSource?footLockerRenditionResolution(allowed.url,MIN_PHOTO_SHORT_SIDE,MIN_PHOTO_LONG_SIDE):0;
+      if((shopifySource||footLockerFallback>0||retailer==="belbo"||retailer==="brooklyn"||retailer==="asics")&&original&&candidate.href!==allowed.url.href&&!explicitThumbnail(allowed.url)){
+        candidates.push({url:allowed.url,score,colourProof:0,resolution:footLockerFallback||imageResolution(allowed.url),index:index+0.5});
       }
     } catch { /* Invalid image URL. */ }
   }
@@ -1036,7 +1027,9 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
     const source=retailer==="brooklyn"?brooklynPhotoSource(entry.url,page):null;
     const pme=retailer==="pmelegend"?pmePhotoAsset(entry.url,page):null;
     const shopifySource=shopifyPhotoSource(entry.url,retailer);
-    const key=shopifySource?shopifySource.href+(shopifySource.href===entry.url.href?"#original":"#rendition"):source?source.href+(entry.url.hostname==="brooklyn.cdn.amplifydigital.be"?"#rendition":"#original"):
+    const footLockerSource=retailer==="footlocker"?footLockerPhotoSource(entry.url,page):null;
+    const key=footLockerSource?footLockerSource.href+(footLockerRenditionResolution(entry.url,MIN_PHOTO_SHORT_SIDE,MIN_PHOTO_LONG_SIDE)>0?"#rendition":"#original"):
+      shopifySource?shopifySource.href+(shopifySource.href===entry.url.href?"#original":"#rendition"):source?source.href+(entry.url.hostname==="brooklyn.cdn.amplifydigital.be"?"#rendition":"#original"):
       pme?pme.key+(pme.rendition?"#rendition:"+pme.resolution:"#original"):imageIdentity(entry.url, sku);
     if(!sku&&!pme&&!source&&explicitSize(entry.url)){
       const group=renditions.get(key)??[];

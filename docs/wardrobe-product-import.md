@@ -142,3 +142,7 @@ Recognise the relaunched Belgian Paprika storefront and its scoped public Shopif
 ### Shopify incomplete variant identity
 
 A selected variant without a published colour label must not inherit the parent product's colour or unassigned gallery; only its own non-conflicting featured or explicitly mapped image may be imported. Reject colour/photo selection for incomplete, oversized, malformed or duplicate variant ID lists. Even a single-colour gallery must exclude contradictory image-to-variant assignments when a selection is explicit. The isolated policy helper passed 30 local assertions and strict TypeScript; the integrated synthetic regressions require the combined CI run.
+
+### Foot Locker published resolution fallback
+
+Prefer the exact FLDM original (`scl=1`); if ordinary unavailability or the binary quality gate rejects it, retain at most the largest explicitly published eligible rendition of the same view. A 500×500 or 800×800 requested box cannot satisfy the existing 600/1000 minimum sides. No guessed upscaling, no new requests budget and no fallback after explicit upstream access refusal. The isolated scoped asset/rendition helper passed 36 local assertions and strict TypeScript; the full synthetic import tests are staged for the combined run. Original-size and high-resolution live delivery remain unverified.
