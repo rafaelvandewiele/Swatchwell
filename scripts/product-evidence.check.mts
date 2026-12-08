@@ -196,3 +196,30 @@ test("COS and Levi's: exact colour article aliases remain within their published
     assert.equal(sameProductSourceUrl(a,b),false);
   }
 });
+
+test("Diesel keeps the full wash and colour code within the Belgian locale",()=>{
+  const page="https://be.diesel.com/en/slim/slim-jeans-2019-d-strukt-0adbl-blue/A035580ADBL01.html";
+  const alias=page.replace("slim/slim-jeans-2019-d-strukt-0adbl-blue","jeans/2019-d-strukt");
+  assert.equal(productLinkRelation([alias],new URL(page)),"exact");
+  assert.equal(sameProductSourceUrl(page,alias),true);
+  for(const other of [alias.replace("0ADBL","0HDBK"),alias.replace("ADBL01","ADBL02"),alias.replace("/en/","/fr/"),alias.replace("/jeans/","/account/"),alias.replace("be.diesel.com","nl.diesel.com")]){
+    assert.equal(productLinkRelation([other],new URL(page)),"unrelated");assert.equal(sameProductSourceUrl(page,other),false);
+  }
+});
+test("New Balance retains only the selected style of the exact Belgian 574 parent",()=>{
+  const parent="https://www.newbalance.be/fr/pd/574/U574V2-51505.html",selector="dwvar_U574V2-51505_style",selected=parent+"?"+selector+"=U574BGR";
+  for(const normalizer of [clientNormalize,serverNormalize,productSourceUrl]){
+    assert.equal(normalizer(selected+"&utm_source=test"),selected);
+    for(const bad of [selected+"&"+selector+"=U574SPB",selected.replace("51505_style","51158_style"),selected.replace("U574BGR","ML574EPA"),selected+"&color=red",selected.replace("_style","_STYLE")])assert.equal(normalizer(bad),null,bad);
+  }
+  assert.equal(hasMeaningfulProductVariant(new URL(selected)),true);
+  assert.equal(sameProductSourceUrl(selected,parent),false);
+  assert.equal(sameProductSourceUrl(selected,selected.replace("U574BGR","U574SPB")),false);
+  assert.equal(productLinkRelation([parent],new URL(selected)),"path");
+  assert.equal(productLinkRelation([selected+"&utm_source=example"],new URL(selected)),"exact");
+  const direct="https://www.newbalance.be/fr/pd/574/U574BSC-D-085.html";
+  assert.equal(serverNormalize(direct),direct);assert.equal(clientNormalize(direct),direct);
+  assert.equal(sameProductSourceUrl(direct,direct.replace("085","090")),false);
+  assert.equal(serverNormalize(direct+"?"+selector+"=U574BGR"),null);
+  assert.equal(serverNormalize(selected.replace("newbalance.be","example.com")),null);
+});

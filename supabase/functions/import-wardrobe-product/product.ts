@@ -9,8 +9,9 @@ import { footLockerAsset, footLockerRenditionResolution } from "./footlocker-pho
 import { nameitLegacyProductPath, bershkaProductPath, marcopoloProductPath, onlyProductArticle, onlyCdnAsset, onlyPagePhotoAsset, onlyProvenPhotoKeys, lolaLizaProductPath, converseListingPath, converseProductSku, converseCatalogPath, conversePhotoSource, converseAuditedPhotoLabel, weFashionProductPath, hemaProductPath, zalandoMediaPath, zalandoPhotoAsset, zalandoPhotoHint, mangoProductArticle, arketProductPath, decathlonProductPath, mangoCdnAsset, mangoPagePhotoAsset, mangoPublishedPhotoLabel } from "./retailer-pdp-evidence.ts";
 import { zalandoCategoryHint } from "./zalando-category.ts";
 import { lacosteProductRoute, lacosteSelection } from "./lacoste-article.ts";
-import { cosArticlePath, levisArticlePath } from "./fashion-article.ts";
+import { cosArticlePath, levisArticlePath, dieselArticlePath, newBalanceProductRoute, newBalanceSelection } from "./fashion-article.ts";
 import { levisPhotoAsset, levisPagePhotoAsset, levisPublishedPhotoLabel } from "./levis-photo.ts";
+import { dieselMediaPath, dieselPagePhotoAsset, newBalanceMediaPath, newBalancePhotoAsset, newBalancePagePhotoAsset } from "./fashion-media.ts";
 import { aboutYouProductId, tommyProductSku, aboutYouPhotoAsset } from "./marketplace-product.ts";
 import { lacostePhotoAsset, lacostePagePhotoAsset, adidasProductArticle, adidasPhotoAsset, adidasPagePhotoAsset } from "./retailer-article-media.ts";
 
@@ -76,7 +77,7 @@ function articleMediaPath(url:URL):boolean{
   return url.hostname==="lscoglobal.scene7.com"||url.hostname==="image1.lacoste.com"||adidasMediaPath(url);
 }
 function articleMediaAsset(url:URL,page:URL){
-  return url.hostname==="lscoglobal.scene7.com"?levisPagePhotoAsset(url,page):url.hostname==="image1.lacoste.com"?lacostePagePhotoAsset(url,page):adidasMediaPath(url)?adidasPagePhotoAsset(url,page):null;
+  return dieselMediaPath(url)?dieselPagePhotoAsset(url,page):newBalanceMediaPath(url)?newBalancePagePhotoAsset(url,page):url.hostname==="lscoglobal.scene7.com"?levisPagePhotoAsset(url,page):url.hostname==="image1.lacoste.com"?lacostePagePhotoAsset(url,page):adidasMediaPath(url)?adidasPagePhotoAsset(url,page):null;
 }
 function scopedRetailerImage(url:URL,retailer:string):boolean{
   if(url.hostname==="lscoglobal.scene7.com")return retailer==="levis"&&!!levisPhotoAsset(url);
@@ -329,6 +330,8 @@ function productDetailPath(page: URL): boolean {
   if (shop === "decathlon" && decathlonProductPath(page)) return true;
   if (shop === "cos" && cosArticlePath(page)) return true;
   if (shop === "levis" && levisArticlePath(page)) return true;
+  if (shop === "diesel" && dieselArticlePath(page)) return true;
+  if (shop === "newbalance" && newBalanceProductRoute(page)) return true;
   if (shop === "aboutyou" && aboutYouProductId(page)) return true;
   if (shop === "tommy" && tommyProductSku(page)) return true;
   if (shop === "lacoste") return !!lacosteSelection(page);
@@ -719,6 +722,8 @@ function pmePhotoAsset(url:URL,page:URL):{key:string;rendition:boolean;resolutio
 }
 
 export function explicitThumbnail(url:URL):boolean{
+  const nbAsset=newBalancePhotoAsset(url);
+  if(nbAsset&&nbAsset.width!==null&&nbAsset.width<MIN_PHOTO_LONG_SIDE)return true;
   if(url.hostname==="lscoglobal.scene7.com"){
     const asset=levisPhotoAsset(url);
     if(!asset||Math.min(asset.width,asset.height)<MIN_PHOTO_SHORT_SIDE||Math.max(asset.width,asset.height)<MIN_PHOTO_LONG_SIDE)return true;
@@ -942,9 +947,9 @@ export function isProductPhotoResponse(url:URL,page:URL,requested:URL):boolean{
   if(url.hostname==="cdn.aboutstatic.com"||requested.hostname==="cdn.aboutstatic.com"){
     return retailer==="aboutyou"&&!!aboutYouProductId(page)&&aboutYouPhotoAsset(url)&&aboutYouPhotoAsset(requested)&&imageIdentity(url)===imageIdentity(requested);
   }
-  if(articleMediaPath(url)||articleMediaPath(requested)){
+  if(articleMediaPath(url)||articleMediaPath(requested)||dieselArticlePath(page)||newBalanceProductRoute(page)){
     const expected=articleMediaAsset(requested,page),actual=articleMediaAsset(url,page);
-    return !!expected&&!!actual&&expected.key===actual.key&&actual.width>=MIN_PHOTO_SHORT_SIDE;
+    return !!expected&&!!actual&&expected.key===actual.key&&(actual.width===null||actual.width>=MIN_PHOTO_SHORT_SIDE);
   }
   if(retailer==="zalando"&&(zalandoMediaPath(url)||zalandoMediaPath(requested))){
     const expected=zalandoPhotoAsset(requested),actual=zalandoPhotoAsset(url);
@@ -1046,7 +1051,7 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
       if (!allowed) continue;
       if(allowed.url.hostname==="cdn.aboutstatic.com"&&!aboutYouProductId(page))continue;
       const articleAsset=articleMediaAsset(allowed.url,page);
-      if(articleMediaPath(allowed.url)&&!articleAsset)continue;
+      if((articleMediaPath(allowed.url)||dieselArticlePath(page)||newBalanceProductRoute(page))&&!articleAsset)continue;
       const mangoAsset=allowed.url.hostname==="media.mango.com"?mangoPagePhotoAsset(allowed.url,page):null;
       if(allowed.url.hostname==="media.mango.com"&&!mangoAsset)continue;
       const zalandoAsset=retailer==="zalando"?zalandoPhotoAsset(allowed.url):null;
@@ -1471,7 +1476,10 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const marketplace=shopId==="aboutyou"&&!!aboutYouProductId(page)||shopId==="tommy"&&!!tommyProductSku(page);
   const cos=shopId==="cos"&&!!cosArticlePath(page);
   const levis=shopId==="levis"&&!!levisArticlePath(page);
-  const exactArticle=zalando||lacoste||adidas||marketplace||cos||levis;
+  const diesel=shopId==="diesel"&&!!dieselArticlePath(page);
+  const nb=shopId==="newbalance"&&!!newBalanceProductRoute(page);
+  const exactArticle=zalando||lacoste||adidas||marketplace||cos||levis||diesel||nb;
+  if(nb&&!newBalanceSelection(page)?.style)return null;
   if(zalando&&!zalandoArticleSku(page)||lacoste&&!lacosteSelection(page))return null;
   if(shopId==="converse"&&converseListingPath(page))return null;
   const ignoreParameter = (key: string) => shopId === "tyrwhitt" && /^(?:sourceCode|pf|dwvar_[a-z0-9]+_(?:collarSize|cuffType|sleeveLength|variation-fit))$/i.test(key);
@@ -1482,7 +1490,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const relation = (candidate: RecordValue) => {
     const links=[...list(candidate.url),...list(candidate.offers).flatMap(offer => list(record(offer)?.url))];
     if(zalando)return zalandoStructuredRelation(links,candidate.sku,page);
-    if(lacoste||adidas||marketplace||cos||levis){
+    if(lacoste||adidas||marketplace||cos||levis||diesel||nb){
       const relations=links.map(link=>productLinkRelation([link],page));
       return relations.includes("exact")&&!relations.some(r=>r==="path"||r==="unrelated")?"exact":"unrelated";
     }
@@ -1510,7 +1518,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   // Unscoped microdata can describe the retailer\'s default colour instead
   // of the exact selected variant. Require variant-bound structured or OG data.
   const trustMicro = !exactArticle&&!explicitRetailerVariant&&(candidates.length === 0 || !!product);
-  const observedNewPdp=lacoste||adidas||marketplace||cos||levis||(shopId==="mango"&&!!mangoProductArticle(page))||(shopId==="arket"&&arketProductPath(page))||(shopId==="decathlon"&&decathlonProductPath(page));
+  const observedNewPdp=lacoste||adidas||marketplace||cos||levis||diesel||nb||(shopId==="mango"&&!!mangoProductArticle(page))||(shopId==="arket"&&arketProductPath(page))||(shopId==="decathlon"&&decathlonProductPath(page));
   const strictCanonicalFallback=observedNewPdp||["olymp","eterna","seidensticker","gant","superdry","lesdeux","stateofart","puma","patagonia","footlocker","nike","gstar","boss","mayerline","xandres","lolaliza","converse","zalando"].includes(shopId??"")||
     (shopId==="wefashion"&&weFashionProductPath(page))||(shopId==="hema"&&hemaProductPath(page));
   const newlyRecognised=strictCanonicalFallback||["as","jbc","cks","veritas","ca","asadventure"].includes(shopId??"")||
@@ -1635,7 +1643,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const mangoGallery=shopId==="mango"&&!selection.ambiguous&&!unresolvedVariant&&!hasVariantParameter&&
     (product?selection.relation==="exact":exactOgIdentity&&pathProduct)?
     galleryImageValues(html).filter(value=>{try{return !!mangoPagePhotoAsset(new URL(value,page),page);}catch{return false;}}):[];
-  const articleGallery=(lacoste||adidas||levis)&&!selection.ambiguous&&!unresolvedVariant&&
+  const articleGallery=(lacoste||adidas||levis||diesel||nb)&&!selection.ambiguous&&!unresolvedVariant&&
     (product?selection.relation==="exact":exactOgIdentity&&pathProduct)?
     galleryImageValues(html).filter(value=>{try{return !!articleMediaAsset(new URL(value,page),page);}catch{return false;}}):[];
   const extraImageValues=[...extraViews.map(imageValue),...auditedMassimoGallery,...mangoGallery];

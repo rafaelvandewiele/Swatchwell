@@ -1,6 +1,6 @@
 // Pure helpers: no network requests and no retailer-script execution.
 import { mayerlineRedundantColour } from "./mayerline-photo.ts";
-import { cosArticlePath, levisArticlePath } from "./fashion-article.ts";
+import { cosArticlePath, levisArticlePath, dieselArticlePath, newBalanceProductRoute, newBalanceStyleParameter, newBalanceSelection } from "./fashion-article.ts";
 import { lacosteArticlePath, lacosteColourParameter, lacosteProductRoute, lacosteSelection, lacosteSizeNavigation } from "./lacoste-article.ts";
 export type ProductLinkRelation = "exact" | "path" | "unrelated" | "unknown";
 
@@ -123,7 +123,7 @@ function redundantProductParameter(url:URL,key:string):boolean{
 }
 
 export function hasMeaningfulProductVariant(url:URL):boolean{
-  return queryKeys(url).some(key=>(isProductVariantParameter(key)||pumaProductPath(url)&&key==="swatch"||zaraVariantParameter(url,key))&&!redundantProductParameter(url,key));
+  return queryKeys(url).some(key=>(isProductVariantParameter(key)||pumaProductPath(url)&&key==="swatch"||zaraVariantParameter(url,key)||newBalanceStyleParameter(url,key))&&!redundantProductParameter(url,key));
 }
 
 function relevantQuery(url: URL, ignoreParameter: (key: string) => boolean): string {
@@ -144,7 +144,7 @@ export function productLinkRelation(
   let hasLink = false;
   let samePath = false;
   const host = (url: URL) => url.hostname.replace(/^www\./, "");
-  const path = (url: URL) => olympArticlePath(url) ?? footLockerArticlePath(url) ?? zaraArticlePath(url) ?? zalandoArticleSku(url) ?? lacosteArticlePath(url) ?? cosArticlePath(url) ?? levisArticlePath(url) ?? url.pathname.replace(/\/$/, "");
+  const path = (url: URL) => olympArticlePath(url) ?? footLockerArticlePath(url) ?? zaraArticlePath(url) ?? zalandoArticleSku(url) ?? lacosteArticlePath(url) ?? cosArticlePath(url) ?? levisArticlePath(url) ?? dieselArticlePath(url) ?? url.pathname.replace(/\/$/, "");
   const query = relevantQuery(page, ignoreParameter);
   for (const raw of links) {
     if (typeof raw !== "string" || !raw.trim() || raw.trim().startsWith("#")) continue;
@@ -232,7 +232,8 @@ export function productSourceUrl(value: string): string | null {
   try {
     const source = new URL(value.trim());
     if (source.protocol !== "https:" || source.username || source.password || source.port) return null;
-    for (const key of [...source.searchParams.keys()]) if (!isProductVariantParameter(key)&&!pumaSwatchParameter(source,key)&&!zaraVariantParameter(source,key)) source.searchParams.delete(key);
+    if(newBalanceProductRoute(source)&&!newBalanceSelection(source))return null;
+    for (const key of [...source.searchParams.keys()]) if (!isProductVariantParameter(key)&&!pumaSwatchParameter(source,key)&&!zaraVariantParameter(source,key)&&!newBalanceStyleParameter(source,key)) source.searchParams.delete(key);
     source.hash = "";
     return source.href;
   } catch { return null; }
@@ -249,7 +250,7 @@ export function normalizePrivateImportRequestUrl(value: unknown): string | null 
     const url=new URL(value.trim());
     if(url.protocol!=="https:"||url.username||url.password||url.port||
        url.hash&&url.hash!=="#"||/%(?:2f|5c|00|2e)/i.test(url.pathname))return null;
-    if(lacosteProductRoute(url)&&!lacosteSelection(url))return null;
+    if(lacosteProductRoute(url)&&!lacosteSelection(url)||newBalanceProductRoute(url)&&!newBalanceSelection(url))return null;
     const keys=[...url.searchParams.keys()];
     const selectors=new Set<string>();
     for(const key of keys){
@@ -259,7 +260,7 @@ export function normalizePrivateImportRequestUrl(value: unknown): string | null 
       const normalizedKey=key.toLowerCase();
       if(selectors.has(normalizedKey))return null;
       selectors.add(normalizedKey);
-      if((!/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)&&!pumaSwatchParameter(url,key)&&!zaraVariantParameter(url,key))||
+      if((!/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)&&!pumaSwatchParameter(url,key)&&!zaraVariantParameter(url,key)&&!newBalanceStyleParameter(url,key))||
          url.searchParams.getAll(key).length!==1||
          !/^[a-z0-9._ -]{1,100}$/i.test(url.searchParams.get(key)??""))return null;
     }

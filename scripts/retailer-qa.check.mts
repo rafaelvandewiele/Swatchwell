@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { retailers } from "../supabase/functions/import-wardrobe-product/retailers.ts";
 import { IMPORT_RETAILER_NAMES } from "../packages/shared/src/retailer-directory.ts";
+import { newBalanceStyleParameter, newBalanceProductRoute, newBalanceSelection } from "../supabase/functions/import-wardrobe-product/fashion-article.ts";
 
 type QARecord={id:string;name:string;reviewedOn:string;sample:null|{url:string;evidence:string;observedOn:string;expectedTitle:string|null;expectedCategory:string|null;variantEvidence:string|null};historical:{date:string;diagnosticStatus:string;invalidSample?:string}[];verification:{status:string;reason:string|null;verifiedAt:string|null;productResponse:null|{http:number;name:string;category:string;variant:string;sourceUrl:string;reviewReference:string};photo:null|{decodedWidth:number;decodedHeight:number;view:string;correctVariant:boolean};savedAndReloaded:boolean|null}};
 const ledger=JSON.parse(readFileSync(new URL("../docs/retailer-qa-state.json",import.meta.url),"utf8")) as {schemaVersion:number;retailers:QARecord[]};
@@ -10,7 +11,7 @@ const date=(v:unknown)=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Numb
 function validSource(value:string,hosts:readonly string[]){
   const url=new URL(value);
   return url.protocol==="https:"&&hosts.includes(url.hostname)&&!url.username&&!url.password&&!url.port&&!url.hash&&url.pathname!=="/"&&
-    !/%(?:2f|5c|00|2e)/i.test(url.pathname)&&[...url.searchParams.keys()].every(key=>/^(?:color|colour|variant|colordisplaycode|sku|pelement|v1|swatch|cgid|number|dwvar_[a-z0-9]+_color)$/i.test(key));
+    !/%(?:2f|5c|00|2e)/i.test(url.pathname)&&(!newBalanceProductRoute(url)||!!newBalanceSelection(url)?.style)&&[...url.searchParams.keys()].every(key=>/^(?:color|colour|variant|colordisplaycode|sku|pelement|v1|swatch|cgid|number|dwvar_[a-z0-9]+_color)$/i.test(key)||newBalanceStyleParameter(url,key));
 }
 test("every supported retailer has exactly one dated QA record and no unproven live pass",()=>{
   assert.equal(ledger.schemaVersion,1);

@@ -2956,7 +2956,14 @@
       "id": "diesel",
       "name": "Diesel",
       "reviewedOn": "2026-12-08",
-      "sample": null,
+      "sample": {
+        "url": "https://be.diesel.com/en/slim/slim-jeans-2019-d-strukt-0adbl-blue/A035580ADBL01.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "2019 D-Strukt Slim Jeans",
+        "expectedCategory": "Trousers",
+        "variantEvidence": "Blue; full article A035580ADBL01; published gallery A03558_0ADBL_01"
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -3142,7 +3149,14 @@
       "id": "newbalance",
       "name": "New Balance",
       "reviewedOn": "2026-12-08",
-      "sample": null,
+      "sample": {
+        "url": "https://www.newbalance.be/fr/pd/574/U574V2-51505.html?dwvar_U574V2-51505_style=U574BGR",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "574 chaussures",
+        "expectedCategory": "Shoes",
+        "variantEvidence": "Explicit style U574BGR; published shoe-only 440x440 side image; colour name unavailable in opened page; no full-resolution image verified"
+      },
       "historical": [
         {
           "date": "2026-12-06",

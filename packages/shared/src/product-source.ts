@@ -167,6 +167,32 @@ function levisArticlePath(page:URL):string|null{
   return "/"+match[1].toLowerCase()+"/p/"+match[2].toUpperCase();
 }
 
+// Diesel embeds style, wash and colour in the full Belgian article ID.
+function dieselArticlePath(page:URL):string|null{
+  if(!safeProductHost(page,["be.diesel.com"]))return null;
+  const match=page.pathname.match(/^\/(en|fr)\/[a-z0-9][a-z0-9-]{0,80}\/[a-z0-9][a-z0-9-]{2,180}\/([A-Z]\d{5}[A-Z0-9]{5}[A-Z0-9]{2,3})\.html$/);
+  return match?"/"+match[1]+"/article/"+match[2]:null;
+}
+// Only the observed Belgian 574 family. The parent style selector must be
+// tied to the exact parent ID; width/size-specific article paths stay distinct.
+function newBalanceProductRoute(page:URL):{parent:string|null;style:string|null;prefix:string}|null{
+  if(!safeProductHost(page,["newbalance.be","www.newbalance.be"]))return null;
+  const match=page.pathname.match(/^\/(?:fr|nl|en)\/pd\/574\/((?:U|ML|WL)574)(?:V2-(\d{5})|([A-Z0-9]{2,5})-[A-Z]{1,2}-\d{2,3})\.html$/);
+  if(!match)return null;
+  return {parent:match[2]?match[1]+"V2-"+match[2]:null,style:match[3]?match[1]+match[3]:null,prefix:match[1]};
+}
+function newBalanceStyleParameter(page:URL,key:string):boolean{
+  const route=newBalanceProductRoute(page);
+  return !!route?.parent&&key==="dwvar_"+route.parent+"_style"&&page.searchParams.getAll(key).length===1&&new RegExp("^"+route.prefix+"[A-Z0-9]{2,5}$").test(page.searchParams.get(key)??"");
+}
+function newBalanceSelection(page:URL):{style:string|null}|null{
+  const route=newBalanceProductRoute(page);
+  if(!route)return null;
+  const keys=[...page.searchParams.keys()].filter(key=>!/^(?:utm_[a-z0-9_]+|gclid|fbclid|msclkid|ttclid|dclid|igshid|srsltid|gbraid|gad_source|gad_campaignid)$/i.test(key));
+  if(keys.length===0)return {style:route.style};
+  return keys.length===1&&newBalanceStyleParameter(page,keys[0])?{style:page.searchParams.get(keys[0])}:null;
+}
+
 function navigationParameter(url:URL,key:string):boolean{
   if(zalandoSizeNavigation(url,key)||lacosteSizeNavigation(url,key))return true;
   const values=url.searchParams.getAll(key);
@@ -193,10 +219,11 @@ export function normalizeProductSourceUrl(value: unknown): string | null {
   try {
     const source = new URL(value.trim());
     if (source.protocol !== "https:" || source.username || source.password || source.port) return null;
+    if(newBalanceProductRoute(source)&&!newBalanceSelection(source))return null;
     const keys: string[] = [];
     source.searchParams.forEach((_value,key) => keys.push(key));
     for (const key of keys) {
-      if (!/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)&&!pumaSwatchParameter(source,key)&&!zaraVariantParameter(source,key)) source.searchParams.delete(key);
+      if (!/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)&&!pumaSwatchParameter(source,key)&&!zaraVariantParameter(source,key)&&!newBalanceStyleParameter(source,key)) source.searchParams.delete(key);
     }
     source.hash = "";
     return source.href;
@@ -214,7 +241,7 @@ export function normalizePrivateImportRequestUrl(value: unknown): string | null 
     const url=new URL(value.trim());
     if(url.protocol!=="https:"||url.username||url.password||url.port||
        url.hash&&url.hash!=="#"||/%(?:2f|5c|00|2e)/i.test(url.pathname))return null;
-    if(lacosteProductRoute(url)&&!lacosteSelection(url))return null;
+    if(lacosteProductRoute(url)&&!lacosteSelection(url)||newBalanceProductRoute(url)&&!newBalanceSelection(url))return null;
     const keys:string[]=[];
     url.searchParams.forEach((_value,key)=>keys.push(key));
     const selectors=new Set<string>();
@@ -225,7 +252,7 @@ export function normalizePrivateImportRequestUrl(value: unknown): string | null 
       const normalizedKey=key.toLowerCase();
       if(selectors.has(normalizedKey))return null;
       selectors.add(normalizedKey);
-      if((!/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)&&!pumaSwatchParameter(url,key)&&!zaraVariantParameter(url,key))||
+      if((!/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)&&!pumaSwatchParameter(url,key)&&!zaraVariantParameter(url,key)&&!newBalanceStyleParameter(url,key))||
          url.searchParams.getAll(key).length!==1||
          !/^[a-z0-9._ -]{1,100}$/i.test(url.searchParams.get(key)??""))return null;
     }
@@ -244,7 +271,7 @@ export function sameProductSourceUrl(a:unknown,b:unknown):boolean {
     const query=new URLSearchParams(url.search);
     for(const key of queryKeys(url))if(redundantProductParameter(url,key))query.delete(key);
     query.sort();
-    return url.hostname.replace(/^www\./,"")+(olympArticlePath(url)??footLockerArticlePath(url)??zaraArticlePath(url)??zalandoArticleSku(url)??lacosteArticlePath(url)??cosArticlePath(url)??levisArticlePath(url)??url.pathname.replace(/\/$/,""))+"?"+query.toString();
+    return url.hostname.replace(/^www\./,"")+(olympArticlePath(url)??footLockerArticlePath(url)??zaraArticlePath(url)??zalandoArticleSku(url)??lacosteArticlePath(url)??cosArticlePath(url)??levisArticlePath(url)??dieselArticlePath(url)??url.pathname.replace(/\/$/,""))+"?"+query.toString();
   };
   return canonical(left)===canonical(right);
 }

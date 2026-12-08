@@ -659,3 +659,51 @@ test("COS exact product metadata and same-article gallery survive category-slug 
   assert.deepEqual(parseProduct(og,page)?.imageUrls,[main]);
   assert.equal(parseProduct(og+'<link rel="canonical" href="'+canonical.replace("1307720014","1307720012")+'">',page),null);
 });
+
+test("Diesel: exact Belgian article gallery keeps the full wash, colour and view",async()=>{
+  const page=retailerUrl("https://be.diesel.com/en/slim/slim-jeans-2019-d-strukt-0adbl-blue/A035580ADBL01.html")!;
+  const base="https://be.diesel.com",root="/on/demandware.static/-/Sites-diesel-master-catalog/default/",wrap="/dw/image/v2/BBLG_PRD";
+  const primary=base+wrap+root+"dwd49cb299/images/large/A03558_0ADBL_01_C.jpg?q=80",direct=primary.replace(wrap,""),second=base+wrap+root+"dwf1a76e2c/images/large/A03558_0ADBL_01_R.jpg?q=80";
+  const other=primary.replace("0ADBL","0HDBK"),wrongColour=primary.replace("_01_C","_02_C"),unknown=primary.replace("_C.jpg","_SW.jpg"),campaign=base+"/images/campaign.jpg";
+  const data={"@type":"Product",url:page.url.href,name:"2019 D-Strukt Slim Jeans",color:"Blue",image:[primary,other,wrongColour,unknown,campaign]};
+  const html=jsonld(data)+'<img src="'+direct+'"><img src="'+second+'">';
+  const result=parseProduct(html,page.url);
+  assert.equal(result?.category,"Trousers");assert.deepEqual(result?.imageUrls,[primary,second]);
+  assert.equal(isProductPhotoResponse(new URL(direct),page.url,new URL(primary)),true);
+  for(const invalid of [other,wrongColour,unknown,campaign,primary.replace("dwd49cb299","dwf1a76e2c"),primary+"&sw=1200",second])assert.equal(isProductPhotoResponse(new URL(invalid),page.url,new URL(primary)),false,invalid);
+  assert.equal(parseProduct(jsonld({...data,url:page.url.href.replace("0ADBL","0HDBK")}),page.url),null);
+  const calls:string[]=[];
+  const fetched=await fetchRetailerProduct(page,async(input)=>{
+    const url=String(input);calls.push(url);
+    if(url===page.url.href)return htmlResponse(html);
+    if(url===primary)return new Response(null,{status:302,headers:{location:other}});
+    if(url===second)return new Response(jpegFixture(1200,1500),{headers:{"content-type":"image/jpeg"}});
+    throw new Error("Unexpected request");
+  });
+  assert.equal(fetched.photoStatus,"imported");assert.deepEqual(calls,[page.url.href,primary,second]);
+});
+test("New Balance: explicit selected 574 style retains exact gallery identity and rejects the published thumbnail",()=>{
+  const parent="https://www.newbalance.be/fr/pd/574/U574V2-51505.html",page=new URL(parent+"?dwvar_U574V2-51505_style=U574BGR");
+  const small="https://nb.scene7.com/is/image/NB/u574bgr_nb_02_i?%24pdpflexf2%24=&hei=440&wid=440";
+  const large=small.replaceAll("440","1200"),other=large.replace("u574bgr","u574spb"),back=large.replace("02_i","05_i");
+  const product={"@type":"Product",url:page.href,name:"574 chaussures",color:"Green",image:[small,other]};
+  const gallery='<img src="'+large+'" alt="Product only side view"><img src="'+back+'"><img src="'+other+'">';
+  const parsed=parseProduct(jsonld(product)+gallery,page);
+  assert.equal(parsed?.category,"Shoes");assert.deepEqual(parsed?.imageUrls,[large,back]);
+  assert.deepEqual(parseProduct(jsonld(product),page)?.imageUrls,[]);
+  assert.equal(parseProduct(jsonld({...product,url:parent})+gallery,page),null);
+  assert.equal(parseProduct(jsonld({...product,url:parent}),new URL(parent)),null);
+  assert.equal(isProductPhotoResponse(new URL(large.replaceAll("1200","1400")),page,new URL(large)),true);
+  for(const invalid of [small,other,back,large.replace("hei=1200","hei=1100"),large+"&fmt=jpeg",large.replace("$pdpflexf2$","$unknown$")].slice(0,5))assert.equal(isProductPhotoResponse(new URL(invalid),page,new URL(large)),false,invalid);
+  assert.equal(isProductPhotoResponse(new URL(large.replace("pdpflexf2","unknown")),page,new URL(large)),false);
+});
+
+test("Diesel and New Balance scoped gallery changes do not disable unrecognised product routes",()=>{
+  const dieselPage=new URL("https://be.diesel.com/en/product"),dieselImage="https://be.diesel.com/on/demandware.static/-/Sites-diesel-master-catalog/default/dw01234567/images/large/other-shirt.jpg?q=80";
+  const nbPage=new URL("https://www.newbalance.be/fr/pd/990/U990.html"),nbImage="https://nb.scene7.com/is/image/NB/u990gr6_nb_02_i?%24pdpflexf2%24=&hei=1200&wid=1200";
+  for(const [page,image] of [[dieselPage,dieselImage],[nbPage,nbImage]] as const){
+    const parsed=parseProduct(jsonld({"@type":"Product",url:page.href,name:"Product",image}),page);
+    assert.deepEqual(parsed?.imageUrls,[image]);
+    assert.equal(isProductPhotoResponse(new URL(image),page,new URL(image)),true);
+  }
+});
