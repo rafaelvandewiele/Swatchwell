@@ -36,7 +36,8 @@ const titles: Record<Exclude<AuthMode,"callback">,string> = {
 };
 
 export default function AuthPanel({mode,accountId,returnPath,onLanguage,onRecoveryComplete,onSignOut}:Props) {
-  const {t,language,setLanguage}=useI18n(),m=useMarketingText();
+  const {t,language}=useI18n(),m=useMarketingText();
+  const [preferredLanguage,setPreferredLanguage]=useState<Language>(language);
   const [firstName,setFirstName]=useState("");
   const [lastName,setLastName]=useState("");
   const [email,setEmail]=useState("");
@@ -76,7 +77,7 @@ export default function AuthPanel({mode,accountId,returnPath,onLanguage,onRecove
     inFlight.current=true;setBusy(true);setError("");setMessage("");
     try{
       if(mode==="register"){
-        const {error:e}=await client.auth.signUp({email:email.trim(),password,options:{emailRedirectTo:authCallbackUrl(window.location.origin),data:{first_name:firstName.trim(),last_name:lastName.trim(),preferred_language:language}}});
+        const {error:e}=await client.auth.signUp({email:email.trim(),password,options:{emailRedirectTo:authCallbackUrl(window.location.origin),data:{first_name:firstName.trim(),last_name:lastName.trim(),full_name:firstName.trim()+" "+lastName.trim(),name:firstName.trim()+" "+lastName.trim(),preferred_language:preferredLanguage}}});
         if(e)throw e;
         setPassword("");
         setMessage(t("Registration received. Check your email to verify your account."));
@@ -137,7 +138,7 @@ export default function AuthPanel({mode,accountId,returnPath,onLanguage,onRecove
               {mode==="register"&&<>
                 <div className="auth-name-row"><label>{t("First name")}<input type="text" autoComplete="given-name" maxLength={80} required value={firstName} onChange={event=>setFirstName(event.target.value)}/></label>
                 <label>{t("Surname")}<input type="text" autoComplete="family-name" maxLength={80} required value={lastName} onChange={event=>setLastName(event.target.value)}/></label></div>
-                <label>{t("Preferred language")}<select value={language} onChange={event=>setLanguage(event.target.value as Language)}><option value="en">English</option><option value="nl">Nederlands</option><option value="fr">Français</option><option value="de">Deutsch</option></select></label>
+                <label>{t("Preferred language")}<select value={preferredLanguage} onChange={event=>setPreferredLanguage(event.target.value as Language)}><option value="en">English</option><option value="nl">Nederlands</option><option value="fr">Français</option><option value="de">Deutsch</option></select></label>
               </>}
               {mode!=="update"&&<label>{t("Email address")}<input type="email" autoComplete="email" required value={email} onChange={event=>setEmail(event.target.value)}/></label>}
               {mode!=="forgot"&&<label>{mode==="update"?t("New password"):t("Password")}<input type="password" autoComplete={mode==="login"?"current-password":"new-password"} minLength={mode==="login"?undefined:8} required value={password} onChange={event=>setPassword(event.target.value)}/></label>}

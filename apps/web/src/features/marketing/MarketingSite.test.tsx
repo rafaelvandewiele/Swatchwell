@@ -13,8 +13,9 @@ function render(page:PublicPage,signedIn=false){
 describe("public marketing site",()=>{
   it("shows a real product homepage instead of the private app shell",()=>{
     const html=render("Home");
-    expect(html).toContain("A full wardrobe.");
-    expect(html).toContain("Nothing to wear?");
+    expect(html).toContain("Tomorrow&#x27;s outfit");
+    expect(html).toContain("starts today.");
+    expect(html).not.toContain("Nothing to wear?");
     expect(html).toContain("ILLUSTRATIVE WARDROBE");
     expect(html).toContain('src="/style-editorial.jpg"');
     expect(html).toContain("See your colours come together.");

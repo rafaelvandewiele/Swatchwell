@@ -32,3 +32,5 @@
 .billing-user-actions .settings-danger-button { padding:10px 12px; font-size:12px; }
 
 .billing-settings .settings-success { margin:0; color:#28734b; font-size:13px; line-height:1.5; }
+
+.settings-card select{min-height:44px;appearance:auto}.settings-language-hint{font-weight:400;line-height:1.55;color:#77776f}

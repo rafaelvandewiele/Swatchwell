@@ -40,7 +40,7 @@ export function BrandLink(){
 }
 export function SiteFooter({onLanguage}:{onLanguage:(language:Language)=>void}){
   const m=useMarketingText();
-  return <footer className="site-footer site-container"><div><BrandLink/><p>{m("promise")}</p><LanguageMenu onChange={onLanguage} placement="up"/></div><nav aria-label={m("menu")}>{nav.slice(1).map(([page,key])=><a href={ROUTES[page]} key={page}>{m(key)}</a>)}</nav><nav aria-label={m("legal")}><LegalLinks/></nav><small>© {new Date().getFullYear()} Swatchwell</small></footer>;
+  return <footer className="site-footer site-container"><div><BrandLink/><p>{m("hero")} {m("heroEm")}</p><LanguageMenu onChange={onLanguage} placement="up"/></div><nav aria-label={m("menu")}>{nav.slice(1).map(([page,key])=><a href={ROUTES[page]} key={page}>{m(key)}</a>)}</nav><nav aria-label={m("legal")}><LegalLinks/></nav><small>© {new Date().getFullYear()} Swatchwell</small></footer>;
 }
 export function SiteHeader({page,signedIn,onLanguage}:{page?:PublicPage;signedIn:boolean;onLanguage:(language:Language)=>void}){
   const {t}=useI18n(),m=useMarketingText();
