@@ -9,7 +9,8 @@ import { footLockerAsset, footLockerRenditionResolution } from "./footlocker-pho
 import { nameitLegacyProductPath, bershkaProductPath, marcopoloProductPath, onlyProductArticle, onlyCdnAsset, onlyPagePhotoAsset, onlyProvenPhotoKeys, lolaLizaProductPath, converseListingPath, converseProductSku, converseCatalogPath, conversePhotoSource, converseAuditedPhotoLabel, weFashionProductPath, hemaProductPath, zalandoMediaPath, zalandoPhotoAsset, zalandoPhotoHint, mangoProductArticle, arketProductPath, decathlonProductPath, mangoCdnAsset, mangoPagePhotoAsset, mangoPublishedPhotoLabel } from "./retailer-pdp-evidence.ts";
 import { zalandoCategoryHint } from "./zalando-category.ts";
 import { lacosteProductRoute, lacosteSelection } from "./lacoste-article.ts";
-import { cosArticlePath, levisArticlePath, dieselArticlePath, newBalanceProductRoute, newBalanceSelection } from "./fashion-article.ts";
+import { cosArticlePath, levisArticlePath, dieselArticlePath, newBalanceProductRoute, newBalanceSelection, torfsArticlePath, carharttArticlePath, birkenstockProductPath, birkenstockArizonaPath, fredPerryArticlePath } from "./fashion-article.ts";
+import { birkenstockMediaPath, birkenstockPhotoAsset, birkenstockPagePhotoAsset, birkenstockPublishedPhotoLabel, fredPerryMediaPath, fredPerryPagePhotoAsset, fredPerryPublishedPhotoLabel } from "./shoe-media.ts";
 import { levisPhotoAsset, levisPagePhotoAsset, levisPublishedPhotoLabel } from "./levis-photo.ts";
 import { dieselMediaPath, dieselPagePhotoAsset, newBalanceMediaPath, newBalancePhotoAsset, newBalancePagePhotoAsset } from "./fashion-media.ts";
 import { aboutYouProductId, tommyProductSku, aboutYouPhotoAsset } from "./marketplace-product.ts";
@@ -274,7 +275,7 @@ export function inferCategory(value: string) {
     ["sweaters?|sweatshirts?|hoodies?|pullovers?|jumpers?|cardigans?|knitwear|knitted[- ]tops?|rollneck|turtleneck|(?:baby|kinder)?trui(?:en)?|vest(?:en)?|pulls?|strick|strickjacke|gilets?|maglion[ei]|maglia|maglieria|felp[ae]|sudaderas?|jerseys?", "Sweaters"],
     ["trousers?|pants|chinos?|jeans|shorts|(?:wandel|trainings|sport)?broek(?:en)?|pantalons?|pantaloni|pantalones|hose[n]?|bermudas?", "Trousers"],
     ["blazers?|jackets?|coats?|overcoats?|parkas?|jas(?:sen)?|mantels?|vestes?|manteaux?|jacken?|sakko|surchemises?|overshirts?|giacch[ae]|giubbott[oi]|cappott[oi]|chaquetas?|abrigos?", "Outerwear"],
-    ["sneakers?|shoes?|loafers?|boots?|trainers?|schoenen|chaussures?|baskets? (?:basses?|hautes?)|schuhe|stiefel|scarpe|mocassini|zapatos|zapatillas|sandal(?:en|s)?", "Shoes"],
+    ["sneakers?|shoes?|loafers?|boots?|trainers?|schoenen|chaussures?|baskets? (?:basses?|hautes?)|schuhe|stiefel|scarpe|mocassini|zapatos|zapatillas|sandal(?:en|s)?|slippers?|flip[- ]flops?|clogs?|klompen|pantoffels?|mules|sandales?|tongs", "Shoes"],
     ["socks?|sokken|chaussettes|socken|calzini|calcetines|ties?|scarves|scarf|belts?|hats?|caps?|bags?|accessories|stropdas|sjaal|riem|cravate|echarpe|ceinture|gurtel|cravatt[ae]|cintur[ae]|borse|cinturon", "Accessories"],
     ["shirts?|hemd(?:en)?|overhemd(?:en)?|jeanshemd(?:en)?|chemises?|hemdbluse|blouses?|camici[ae]|camisas?", "Shirts"],
   ];
@@ -328,6 +329,10 @@ function productDetailPath(page: URL): boolean {
   if (shop === "mango" && mangoProductArticle(page)) return true;
   if (shop === "arket" && arketProductPath(page)) return true;
   if (shop === "decathlon" && decathlonProductPath(page)) return true;
+  if (shop === "torfs" && torfsArticlePath(page)) return true;
+  if (shop === "carhartt" && carharttArticlePath(page)) return true;
+  if (shop === "birkenstock" && birkenstockProductPath(page)) return true;
+  if (shop === "fredperry" && fredPerryArticlePath(page)) return true;
   if (shop === "cos" && cosArticlePath(page)) return true;
   if (shop === "levis" && levisArticlePath(page)) return true;
   if (shop === "diesel" && dieselArticlePath(page)) return true;
@@ -407,6 +412,8 @@ function candidateIdentity(value: string, page: URL): string | null {
     const allowed = retailerUrl(new URL(value, page).href, retailer, true);
     if(!allowed)return null;
     if(allowed.url.hostname==="cdn.aboutstatic.com"&&!aboutYouProductId(page))return null;
+    if(birkenstockMediaPath(allowed.url)&&birkenstockProductPath(page))return birkenstockPagePhotoAsset(allowed.url,page)?.key??null;
+    if(fredPerryMediaPath(allowed.url)&&fredPerryArticlePath(page))return fredPerryPagePhotoAsset(allowed.url,page)?.key??null;
     if(articleMediaPath(allowed.url))return articleMediaAsset(allowed.url,page)?.key??null;
     if(retailer==="zalando"&&zalandoMediaPath(allowed.url))return zalandoPhotoAsset(allowed.url)?.key??null;
     if(allowed.url.hostname==="media.mango.com")return mangoPagePhotoAsset(allowed.url,page)?.key??null;
@@ -722,6 +729,11 @@ function pmePhotoAsset(url:URL,page:URL):{key:string;rendition:boolean;resolutio
 }
 
 export function explicitThumbnail(url:URL):boolean{
+  if(birkenstockMediaPath(url)){
+    const asset=birkenstockPhotoAsset(url);
+    if(asset?.width!==null&&asset?.width!==undefined&&asset.height!==null&&
+      (Math.min(asset.width,asset.height)<MIN_PHOTO_SHORT_SIDE||Math.max(asset.width,asset.height)<MIN_PHOTO_LONG_SIDE))return true;
+  }
   const nbAsset=newBalancePhotoAsset(url);
   if(nbAsset&&nbAsset.width!==null&&nbAsset.width<MIN_PHOTO_LONG_SIDE)return true;
   if(url.hostname==="lscoglobal.scene7.com"){
@@ -907,6 +919,8 @@ function auditedMassimoAsset(url:URL,page:URL):"front"|"model"|null{
 }
 
 function retailerPhotoLabel(url:URL,page:URL):string{
+  const shoeLabel=birkenstockPublishedPhotoLabel(url,page)||fredPerryPublishedPhotoLabel(url,page);
+  if(shoeLabel)return shoeLabel;
   const levis=levisPublishedPhotoLabel(url,page);
   if(levis)return levis;
   const zalando=zalandoArticleSku(page)?zalandoPhotoHint(url):"";
@@ -946,6 +960,14 @@ export function isProductPhotoResponse(url:URL,page:URL,requested:URL):boolean{
   const retailer=retailerUrl(page.href)?.retailer;
   if(url.hostname==="cdn.aboutstatic.com"||requested.hostname==="cdn.aboutstatic.com"){
     return retailer==="aboutyou"&&!!aboutYouProductId(page)&&aboutYouPhotoAsset(url)&&aboutYouPhotoAsset(requested)&&imageIdentity(url)===imageIdentity(requested);
+  }
+  if(birkenstockProductPath(page)&&(birkenstockMediaPath(url)||birkenstockMediaPath(requested))){
+    const expected=birkenstockPagePhotoAsset(requested,page),actual=birkenstockPagePhotoAsset(url,page);
+    return !!expected&&!!actual&&expected.key===actual.key;
+  }
+  if(fredPerryArticlePath(page)&&(fredPerryMediaPath(url)||fredPerryMediaPath(requested))){
+    const expected=fredPerryPagePhotoAsset(requested,page),actual=fredPerryPagePhotoAsset(url,page);
+    return !!expected&&!!actual&&expected.key===actual.key;
   }
   if(articleMediaPath(url)||articleMediaPath(requested)||dieselArticlePath(page)||newBalanceProductRoute(page)){
     const expected=articleMediaAsset(requested,page),actual=articleMediaAsset(url,page);
@@ -1050,6 +1072,9 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
       const allowed = retailerUrl(url.href, retailer, true);
       if (!allowed) continue;
       if(allowed.url.hostname==="cdn.aboutstatic.com"&&!aboutYouProductId(page))continue;
+      const birkAsset=birkenstockPagePhotoAsset(allowed.url,page);
+      if(birkenstockProductPath(page)&&birkenstockMediaPath(allowed.url)&&!birkAsset)continue;
+      if(fredPerryArticlePath(page)&&fredPerryMediaPath(allowed.url)&&!fredPerryPagePhotoAsset(allowed.url,page))continue;
       const articleAsset=articleMediaAsset(allowed.url,page);
       if((articleMediaPath(allowed.url)||dieselArticlePath(page)||newBalanceProductRoute(page))&&!articleAsset)continue;
       const mangoAsset=allowed.url.hostname==="media.mango.com"?mangoPagePhotoAsset(allowed.url,page):null;
@@ -1109,7 +1134,7 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
         retailer==="brooklyn"?brooklynSource:retailer==="asics"?asicsOriginal(allowed.url,page):null);
       const candidate=original&&retailerUrl(original.href,retailer,true)?original:allowed.url;
       if(explicitThumbnail(candidate))continue;
-      candidates.push({url: candidate, score, colourProof: uniqloCode && colour === uniqloCode ? 1 : 0, resolution: articleAsset?.width??mangoAsset?.width??(zalandoAsset?(zalandoAsset.width??Number.MAX_SAFE_INTEGER):pmeAsset?.resolution)??(jbcSource||asosSource||footLockerSource||mayerlineSource||converseSource||shopifySource||originalStatic(candidate)||original&&(retailer==="uniqlo"||retailer==="belbo"||retailer==="brooklyn")?Number.MAX_SAFE_INTEGER:imageResolution(candidate)), index});
+      candidates.push({url: candidate, score, colourProof: uniqloCode && colour === uniqloCode ? 1 : 0, resolution: birkAsset?(birkAsset.width===null?Number.MAX_SAFE_INTEGER:Math.max(birkAsset.width,birkAsset.height??0)):articleAsset?.width??mangoAsset?.width??(zalandoAsset?(zalandoAsset.width??Number.MAX_SAFE_INTEGER):pmeAsset?.resolution)??(jbcSource||asosSource||footLockerSource||mayerlineSource||converseSource||shopifySource||originalStatic(candidate)||original&&(retailer==="uniqlo"||retailer==="belbo"||retailer==="brooklyn")?Number.MAX_SAFE_INTEGER:imageResolution(candidate)), index});
       // If the original is unavailable or too large, retain the exact
       // published Magento rendition as a fallback; the resolution gate
       // still rejects its 265x265 colour tile.
@@ -1144,7 +1169,7 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
     const onlySource=entry.url.hostname==="images.only.com"?onlyPagePhotoAsset(entry.url,page):null;
     const converseSource=retailer==="converse"?conversePhotoSource(entry.url,page):null;
     const zalandoAsset=retailer==="zalando"?zalandoPhotoAsset(entry.url):null;
-    const key=articleMediaAsset(entry.url,page)?.key??mangoPagePhotoAsset(entry.url,page)?.key??(zalandoAsset?zalandoAsset.key:onlySource?onlySource.key:converseSource?converseSource.href+(entry.url.href===converseSource.href?"#original":"#rendition"):footLockerSource?footLockerSource.href+(footLockerRenditionResolution(entry.url,MIN_PHOTO_SHORT_SIDE,MIN_PHOTO_LONG_SIDE)>0?"#rendition":"#original"):
+    const key=birkenstockPagePhotoAsset(entry.url,page)?.key??fredPerryPagePhotoAsset(entry.url,page)?.key??articleMediaAsset(entry.url,page)?.key??mangoPagePhotoAsset(entry.url,page)?.key??(zalandoAsset?zalandoAsset.key:onlySource?onlySource.key:converseSource?converseSource.href+(entry.url.href===converseSource.href?"#original":"#rendition"):footLockerSource?footLockerSource.href+(footLockerRenditionResolution(entry.url,MIN_PHOTO_SHORT_SIDE,MIN_PHOTO_LONG_SIDE)>0?"#rendition":"#original"):
       shopifySource?shopifySource.href+(shopifySource.href===entry.url.href?"#original":"#rendition"):source?source.href+(entry.url.hostname==="brooklyn.cdn.amplifydigital.be"?"#rendition":"#original"):
       pme?pme.key+(pme.rendition?"#rendition:"+pme.resolution:"#original"):imageIdentity(entry.url, sku));
     if(!sku&&!pme&&!source&&explicitSize(entry.url)){
@@ -1478,7 +1503,11 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const levis=shopId==="levis"&&!!levisArticlePath(page);
   const diesel=shopId==="diesel"&&!!dieselArticlePath(page);
   const nb=shopId==="newbalance"&&!!newBalanceProductRoute(page);
-  const exactArticle=zalando||lacoste||adidas||marketplace||cos||levis||diesel||nb;
+  const torfs=shopId==="torfs"&&!!torfsArticlePath(page);
+  const carhartt=shopId==="carhartt"&&!!carharttArticlePath(page);
+  const birkenstock=shopId==="birkenstock"&&birkenstockProductPath(page);
+  const fred=shopId==="fredperry"&&!!fredPerryArticlePath(page);
+  const exactArticle=zalando||lacoste||adidas||marketplace||cos||levis||diesel||nb||torfs||carhartt||birkenstock||fred;
   if(nb&&!newBalanceSelection(page)?.style)return null;
   if(zalando&&!zalandoArticleSku(page)||lacoste&&!lacosteSelection(page))return null;
   if(shopId==="converse"&&converseListingPath(page))return null;
@@ -1490,7 +1519,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const relation = (candidate: RecordValue) => {
     const links=[...list(candidate.url),...list(candidate.offers).flatMap(offer => list(record(offer)?.url))];
     if(zalando)return zalandoStructuredRelation(links,candidate.sku,page);
-    if(lacoste||adidas||marketplace||cos||levis||diesel||nb){
+    if(exactArticle){
       const relations=links.map(link=>productLinkRelation([link],page));
       return relations.includes("exact")&&!relations.some(r=>r==="path"||r==="unrelated")?"exact":"unrelated";
     }
@@ -1506,7 +1535,8 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   // An exact Zalando article may have a renamed slug, but all published
   // page identity declarations must agree before borrowing OG details/photos.
   const canonicalLinks=exactArticle?[...html.matchAll(/<link\b[^>]*>/gi)].map(match=>attributes(match[0])).filter(attr=>attr.rel?.toLowerCase().split(/\s+/).includes("canonical")).map(attr=>attr.href??""):[];
-  const exactOgIdentity=exactArticle?ogUrls.length>0&&[...ogUrls,...canonicalLinks].every(link=>productLinkRelation([link],page,ignoreParameter)==="exact"):
+  const identityLinks=[...ogUrls,...canonicalLinks];
+  const exactOgIdentity=exactArticle?identityLinks.length>0&&identityLinks.every(link=>productLinkRelation([link],page,ignoreParameter)==="exact"):
     productLinkRelation([meta.get("og:url")],page,ignoreParameter)==="exact";
   const exactOgProduct = ogProduct && !!ogTitle && exactOgIdentity;
   // A list or an unrelated product is not proof of this page's garment.
@@ -1518,7 +1548,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   // Unscoped microdata can describe the retailer\'s default colour instead
   // of the exact selected variant. Require variant-bound structured or OG data.
   const trustMicro = !exactArticle&&!explicitRetailerVariant&&(candidates.length === 0 || !!product);
-  const observedNewPdp=lacoste||adidas||marketplace||cos||levis||diesel||nb||(shopId==="mango"&&!!mangoProductArticle(page))||(shopId==="arket"&&arketProductPath(page))||(shopId==="decathlon"&&decathlonProductPath(page));
+  const observedNewPdp=exactArticle||(shopId==="mango"&&!!mangoProductArticle(page))||(shopId==="arket"&&arketProductPath(page))||(shopId==="decathlon"&&decathlonProductPath(page));
   const strictCanonicalFallback=observedNewPdp||["olymp","eterna","seidensticker","gant","superdry","lesdeux","stateofart","puma","patagonia","footlocker","nike","gstar","boss","mayerline","xandres","lolaliza","converse","zalando"].includes(shopId??"")||
     (shopId==="wefashion"&&weFashionProductPath(page))||(shopId==="hema"&&hemaProductPath(page));
   const newlyRecognised=strictCanonicalFallback||["as","jbc","cks","veritas","ca","asadventure"].includes(shopId??"")||
@@ -1527,7 +1557,8 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
     (shopId==="marcopolo"&&marcopoloProductPath(page))||(shopId==="only"&&!!onlyProductArticle(page));
   // An exact canonical product may publish its category separately from an
   // opaque model name (e.g. Converse). Never infer it from page navigation.
-  const pathCategory=zalando?(zalandoCategoryHint(meta.get("product:category")??"")??zalandoCategoryHint(ogTitle)):(inferCategory(ogTitle)||inferCategory(meta.get("product:category")??""));
+  const provenCategory=birkenstock&&birkenstockArizonaPath(page)?"Shoes":fred&&fredPerryArticlePath(page)?.includes("/article/M3600-")?"Polo shirts":undefined;
+  const pathCategory=zalando?(zalandoCategoryHint(meta.get("product:category")??"")??zalandoCategoryHint(ogTitle)):(provenCategory||inferCategory(ogTitle)||inferCategory(meta.get("product:category")??""));
   const pathProduct = productDetailPath(page) && !!ogTitle && !!pathCategory && (images.some(Boolean)||exactArticle&&exactOgProduct) &&
     (!newlyRecognised||exactOgIdentity);
   const unstructuredProduct=ogProduct||(trustMicro&&productScopes===1&&(micro.has("name")||!!ogTitle));
@@ -1567,7 +1598,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
     ? inferColors(slug.replace(/-/g," ")) : [];
   const colors = selectedColors.length ? selectedColors : selection.ambiguous || unresolvedVariant ? [] : explicitColors.length
     ? refineColors(explicitColors, titleColors, shopId) : titleColors.length ? titleColors : slugColors;
-  const category = zalando?(zalandoCategoryHint(categoryText)??zalandoCategoryHint(fullName)):(inferCategory(fullName) ?? inferCategory(categoryText) ?? asicsFallback?.category);
+  const category = zalando?(zalandoCategoryHint(categoryText)??zalandoCategoryHint(fullName)):(provenCategory ?? inferCategory(fullName) ?? inferCategory(categoryText) ?? asicsFallback?.category);
   if (isNonClothing(fullName, category)) return null;
   const imageObjects = list(product?.image).map(value=>resolveLinkedImage(value,page,linkedImages));
   const imageValues = imageObjects.map(imageValue);
@@ -1582,7 +1613,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
       const other=clean(entry.sku,64);return !!other&&other.toLowerCase()!==selectedSku.toLowerCase();
     });
   const hasVariantParameter=hasMeaningfulProductVariant(page);
-  const extraViews=(!exactArticle||cos&&selection.relation==="exact")&&!selection.ambiguous&&!unresolvedVariant&&(!hasVariantParameter&&!matchedVariant||variantSkuProven)
+  const extraViews=(!exactArticle||(cos||torfs||carhartt)&&selection.relation==="exact")&&!selection.ambiguous&&!unresolvedVariant&&(!hasVariantParameter&&!matchedVariant||variantSkuProven)
     ? sameArticleGallery(html,page,imageValues.length?imageValues:exactOgProduct&&!matchedVariant?images:[],variantSkuProven?selectedSku:undefined):[];
   const gallery = exactSku(page) || uniqlo ? [...galleryImageValues(html),...embedded.map(imageValue)].filter(value => {
     try {
@@ -1646,10 +1677,13 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const articleGallery=(lacoste||adidas||levis||diesel||nb)&&!selection.ambiguous&&!unresolvedVariant&&
     (product?selection.relation==="exact":exactOgIdentity&&pathProduct)?
     galleryImageValues(html).filter(value=>{try{return !!articleMediaAsset(new URL(value,page),page);}catch{return false;}}):[];
+  const fredGallery=fred&&!selection.ambiguous&&!unresolvedVariant&&
+    (product?selection.relation==="exact":exactOgIdentity&&pathProduct)?
+    galleryImageValues(html).filter(value=>{try{return !!fredPerryPagePhotoAsset(new URL(value,page),page);}catch{return false;}}):[];
   const extraImageValues=[...extraViews.map(imageValue),...auditedMassimoGallery,...mangoGallery];
   // Opaque marketplace assets must be anchored in the selected product or exact OG metadata.
   // Responsive renditions of an accepted file can be added below; arbitrary galleries cannot.
-  const possibleImages = exactArticle ? (selection.ambiguous?[]:product?[...imageValues,...(!matchedVariant&&exactOgIdentity?images:[]),...articleGallery,...(cos?extraViews.map(imageValue):[])]:exactOgIdentity?[...images,...articleGallery]:[]) : selection.ambiguous||unresolvedPumaSwatch ? [] : zaraVersion||explicitPumaSwatch ? (product?imageValues:images) : matchedVariant ? [...imageValues,...extraImageValues] : unresolvedVariant ? gallery :
+  const possibleImages = exactArticle ? (selection.ambiguous?[]:product?[...imageValues,...(!matchedVariant&&exactOgIdentity?images:[]),...articleGallery,...fredGallery,...((cos||torfs||carhartt)?extraViews.map(imageValue):[])]:exactOgIdentity?[...images,...articleGallery,...fredGallery]:[]) : selection.ambiguous||unresolvedPumaSwatch ? [] : zaraVersion||explicitPumaSwatch ? (product?imageValues:images) : matchedVariant ? [...imageValues,...extraImageValues] : unresolvedVariant ? gallery :
     [...imageValues, ...(skuFallback?.images ?? []), ...(asicsFallback?.images??[]), ...gallery, ...extraImageValues, ...exactGallery, ...(trustMicro ? microImages : []), ...images];
   // ONLY's new CDN uses an opaque colour-folder identifier distinct from
   // the public product URL. Require an exact structured/OG anchor and one

@@ -223,3 +223,29 @@ test("New Balance retains only the selected style of the exact Belgian 574 paren
   assert.equal(serverNormalize(direct+"?"+selector+"=U574BGR"),null);
   assert.equal(serverNormalize(selected.replace("newbalance.be","example.com")),null);
 });
+
+test("Torfs: same six-digit colour article across documented size and category routes",()=>{
+  const base="https://www.torfs.be/nl/heren/schoenen/lage-schoenen/origin-beige-sneakers/369768.html";
+  const selected=base.replace("369768.html","36976809.html");
+  const alias="https://www.torfs.be/nl/merken/exclusief-bij-torfs/origin-beige-sneakers/369768.html?cgid=Exclusiefbijtorfs";
+  for(const other of [base,selected.replace("09.html","12.html"),alias]){
+    assert.equal(productLinkRelation([other],new URL(selected)),"exact");assert.equal(sameProductSourceUrl(selected,other),true);
+  }
+  assert.equal(serverNormalize(alias),alias.split("?")[0]);assert.equal(clientNormalize(alias),serverNormalize(alias));
+  for(const other of [base.replace("369768","369927"),base.replace("/nl/","/fr/"),base.replace("/heren/","/search/"),base.replace("torfs.be","torfs.be.example.org")]){
+    assert.equal(productLinkRelation([other],new URL(selected)),"unrelated");assert.equal(sameProductSourceUrl(selected,other),false);
+  }
+  assert.equal(productLinkRelation([alias+"&color=red"],new URL(selected)),"path");
+  for(const bad of [base+"?cgid=private%2Fvalue",alias+"&cgid=other","https://www.torfs.be/nl/heren/?cgid=Exclusiefbijtorfs"]){assert.equal(serverNormalize(bad),null);assert.equal(clientNormalize(bad),null);}
+});
+test("Carhartt and Fred Perry: only exact full article codes within the same storefront",()=>{
+  const c="https://www.carhartt.com/en-eu/p/dearborn-relaxed-pocket-t-shirt/103296-DOVSREG";
+  const f="https://www.fredperry.com/eu/men/the-fred-perry-shirt/m3600-m3600-73c.html";
+  for(const [a,b] of [[c,c.replace("dearborn-relaxed-pocket-t-shirt/","")],[f,f.replace("men/the-fred-perry-shirt/","")]]){
+    assert.equal(productLinkRelation([b],new URL(a)),"exact");assert.equal(sameProductSourceUrl(a,b),true);
+    assert.equal(productLinkRelation([b+"?color=red"],new URL(a)),"path");
+  }
+  for(const [a,b] of [[c,c.replace("DOVSREG","DOVMREG")],[c,c.replace("DOVSREG","NVYSREG")],[c,c.replace("en-eu","en-us")],[f,f.replace("73c","350")],[f,f.replace("/eu/","/")],[f,f.replace("m3600-m3600","m3600-m6000")],[f,f.replace("/men/","/account/")]]){
+    assert.equal(productLinkRelation([b],new URL(a)),"unrelated");assert.equal(sameProductSourceUrl(a,b),false);
+  }
+});

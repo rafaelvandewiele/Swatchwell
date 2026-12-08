@@ -1,6 +1,6 @@
 // Pure helpers: no network requests and no retailer-script execution.
 import { mayerlineRedundantColour } from "./mayerline-photo.ts";
-import { cosArticlePath, levisArticlePath, dieselArticlePath, newBalanceProductRoute, newBalanceStyleParameter, newBalanceSelection } from "./fashion-article.ts";
+import { cosArticlePath, levisArticlePath, dieselArticlePath, newBalanceProductRoute, newBalanceStyleParameter, newBalanceSelection, torfsArticlePath, carharttArticlePath, fredPerryArticlePath } from "./fashion-article.ts";
 import { lacosteArticlePath, lacosteColourParameter, lacosteProductRoute, lacosteSelection, lacosteSizeNavigation } from "./lacoste-article.ts";
 export type ProductLinkRelation = "exact" | "path" | "unrelated" | "unknown";
 
@@ -112,6 +112,7 @@ function navigationParameter(url:URL,key:string):boolean{
     const m=values[0].match(/^(\d{4}\.[a-z][a-z0-9]{3}\.(?:\d{3}\.)?\d{2})-\d{2,3}$/i);
     return !!m&&m[1].replace(/\./g,"").toLowerCase()===eternaArticle(url);
   }
+  if(torfsArticlePath(url)&&key==="cgid")return /^[a-z0-9-]{1,100}$/i.test(values[0]);
   if(patagoniaProductPath(url)&&key==="cgid")return /^[a-z0-9-]{1,100}$/i.test(values[0]);
   if(seidenstickerNavigation(url,key,values[0]))return true;
   if(jbcProductCode(url)&&key.toLowerCase()==="cgid")return /^\d{1,12}$/.test(values[0]);
@@ -144,7 +145,7 @@ export function productLinkRelation(
   let hasLink = false;
   let samePath = false;
   const host = (url: URL) => url.hostname.replace(/^www\./, "");
-  const path = (url: URL) => olympArticlePath(url) ?? footLockerArticlePath(url) ?? zaraArticlePath(url) ?? zalandoArticleSku(url) ?? lacosteArticlePath(url) ?? cosArticlePath(url) ?? levisArticlePath(url) ?? dieselArticlePath(url) ?? url.pathname.replace(/\/$/, "");
+  const path = (url: URL) => olympArticlePath(url) ?? footLockerArticlePath(url) ?? zaraArticlePath(url) ?? zalandoArticleSku(url) ?? lacosteArticlePath(url) ?? cosArticlePath(url) ?? levisArticlePath(url) ?? dieselArticlePath(url) ?? torfsArticlePath(url) ?? carharttArticlePath(url) ?? fredPerryArticlePath(url) ?? url.pathname.replace(/\/$/, "");
   const query = relevantQuery(page, ignoreParameter);
   for (const raw of links) {
     if (typeof raw !== "string" || !raw.trim() || raw.trim().startsWith("#")) continue;

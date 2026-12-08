@@ -193,6 +193,29 @@ function newBalanceSelection(page:URL):{style:string|null}|null{
   return keys.length===1&&newBalanceStyleParameter(page,keys[0])?{style:page.searchParams.get(keys[0])}:null;
 }
 
+// Torfs publishes a six-digit colour article and two extra size digits.
+// Keep the full source URL, but compare the wardrobe's colour article.
+function torfsArticlePath(page:URL):string|null{
+  if(!safeProductHost(page,["torfs.be","www.torfs.be"]))return null;
+  const match=page.pathname.match(/^\/(nl)(?:\/[a-z0-9][a-z0-9-]{0,100}){1,8}\/(\d{6})(?:\d{2})?\.html$/i);
+  return match?"/"+match[1].toLowerCase()+"/article/"+match[2]:null;
+}
+// Carhartt's observed EU SKU includes style, colour, size and fit. Retain
+// the complete SKU; a different size/colour is not an implicit alias.
+function carharttArticlePath(page:URL):string|null{
+  if(!safeProductHost(page,["carhartt.com","www.carhartt.com"]))return null;
+  const match=page.pathname.match(/^\/en-eu\/p\/(?:[a-z0-9][a-z0-9-]{2,180}\/)?(\d{6}-[A-Z0-9]{3}(?:XS|S|M|L|XL|2XL)REG)\/?$/);
+  return match?"/en-eu/p/"+match[1]:null;
+}
+// The public Fred Perry EU and UK URLs repeat the full style before the
+// colour code. Never compare across storefronts or truncate that colour.
+function fredPerryArticlePath(page:URL):string|null{
+  if(!safeProductHost(page,["fredperry.com","www.fredperry.com"]))return null;
+  const match=page.pathname.match(/^\/(eu\/)?(?:[a-z0-9][a-z0-9-]{0,100}\/){0,5}([a-z]\d{2,5})-\2-([a-z0-9]{3})\.html$/i);
+  if(!match||/^\/[a-z]{2}(?:-[a-z]{2})?\//i.test(page.pathname)&&!match[1])return null;
+  return "/"+(match[1]?"eu/":"")+"article/"+match[2].toUpperCase()+"-"+match[3].toUpperCase();
+}
+
 function navigationParameter(url:URL,key:string):boolean{
   if(zalandoSizeNavigation(url,key)||lacosteSizeNavigation(url,key))return true;
   const values=url.searchParams.getAll(key);
@@ -204,6 +227,7 @@ function navigationParameter(url:URL,key:string):boolean{
     const m=values[0].match(/^(\d{4}\.[a-z][a-z0-9]{3}\.(?:\d{3}\.)?\d{2})-\d{2,3}$/i);
     return !!m&&m[1].replace(/\./g,"").toLowerCase()===eternaArticle(url);
   }
+  if(torfsArticlePath(url)&&key==="cgid")return /^[a-z0-9-]{1,100}$/i.test(values[0]);
   if(patagoniaProductPath(url)&&key==="cgid")return /^[a-z0-9-]{1,100}$/i.test(values[0]);
   if(seidenstickerNavigation(url,key,values[0]))return true;
   if(jbcProductCode(url)&&key.toLowerCase()==="cgid")return /^\d{1,12}$/.test(values[0]);
@@ -271,7 +295,7 @@ export function sameProductSourceUrl(a:unknown,b:unknown):boolean {
     const query=new URLSearchParams(url.search);
     for(const key of queryKeys(url))if(redundantProductParameter(url,key))query.delete(key);
     query.sort();
-    return url.hostname.replace(/^www\./,"")+(olympArticlePath(url)??footLockerArticlePath(url)??zaraArticlePath(url)??zalandoArticleSku(url)??lacosteArticlePath(url)??cosArticlePath(url)??levisArticlePath(url)??dieselArticlePath(url)??url.pathname.replace(/\/$/,""))+"?"+query.toString();
+    return url.hostname.replace(/^www\./,"")+(olympArticlePath(url)??footLockerArticlePath(url)??zaraArticlePath(url)??zalandoArticleSku(url)??lacosteArticlePath(url)??cosArticlePath(url)??levisArticlePath(url)??dieselArticlePath(url)??torfsArticlePath(url)??carharttArticlePath(url)??fredPerryArticlePath(url)??url.pathname.replace(/\/$/,""))+"?"+query.toString();
   };
   return canonical(left)===canonical(right);
 }

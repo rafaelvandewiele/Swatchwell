@@ -900,7 +900,14 @@
       "id": "carhartt",
       "name": "Carhartt",
       "reviewedOn": "2026-12-08",
-      "sample": null,
+      "sample": {
+        "url": "https://www.carhartt.com/en-eu/p/dearborn-relaxed-pocket-t-shirt/103296-DOVSREG",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Dearborn Relaxed Pocket T-Shirt",
+        "expectedCategory": "T-shirts",
+        "variantEvidence": "Dusty Olive, S Regular; full SKU 103296-DOVSREG; indexed page, no current gallery binary"
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -1224,7 +1231,14 @@
       "id": "torfs",
       "name": "Torfs",
       "reviewedOn": "2026-12-08",
-      "sample": null,
+      "sample": {
+        "url": "https://www.torfs.be/nl/heren/schoenen/lage-schoenen/origin-beige-sneakers/36976809.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Origin Beige Sneakers",
+        "expectedCategory": "Shoes",
+        "variantEvidence": "Beige; published six-digit colour article 369768, URL size 09 (42); other size and category URLs retain the article"
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -2233,7 +2247,14 @@
       "id": "fredperry",
       "name": "Fred Perry",
       "reviewedOn": "2026-12-08",
-      "sample": null,
+      "sample": {
+        "url": "https://www.fredperry.com/eu/men/the-fred-perry-shirt/m3600-m3600-73c.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "The Fred Perry Shirt M3600",
+        "expectedCategory": "Polo shirts",
+        "variantEvidence": "Twilight Navy / Snow White / Dark Caramel; article M3600-73C, public EU listing; inspected model front only"
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -3548,7 +3569,14 @@
       "id": "birkenstock",
       "name": "Birkenstock",
       "reviewedOn": "2026-12-08",
-      "sample": null,
+      "sample": {
+        "url": "https://www.birkenstock.com/be-nl/arizona-eva/arizona-eva-eva-0-eva-u_3716.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Arizona EVA",
+        "expectedCategory": "Shoes",
+        "variantEvidence": "Black, art. 0129421/0129423; inspected isolated 160px main image; published 656px fit boxes, no verified full-size bytes"
+      },
       "historical": [
         {
           "date": "2026-12-06",

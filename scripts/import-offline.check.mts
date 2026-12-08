@@ -707,3 +707,74 @@ test("Diesel and New Balance scoped gallery changes do not disable unrecognised 
     assert.equal(isProductPhotoResponse(new URL(image),page,new URL(image)),true);
   }
 });
+
+test("Zalando: exact canonical-only metadata is accepted, but conflicting and absent declarations are not",()=>{
+  const page=new URL("https://www.zalando.be/oxford-shirt-dark-blue-qs122d0j2-k11.html");
+  const photo="https://img01.ztat.net/article/spp-media-p1/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg?imwidth=1800";
+  const og='<meta property="og:type" content="product"><meta property="og:title" content="Oxford shirt"><meta property="product:color" content="Dark blue"><meta property="og:image" content="'+photo+'">';
+  const canonical='<link rel="canonical" href="'+page.href+'">';
+  assert.deepEqual(parseProduct(canonical+og,page)?.imageUrls,[photo]);
+  assert.equal(parseProduct(og,page),null);
+  assert.equal(parseProduct(canonical.replace("-k11","-a11")+og,page),null);
+  assert.equal(parseProduct(canonical+og+'<meta property="og:url" content="'+page.href.replace("-k11","-a11")+'">',page),null);
+  assert.equal(parseProduct(canonical+og+'<link rel="canonical" href="">',page),null);
+});
+
+test("Torfs: same documented colour article accepts exact canonical product, not another colour or a category",()=>{
+  const page=new URL("https://www.torfs.be/nl/heren/schoenen/lage-schoenen/origin-beige-sneakers/36976809.html");
+  const canonical="https://www.torfs.be/nl/merken/exclusief-bij-torfs/origin-beige-sneakers/369768.html?cgid=Exclusiefbijtorfs";
+  const photo="https://www.torfs.be/fixture-origin-beige-front.jpg";
+  const html='<link rel="canonical" href="'+canonical+'"><meta property="og:title" content="Origin Beige Sneakers"><meta property="product:brand" content="Origin"><meta property="product:color" content="Beige"><meta property="og:image" content="'+photo+'">';
+  const parsed=parseProduct(html,page);
+  assert.equal(parsed?.category,"Shoes");assert.equal(parsed?.brand,"Origin");assert.deepEqual(parsed?.colors,inferColors("Beige"));assert.deepEqual(parsed?.imageUrls,[photo]);
+  assert.equal(parseProduct(html.replace("369768.html","369927.html"),page),null);
+  assert.equal(parseProduct(html.replace(canonical,"https://www.torfs.be/nl/heren/"),page),null);
+  assert.equal(parseProduct(html+ '<meta property="og:url" content="'+canonical.replace("369768.html","369927.html")+'">',page),null);
+});
+
+test("Carhartt: exact full SKU and size remain distinct in product metadata",()=>{
+  const page=new URL("https://www.carhartt.com/en-eu/p/dearborn-relaxed-pocket-t-shirt/103296-DOVSREG");
+  const canonical=page.href.replace("dearborn-relaxed-pocket-t-shirt/","");
+  const photo="https://www.carhartt.com/fixtures/103296-DOV-front.jpg";
+  const product={"@type":"Product",url:canonical,name:"Dearborn Relaxed Pocket T-Shirt",color:"Dusty Olive",image:photo};
+  const parsed=parseProduct(jsonld(product),page);
+  assert.equal(parsed?.category,"T-shirts");assert.deepEqual(parsed?.imageUrls,[photo]);
+  for(const bad of [canonical.replace("DOVSREG","DOVMREG"),canonical.replace("DOVSREG","NVYSREG")])assert.equal(parseProduct(jsonld({...product,url:bad}),page),null);
+  assert.equal(parseProduct(jsonld({...product,url:undefined}),page),null);
+});
+
+test("Birkenstock: exact Arizona metadata, only actual published same-file renditions, no thumbnail requests",async()=>{
+  const page=retailerUrl("https://www.birkenstock.com/be-nl/arizona-eva/arizona-eva-eva-0-eva-u_3716.html")!;
+  const source="https://www.birkenstock.com/dw/image/v2/BLFX_PRD/on/demandware.static/-/Sites-master-catalog-emea/default/dw2ab0c457/129421/129421.jpg";
+  const small=source+"?q=65&sh=160&sm=fit&sw=160",zoom=small.replaceAll("160","656"),large=small.replaceAll("160","1600"),medium=small.replaceAll("160","1200");
+  const wrong=large.replaceAll("129421","129423"),other=large.replace("dw2ab0c457","dw8292403a");
+  const og='<link rel="canonical" href="'+page.url.href+'"><meta property="og:type" content="product"><meta property="og:title" content="Arizona EVA in Black"><meta property="product:color" content="Black"><meta property="og:image" content="'+small+'">';
+  const gallery=[zoom,large,medium,wrong,other,large+"&sw=1800",large.replace("sm=fit","sm=crop")].map(src=>'<img src="'+src+'">').join("");
+  assert.equal(parseProduct(og,page.url)?.category,"Shoes");assert.deepEqual(parseProduct(og,page.url)?.imageUrls,[]);
+  assert.deepEqual(parseProduct(og+gallery,page.url)?.imageUrls,[large,medium]);
+  assert.deepEqual(parseProduct(og+'<img src="'+zoom+'">',page.url)?.imageUrls,[]);
+  assert.equal(parseProduct(og.replace("u_3716","u_1"),page.url),null);
+  assert.equal(isProductPhotoResponse(new URL(medium),page.url,new URL(large)),true);
+  for(const invalid of [zoom,wrong,other,large+"&sw=1800",large.replace("sm=fit","sm=crop")])assert.equal(isProductPhotoResponse(new URL(invalid),page.url,new URL(large)),false,invalid);
+  const calls:string[]=[];
+  const result=await fetchRetailerProduct(page,async(input)=>{
+    const url=String(input);calls.push(url);
+    if(url===page.url.href)return htmlResponse(og+'<img src="'+zoom+'">');
+    throw Error("No image request expected for sub-quality thumbnails");
+  });
+  assert.equal(result.image,null);assert.deepEqual(calls,[page.url.href]);
+});
+
+test("Fred Perry: exact polo article, prefer published flat view over MOD image and reject swatches",()=>{
+  const page=new URL("https://www.fredperry.com/eu/men/the-fred-perry-shirt/m3600-m3600-73c.html");
+  const root="https://www.fredperry.com/media/catalog/product/cache/37469d246cf77364d3a3237fd26a3e0b/M/3/M3600_73C_";
+  const model=root+"V2_Q326_MOD1_FRONT.JPG",flat=root+"FLAT_FRONT.JPG",wrong=flat.replace("73C","350"),swatch=root+"SWATCH.JPG";
+  const product={"@type":"Product",url:page.href,name:"The Fred Perry Shirt M3600",color:"Navy",image:[model,swatch,wrong]};
+  const gallery='<img src="'+flat+'"><img src="'+wrong+'">';
+  const parsed=parseProduct(jsonld(product)+gallery,page);
+  assert.equal(parsed?.category,"Polo shirts");assert.deepEqual(parsed?.imageUrls,[flat,model]);
+  assert.deepEqual(parseProduct(jsonld(product),page)?.imageUrls,[model]);
+  assert.equal(parseProduct(jsonld({...product,url:page.href.replace("73c","350")}),page),null);
+  assert.equal(isProductPhotoResponse(new URL(flat),page,new URL(flat)),true);
+  for(const bad of [model,wrong,swatch,flat.replace("37469d246cf77364d3a3237fd26a3e0b","89f8e7f36d8755de26df19e0361ed45c")])assert.equal(isProductPhotoResponse(new URL(bad),page,new URL(flat)),false,bad);
+});

@@ -39,3 +39,33 @@ export function newBalanceSelection(page:URL):{style:string|null}|null{
   if(keys.length===0)return {style:route.style};
   return keys.length===1&&newBalanceStyleParameter(page,keys[0])?{style:page.searchParams.get(keys[0])}:null;
 }
+// Torfs publishes a six-digit colour article and two extra size digits.
+// Keep the full source URL, but compare the wardrobe's colour article.
+export function torfsArticlePath(page:URL):string|null{
+  if(!safeProductHost(page,["torfs.be","www.torfs.be"]))return null;
+  const match=page.pathname.match(/^\/(nl)(?:\/[a-z0-9][a-z0-9-]{0,100}){1,8}\/(\d{6})(?:\d{2})?\.html$/i);
+  return match?"/"+match[1].toLowerCase()+"/article/"+match[2]:null;
+}
+// Carhartt's observed EU SKU includes style, colour, size and fit. Retain
+// the complete SKU; a different size/colour is not an implicit alias.
+export function carharttArticlePath(page:URL):string|null{
+  if(!safeProductHost(page,["carhartt.com","www.carhartt.com"]))return null;
+  const match=page.pathname.match(/^\/en-eu\/p\/(?:[a-z0-9][a-z0-9-]{2,180}\/)?(\d{6}-[A-Z0-9]{3}(?:XS|S|M|L|XL|2XL)REG)\/?$/);
+  return match?"/en-eu/p/"+match[1]:null;
+}
+// Preserve the full opaque Birkenstock article slug and storefront; its
+// colour suffix alone is not unique across different materials/models.
+export function birkenstockProductPath(page:URL):boolean{
+  return safeProductHost(page,["birkenstock.com","www.birkenstock.com"])&&/^\/be-nl\/[a-z0-9][a-z0-9-]{2,100}\/[a-z0-9][a-z0-9-]{2,180}-0-[a-z0-9-]{1,60}-[uw]_\d{1,6}\.html$/i.test(page.pathname);
+}
+export function birkenstockArizonaPath(page:URL):boolean{
+  return birkenstockProductPath(page)&&/^\/be-nl\/arizona-[a-z0-9-]+\/arizona-/i.test(page.pathname);
+}
+// The public Fred Perry EU and UK URLs repeat the full style before the
+// colour code. Never compare across storefronts or truncate that colour.
+export function fredPerryArticlePath(page:URL):string|null{
+  if(!safeProductHost(page,["fredperry.com","www.fredperry.com"]))return null;
+  const match=page.pathname.match(/^\/(eu\/)?(?:[a-z0-9][a-z0-9-]{0,100}\/){0,5}([a-z]\d{2,5})-\2-([a-z0-9]{3})\.html$/i);
+  if(!match||/^\/[a-z]{2}(?:-[a-z]{2})?\//i.test(page.pathname)&&!match[1])return null;
+  return "/"+(match[1]?"eu/":"")+"article/"+match[2].toUpperCase()+"-"+match[3].toUpperCase();
+}
