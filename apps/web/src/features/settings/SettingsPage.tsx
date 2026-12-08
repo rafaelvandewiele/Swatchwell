@@ -14,10 +14,10 @@ const copy = {
 } satisfies Record<Language, Record<string,string>>
 
 const billingWarning:Record<Language,string>={
-  en:'If you have a paid subscription, cancel its renewal separately before confirming deletion. Account deletion does not currently cancel billing.',
-  nl:'Heb je een betaald abonnement? Zet de verlenging afzonderlijk stop voordat je de verwijdering bevestigt. Accountverwijdering stopt momenteel je betalingen niet.',
-  fr:'Si vous avez un abonnement payant, annulez son renouvellement avant de confirmer la suppression. La suppression du compte ne résilie pas actuellement la facturation.',
-  de:'Kündige bei einem kostenpflichtigen Abonnement die Verlängerung separat, bevor du die Löschung bestätigst. Die Kontolöschung beendet derzeit nicht die Abrechnung.',
+  en:'Confirmation requests permanent account deletion and termination of any verified recurring subscription. Billing must be resolved before deletion can complete. Some records may be retained by law; withdrawal and refund rights remain unaffected.',
+  nl:'Met je bevestiging vraag je definitieve accountverwijdering en beëindiging van een eventueel geverifieerd doorlopend abonnement. Facturatie moet zijn afgehandeld voordat de verwijdering kan worden voltooid. Wettelijk verplichte gegevens kunnen bewaard blijven; herroepings- en terugbetalingsrechten blijven gelden.',
+  fr:'La confirmation demande la suppression définitive du compte et la résiliation de tout abonnement récurrent vérifié. La facturation doit être réglée avant la fin de la suppression. Certaines données peuvent être conservées légalement ; les droits de rétractation et de remboursement restent applicables.',
+  de:'Die Bestätigung beantragt die endgültige Kontolöschung und Beendigung eines etwaigen verifizierten laufenden Abos. Die Abrechnung muss vor Abschluss der Löschung geklärt sein. Gesetzlich erforderliche Daten können aufbewahrt werden; Widerrufs- und Erstattungsrechte bleiben bestehen.',
 }
 const profileLoadingText:Record<Language,string>={en:'Loading account settings…',nl:'Accountinstellingen laden…',fr:'Chargement des paramètres…',de:'Kontoeinstellungen werden geladen…'}
 const retryText:Record<Language,string>={en:'Try again',nl:'Opnieuw proberen',fr:'Réessayer',de:'Erneut versuchen'}
