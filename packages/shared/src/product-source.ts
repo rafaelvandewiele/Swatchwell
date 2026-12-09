@@ -115,6 +115,13 @@ function zalandoArticleSku(url:URL):string|null{
     !(url.hostname==="fr.zalando.be"||/^(?:www\.)?zalando\.(?:be|nl|de|fr|com)$/.test(url.hostname)))return null;
   return url.pathname.match(/^\/[a-z0-9][a-z0-9-]{2,220}-([a-z0-9]{9}-[a-z0-9]{3})\.html$/i)?.[1]?.toUpperCase()??null;
 }
+// The Belgian storefront publishes the same colour-specific SKU in Dutch
+// and French. Compare only exact Belgian article routes; never rewrite a
+// request URL, switch country, or retry a refusal via another language.
+function zalandoComparisonHost(url:URL):string{
+  const host=url.hostname.replace(/^www\./, "");
+  return host==="fr.zalando.be"&&zalandoArticleSku(url)?"zalando.be":host;
+}
 function zalandoSizeNavigation(url:URL,key:string):boolean{
   return !!zalandoArticleSku(url)&&key==="size"&&url.searchParams.getAll(key).length===1&&/^(?:[1-9]\d{0,2}(?:\.5)?|XS|S|M|L|XL|XXS|XXL|XXXL|[2-6]XL)$/.test(url.searchParams.get(key)??"");
 }
@@ -313,7 +320,7 @@ export function sameProductSourceUrl(a:unknown,b:unknown):boolean {
     const query=new URLSearchParams(url.search);
     for(const key of queryKeys(url))if(redundantProductParameter(url,key)||hackettComparisonColour(url,key))query.delete(key);
     query.sort();
-    return url.hostname.replace(/^www\./,"")+(pullbearArticlePath(url)??olympArticlePath(url)??footLockerArticlePath(url)??zaraArticlePath(url)??zalandoArticleSku(url)??lacosteArticlePath(url)??cosArticlePath(url)??levisArticlePath(url)??dieselArticlePath(url)??torfsArticlePath(url)??carharttArticlePath(url)??fredPerryArticlePath(url)??denimArticlePath(url)??hackettArticlePath(url)??url.pathname.replace(/\/$/,""))+"?"+query.toString();
+    return zalandoComparisonHost(url)+(pullbearArticlePath(url)??olympArticlePath(url)??footLockerArticlePath(url)??zaraArticlePath(url)??zalandoArticleSku(url)??lacosteArticlePath(url)??cosArticlePath(url)??levisArticlePath(url)??dieselArticlePath(url)??torfsArticlePath(url)??carharttArticlePath(url)??fredPerryArticlePath(url)??denimArticlePath(url)??hackettArticlePath(url)??url.pathname.replace(/\/$/,""))+"?"+query.toString();
   };
   return canonical(left)===canonical(right);
 }

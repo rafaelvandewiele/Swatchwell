@@ -60,3 +60,14 @@ test('ordinary material combinations and explicitly negated styling remain eligi
     assert.ok(classify(hint).score >= 100, hint);
   }
 });
+
+test('French outfit captions identify layered or styled garments, not ordinary materials',()=>{
+  // Synthetic short descriptions based on the published French/Belgian wording.
+  for(const hint of ['Veste port\u00e9e sur un pull bleu', 'Veste associ\u00e9e \u00e0 un jean clair', 'Veste superpos\u00e9e \u00e0 une chemise marron', 'Blouson combin\u00e9 avec un pantalon']){
+    assert.equal(classify(hint).onBody,true,hint);
+    assert.ok(classify('vue de face').score>classify(hint).score,hint);
+  }
+  for(const hint of ['Veste associ\u00e9e \u00e0 un col en fourrure', 'Veste non port\u00e9e sur un pull', 'Veste non associ\u00e9e \u00e0 un jean', 'Veste avec doublure en coton'])assert.equal(classify(hint).onBody,false,hint);
+  assert.ok(classify('produit isol\u00e9, vue de face').score>classify('produit isol\u00e9, pr\u00e9sent\u00e9 de profil').score);
+  assert.ok(classify('photo.jpg vue de face').score>classify('photo.jpg pr\u00e9sent\u00e9e de profil').score);
+});

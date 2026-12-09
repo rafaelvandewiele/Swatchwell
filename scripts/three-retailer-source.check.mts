@@ -131,3 +131,29 @@ test('Pull&Bear slug aliases require the same storefront, article, explicit colo
     assert.equal(sameProductSourceUrl(a,b),false,selectors);
   }
 });
+
+test('Zalando Belgian Dutch and French product URLs compare as the same exact article without rewriting requests',()=>{
+  const nl='https://www.zalando.be/pullandbear-jas-brown-puc22t12z-o11.html';
+  const fr='https://fr.zalando.be/pullandbear-veste-mi-saison-brown-puc22t12z-o11.html';
+  const shirtFr='https://fr.zalando.be/qs-regular-fit-stehkragen-aus-oxford-chemise-tiefblau-qs122d0j2-k11.html';
+  for(const [a,b] of [[nl,fr],[fr,nl],[zalando,shirtFr+'?size=3XL']]){
+    assert.equal(productLinkRelation([b],new URL(a)),'exact',b);
+    assert.equal(sameProductSourceUrl(a,b),true,b);
+  }
+  assert.equal(consistentProductLinkRelation([nl,fr],new URL(fr)),'exact');
+  assert.equal(zalandoStructuredRelation([nl,fr],'PUC22T12Z-O11',new URL(fr)),'exact');
+  assert.equal(zalandoStructuredRelation([nl,fr],'PUC22T12Z-O12',new URL(fr)),'unrelated');
+  for(const normalize of [clientRequest,edgeRequest,normalizeProductSourceUrl,productSourceUrl]){
+    assert.equal(normalize(fr+'?size=XL&utm_source=fixture'),fr);
+    assert.equal(normalize(shirtFr+'?size=3XL'),shirtFr);
+    assert.equal(normalize(nl),nl);
+  }
+  for(const other of [fr.replace('o11','o12'),fr.replace('puc22t12z','puc22t12a'),fr.replace('fr.zalando.be','www.zalando.fr'),fr.replace('fr.zalando.be','www.zalando.nl'),fr.replace('fr.zalando.be','fr.zalando.be.example.org'),fr+'?variant=other',fr+'?size=XL&size=L']){
+    assert.notEqual(productLinkRelation([other],new URL(nl)),'exact',other);
+  }
+  for(const other of [fr.replace('o11','o12'),fr.replace('fr.zalando.be','www.zalando.fr'),fr.replace('fr.zalando.be','www.zalando.nl'),fr.replace('fr.zalando.be','fr.zalando.be.example.org'),fr+'?variant=other'])assert.equal(sameProductSourceUrl(nl,other),false,other);
+  assert.notEqual(productLinkRelation([fr+'?token=private'],new URL(nl)),'exact');
+  assert.equal(edgeRequest(fr+'?token=private'),null);
+  assert.equal(clientRequest(fr+'?size=XL&size=L'),null);
+  assert.equal(productLinkRelation(['https://fr.zalando.be/heren'],new URL('https://www.zalando.be/heren')),'unrelated');
+});

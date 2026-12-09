@@ -122,3 +122,24 @@ test('A refusal remains terminal if response-body cancellation fails',async()=>{
     const photo=fixture({[s.url]:()=>html(s.data,s.extra),[s.photo]:denied});const p=await photo.run(s.url);assert.equal(p.status,200);assert.equal(p.body.photoStatus,'restricted');assert.equal(p.body.image,null);assert.deepEqual(photo.calls,[auth,quota,s.url,s.photo]);
   }
 });
+
+test('Zalando Belgian language aliases support exact metadata and redirects while refusing other countries and articles',async()=>{
+  // Both article URLs are published. All responses and image IDs are synthetic.
+  const nl='https://www.zalando.be/pullandbear-jas-brown-puc22t12z-o11.html';
+  const fr='https://fr.zalando.be/pullandbear-veste-mi-saison-brown-puc22t12z-o11.html';
+  const model=zalandoAsset('b'),photo=zalandoAsset('c');
+  const data=garment(nl,[model,photo],{sku:'PUC22T12Z-O11',name:'Veste mi-saison - brown',category:'Vestes',color:'Brown',brand:'Pull&Bear',offers:{url:fr}});
+  const captions='<img src="'+model+'" alt="Veste, vue de face, associ\u00e9e \u00e0 un jean clair"><img src="'+photo+'" alt="Veste, vue de face">';
+  const extra='<link rel="canonical" href="'+nl+'"><meta property="og:url" content="'+fr+'">'+captions;
+  const direct=fixture({[fr]:()=>html(data,extra),[photo]:image});
+  const first=await direct.run(fr+'?size=XL');assert.equal(first.status,200);assert.equal(first.body.sourceUrl,fr);assert.equal(first.body.photoStatus,'imported');assert.equal(first.body.category,'Outerwear');assert.deepEqual(direct.calls,[auth,quota,fr,photo]);
+  const redirect=fixture({[nl]:()=>new Response(null,{status:302,headers:{location:fr}}),[fr]:()=>html(data,extra),[photo]:image});
+  const second=await redirect.run(nl);assert.equal(second.status,200);assert.equal(second.body.sourceUrl,fr);assert.equal(second.body.photoStatus,'imported');assert.deepEqual(redirect.calls,[auth,quota,nl,fr,photo]);
+  for(const location of [fr.replace('o11','o12'),fr.replace('fr.zalando.be','www.zalando.fr'),fr.replace('fr.zalando.be','www.zalando.nl'),fr+'?variant=other']){
+    const denied=fixture({[nl]:()=>new Response(null,{status:302,headers:{location}})});
+    const result=await denied.run(nl);assert.equal(result.status,422);assert.equal(result.body.error,'not_a_product');assert.deepEqual(denied.calls,[auth,quota,nl]);
+  }
+  for(const url of [nl,fr]){
+    const forbidden=fixture({[url]:()=>new Response('Denied',{status:403})});const result=await forbidden.run(url);assert.equal(result.status,422);assert.equal(result.body.reason,'access_denied');assert.deepEqual(forbidden.calls,[auth,quota,url]);
+  }
+});
