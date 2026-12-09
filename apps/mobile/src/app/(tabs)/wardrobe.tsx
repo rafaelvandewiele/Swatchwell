@@ -1002,7 +1002,7 @@ export default function WardrobeScreen() {
                 <Text style={styles.helperText}>Paste a product link. Where automatic access is allowed, import its details and photo. Otherwise Swatchwell can suggest details from the link itself, without contacting the shop.</Text>
                 <Text style={styles.helperText}>Choose Import product to retrieve details and a product photo when available. Check the result before saving.</Text>
                 <Text style={styles.helperText}>If ASICS is unavailable, Swatchwell may check a separate shop for the exact same article.</Text>
-                {originalProductUrl && <Pressable accessibilityRole="link" disabled={importing || saving} accessibilityState={{disabled:importing || saving}} onPress={() => void Linking.openURL(originalProductUrl).catch(() => Alert.alert('Could not open product page', 'Open the link in your browser.'))}>
+                {!knownNavigation && originalProductUrl && <Pressable accessibilityRole="link" disabled={importing || saving} accessibilityState={{disabled:importing || saving}} onPress={() => void Linking.openURL(originalProductUrl).catch(() => Alert.alert('Could not open product page', 'Open the link in your browser.'))}>
                   <Text style={[styles.importSecondaryText,(importing || saving)&&styles.importSecondaryDisabled]}>Open original product page</Text>
                 </Pressable>}
 

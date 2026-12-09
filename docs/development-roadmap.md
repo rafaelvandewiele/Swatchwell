@@ -2,6 +2,11 @@
 
 Last updated: 2026-12-09. This is a working tracker reconstructed from the open GitHub issues and the current implementation; it is not a replacement for any separate original development plan. Review the issue acceptance criteria before implementation. The current [development and CI budget](development-budget.md) applies to every batch.
 
+## 2026-12-09 — known catalogue navigation and refusal cleanup
+
+- Draft #117 now rejects known Pull&Bear catalogue and null-placeholder links and the Pull&Bear/River Woods homepages consistently on web, mobile and Edge; no individual reference established for either retailer. Non-blocking response cleanup preserves HTTP refusal and restriction outcomes and the existing request budgets.
+- Exact local transport/navigation suite: 8/8 tests passed and strict TypeScript for exercised helpers. Full integrated parser/handler tests, app builds and signed-in save/reload verification still pending. Keep draft; no new runner jobs or production deployment. The QA register remains at 104/106 documented references, 0 verified current live imports; Zalando P0 upstream denial remains unresolved.
+
 ## P0 launch priority — Zalando (8 December, draft #117)
 
 - Resolve the recorded HTTP 403 using a permitted and accessible product/image source; do not retry an explicit refusal via another locale, proxy or undocumented endpoint. The technical changes support Belgian Dutch/French links, exact colour-specific SKU evidence, observed size-only navigation, localized metadata and published same-asset image widths. Keep all other 105 retailers in the register.

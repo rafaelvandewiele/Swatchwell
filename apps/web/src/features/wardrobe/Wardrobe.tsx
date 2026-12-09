@@ -665,7 +665,7 @@ export default function Wardrobe() {
                 <p className="wardrobe-field-hint">{t("Choose Import product to retrieve details and a product photo when available. Check the result before saving.")}</p>
                 <p className="wardrobe-field-hint">{t("If ASICS is unavailable, Swatchwell may check a separate shop for the exact same article.")}</p>
 
-                {normalizePrivateImportRequestUrl(productLink) && <a className="wardrobe-import-secondary" href={normalizePrivateImportRequestUrl(productLink) ?? undefined} target="_blank" rel="noopener noreferrer">{t("Open original product page")}</a>}
+                {!knownNavigation && normalizePrivateImportRequestUrl(productLink) && <a className="wardrobe-import-secondary" href={normalizePrivateImportRequestUrl(productLink) ?? undefined} target="_blank" rel="noopener noreferrer">{t("Open original product page")}</a>}
                 <details className="wardrobe-retailer-details">
                   <summary>{t('Recognised shops')} ({IMPORT_RETAILER_NAMES.length})</summary>
                   <p className="wardrobe-field-hint">{t('Import availability varies by shop and product. You can always keep the link and add the item manually.')}</p>

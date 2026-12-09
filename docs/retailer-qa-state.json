@@ -1602,7 +1602,7 @@
     {
       "id": "riverwoods",
       "name": "River Woods",
-      "reviewedOn": "2026-12-08",
+      "reviewedOn": "2026-12-09",
       "sample": null,
       "historical": [
         {
@@ -1615,7 +1615,7 @@
       ],
       "verification": {
         "status": "unverified",
-        "reason": "representative_product_not_established",
+        "reason": "official_site_unavailable_in_research_environment",
         "verifiedAt": null,
         "productResponse": null,
         "photo": null,
@@ -1835,7 +1835,7 @@
     {
       "id": "pullbear",
       "name": "Pull&Bear",
-      "reviewedOn": "2026-12-08",
+      "reviewedOn": "2026-12-09",
       "sample": null,
       "historical": [
         {
@@ -1848,7 +1848,7 @@
       ],
       "verification": {
         "status": "unverified",
-        "reason": "representative_product_not_established",
+        "reason": "official_catalogue_no_individual_product_link",
         "verifiedAt": null,
         "productResponse": null,
         "photo": null,
