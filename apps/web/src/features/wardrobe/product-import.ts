@@ -1,4 +1,4 @@
-import { normalizeImportedProduct, readProductImportError, type ImportedProduct } from '@swatchwell/shared'
+import { normalizeImportedProduct, readProductImportError, fullSizeImportedPhotoDimensions, type ImportedProduct } from '@swatchwell/shared'
 import { supabase } from '../../lib/supabase'
 import { photoPalette } from './photo-colours'
 
@@ -16,8 +16,8 @@ export async function importWardrobeProduct(url: string): Promise<Omit<ImportedP
         const candidate = new File([bytes], 'imported-product.' + (data.image.contentType === 'image/jpeg' ? 'jpg' : data.image.contentType.split('/')[1]), { type: data.image.contentType })
         // Structural checks on the server do not guarantee that the browser
         // can decode the full raster. Validate locally without reading pixels.
-        const dimensions=await decodeImportedPhoto(candidate)
-        if(dimensions&&Math.min(dimensions.width,dimensions.height)>=600&&Math.max(dimensions.width,dimensions.height)>=1000&&dimensions.width<=12000&&dimensions.height<=12000&&dimensions.width*dimensions.height<=32_000_000){
+        const dimensions=fullSizeImportedPhotoDimensions(await decodeImportedPhoto(candidate))
+        if(dimensions){
           image=candidate
           return {...data,image,photoDimensions:dimensions,photoStatus:"imported"}
         }

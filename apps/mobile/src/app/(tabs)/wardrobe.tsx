@@ -1,5 +1,5 @@
 import { File } from 'expo-file-system';
-import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, normalizeImportedProduct, readProductImportError, productImportErrorCode, canSuggestProductFromImportError, PRODUCT_IMPORT_MESSAGES, productPhotoMessage, mergeImportedGarmentDetails, sameProductSourceUrl, normalizeProductSourceUrl, normalizePrivateImportRequestUrl, suggestProductFromLink, IMPORT_RETAILER_NAMES, photoDimensionQuality, REMOVED_WARDROBE_PHOTO_KEY, isRemovedWardrobePhoto, type GarmentPattern } from '@swatchwell/shared';
+import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, normalizeImportedProduct, readProductImportError, productImportErrorCode, canSuggestProductFromImportError, PRODUCT_IMPORT_MESSAGES, productPhotoMessage, probeImportedProductPhoto, mergeImportedGarmentDetails, sameProductSourceUrl, normalizeProductSourceUrl, normalizePrivateImportRequestUrl, suggestProductFromLink, IMPORT_RETAILER_NAMES, photoDimensionQuality, REMOVED_WARDROBE_PHOTO_KEY, isRemovedWardrobePhoto, type GarmentPattern } from '@swatchwell/shared';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -481,8 +481,10 @@ export default function WardrobeScreen() {
       if (!data) throw new Error('import_failed');
       if (!current()) return;
       const colors = data.colors;
-      const photo = data.image && ['image/jpeg', 'image/png', 'image/webp'].includes(data.image.contentType) && typeof data.image.base64 === 'string' && data.image.base64.length <= 2700000
-        ? 'data:' + data.image.contentType + ';base64,' + data.image.base64 : null;
+      const checkedPhoto=await probeImportedProductPhoto(data.image,uri=>Image.getSize(uri));
+      if(!current())return;
+      const photo=checkedPhoto?.uri??null;
+      const photoStatus=checkedPhoto?"imported":data.image?"quality_rejected":data.photoStatus;
       setForm(previous=>{
         const details=mergeImportedGarmentDetails(before,previous,data,CATEGORIES.includes(data.category as Category)&&data.category!=="All"?data.category as Category:undefined);
         return {...details,imageUri:previous.imageUri&&localPhotoInfo?.uri===previous.imageUri?previous.imageUri:photo??(sameProductSourceUrl(previous.sourceUrl,data.sourceUrl)?previous.imageUri:null)};
@@ -492,7 +494,7 @@ export default function WardrobeScreen() {
         data.matchedSourceUrl ? 'The product was matched to the same article at another shop. Review the photo and details.' : '',
         !colors.length ? 'No colour was detected; select it manually.' : '',
         !data.category ? 'Select the correct category.' : '',
-        !photo ? productPhotoMessage(data.photoStatus) : before.imageUri&&localPhotoInfo?.uri===before.imageUri ? 'Your selected photo was kept.' : data.photoDimensions ? 'Imported photo resolution: '+data.photoDimensions.width+' × '+data.photoDimensions.height+' px.' : '',
+        !photo ? productPhotoMessage(photoStatus) : before.imageUri&&localPhotoInfo?.uri===before.imageUri ? 'Your selected photo was kept.' : checkedPhoto ? 'Imported photo resolution: '+checkedPhoto.dimensions.width+' × '+checkedPhoto.dimensions.height+' px.' : '',
       ].filter(Boolean).join(' '));
     } catch (error) {
       if (current()) {
