@@ -99,13 +99,13 @@ Recognized official storefronts, not a guarantee that every product can be impor
 | Converse | `converse.com` | Product JSON-LD / Open Graph / microdata |
 | Vans | `vans.be`, `vans.com` | Product JSON-LD / Open Graph / microdata |
 | Decathlon | `decathlon.be`, `decathlon.fr`, `decathlon.nl`, `decathlon.com` | Product JSON-LD / Open Graph / microdata |
-| JD Sports | `jdsports.be`, `jdsports.nl`, `jdsports.com` | Product JSON-LD / Open Graph / microdata |
+| JD Sports | `jdsports.be`, `jdsports.nl`, `jdsports.com` | Product JSON-LD / Open Graph / microdata; exact observed Belgian article route, individually confirmed footwear codes |
 | Foot Locker | `footlocker.be`, `footlocker.eu`, `footlocker.nl` | Product JSON-LD / Open Graph / microdata |
 | SNIPES | `snipes.be`, `snipes.com` | Product JSON-LD / Open Graph / microdata |
 | Sarenza | `sarenza.be`, `sarenza.com` | Product JSON-LD / Open Graph / microdata |
 | Clarks | `clarks.com` | Product JSON-LD / Open Graph / microdata |
 | Timberland | `timberland.be`, `timberland.com` | Product JSON-LD / Open Graph / microdata |
-| The North Face | `thenorthface.be`, `thenorthface.com` | Product JSON-LD / Open Graph / microdata |
+| The North Face | `thenorthface.be`, `thenorthface.com` | Product JSON-LD / Open Graph / microdata; selected Belgian colour/style, scoped published asset renditions |
 | Patagonia | `patagonia.com` | Product JSON-LD / Open Graph / microdata |
 | Columbia | `columbiasportswear.be`, `columbiasportswear.fr`, `columbia.com` | Product JSON-LD / Open Graph / microdata |
 | Birkenstock | `birkenstock.com` | Product JSON-LD / Open Graph / microdata |

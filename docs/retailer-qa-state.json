@@ -3412,8 +3412,15 @@
     {
       "id": "jd",
       "name": "JD Sports",
-      "reviewedOn": "2026-12-08",
-      "sample": null,
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.jdsports.be/product/brown-adidas-originals-samba-og/19731663_jdsportsbe/",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "adidas Originals Samba OG",
+        "expectedCategory": "Shoes",
+        "variantEvidence": "Belgian product ID 19731663, manufacturer KK2065; official product page identifies brown Aurora Coffee Samba footwear. Only small media references observed; no new image host permission or successful live import asserted."
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -3561,8 +3568,15 @@
     {
       "id": "thenorthface",
       "name": "The North Face",
-      "reviewedOn": "2026-12-08",
-      "sample": null,
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.thenorthface.com/nl-be/p/heren-211701/1996-retro-nuptse-jas-voor-heren-NF0A3C8D?color=RH1",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "1996 Retro Nuptse-jas voor heren",
+        "expectedCategory": "Outerwear",
+        "variantEvidence": "Official Belgian selected style NF0A3C8D and colour RH1; published media includes exact NF0A3C8DRH1 asset ID and 2000x2500 rendition. Actual image binary unavailable during research; no live importer verification."
+      },
       "historical": [
         {
           "date": "2026-12-06",

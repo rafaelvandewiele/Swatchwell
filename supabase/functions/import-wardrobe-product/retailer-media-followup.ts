@@ -1,3 +1,4 @@
+import { northFaceMediaHost, northFaceMediaAsset, northFacePageAsset } from "./outdoor-retailer.ts";
 import { primarkMediaPath, primarkMediaAsset, primarkPageAsset, primarkPhotoLabel } from "./catalog-retailer.ts";
 import { denimMediaHost, denimMediaAsset, denimPageAsset } from "./denim-retailer.ts";
 // Observed Belgian storefronts: exact product/colour article and published
@@ -13,10 +14,11 @@ export function nextArticle(u:URL):string|null{
   if(!safe(u)||!["nextdirect.com","www.nextdirect.com"].includes(u.hostname))return null;
   return u.pathname.match(/^\/be\/(?:en|nl|fr)\/style\/(?:su|sv)\d{6}\/([a-z]\d{5}|[a-z]{2}\d{4})\/?$/i)?.[1]?.toUpperCase()??null;
 }
-export const followupMediaHost=(u:URL)=>dickiesStorefront(u)||u.hostname==="xcdn.next.co.uk"||denimMediaHost(u)||primarkMediaPath(u);
+export const followupMediaHost=(u:URL)=>dickiesStorefront(u)||u.hostname==="xcdn.next.co.uk"||denimMediaHost(u)||primarkMediaPath(u)||northFaceMediaHost(u);
 export function followupMediaAsset(u:URL):Asset|null{
   if(!safe(u)||!followupMediaHost(u)||[...u.searchParams.keys()].some(k=>u.searchParams.getAll(k).length!==1))return null;
   if(primarkMediaPath(u))return primarkMediaAsset(u);
+  if(northFaceMediaHost(u))return northFaceMediaAsset(u);
   if(denimMediaHost(u))return denimMediaAsset(u);
   if(dickiesStorefront(u)){
     const m=u.pathname.match(/^\/cdn\/shop\/files\/(dk0a[a-z0-9]{7})-(\d{1,2})\.jpg$/i);
@@ -37,6 +39,7 @@ export function followupMediaAsset(u:URL):Asset|null{
 }
 export function followupPageAsset(u:URL,page:URL):Asset|null{
   if(primarkMediaPath(u))return primarkPageAsset(u,page);
+  if(northFaceMediaHost(u))return northFacePageAsset(u,page);
   if(denimMediaHost(u))return denimPageAsset(u,page);
   const expected=dickiesStorefront(u)?dickiesArticle(page):nextArticle(page),asset=followupMediaAsset(u);
   return expected&&asset?.article===expected?asset:null;

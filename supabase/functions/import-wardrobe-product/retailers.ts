@@ -115,7 +115,7 @@ export const retailers: Readonly<Record<string, Retailer>> = {
   sarenza: shop("Sarenza", "sarenza.be sarenza.com", "", false, false),
   clarks: shop("Clarks", "clarks.com", "", true, false),
   timberland: shop("Timberland", "timberland.be timberland.com", "", true, false),
-  thenorthface: shop("The North Face", "thenorthface.be thenorthface.com", "", true, false),
+  thenorthface: shop("The North Face", "thenorthface.be thenorthface.com", "assets.thenorthface.eu", true, false),
   patagonia: shop("Patagonia", "patagonia.com", "", true, false, ["eu.patagonia.com"]),
   columbia: shop("Columbia", "columbiasportswear.be columbiasportswear.fr columbia.com", "", true, false, ["www.columbiasportswear.be"]),
   birkenstock: shop("Birkenstock", "birkenstock.com", "", true, false),

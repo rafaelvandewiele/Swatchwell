@@ -12,7 +12,7 @@ const request=(url:string)=>new Request(projectUrl+"/functions/v1/import-wardrob
 describe("Individual retailer HTTP and image regression tests (synthetic only)",()=>{
   it.each(Object.entries(retailers))("%s returns a validated photo and handles source and image denial",async(id,shop)=>{
     const page=new URL("https://"+shop.pages[0]+(shop.shopify?"/products/fixture-blue-shirt?variant=102":id==="zalando"?"/fixture-blue-shirt-qs122d0j2-k11.html":"/fixture-blue-shirt"));
-    const host=shop.images.find(host=>!["cdn.media.amplience.net","assets.digitalcontent.marksandspencer.app","assets.footlocker.com","media.mayerline.be","media.mango.com","image1.lacoste.com","cdn.aboutstatic.com","xcdn.next.co.uk","imageseu.lee.com","imageseu.wrangler.com"].includes(host))??shop.pages[0];
+    const host=shop.images.find(host=>!["cdn.media.amplience.net","assets.digitalcontent.marksandspencer.app","assets.footlocker.com","media.mayerline.be","media.mango.com","image1.lacoste.com","cdn.aboutstatic.com","xcdn.next.co.uk","imageseu.lee.com","imageseu.wrangler.com","assets.thenorthface.eu"].includes(host))??shop.pages[0];
     const image="https://"+host+"/fixtures/ART123456_blue_packshot_front_01.jpg";
     const endpoint=shopifyProductEndpoint(page,id)?.href??page.href;
     const product=()=>shop.shopify?json({id:123,handle:"fixture-blue-shirt",title:"Blue shirt",vendor:"Example",type:"Shirt",options:[{name:"Color",position:1,values:["Blue"]}],variants:[{id:102,options:["Blue"],featured_image:{src:image}}],featured_image:image,images:[image]}):new Response('<script type="application/ld+json">'+JSON.stringify({"@type":"Product",name:"Blue shirt",brand:"Example",color:"Blue",url:page.href,image})+'</script>',{headers:{"content-type":"text/html"}});
