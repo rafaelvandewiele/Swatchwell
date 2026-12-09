@@ -1,4 +1,4 @@
-import {pullbearInvalidSelection,pullbearColourParameter} from "./pullbear-selection.ts";
+import {pullbearInvalidSelection,pullbearColourParameter,pullbearArticlePath} from "./pullbear-selection.ts";
 import { hackettStyle, hackettSelection, hackettArticlePath, hackettComparisonColour } from "./hackett-selection.ts";
 import { columbiaStyle, columbiaSelection, columbiaSizeNavigation } from "./columbia-selection.ts";
 // An optional source reference for manual or automatic wardrobe entry.
@@ -313,7 +313,7 @@ export function sameProductSourceUrl(a:unknown,b:unknown):boolean {
     const query=new URLSearchParams(url.search);
     for(const key of queryKeys(url))if(redundantProductParameter(url,key)||hackettComparisonColour(url,key))query.delete(key);
     query.sort();
-    return url.hostname.replace(/^www\./,"")+(olympArticlePath(url)??footLockerArticlePath(url)??zaraArticlePath(url)??zalandoArticleSku(url)??lacosteArticlePath(url)??cosArticlePath(url)??levisArticlePath(url)??dieselArticlePath(url)??torfsArticlePath(url)??carharttArticlePath(url)??fredPerryArticlePath(url)??denimArticlePath(url)??hackettArticlePath(url)??url.pathname.replace(/\/$/,""))+"?"+query.toString();
+    return url.hostname.replace(/^www\./,"")+(pullbearArticlePath(url)??olympArticlePath(url)??footLockerArticlePath(url)??zaraArticlePath(url)??zalandoArticleSku(url)??lacosteArticlePath(url)??cosArticlePath(url)??levisArticlePath(url)??dieselArticlePath(url)??torfsArticlePath(url)??carharttArticlePath(url)??fredPerryArticlePath(url)??denimArticlePath(url)??hackettArticlePath(url)??url.pathname.replace(/\/$/,""))+"?"+query.toString();
   };
   return canonical(left)===canonical(right);
 }

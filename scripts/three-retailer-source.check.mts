@@ -97,3 +97,37 @@ test('Pull&Bear colorId URLs preserve the selected colour across actual request,
   assert.equal(suggestProductFromLink(selected)?.sourceUrl,selected);
   assert.equal(clientRequest('https://www.stradivarius.com/be/popeline-blouse-met-plooien-l02230536?colorId=003&pelement=513011626'),'https://www.stradivarius.com/be/popeline-blouse-met-plooien-l02230536?colorId=003&pelement=513011626');
 });
+
+test('Pull&Bear slug aliases require the same storefront, article, explicit colour and element selectors',()=>{
+  const selected='https://www.pullandbear.com/gb/high-neck-jumper-l03558305?pelement=677318356&colorId=070';
+  const renamed='https://pullandbear.com/gb/knitted-high-neck-jumper-l03558305/?colorId=070&pelement=677318356';
+  assert.equal(productLinkRelation([renamed],new URL(selected)),'exact');
+  assert.equal(sameProductSourceUrl(selected,renamed),true);
+  assert.equal(clientRequest(selected),selected);
+  assert.equal(edgeRequest(selected),selected);
+  assert.equal(productSourceUrl(selected),selected);
+  assert.equal(normalizeProductSourceUrl(selected),selected);
+  for(const other of [
+    renamed.replace('colorId=070','colorId=418'),
+    renamed.replace('677318356','677318357'),
+    renamed.replace('colorId=','cS='),
+    renamed.replace('03558305','03558306'),
+    renamed.replace('/gb/','/be/nl/'),
+    renamed.replace('/gb/','/gb/en/'),
+    renamed.replace('pullandbear.com','pullandbear.com.example.org'),
+    renamed+'&colorId=070',
+    renamed+'&cS=070',
+  ]){
+    assert.notEqual(productLinkRelation([other],new URL(selected)),'exact',other);
+    assert.equal(sameProductSourceUrl(selected,other),false,other);
+  }
+  assert.notEqual(productLinkRelation([renamed+'&token=fixture'],new URL(selected)),'exact');
+  assert.equal(edgeRequest(renamed+'&token=fixture'),null);
+  // The article number by itself may be reused across seasons. Do not
+  // alias renamed paths without both documented opaque selectors.
+  for(const selectors of ['', '?colorId=070', '?pelement=677318356']){
+    const a=selected.split('?')[0]+selectors,b=renamed.split('?')[0]+selectors;
+    assert.notEqual(productLinkRelation([b],new URL(a)),'exact',selectors);
+    assert.equal(sameProductSourceUrl(a,b),false,selectors);
+  }
+});

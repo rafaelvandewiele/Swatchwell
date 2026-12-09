@@ -33,3 +33,17 @@ test('colorId-only and colorId/pelement URLs reject same-article wrong-colour ph
     assert.equal(pullbearPhotoConflicts(image('03558305070-C'),new URL(selected.href+'&cS=418')),true);
   }
 });
+
+test('known contradictory article or colour in either published media segment cannot be hidden by an opaque other segment',()=>{
+  for(const [folder,file] of [
+    ['07720332700-M','opaque'],
+    ['07720333716-M','opaque'],
+    ['opaque','07720332700-M'],
+    ['opaque','07720333716-M'],
+    ['%307720332700-M','opaque'],
+    ['opaque','%307720332700-M'],
+  ])assert.equal(pullbearPhotoConflicts(image(folder,file),page),true,folder+'/'+file);
+  assert.equal(pullbearPhotoConflicts(image('07720332716-M','opaque'),page),false);
+  assert.equal(pullbearPhotoConflicts(image('opaque','07720332716-M'),page),false);
+  assert.equal(pullbearPhotoConflicts(image('opaque','opaque'),page),false);
+});

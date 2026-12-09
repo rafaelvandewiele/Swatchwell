@@ -1,4 +1,4 @@
-import {pullbearInvalidSelection,pullbearColourParameter} from "./pullbear-selection.ts";
+import {pullbearInvalidSelection,pullbearColourParameter,pullbearArticlePath} from "./pullbear-selection.ts";
 import { hackettStyle, hackettSelection, hackettArticlePath, hackettComparisonColour } from "./hackett-selection.ts";
 import { columbiaStyle, columbiaSelection, columbiaSizeNavigation } from "./columbia-selection.ts";
 import { denimArticlePath, denimNavigation } from "./denim-retailer.ts";
@@ -150,7 +150,7 @@ export function productLinkRelation(
   let hasLink = false;
   let samePath = false;
   const host = (url: URL) => url.hostname.replace(/^www\./, "");
-  const path = (url: URL) => olympArticlePath(url) ?? footLockerArticlePath(url) ?? zaraArticlePath(url) ?? zalandoArticleSku(url) ?? lacosteArticlePath(url) ?? cosArticlePath(url) ?? levisArticlePath(url) ?? dieselArticlePath(url) ?? torfsArticlePath(url) ?? carharttArticlePath(url) ?? fredPerryArticlePath(url) ?? denimArticlePath(url) ?? hackettArticlePath(url) ?? url.pathname.replace(/\/$/, "");
+  const path = (url: URL) => pullbearArticlePath(url) ?? olympArticlePath(url) ?? footLockerArticlePath(url) ?? zaraArticlePath(url) ?? zalandoArticleSku(url) ?? lacosteArticlePath(url) ?? cosArticlePath(url) ?? levisArticlePath(url) ?? dieselArticlePath(url) ?? torfsArticlePath(url) ?? carharttArticlePath(url) ?? fredPerryArticlePath(url) ?? denimArticlePath(url) ?? hackettArticlePath(url) ?? url.pathname.replace(/\/$/, "");
   const query = relevantQuery(page, ignoreParameter);
   for (const raw of links) {
     if (typeof raw !== "string" || !raw.trim() || raw.trim().startsWith("#")) continue;

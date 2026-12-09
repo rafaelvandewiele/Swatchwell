@@ -1251,3 +1251,43 @@ test("Pull&Bear colorId-only and colorId/pelement metadata cannot borrow a diffe
     assert.equal(isProductPhotoResponse(new URL(exact),page,new URL(exact)),true);
   }
 });
+
+test("Pull&Bear: selected descriptive slug aliases retain exact article and photo identity through real fetcher redirects",async()=>{
+  // The original URL syntax is documented. The renamed slug and responses
+  // are synthetic fixtures, not a confirmed live redirect or product source.
+  const original="https://www.pullandbear.com/gb/high-neck-jumper-l03558305?pelement=677318356&colorId=070";
+  const canonical="https://www.pullandbear.com/gb/knitted-high-neck-jumper-l03558305?colorId=070&pelement=677318356";
+  const target=retailerUrl(original)!;
+  const directory="https://static.pullandbear.net/assets/public/aaaa/bbbb/cccc/dddd/";
+  const correct=directory+"03558305070-A8M/03558305070-A8M.jpg";
+  const wrong=directory+"03558305418-M/opaque.jpg";
+  const data={"@type":"Product",url:original,name:"High neck jumper",color:"Black",image:[wrong,correct]};
+  const calls:string[]=[];
+  const result=await fetchRetailerProduct(target,async(input)=>{
+    const value=String(input);calls.push(value);
+    if(value===original)return new Response(null,{status:302,headers:{location:canonical}});
+    if(value===canonical)return htmlResponse(jsonld(data));
+    assert.equal(value,correct);
+    return new Response(jpegFixture(1200,1800),{headers:{"content-type":"image/jpeg"}});
+  });
+  assert.equal(result.sourceUrl,canonical);
+  assert.equal(result.photoStatus,"imported");
+  assert.deepEqual(result.colors,inferColors("Black"));
+  assert.deepEqual(calls,[original,canonical,correct]);
+  for(const location of [
+    canonical.replace("colorId=070","colorId=418"),
+    canonical.replace("677318356","677318357"),
+    canonical.replace("/gb/","/be/nl/"),
+    canonical.replace("03558305","03558306"),
+    canonical.replace("&pelement=677318356",""),
+    canonical.replace("colorId=","cS="),
+  ]){
+    const denied:string[]=[];
+    await assert.rejects(fetchRetailerProduct(target,async(input)=>{
+      denied.push(String(input));
+      if(denied.length!==1)throw Error("Unexpected request after identity mismatch");
+      return new Response(null,{status:302,headers:{location}});
+    }),/not_a_product/);
+    assert.deepEqual(denied,[original]);
+  }
+});

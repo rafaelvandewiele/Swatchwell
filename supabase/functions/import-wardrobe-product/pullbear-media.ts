@@ -7,9 +7,18 @@ export function pullbearPhotoConflicts(photo:URL,page:URL):boolean{
   const product=pullbearProductRoute(page);
   if(!product||photo.hostname!=="static.pullandbear.net")return false;
   if(pullbearInvalidSelection(page))return true;
-  const match=photo.pathname.match(/^\/assets\/public\/(?:[a-f0-9]+\/){4}(\d{8})(\d{3})-([a-z0-9]{1,16})\/(\d{8})(\d{3})-([a-z0-9]{1,16})\.(?:jpe?g|png|webp)$/i);
-  if(!match)return false; // Opaque paths still need existing exact metadata evidence.
+  const segments=photo.pathname.match(/^\/assets\/public\/(?:[a-f0-9]+\/){4}([^/]+)\/([^/]+)$/i);
+  if(!segments)return false;
+  const code=(segment:string,file:boolean)=>{
+    try{
+      const decoded=decodeURIComponent(segment);
+      return (file?/^(\d{8})(\d{3})-([a-z0-9]{1,16})\.(?:jpe?g|png|webp)$/i:/^(\d{8})(\d{3})-([a-z0-9]{1,16})$/i).exec(decoded);
+    }catch{return null;}
+  };
+  const folder=code(segments[1],false),file=code(segments[2],true);
   const colour=pullbearSelectedColour(page);
-  return match[1]!==product.article||match[1]!==match[4]||match[2]!==match[5]||match[3]!==match[6]||
-    colour!==null&&match[2]!==colour;
+  // One independently identifiable segment is enough for negative evidence.
+  // An opaque segment must never conceal a contradictory article or colour.
+  for(const known of [folder,file])if(known&&(known[1]!==product.article||colour!==null&&known[2]!==colour))return true;
+  return !!folder&&!!file&&(folder[1]!==file[1]||folder[2]!==file[2]||folder[3]!==file[3]);
 }

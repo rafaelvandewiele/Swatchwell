@@ -36,3 +36,17 @@ export function pullbearSelectedColour(page:URL):string|null{
   if(!pullbearProductRoute(page)||pullbearInvalidSelection(page))return null;
   return page.searchParams.get("cS")??page.searchParams.get("colorId");
 }
+
+// Compare a renamed descriptive slug only when the country/language, article,
+// selected colour and element are all proven by the pasted URL. The article
+// alone is not a season-specific identity. This is a comparison key, never a URL.
+export function pullbearArticlePath(page:URL):string|null{
+  const route=pullbearProductRoute(page);
+  if(!route||page.hash||pullbearSelectedColour(page)===null||!page.searchParams.has("pelement"))return null;
+  for(const key of page.searchParams.keys()){
+    if(!isColourKey(key)&&key!=="pelement"&&!/^(?:utm_[a-z0-9_]+|gclid|fbclid|msclkid|ttclid|dclid|igshid|srsltid|gbraid|gad_source|gad_campaignid)$/i.test(key))return null;
+  }
+  const storefront=page.pathname.match(/^\/[a-z]{2}(?:\/[a-z]{2})?\//)?.[0];
+  // The prefix cannot collide with an ordinary absolute URL pathname.
+  return storefront?"pullbear:"+storefront+route.article:null;
+}
