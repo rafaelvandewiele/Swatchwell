@@ -163,6 +163,47 @@ export function productLinkRelation(
   return samePath ? "path" : hasLink ? "unrelated" : "unknown";
 }
 
+// Structured product URLs and offer URLs are a single declaration of
+// identity. A matching link must not override a conflicting explicit link.
+// A missing/fragment-only reference is neutral, not independent proof.
+export function consistentProductLinkRelation(
+  links: readonly unknown[], page: URL, ignoreParameter: (key: string) => boolean = () => false,
+): ProductLinkRelation {
+  const relations=links.map(link=>productLinkRelation([link],page,ignoreParameter));
+  if(relations.includes("unrelated")||relations.includes("exact")&&relations.includes("path"))return "unrelated";
+  if(relations.includes("exact"))return "exact";
+  if(!relations.includes("path"))return "unknown";
+  const selections=new Set<string>();
+  for(const [index,raw] of links.entries()){
+    if(relations[index]!=="path"||typeof raw!=="string")continue;
+    try{
+      const link=new URL(raw,page),selection=relevantQuery(link,ignoreParameter);
+      // Keep the existing path-only, unresolved-variant contract. Different
+      // declarations or a fragment cannot be one coherent selection.
+      if(link.hash)return "unrelated";
+      selections.add(selection);
+    }catch{return "unrelated";}
+  }
+  return selections.size===1?"path":"unrelated";
+}
+
+// A group may describe the bare parent page of an exactly matched child.
+// Do not inherit its name, brand or category from a different selected variant.
+export function compatibleParentRelation(
+  links: readonly unknown[], page: URL, ignoreParameter: (key: string) => boolean = () => false,
+): ProductLinkRelation {
+  const relation=consistentProductLinkRelation(links,page,ignoreParameter);
+  if(relation!=="path")return relation;
+  for(const raw of links){
+    if(typeof raw!=="string"||!raw.trim()||raw.trim().startsWith("#"))continue;
+    try{
+      const link=new URL(raw,page);
+      if(link.hash||relevantQuery(link,ignoreParameter))return "unrelated";
+    }catch{return "unrelated";}
+  }
+  return relation;
+}
+
 // Only exact URL or explicit colour-specific article SKU is identity proof.
 // A merchant SKU in another format is not Zalando article identity. A
 // conflicting Zalando-shaped SKU or explicit different product URL is fatal.
@@ -173,9 +214,9 @@ export function zalandoStructuredRelation(links:readonly unknown[],sku:unknown,p
   if(actual&&actual!==expected)return "unrelated";
   // Every explicit link must agree. One matching offer cannot override a
   // conflicting product URL or a different colour/selector in another offer.
-  const relations=links.map(link=>productLinkRelation([link],page));
-  if(relations.some(relation=>relation==="path"||relation==="unrelated"))return "unrelated";
-  if(relations.includes("exact"))return "exact";
+  const relation=consistentProductLinkRelation(links,page);
+  if(relation==="path"||relation==="unrelated")return "unrelated";
+  if(relation==="exact")return "exact";
   return actual===expected&&!relevantQuery(page,()=>false)?"exact":"unrelated";
 }
 
@@ -192,9 +233,18 @@ export interface ProductSelection<T> {
 export function selectStructuredProduct<T>(
   direct: readonly T[], groups: readonly T[], variantsOf: (group: T) => readonly T[],
   relation: (item: T) => ProductLinkRelation,
+  parentRelation: (group: T) => ProductLinkRelation = relation,
 ): ProductSelection<T> {
-  const parents = new Map<T, T>();
-  for (const group of groups) for (const variant of variantsOf(group)) parents.set(variant, group);
+  const parents = new Map<T, Set<T>>();
+  for (const group of groups) for (const variant of variantsOf(group)) {
+    const candidates=parents.get(variant)??new Set<T>();
+    candidates.add(group);
+    parents.set(variant,candidates);
+  }
+  const parentOf=(variant:T):T|undefined=>{
+    const compatible=[...(parents.get(variant)??[])].filter(group=>parentRelation(group)!=="unrelated");
+    return compatible.length===1?compatible[0]:undefined;
+  };
   const variants = [...parents.keys()];
   const exact = (items: readonly T[]) => items.filter(item => relation(item) === "exact");
   const eligible = (items: readonly T[]) => items.filter(item => relation(item) !== "unrelated");
@@ -208,11 +258,11 @@ export function selectStructuredProduct<T>(
   const matchingVariants = exact(variants);
   if (matchingVariants.length === 1) {
     const product = matchingVariants[0];
-    return { product, group: parents.get(product), matchedVariant: true, ambiguous: false, relation: "exact" };
+    return { product, group: parentOf(product), matchedVariant: true, ambiguous: false, relation: "exact" };
   }
   if (matchingVariants.length > 1) {
-    const group = parents.get(matchingVariants[0])!;
-    return matchingVariants.every(item => parents.get(item) === group) ? fromGroup(group, true) : none(true);
+    const group = parentOf(matchingVariants[0]);
+    return group!==undefined&&matchingVariants.every(item=>parentOf(item)===group)?fromGroup(group,true):none(true);
   }
   const matchingDirect = exact(direct);
   if (matchingDirect.length === 1) return fromDirect(matchingDirect[0]);

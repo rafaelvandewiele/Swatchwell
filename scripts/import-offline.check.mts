@@ -971,3 +971,28 @@ test("SNIPES: exact audited footwear product can supply metadata but unverified 
   assert.equal(retailerUrl(small,"snipes",true),null);
   assert.equal(parseProduct(html,new URL(page.href.replace("103439","93975"))),null);
 });
+
+test("All explicit structured Product and Offer declarations must agree before borrowing the photo",()=>{
+  const page=new URL("https://www.brooklyn.be/products/shirt?color=blue"),right=page.href,wrong=right.replace("blue","red");
+  const good=garment({url:right,offers:[{url:right},{url:right+"&utm_source=test"}],color:"Blue",image:"/blue.jpg"});
+  assert.deepEqual(parseProduct(jsonld(good),page)?.imageUrls,["https://www.brooklyn.be/blue.jpg"]);
+  for(const links of [[right,wrong],[wrong,right],[right,"/other-shirt"],[right,right+"#red"]]){
+    const product=garment({url:links[0],offers:{url:links[1]},color:"Red",image:"/red.jpg"});
+    assert.equal(parseProduct(jsonld(product),page),null);
+  }
+  const unresolved=parseProduct(jsonld(garment({url:wrong,color:"Red",image:"/red.jpg"})),page);
+  assert.deepEqual(unresolved?.colors,[]);assert.deepEqual(unresolved?.imageUrls,[]);
+});
+test("Exact child does not inherit foreign ProductGroup metadata",()=>{
+  const page=new URL("https://www.brooklyn.be/products/shirt?color=blue");
+  const child=garment({url:page.href,brand:undefined,color:"Blue",image:"/blue.jpg"});
+  const group=(url:string)=>({"@type":"ProductGroup",url,name:"Other brand shirt",brand:{name:"Parent brand"},hasVariant:[child]});
+  assert.equal(parseProduct(jsonld(group("/products/shirt")),page)?.brand,"Parent brand");
+  for(const url of ["/other-shirt","/products/shirt?color=red"]){
+    const result=parseProduct(jsonld(group(url)),page);
+    assert.equal(result?.name,"Blue striped Oxford shirt");
+    assert.equal(result?.brand,"");
+    assert.deepEqual(result?.colors,inferColors("Blue"));
+    assert.deepEqual(result?.imageUrls,["https://www.brooklyn.be/blue.jpg"]);
+  }
+});

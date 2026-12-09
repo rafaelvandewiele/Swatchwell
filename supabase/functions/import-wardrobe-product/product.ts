@@ -8,7 +8,7 @@ import { dickiesStorefront, dickiesArticle, nextArticle, followupMediaHost, foll
 import { replayProductPath } from "./replay-route.ts";
 // Pure product parsing and URL policy. Never execute scripts from retailer pages.
 import { retailers as shops } from "./retailers.ts";
-import { isProductVariantParameter, productLinkRelation, selectStructuredProduct, jbcProductCode, jbcSelectedArticle, hasMeaningfulProductVariant, olympArticlePath, eternaArticle, seidenstickerProductPath, pumaProductPath, patagoniaProductPath, footLockerArticlePath, bossProductPath, zaraVariantParameter, zalandoArticleSku, zalandoStructuredRelation } from "./product-evidence.ts";
+import { isProductVariantParameter, productLinkRelation, consistentProductLinkRelation, compatibleParentRelation, selectStructuredProduct, jbcProductCode, jbcSelectedArticle, hasMeaningfulProductVariant, olympArticlePath, eternaArticle, seidenstickerProductPath, pumaProductPath, patagoniaProductPath, footLockerArticlePath, bossProductPath, zaraVariantParameter, zalandoArticleSku, zalandoStructuredRelation } from "./product-evidence.ts";
 import { classifyPhoto } from "./image-view.ts";
 import { mayerlineProductCode, mayerlineImageAsset, mayerlinePhotoSource } from "./mayerline-photo.ts";
 import { MIN_PHOTO_SHORT_SIDE, MIN_PHOTO_LONG_SIDE } from "./image-quality.ts";
@@ -1561,16 +1561,18 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const groups = candidates.filter(candidate => hasType(candidate, "ProductGroup"));
   const variantsOf = (candidate: RecordValue) => list(candidate.hasVariant).map(record)
     .filter((entry): entry is RecordValue => !!entry && hasType(entry, "Product"));
+  const identityLinksFor=(candidate:RecordValue)=>[...list(candidate.url),...list(candidate.offers).flatMap(offer => list(record(offer)?.url))];
   const relation = (candidate: RecordValue) => {
-    const links=[...list(candidate.url),...list(candidate.offers).flatMap(offer => list(record(offer)?.url))];
+    const links=identityLinksFor(candidate);
     if(zalando)return zalandoStructuredRelation(links,candidate.sku,page);
-    if(exactArticle){
-      const relations=links.map(link=>productLinkRelation([link],page));
-      return relations.includes("exact")&&!relations.some(r=>r==="path"||r==="unrelated")?"exact":"unrelated";
-    }
-    return productLinkRelation(links,page,ignoreParameter);
+    const match=consistentProductLinkRelation(links,page,ignoreParameter);
+    return exactArticle&&match!=="exact"?"unrelated":match;
   };
-  const selection = selectStructuredProduct(direct, groups, variantsOf, relation);
+  const parentRelation=(candidate:RecordValue)=>{
+    if(zalando&&typeof candidate.sku==="string"&&/^[a-z0-9]{9}-[a-z0-9]{3}$/i.test(candidate.sku.trim())&&candidate.sku.trim().toUpperCase()!==zalandoArticleSku(page))return "unrelated" as const;
+    return compatibleParentRelation(identityLinksFor(candidate),page,ignoreParameter);
+  };
+  const selection = selectStructuredProduct(direct, groups, variantsOf, relation,parentRelation);
   const product = selection.product;
   const group = selection.group;
   const skuFallback = skuProductFallback(html, page);
