@@ -1,3 +1,5 @@
+import { readBounded, readBoundedPrefix } from "./response-body.ts";
+export { readBounded, readBoundedPrefix } from "./response-body.ts";
 import { parseProduct, parseShopifyProduct, retailerUrl, shopifyProductEndpoint, isProductPhotoResponse, scotchPhotoGalleryEndpoint, needsScotchPhotoGallery, isScotchStudioPhoto } from "./product.ts";
 import { productSourceUrl, productLinkRelation } from "./product-evidence.ts";
 import { reviewedRetailerAccess, RetailerRightsError, responseReservesRights, pageReservesRights, type RetailerAccess } from "./rights-policy.ts";
@@ -5,56 +7,6 @@ import { inspectRasterImage, isFullSizeProductPhoto } from "./image-quality.ts";
 
 type PhotoStatus = "imported" | "not_requested" | "restricted" | "not_found" | "quality_rejected" | "unavailable" | "timed_out";
 import { asicsArticle, knownIndependentListing, independentSearchUrl, uniqueIndependentListing, matchesAsicsArticle } from "./asics-independent.ts";
-
-export async function readBounded(response: Response, maxBytes: number): Promise<Uint8Array> {
-  if (!response.body) throw new Error("Missing body");
-  if (Number(response.headers.get("content-length")) > maxBytes) {
-    await response.body.cancel();
-    throw new Error("Response too large");
-  }
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > maxBytes) throw new Error("Response too large");
-      chunks.push(value);
-    }
-  } finally { await reader.cancel().catch(() => undefined); }
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-  return bytes;
-}
-
-// HTML can exceed the existing response budget even if the complete product
-// metadata is in its head. Read at most the same number of bytes, cancel the
-// rest, and require explicit product identity when parsing a truncated page.
-export async function readBoundedPrefix(response: Response, maxBytes: number): Promise<{ bytes: Uint8Array; truncated: boolean }> {
-  if (!response.body) throw new Error("Missing body");
-  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new Error("Invalid byte limit");
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  let truncated = false;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      const take = Math.min(value.byteLength, maxBytes - size);
-      if (take) chunks.push(take === value.byteLength ? value : value.slice(0,take));
-      size += take;
-      if (size >= maxBytes) { truncated = true; break; }
-    }
-  } finally { await reader.cancel().catch(() => undefined); }
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) { bytes.set(chunk,offset); offset += chunk.byteLength; }
-  return { bytes, truncated };
-}
 
 class PhotoIdentityError extends Error {
   constructor(){super("Product photo redirect changes identity");}
