@@ -1,3 +1,5 @@
+import { hackettStyle, hackettSelection } from "./hackett-selection.ts";
+export { hackettStyle, hackettSelection } from "./hackett-selection.ts";
 // Observed EU storefronts and published media. Keep the selected colour,
 // exact file version and view; never fabricate a larger image URL.
 const safe=(u:URL)=>u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&!u.hash;
@@ -5,20 +7,6 @@ const root=(u:URL)=>u.hostname.replace(/^www\./,"");
 const tracking=/^(?:utm_[a-z0-9_]+|gclid|fbclid|msclkid|ttclid|dclid|igshid|srsltid|gbraid|gad_source|gad_campaignid)$/i;
 const dimensions=(v:string|null)=>v!==null&&/^[1-9]\d{0,3}$/.test(v)&&Number(v)<=5760;
 const exactKeys=(u:URL,keys:readonly string[])=>[...u.searchParams.keys()].length===keys.length&&keys.every(k=>u.searchParams.getAll(k).length===1);
-export function hackettStyle(page:URL):{style:string;embedded:string|null}|null{
-  if(!safe(page)||root(page)!=="hackett.com")return null;
-  const m=page.pathname.match(/^\/eu\/en_(?:be|lu|ie|at)\/pd\/[a-z0-9][a-z0-9-]{2,180}-(HM\d{6,7})(\d{3})?\.html$/);
-  return m?{style:m[1],embedded:m[2]??null}:null;
-}
-export function hackettSelection(page:URL):{style:string;colour:string|null}|null{
-  const route=hackettStyle(page);
-  if(!route)return null;
-  const keys=[...page.searchParams.keys()].filter(k=>!tracking.test(k));
-  if(keys.some(k=>k!=="color"||page.searchParams.getAll(k).length!==1))return null;
-  const colour=page.searchParams.get("color");
-  if(colour!==null&&(!/^\d{3}$/.test(colour)||route.embedded!==null&&route.embedded!==colour))return null;
-  return {style:route.style,colour:route.embedded??colour};
-}
 export function brooksArticle(page:URL):string|null{
   if(!safe(page)||root(page)!=="brooksbrothers.eu")return null;
   // The numeric US style and nine-digit selected colour are both published.

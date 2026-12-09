@@ -1,3 +1,4 @@
+import { hackettStyle, hackettSelection, hackettArticlePath, hackettComparisonColour } from "./hackett-selection.ts";
 import { columbiaStyle, columbiaSelection, columbiaSizeNavigation } from "./columbia-selection.ts";
 import { denimArticlePath, denimNavigation } from "./denim-retailer.ts";
 // Pure helpers: no network requests and no retailer-script execution.
@@ -132,7 +133,7 @@ export function hasMeaningfulProductVariant(url:URL):boolean{
 function relevantQuery(url: URL, ignoreParameter: (key: string) => boolean): string {
   const params = new URLSearchParams(url.search);
   for (const key of [...params.keys()]) {
-    if (/^(?:utm_[a-z0-9_]+|gclid|fbclid|msclkid|ttclid|dclid|igshid|srsltid|gbraid|gad_source|gad_campaignid)$/i.test(key) || ignoreParameter(key) || navigationParameter(url,key) || redundantProductParameter(url,key)) params.delete(key);
+    if (/^(?:utm_[a-z0-9_]+|gclid|fbclid|msclkid|ttclid|dclid|igshid|srsltid|gbraid|gad_source|gad_campaignid)$/i.test(key) || ignoreParameter(key) || navigationParameter(url,key) || redundantProductParameter(url,key) || hackettComparisonColour(url,key)) params.delete(key);
   }
   params.sort();
   return params.toString();
@@ -144,10 +145,11 @@ function relevantQuery(url: URL, ignoreParameter: (key: string) => boolean): str
 export function productLinkRelation(
   links: readonly unknown[], page: URL, ignoreParameter: (key: string) => boolean = () => false,
 ): ProductLinkRelation {
+  if(hackettStyle(page)&&!hackettSelection(page))return "unrelated";
   let hasLink = false;
   let samePath = false;
   const host = (url: URL) => url.hostname.replace(/^www\./, "");
-  const path = (url: URL) => olympArticlePath(url) ?? footLockerArticlePath(url) ?? zaraArticlePath(url) ?? zalandoArticleSku(url) ?? lacosteArticlePath(url) ?? cosArticlePath(url) ?? levisArticlePath(url) ?? dieselArticlePath(url) ?? torfsArticlePath(url) ?? carharttArticlePath(url) ?? fredPerryArticlePath(url) ?? denimArticlePath(url) ?? url.pathname.replace(/\/$/, "");
+  const path = (url: URL) => olympArticlePath(url) ?? footLockerArticlePath(url) ?? zaraArticlePath(url) ?? zalandoArticleSku(url) ?? lacosteArticlePath(url) ?? cosArticlePath(url) ?? levisArticlePath(url) ?? dieselArticlePath(url) ?? torfsArticlePath(url) ?? carharttArticlePath(url) ?? fredPerryArticlePath(url) ?? denimArticlePath(url) ?? hackettArticlePath(url) ?? url.pathname.replace(/\/$/, "");
   const query = relevantQuery(page, ignoreParameter);
   for (const raw of links) {
     if (typeof raw !== "string" || !raw.trim() || raw.trim().startsWith("#")) continue;
@@ -155,7 +157,7 @@ export function productLinkRelation(
     try {
       const link = new URL(raw, page);
       if (link.protocol !== "https:" || link.username || link.password || link.port ||
-          host(link) !== host(page) || path(link) !== path(page)) continue;
+          hackettStyle(link)&&!hackettSelection(link) || host(link) !== host(page) || path(link) !== path(page)) continue;
       samePath = true;
       if ((!link.hash || link.hash === page.hash) && relevantQuery(link, ignoreParameter) === query) return "exact";
     } catch { /* Invalid links are not evidence of product identity. */ }
@@ -286,6 +288,8 @@ export function productSourceUrl(value: string): string | null {
     const source = new URL(value.trim());
     if (source.protocol !== "https:" || source.username || source.password || source.port) return null;
     if(newBalanceProductRoute(source)&&!newBalanceSelection(source)||columbiaStyle(source)&&!columbiaSelection(source))return null;
+    const hackettSource=new URL(source.href);hackettSource.hash="";
+    if(hackettStyle(hackettSource)&&!hackettSelection(hackettSource))return null;
     for (const key of [...source.searchParams.keys()]) if (!isProductVariantParameter(key)&&!pumaSwatchParameter(source,key)&&!zaraVariantParameter(source,key)&&!newBalanceStyleParameter(source,key)) source.searchParams.delete(key);
     source.hash = "";
     return source.href;
@@ -303,7 +307,7 @@ export function normalizePrivateImportRequestUrl(value: unknown): string | null 
     const url=new URL(value.trim());
     if(url.protocol!=="https:"||url.username||url.password||url.port||
        url.hash&&url.hash!=="#"||/%(?:2f|5c|00|2e)/i.test(url.pathname))return null;
-    if(lacosteProductRoute(url)&&!lacosteSelection(url)||newBalanceProductRoute(url)&&!newBalanceSelection(url)||columbiaStyle(url)&&!columbiaSelection(url))return null;
+    if(lacosteProductRoute(url)&&!lacosteSelection(url)||newBalanceProductRoute(url)&&!newBalanceSelection(url)||columbiaStyle(url)&&!columbiaSelection(url)||hackettStyle(url)&&!hackettSelection(url))return null;
     const keys=[...url.searchParams.keys()];
     const selectors=new Set<string>();
     for(const key of keys){
