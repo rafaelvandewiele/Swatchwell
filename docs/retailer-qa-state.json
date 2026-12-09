@@ -299,7 +299,7 @@
     {
       "id": "zalando",
       "name": "Zalando",
-      "reviewedOn": "2026-12-08",
+      "reviewedOn": "2026-12-09",
       "sample": {
         "url": "https://www.zalando.be/qs-regular-fit-stehkragen-aus-oxford-overhemd-tiefblau-qs122d0j2-k11.html",
         "evidence": "documented_public_product",
@@ -1848,7 +1848,7 @@
       ],
       "verification": {
         "status": "unverified",
-        "reason": "official_catalogue_no_individual_product_link",
+        "reason": "third_party_product_link_syntax_documented_official_page_unavailable",
         "verifiedAt": null,
         "productResponse": null,
         "photo": null,

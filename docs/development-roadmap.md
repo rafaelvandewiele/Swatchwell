@@ -2,6 +2,12 @@
 
 Last updated: 2026-12-09. This is a working tracker reconstructed from the open GitHub issues and the current implementation; it is not a replacement for any separate original development plan. Review the issue acceptance criteria before implementation. The current [development and CI budget](development-budget.md) applies to every batch.
 
+## 2026-12-09 — Zalando, River Woods and Pull&Bear release blockers
+
+- Pull&Bear: preserve documented opaque cS/pelement product selectors in shared and Edge code; use exact product evidence and reject known contradictory article/colour media. Third-party product-link syntax does not establish a current official representative sample. Six new isolated groups passed (14/14 with previous transport/navigation groups); integrated parser/fetcher, builds and live tests remain pending.
+- Zalando's archived public Shop API is no longer a product-catalogue source. River Woods' Magento platform is documented but no reachable individual official product page or approved feed has been established. Keep all three unverified; require approved accessible source, exact selected variant, decoded correct photo and signed-in save/reload. See the [retailer QA ledger](retailer-qa-ledger.md) and [rights review](retailer-rights-review.md).
+- No new runner usage, provider account, cost, data or production deployment. Maintain draft #117 until exact-head integration, build, and authorised end-to-end release gates pass.
+
 ## 2026-12-09 — known catalogue navigation and refusal cleanup
 
 - Draft #117 now rejects known Pull&Bear catalogue and null-placeholder links and the Pull&Bear/River Woods homepages consistently on web, mobile and Edge; no individual reference established for either retailer. Non-blocking response cleanup preserves HTTP refusal and restriction outcomes and the existing request budgets.

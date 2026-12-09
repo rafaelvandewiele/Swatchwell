@@ -1,3 +1,4 @@
+import {pullbearInvalidSelection,pullbearColourParameter} from "../supabase/functions/import-wardrobe-product/pullbear-selection.ts";
 import { columbiaStyle, columbiaSelection, columbiaSizeNavigation } from "../supabase/functions/import-wardrobe-product/columbia-selection.ts";
 import { verifiedProductIdentity } from "./retailer-qa-identity.mts";
 import { productLinkRelation } from "../supabase/functions/import-wardrobe-product/product-evidence.ts";
@@ -14,7 +15,7 @@ const date=(v:unknown)=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Numb
 function validSource(value:string,hosts:readonly string[]){
   const url=new URL(value);
   return url.protocol==="https:"&&hosts.includes(url.hostname)&&!url.username&&!url.password&&!url.port&&!url.hash&&url.pathname!=="/"&&
-    !/%(?:2f|5c|00|2e)/i.test(url.pathname)&&(!newBalanceProductRoute(url)||!!newBalanceSelection(url)?.style)&&(!columbiaStyle(url)||!!columbiaSelection(url)?.colour)&&[...url.searchParams.keys()].every(key=>/^(?:color|colour|colorid|variant|colordisplaycode|sku|pelement|v1|swatch|cgid|number|dwvar_[a-z0-9]+_color)$/i.test(key)||newBalanceStyleParameter(url,key)||columbiaSizeNavigation(url,key));
+    !/%(?:2f|5c|00|2e)/i.test(url.pathname)&&!pullbearInvalidSelection(url)&&(!newBalanceProductRoute(url)||!!newBalanceSelection(url)?.style)&&(!columbiaStyle(url)||!!columbiaSelection(url)?.colour)&&[...url.searchParams.keys()].every(key=>/^(?:color|colour|colorid|variant|colordisplaycode|sku|pelement|v1|swatch|cgid|number|dwvar_[a-z0-9]+_color)$/i.test(key)||newBalanceStyleParameter(url,key)||columbiaSizeNavigation(url,key)||pullbearColourParameter(url,key));
 }
 test("every supported retailer has exactly one dated QA record and no unproven live pass",()=>{
   assert.equal(ledger.schemaVersion,1);
@@ -68,4 +69,14 @@ test("live-pass identity cannot substitute another colour, product, locale, titl
   assert.equal(verifiedProductIdentity(expected,{...observed,sourceUrl:url.replace("oxford-shirt-dark-blue","new-slug"),name:" OXFORD  shirt "},productLinkRelation),true);
   for(const patch of [{sourceUrl:url.replace("-k11","-a11")},{sourceUrl:url.replace("www.zalando.be","fr.zalando.be")},{name:"Red shirt"},{variant:"QS122D0J2-A11"},{category:"Polo shirts"},{reviewReference:"  "}])assert.equal(verifiedProductIdentity(expected,{...observed,...patch},productLinkRelation),false);
   for(const patch of [{expectedImportName:undefined},{expectedVariant:undefined},{expectedVariant:" "}])assert.equal(verifiedProductIdentity({...expected,...patch},observed,productLinkRelation),false);
+});
+
+
+test("QA evidence retains a documented Pull&Bear selected-colour URL without treating it as a live pass",()=>{
+  const sample="https://www.pullandbear.com/es/en/faux-fur-hooded-jacket-l07720332?cS=716&pelement=775847000";
+  assert.equal(validSource(sample,retailers.pullbear.pages),true);
+  assert.equal(validSource(sample+"&cS=700",retailers.pullbear.pages),false);
+  assert.equal(validSource(sample+"&cs=716",retailers.pullbear.pages),false);
+  assert.equal(validSource(sample+"&token=private",retailers.pullbear.pages),false);
+  assert.equal(validSource("https://www.pullandbear.com/be/nl/heren-n6228?cS=716",retailers.pullbear.pages),false);
 });
