@@ -1,3 +1,5 @@
+import { columbiaStyle, columbiaSelection } from "./columbia-selection.ts";
+import { kiabiProduct, clarksArticle, remainingMediaPath, remainingMediaAsset } from "./remaining-retailer-media.ts";
 import { northFaceStyle, northFaceArticle, northFaceMediaHost, northFaceMediaAsset, jdSportsArticle, jdSportsFootwearArticle } from "./outdoor-retailer.ts";
 import { catalogProductRoute, primarkArticle, primarkMediaAsset } from "./catalog-retailer.ts";
 import { denimArticlePath, denimMediaHost } from "./denim-retailer.ts";
@@ -99,6 +101,7 @@ function scopedRetailerImage(url:URL,retailer:string):boolean{
   if(url.hostname==="media.mayerline.be")return retailer==="mayerline"&&!!mayerlineImageAsset(url);
   if(url.hostname==="assets.footlocker.com")return retailer==="footlocker"&&footLockerAsset(url);
   if(url.hostname==="checkout.selected.com")return retailer==="selected"&&!!selectedCdnAsset(url);
+  if(remainingMediaPath(url))return retailer===(url.hostname==="media.columbia.com"?"columbia":url.hostname==="static.kiabi.be"?"kiabi":"clarks")&&!!remainingMediaAsset(url);
   if(url.hostname==="cdn.media.amplience.net")return retailer==="primark"?!!primarkMediaAsset(url):retailer==="carharttwip"&&!!carharttPhotoAsset(url);
   if(url.hostname==="assets.digitalcontent.marksandspencer.app")
     return retailer==="marksandspencer"&&!url.search&&/^\/images\/w_\d{2,5}(?:%2c|,)q_auto(?:%2c|,)f_auto\/SD_\d{2}_T\d{2}_\d{4}_[a-z0-9_]+\/[a-z0-9-]+$/i.test(url.pathname);
@@ -335,7 +338,7 @@ function gantStudioPath(url:URL):boolean{
 function productDetailPath(page: URL): boolean {
   const shop = retailerUrl(page.href)?.retailer;
   const path = page.pathname;
-  if (catalogProductRoute(page)||northFaceStyle(page)||jdSportsArticle(page)) return true;
+  if (catalogProductRoute(page)||northFaceStyle(page)||jdSportsArticle(page)||kiabiProduct(page)||clarksArticle(page)||columbiaStyle(page)) return true;
   if (shop === "mango" && mangoProductArticle(page)) return true;
   if (shop === "arket" && arketProductPath(page)) return true;
   if (shop === "decathlon" && decathlonProductPath(page)) return true;
@@ -423,7 +426,7 @@ function candidateIdentity(value: string, page: URL): string | null {
     if (!retailer || !value || value.length > 2048) return null;
     const allowed = retailerUrl(new URL(value, page).href, retailer, true);
     if(!allowed)return null;
-    if(followupMediaHost(allowed.url)||dickiesArticle(page)||nextArticle(page)||denimArticlePath(page)||primarkArticle(page)||northFaceStyle(page))return followupPageAsset(allowed.url,page)?.key??null;
+    if(followupMediaHost(allowed.url)||dickiesArticle(page)||nextArticle(page)||denimArticlePath(page)||primarkArticle(page)||northFaceStyle(page)||kiabiProduct(page)||clarksArticle(page)||columbiaStyle(page))return followupPageAsset(allowed.url,page)?.key??null;
     if(allowed.url.hostname==="cdn.aboutstatic.com"&&!aboutYouProductId(page))return null;
     if(birkenstockMediaPath(allowed.url)&&birkenstockProductPath(page))return birkenstockPagePhotoAsset(allowed.url,page)?.key??null;
     if(fredPerryMediaPath(allowed.url)&&fredPerryArticlePath(page))return fredPerryPagePhotoAsset(allowed.url,page)?.key??null;
@@ -977,7 +980,7 @@ export function needsScotchPhotoGallery(imageUrls:readonly string[],page:URL):bo
 export function isProductPhotoResponse(url:URL,page:URL,requested:URL):boolean{
   if(explicitThumbnail(url))return false;
   const retailer=retailerUrl(page.href)?.retailer;
-  if(followupMediaHost(url)||followupMediaHost(requested)||dickiesArticle(page)||nextArticle(page)||denimArticlePath(page)||primarkArticle(page)||northFaceStyle(page)){
+  if(followupMediaHost(url)||followupMediaHost(requested)||dickiesArticle(page)||nextArticle(page)||denimArticlePath(page)||primarkArticle(page)||northFaceStyle(page)||kiabiProduct(page)||clarksArticle(page)||columbiaStyle(page)){
     const actual=followupPageAsset(url,page),expected=followupPageAsset(requested,page);
     return !!actual&&!!expected&&actual.key===expected.key&&followupFullSize(actual);
   }
@@ -1095,7 +1098,7 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
       const allowed = retailerUrl(url.href, retailer, true);
       if (!allowed) continue;
       const followupAsset=followupPageAsset(allowed.url,page);
-      if((followupMediaHost(allowed.url)||dickiesArticle(page)||nextArticle(page)||denimArticlePath(page)||primarkArticle(page)||northFaceStyle(page))&&(!followupAsset||!followupFullSize(followupAsset)))continue;
+      if((followupMediaHost(allowed.url)||dickiesArticle(page)||nextArticle(page)||denimArticlePath(page)||primarkArticle(page)||northFaceStyle(page)||kiabiProduct(page)||clarksArticle(page)||columbiaStyle(page))&&(!followupAsset||!followupFullSize(followupAsset)))continue;
       if(allowed.url.hostname==="cdn.aboutstatic.com"&&!aboutYouProductId(page))continue;
       const birkAsset=birkenstockPagePhotoAsset(allowed.url,page);
       if(birkenstockProductPath(page)&&birkenstockMediaPath(allowed.url)&&!birkAsset)continue;
@@ -1539,9 +1542,13 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const denim=(shopId==="lee"||shopId==="wrangler")&&!!denimArticlePath(page);
   const northface=shopId==="thenorthface"&&!!northFaceStyle(page);
   const jd=shopId==="jd"&&!!jdSportsArticle(page);
-  const followup=shopId==="dickies"&&!!dickiesArticle(page)||shopId==="next"&&!!nextArticle(page)||denim||shopId==="primark"&&!!primarkArticle(page)||northface;
+  const columbia=shopId==="columbia"&&!!columbiaStyle(page);
+  const clarks=shopId==="clarks"&&!!clarksArticle(page);
+  const kiabi=shopId==="kiabi"&&!!kiabiProduct(page);
+  if(columbia&&!columbiaSelection(page))return null;
+  const followup=shopId==="dickies"&&!!dickiesArticle(page)||shopId==="next"&&!!nextArticle(page)||denim||shopId==="primark"&&!!primarkArticle(page)||northface||columbia||clarks;
   if(shopId==="dickies"&&dickiesStorefront(page)&&!followup)return null;
-  const exactArticle=zalando||lacoste||adidas||marketplace||cos||levis||diesel||nb||torfs||carhartt||birkenstock||fred||replay||followup||jd||catalogProductRoute(page);
+  const exactArticle=zalando||lacoste||adidas||marketplace||cos||levis||diesel||nb||torfs||carhartt||birkenstock||fred||replay||followup||jd||kiabi||catalogProductRoute(page);
   if(nb&&!newBalanceSelection(page)?.style)return null;
   if(zalando&&!zalandoArticleSku(page)||lacoste&&!lacosteSelection(page))return null;
   if(shopId==="converse"&&converseListingPath(page))return null;
@@ -1714,7 +1721,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const fredGallery=fred&&!selection.ambiguous&&!unresolvedVariant&&
     (product?selection.relation==="exact":exactOgIdentity&&pathProduct)?
     galleryImageValues(html).filter(value=>{try{return !!fredPerryPagePhotoAsset(new URL(value,page),page);}catch{return false;}}):[];
-  const followupGallery=followup&&!selection.ambiguous&&!unresolvedVariant&&(!hasVariantParameter||northface&&!!northFaceArticle(page))&&
+  const followupGallery=followup&&!selection.ambiguous&&!unresolvedVariant&&(!hasVariantParameter||northface&&!!northFaceArticle(page)||columbia&&!!columbiaSelection(page)?.colour)&&
     (product?selection.relation==="exact":exactOgIdentity&&pathProduct)?
     galleryImageValues(html).filter(value=>{try{return !!followupPageAsset(new URL(value,page),page);}catch{return false;}}):[];
   const extraImageValues=[...extraViews.map(imageValue),...auditedMassimoGallery,...mangoGallery];

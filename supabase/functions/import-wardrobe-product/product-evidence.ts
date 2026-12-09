@@ -1,3 +1,4 @@
+import { columbiaStyle, columbiaSelection, columbiaSizeNavigation } from "./columbia-selection.ts";
 import { denimArticlePath, denimNavigation } from "./denim-retailer.ts";
 // Pure helpers: no network requests and no retailer-script execution.
 import { mayerlineRedundantColour } from "./mayerline-photo.ts";
@@ -103,7 +104,7 @@ function zalandoSizeNavigation(url:URL,key:string):boolean{
 }
 
 function navigationParameter(url:URL,key:string):boolean{
-  if(zalandoSizeNavigation(url,key)||lacosteSizeNavigation(url,key)||denimNavigation(url,key))return true;
+  if(zalandoSizeNavigation(url,key)||lacosteSizeNavigation(url,key)||denimNavigation(url,key)||columbiaSizeNavigation(url,key))return true;
   const values=url.searchParams.getAll(key);
   if(values.length!==1)return false;
   if(bossProductPath(url)&&key.toLowerCase()==="tduid"&&/^[a-f0-9]{32}$/i.test(values[0]))return true;
@@ -234,7 +235,7 @@ export function productSourceUrl(value: string): string | null {
   try {
     const source = new URL(value.trim());
     if (source.protocol !== "https:" || source.username || source.password || source.port) return null;
-    if(newBalanceProductRoute(source)&&!newBalanceSelection(source))return null;
+    if(newBalanceProductRoute(source)&&!newBalanceSelection(source)||columbiaStyle(source)&&!columbiaSelection(source))return null;
     for (const key of [...source.searchParams.keys()]) if (!isProductVariantParameter(key)&&!pumaSwatchParameter(source,key)&&!zaraVariantParameter(source,key)&&!newBalanceStyleParameter(source,key)) source.searchParams.delete(key);
     source.hash = "";
     return source.href;
@@ -252,7 +253,7 @@ export function normalizePrivateImportRequestUrl(value: unknown): string | null 
     const url=new URL(value.trim());
     if(url.protocol!=="https:"||url.username||url.password||url.port||
        url.hash&&url.hash!=="#"||/%(?:2f|5c|00|2e)/i.test(url.pathname))return null;
-    if(lacosteProductRoute(url)&&!lacosteSelection(url)||newBalanceProductRoute(url)&&!newBalanceSelection(url))return null;
+    if(lacosteProductRoute(url)&&!lacosteSelection(url)||newBalanceProductRoute(url)&&!newBalanceSelection(url)||columbiaStyle(url)&&!columbiaSelection(url))return null;
     const keys=[...url.searchParams.keys()];
     const selectors=new Set<string>();
     for(const key of keys){

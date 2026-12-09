@@ -58,7 +58,7 @@ Recognized official storefronts, not a guarantee that every product can be impor
 | Reserved | `reserved.com` | Product JSON-LD / Open Graph / microdata; exact Belgian colour article |
 | Sinsay | `sinsay.com` | Product JSON-LD / Open Graph / microdata |
 | Primark | `primark.com` | Product JSON-LD / Open Graph / microdata; exact Belgian colour article and scoped Amplience Primark tenant |
-| Kiabi | `kiabi.be`, `kiabi.com` | Product JSON-LD / Open Graph / microdata |
+| Kiabi | `kiabi.be`, `kiabi.com` | Product JSON-LD / Open Graph / microdata; exact Belgian P/C product route and metadata-anchored scoped media |
 | HEMA | `hema.be`, `hema.nl`, `hema.com` | Product JSON-LD / Open Graph / microdata |
 | Next | `next.be`, `nextdirect.com`, `next.co.uk` | Product JSON-LD / Open Graph / microdata; exact Belgian article and scoped image-only CDN |
 | Marks & Spencer | `marksandspencer.com` | Product JSON-LD / Open Graph / microdata |
@@ -103,11 +103,11 @@ Recognized official storefronts, not a guarantee that every product can be impor
 | Foot Locker | `footlocker.be`, `footlocker.eu`, `footlocker.nl` | Product JSON-LD / Open Graph / microdata |
 | SNIPES | `snipes.be`, `snipes.com` | Product JSON-LD / Open Graph / microdata |
 | Sarenza | `sarenza.be`, `sarenza.com` | Product JSON-LD / Open Graph / microdata |
-| Clarks | `clarks.com` | Product JSON-LD / Open Graph / microdata |
+| Clarks | `clarks.com` | Product JSON-LD / Open Graph / microdata; exact observed colour article and scoped Amplience Clarks tenant |
 | Timberland | `timberland.be`, `timberland.com` | Product JSON-LD / Open Graph / microdata |
 | The North Face | `thenorthface.be`, `thenorthface.com` | Product JSON-LD / Open Graph / microdata; selected Belgian colour/style, scoped published asset renditions |
 | Patagonia | `patagonia.com` | Product JSON-LD / Open Graph / microdata |
-| Columbia | `columbiasportswear.be`, `columbiasportswear.fr`, `columbia.com` | Product JSON-LD / Open Graph / microdata |
+| Columbia | `columbiasportswear.be`, `columbiasportswear.fr`, `columbia.com` | Product JSON-LD / Open Graph / microdata; exact Belgian style-bound colour selection and scoped gallery |
 | Birkenstock | `birkenstock.com` | Product JSON-LD / Open Graph / microdata |
 
 

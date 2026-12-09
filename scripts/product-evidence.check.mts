@@ -265,3 +265,15 @@ test("Lee and Wrangler strip scoped merchCategory, retain article and colour sel
   assert.equal(sameProductSourceUrl(source,source.replace("112386860","112370854")),false);
   assert.equal(sameProductSourceUrl(source+"?color=blue",source+"?color=black"),false);
 });
+
+test("Columbia: client/server exact style-bound colour and size-only navigation",()=>{
+  const page="https://www.columbiasportswear.be/NLBE/p/inner-limits-iii-waterdichte-jas-voor-heren-2071215.html?dwvar_2071215_color=013",size=page+"&dwvar_2071215_size=M";
+  for(const normalize of [serverNormalize,clientNormalize]){
+    assert.equal(normalize(size),page);
+    for(const bad of [page.replace("2071215_color","2189971_color"),page+"&color=red",page+"&dwvar_2071215_color=379",page+"&dwvar_2071215_size=unknown"])assert.equal(normalize(bad),null);
+  }
+  assert.equal(productLinkRelation([page],new URL(size)),"exact");
+  assert.equal(productLinkRelation([page.replace("=013","=379")],new URL(page)),"path");
+  assert.equal(sameProductSourceUrl(page,size),true);
+  assert.equal(sameProductSourceUrl(page,page.replace("=013","=379")),false);
+});

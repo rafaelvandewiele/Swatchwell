@@ -1,3 +1,4 @@
+import { columbiaStyle, columbiaSelection, columbiaSizeNavigation } from "./columbia-selection";
 // An optional source reference for manual or automatic wardrobe entry.
 // This function does not fetch the link and is not a server-side allowlist.
 // Narrowly scoped, observed retailer product URLs. Ignore only navigation
@@ -230,7 +231,7 @@ function denimNavigation(url:URL,key:string):boolean{
 }
 
 function navigationParameter(url:URL,key:string):boolean{
-  if(zalandoSizeNavigation(url,key)||lacosteSizeNavigation(url,key)||denimNavigation(url,key))return true;
+  if(zalandoSizeNavigation(url,key)||lacosteSizeNavigation(url,key)||denimNavigation(url,key)||columbiaSizeNavigation(url,key))return true;
   const values=url.searchParams.getAll(key);
   if(values.length!==1)return false;
   if(bossProductPath(url)&&key.toLowerCase()==="tduid"&&/^[a-f0-9]{32}$/i.test(values[0]))return true;
@@ -256,7 +257,7 @@ export function normalizeProductSourceUrl(value: unknown): string | null {
   try {
     const source = new URL(value.trim());
     if (source.protocol !== "https:" || source.username || source.password || source.port) return null;
-    if(newBalanceProductRoute(source)&&!newBalanceSelection(source))return null;
+    if(newBalanceProductRoute(source)&&!newBalanceSelection(source)||columbiaStyle(source)&&!columbiaSelection(source))return null;
     const keys: string[] = [];
     source.searchParams.forEach((_value,key) => keys.push(key));
     for (const key of keys) {
@@ -278,7 +279,7 @@ export function normalizePrivateImportRequestUrl(value: unknown): string | null 
     const url=new URL(value.trim());
     if(url.protocol!=="https:"||url.username||url.password||url.port||
        url.hash&&url.hash!=="#"||/%(?:2f|5c|00|2e)/i.test(url.pathname))return null;
-    if(lacosteProductRoute(url)&&!lacosteSelection(url)||newBalanceProductRoute(url)&&!newBalanceSelection(url))return null;
+    if(lacosteProductRoute(url)&&!lacosteSelection(url)||newBalanceProductRoute(url)&&!newBalanceSelection(url)||columbiaStyle(url)&&!columbiaSelection(url))return null;
     const keys:string[]=[];
     url.searchParams.forEach((_value,key)=>keys.push(key));
     const selectors=new Set<string>();

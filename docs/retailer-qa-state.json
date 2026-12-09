@@ -1967,8 +1967,15 @@
     {
       "id": "kiabi",
       "name": "Kiabi",
-      "reviewedOn": "2026-12-08",
-      "sample": null,
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.kiabi.be/nl/wit-recht-overhemd-wit_P622608C622609",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Wit, recht overhemd",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Public Belgian catalog links P622608C622609; indexed product page reference XE383, white. Published exact image file width 800; image bytes unavailable. The image name does not encode the P/C pair, so exact page metadata is required."
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -3520,8 +3527,15 @@
     {
       "id": "clarks",
       "name": "Clarks",
-      "reviewedOn": "2026-12-08",
-      "sample": null,
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.clarks.com/en-be/desert-boot/26188312-p",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Desert Boot Sand Suede",
+        "expectedCategory": "Shoes",
+        "variantEvidence": "Belgian article 26188312, Sand Suede. Published GW_1 and GW_2 are standalone sides, GW_3 is sole-only, GW_4 is an angled front pair; research displayed images at published w=2088 URLs. Production byte validation and live import unverified."
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -3628,8 +3642,15 @@
     {
       "id": "columbia",
       "name": "Columbia",
-      "reviewedOn": "2026-12-08",
-      "sample": null,
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.columbiasportswear.be/NLBE/p/inner-limits-iii-waterdichte-jas-voor-heren-2071215.html?dwvar_2071215_color=013",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Inner Limits III waterdichte jas voor heren",
+        "expectedCategory": "Outerwear",
+        "variantEvidence": "Style 2071215 and explicit selected colour 013 Black; exact published gallery files contain 2071215_013. Observed 768x806 rendition below the minimum long side, image bytes unavailable; no larger published rendition verified."
+      },
       "historical": [
         {
           "date": "2026-12-06",

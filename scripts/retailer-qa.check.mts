@@ -1,3 +1,4 @@
+import { columbiaStyle, columbiaSelection, columbiaSizeNavigation } from "../supabase/functions/import-wardrobe-product/columbia-selection.ts";
 import { verifiedProductIdentity } from "./retailer-qa-identity.mts";
 import { productLinkRelation } from "../supabase/functions/import-wardrobe-product/product-evidence.ts";
 import assert from "node:assert/strict";
@@ -13,7 +14,7 @@ const date=(v:unknown)=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Numb
 function validSource(value:string,hosts:readonly string[]){
   const url=new URL(value);
   return url.protocol==="https:"&&hosts.includes(url.hostname)&&!url.username&&!url.password&&!url.port&&!url.hash&&url.pathname!=="/"&&
-    !/%(?:2f|5c|00|2e)/i.test(url.pathname)&&(!newBalanceProductRoute(url)||!!newBalanceSelection(url)?.style)&&[...url.searchParams.keys()].every(key=>/^(?:color|colour|colorid|variant|colordisplaycode|sku|pelement|v1|swatch|cgid|number|dwvar_[a-z0-9]+_color)$/i.test(key)||newBalanceStyleParameter(url,key));
+    !/%(?:2f|5c|00|2e)/i.test(url.pathname)&&(!newBalanceProductRoute(url)||!!newBalanceSelection(url)?.style)&&(!columbiaStyle(url)||!!columbiaSelection(url)?.colour)&&[...url.searchParams.keys()].every(key=>/^(?:color|colour|colorid|variant|colordisplaycode|sku|pelement|v1|swatch|cgid|number|dwvar_[a-z0-9]+_color)$/i.test(key)||newBalanceStyleParameter(url,key)||columbiaSizeNavigation(url,key));
 }
 test("every supported retailer has exactly one dated QA record and no unproven live pass",()=>{
   assert.equal(ledger.schemaVersion,1);
