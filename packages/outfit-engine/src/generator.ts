@@ -144,13 +144,10 @@ export function createOutfitRecommendation(
   };
 }
 
-export function generateOutfits(
+function collectOutfitCandidates(
   wardrobe: ClothingItem[],
-  options: OutfitGeneratorOptions = {},
+  options: OutfitGeneratorOptions,
 ): OutfitRecommendation[] {
-  validateWardrobe(wardrobe);
-
-  const limit = validateOptions(options);
 
   const required = options.requiredItemId === undefined ? undefined : wardrobe.find(item => item.id === options.requiredItemId);
   if (options.requiredItemId !== undefined && !required) return [];
@@ -223,8 +220,16 @@ export function generateOutfits(
     }
   }
 
+  return recommendations;
+}
+
+function rankOutfitCandidates(
+  recommendations: readonly OutfitRecommendation[],
+  limit: number,
+  rankingBonus?: OutfitGeneratorOptions["rankingBonus"],
+): OutfitRecommendation[] {
   const ranked = recommendations.map(outfit => {
-    const bonus = options.rankingBonus?.(outfit) ?? 0;
+    const bonus = rankingBonus?.(outfit) ?? 0;
     return { outfit, rank: getOutfitRankingScore(outfit) + (Number.isFinite(bonus) ? bonus : 0) };
   });
   return ranked
@@ -233,4 +238,27 @@ export function generateOutfits(
       first.outfit.id.localeCompare(second.outfit.id))
     .slice(0, limit)
     .map(entry => entry.outfit);
+}
+
+/** Rank up to four contexts over the same bounded harmony calculation.
+ * Ranking bonuses never change the displayed harmony score. */
+export function generateOutfitPools(
+  wardrobe: ClothingItem[],
+  options: Omit<OutfitGeneratorOptions, "rankingBonus">,
+  rankingBonuses: readonly OutfitGeneratorOptions["rankingBonus"][],
+): OutfitRecommendation[][] {
+  validateWardrobe(wardrobe);
+  const limit = validateOptions(options);
+  if (rankingBonuses.length < 1 || rankingBonuses.length > 4) {
+    throw new RangeError("Expected between one and four ranking contexts.");
+  }
+  const candidates = collectOutfitCandidates(wardrobe, options);
+  return rankingBonuses.map(bonus => rankOutfitCandidates(candidates, limit, bonus));
+}
+
+export function generateOutfits(
+  wardrobe: ClothingItem[],
+  options: OutfitGeneratorOptions = {},
+): OutfitRecommendation[] {
+  return generateOutfitPools(wardrobe, options, [options.rankingBonus])[0];
 }
