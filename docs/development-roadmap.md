@@ -2,6 +2,11 @@
 
 Last updated: 2026-12-09. This is a working tracker reconstructed from the open GitHub issues and the current implementation; it is not a replacement for any separate original development plan. Review the issue acceptance criteria before implementation. The current [development and CI budget](development-budget.md) applies to every batch.
 
+## 2026-12-09 — expanded active-store and engine validation
+
+- Draft #117: corrected the QA ledger's remaining obsolete Dutch/French Belgian article assertion, preserving rejection of wrong colours and different markets. Added 16 synthetic end-to-end groups on the ten recorded active product routes, including six Shopify variant-isolation checks. All 444 locally available offline groups across 26 files passed; strict TypeScript for the available importer/shared modules passed. Local QA inputs are a projection of the committed ledger fields. Register the new script in the ordinary offline CI suite. No live availability certification, full app builds, runner jobs or production deployment.
+- Draft #119: travel ranks bounded pools by weather and activity before shortlisting; Shopping Check now samples and ranks distinct base pairs before optional layer variants consume the candidate limit. Six controlled-harmony checks for each feature passed together; corresponding Vitest tests staged. Normal generator behaviour and the 5,000-combination limit remain unchanged. Actual harmony integration, full Vitest and app builds still pending. Refs #19 and #22.
+
 ## 2026-12-09 — reduced release scope (operator decision)
 
 Stop treating all 106 catalogue entries as public automatic-import support. The operator asked to remove unfinished shops and continue other development instead of repeatedly working around upstream access failures. Keep a conservative 10-store candidate list: AMI Paris, Arte Antwerp, Bellerose, Brooklyn, Charles Tyrwhitt, Colorful Standard, Dan John, No Excess, Uniqlo, e5. Each has a last recorded complete diagnostic with a product/photo and a documented reference (6 December); none has current authorised end-to-end live certification. The other 96, including Zalando, River Woods, Pull&Bear, Lacoste and ASICS, are paused. A previous complete result followed by a failed/partial diagnostic does not qualify.
