@@ -20,6 +20,8 @@ export interface OutfitGeneratorOptions {
   requiredItemId?: string;
   /** Sample and shortlist distinct top/trouser pairs before optional layer variants. */
   preferDistinctBasePairs?: boolean;
+  /** Cover optional layer combinations before any one shape exhausts the candidate budget. */
+  coverLayerCombinations?: boolean;
   /** Optional preference affects selection, not the displayed harmony score. */
   rankingBonus?: (outfit: OutfitRecommendation) => number;
 }
@@ -209,7 +211,46 @@ function collectOutfitCandidates(
     return recommendations.length >= MAX_CANDIDATES;
   };
 
-  if (options.preferDistinctBasePairs) {
+  if (options.coverLayerCombinations) {
+    // Divide optional garments into absent/present buckets. Cycle through
+    // their at most eight shapes so a large accessory gallery cannot use
+    // the whole budget before jackets or sweaters are considered. Shoes
+    // vary in the inner loop to expose activity-specific footwear early.
+    type Choice = ClothingItem | undefined;
+    const byPresence = (choices: Choice[]): Choice[][] =>
+      [choices.filter(item => item === undefined), choices.filter(item => item !== undefined)].filter(group => group.length > 0);
+    function* shape(sweaterGroup: Choice[], jacketGroup: Choice[], accessoryGroup: Choice[]): Generator<Choice[]> {
+      for (const accessory of accessoryGroup) {
+        for (const jacket of jacketGroup) {
+          for (const sweater of sweaterGroup) {
+            for (const bottom of pants) {
+              for (const top of baseTops) {
+                for (const shoe of shoeOptions) yield [top, bottom, shoe, sweater, jacket, accessory];
+              }
+            }
+          }
+        }
+      }
+    }
+    let streams: Generator<Choice[]>[] = [];
+    for (const sweaterGroup of byPresence(sweaterOptions)) {
+      for (const jacketGroup of byPresence(jacketOptions)) {
+        for (const accessoryGroup of byPresence(accessoryOptions)) {
+          streams.push(shape(sweaterGroup, jacketGroup, accessoryGroup));
+        }
+      }
+    }
+    while (streams.length > 0) {
+      const remaining: Generator<Choice[]>[] = [];
+      for (const stream of streams) {
+        const next = stream.next();
+        if (next.done) continue;
+        if (consider(next.value)) return recommendations;
+        remaining.push(stream);
+      }
+      streams = remaining;
+    }
+  } else if (options.preferDistinctBasePairs) {
     // Shopping previews need different owned basics even when thousands of
     // optional-layer variants would exhaust the budget for the first trousers.
     candidateLoop: for (const shoe of shoeOptions) {

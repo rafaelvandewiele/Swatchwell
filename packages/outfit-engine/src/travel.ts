@@ -108,7 +108,7 @@ export function buildTripOutfits(wardrobe: ClothingItem[], input: TripInput, sea
   const contextKey = (activity: string) => ["Business meetings", "Hiking", "Beach"].includes(activity) ? activity : "";
   const contexts = [...new Set(activities.map(contextKey))];
   const weather = classifyTravelWeather(input.weather);
-  const pools = generateOutfitPools(wardrobe, {limit:50,...(season ? {season} : {})},
+  const pools = generateOutfitPools(wardrobe, {limit:50,coverLayerCombinations:true,...(season ? {season} : {})},
     contexts.map(activity => outfit => contextFit(outfit,input,activity,weather)));
   const days: TripDay[] = [];
   for (const [index,date] of dates.entries()) {
@@ -167,7 +167,7 @@ export function refreshTravelDay(plan: TravelPlan, index: number, wardrobe: Clot
   const weather = classifyTravelWeather(plan.input.weather);
   const owned = new Set(wardrobe.map(item=>item.id));
   const clean = sanitizeTravelPlanForWardrobe(plan,owned);
-  const pool = generateOutfits(wardrobe,{limit:50,...(season ? {season} : {}),
+  const pool = generateOutfits(wardrobe,{limit:50,coverLayerCombinations:true,...(season ? {season} : {}),
     rankingBonus: outfit => contextFit(outfit,plan.input,current.activity,weather)});
   const candidate = selectTravelOutfit(pool,plan.input,current.activity,clean.days.filter((_,i)=>i!==index),clean.days[index].itemIds);
   if (!candidate) return null;
