@@ -1,4 +1,4 @@
-import { columbiaStyle, columbiaSelection, columbiaSizeNavigation } from "./columbia-selection";
+import { columbiaStyle, columbiaSelection, columbiaSizeNavigation } from "./columbia-selection.ts";
 // An optional source reference for manual or automatic wardrobe entry.
 // This function does not fetch the link and is not a server-side allowlist.
 // Narrowly scoped, observed retailer product URLs. Ignore only navigation
