@@ -1912,8 +1912,15 @@
     {
       "id": "sinsay",
       "name": "Sinsay",
-      "reviewedOn": "2026-12-08",
-      "sample": null,
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.sinsay.com/de/de/skinny-jeans-in-washout-optik-263hr-59j",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Skinny Jeans in Washout-Optik",
+        "expectedCategory": "Trousers",
+        "variantEvidence": "Indexed official German article 263HR-59J, Navy. Direct product retrieval unavailable; no Belgian catalogue link or image bytes established."
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -2125,8 +2132,15 @@
     {
       "id": "peekcloppenburg",
       "name": "Peek & Cloppenburg",
-      "reviewedOn": "2026-12-08",
-      "sample": null,
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.peek-cloppenburg.de/de/p/eterna-regular-fit-modern-fit-businesshemd-aus-oxford-bleu-4431358",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Modern Fit Businesshemd aus Oxford",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Official German product 4431358, ETERNA supplier code 8100 X13K, colour bleu. Belgian storefront shows loyalty/account pages, not an established product catalogue; no Belgian product link or full-size photo verified."
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -2743,8 +2757,15 @@
     {
       "id": "hackett",
       "name": "Hackett London",
-      "reviewedOn": "2026-12-08",
-      "sample": null,
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.hackett.com/eu/en_be/pd/tailored-fit-washed-oxford-shirt-HM309361513.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Tailored Fit Washed Oxford Shirt",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Official Belgian full colour article HM309361513, Sky Blue; published Hackett image names contain HM309361_513 and version/view. The 600px media links could not be opened; no packshot or decoded full-size photo verified."
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -2767,8 +2788,15 @@
     {
       "id": "brooksbrothers",
       "name": "Brooks Brothers",
-      "reviewedOn": "2026-12-08",
-      "sample": null,
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.brooksbrothers.eu/en-nl/men/clothing/casual-shirts/regular-fit-oxford-non-iron-button-down-shirt-light-blue-1000095299US100199963.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Regular Fit Oxford Non-Iron Button Down Shirt",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Official Netherlands EU product style 1000095299US and selected colour 100199963, Light Blue. The published 375x516 fit images show model view 0 and standalone front 5; both too small. Belgian locale and larger published rendition unverified."
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -3531,8 +3559,15 @@
     {
       "id": "sarenza",
       "name": "Sarenza",
-      "reviewedOn": "2026-12-08",
-      "sample": null,
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.sarenza.com/be/nl/lage-sneakers-mr530-wit/PCID_596890.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Lage sneakers MR530 wit",
+        "expectedCategory": "Shoes",
+        "variantEvidence": "Belgian product PCID 596890, supplier WHITE/SILVER (118), New Balance MR530. Official gallery repeats PCID and directory; displayed published _09.jpg is a standalone angled front. Real Swatchwell binary validation unverified."
+      },
       "historical": [
         {
           "date": "2026-12-06",

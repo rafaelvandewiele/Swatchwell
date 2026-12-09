@@ -56,14 +56,14 @@ Recognized official storefronts, not a guarantee that every product can be impor
 | Pull&Bear | `pullandbear.com` | Product JSON-LD / Open Graph / microdata |
 | Stradivarius | `stradivarius.com` | Product JSON-LD / Open Graph / microdata; exact Belgian article and explicit variant identity |
 | Reserved | `reserved.com` | Product JSON-LD / Open Graph / microdata; exact Belgian colour article |
-| Sinsay | `sinsay.com` | Product JSON-LD / Open Graph / microdata |
+| Sinsay | `sinsay.com` | Product JSON-LD / Open Graph / microdata; observed German colour article route |
 | Primark | `primark.com` | Product JSON-LD / Open Graph / microdata; exact Belgian colour article and scoped Amplience Primark tenant |
 | Kiabi | `kiabi.be`, `kiabi.com` | Product JSON-LD / Open Graph / microdata; exact Belgian P/C product route and metadata-anchored scoped media |
 | HEMA | `hema.be`, `hema.nl`, `hema.com` | Product JSON-LD / Open Graph / microdata |
 | Next | `next.be`, `nextdirect.com`, `next.co.uk` | Product JSON-LD / Open Graph / microdata; exact Belgian article and scoped image-only CDN |
 | Marks & Spencer | `marksandspencer.com` | Product JSON-LD / Open Graph / microdata |
 | ABOUT YOU | `aboutyou.be`, `aboutyou.nl`, `aboutyou.de`, `aboutyou.com` | Product JSON-LD / Open Graph / microdata |
-| Peek & Cloppenburg | `peek-cloppenburg.be`, `peek-cloppenburg.nl`, `peek-cloppenburg.de` | Product JSON-LD / Open Graph / microdata |
+| Peek & Cloppenburg | `peek-cloppenburg.be`, `peek-cloppenburg.nl`, `peek-cloppenburg.de` | Product JSON-LD / Open Graph / microdata; observed German product number route |
 | Tommy Hilfiger | `tommy.com` | Product JSON-LD / Open Graph / microdata |
 | Calvin Klein | `calvinklein.be`, `calvinklein.nl`, `calvinklein.com` | Product JSON-LD / Open Graph / microdata; exact observed Belgian menswear colour article |
 | BOSS / HUGO | `hugoboss.com` | Product JSON-LD / Open Graph / microdata |
@@ -80,8 +80,8 @@ Recognized official storefronts, not a guarantee that every product can be impor
 | OLYMP | `olymp.com` | Product JSON-LD / Open Graph / microdata |
 | ETERNA | `eterna.de` | Product JSON-LD / Open Graph / microdata |
 | Seidensticker | `seidensticker.com` | Product JSON-LD / Open Graph / microdata |
-| Hackett London | `hackett.com` | Product JSON-LD / Open Graph / microdata |
-| Brooks Brothers | `brooksbrothers.com` | Product JSON-LD / Open Graph / microdata |
+| Hackett London | `hackett.com` | Product JSON-LD / Open Graph / microdata; observed EU style/colour selection and scoped image server |
+| Brooks Brothers | `brooksbrothers.com`, `brooksbrothers.eu` | Product JSON-LD / Open Graph / microdata; observed EU numeric shirt colour article and same-host image path |
 | Les Deux | `lesdeux.com` | Product JSON-LD / Open Graph / microdata |
 | Dstrezzed | `dstrezzed.com` | Public Shopify Product Ajax API for recognized product paths; otherwise HTML |
 | ARMEDANGELS | `armedangels.com` | Product JSON-LD / Open Graph / microdata |
@@ -102,7 +102,7 @@ Recognized official storefronts, not a guarantee that every product can be impor
 | JD Sports | `jdsports.be`, `jdsports.nl`, `jdsports.com` | Product JSON-LD / Open Graph / microdata; exact observed Belgian article route, individually confirmed footwear codes |
 | Foot Locker | `footlocker.be`, `footlocker.eu`, `footlocker.nl` | Product JSON-LD / Open Graph / microdata |
 | SNIPES | `snipes.be`, `snipes.com` | Product JSON-LD / Open Graph / microdata; exact Belgian article route; no new unverified image host |
-| Sarenza | `sarenza.be`, `sarenza.com` | Product JSON-LD / Open Graph / microdata |
+| Sarenza | `sarenza.be`, `sarenza.com` | Product JSON-LD / Open Graph / microdata; exact Belgian PCID and scoped published gallery |
 | Clarks | `clarks.com` | Product JSON-LD / Open Graph / microdata; exact observed colour article and scoped Amplience Clarks tenant |
 | Timberland | `timberland.be`, `timberland.com` | Product JSON-LD / Open Graph / microdata; exact current Belgian colour article and scoped published EU media |
 | The North Face | `thenorthface.be`, `thenorthface.com` | Product JSON-LD / Open Graph / microdata; selected Belgian colour/style, scoped published asset renditions |

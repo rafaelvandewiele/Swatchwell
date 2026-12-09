@@ -1,3 +1,4 @@
+import { finalCatalogRoute, hackettStyle, hackettSelection, brooksArticle, sarenzaArticle, finalMediaPath, finalMediaAsset, finalMediaRetailer } from "./final-retailer.ts";
 import { vansArticle, timberlandArticle, snipesArticle, snipesFootwearArticle, footwearMediaHost, footwearMediaAsset } from "./footwear-retailer.ts";
 import { columbiaStyle, columbiaSelection } from "./columbia-selection.ts";
 import { kiabiProduct, clarksArticle, remainingMediaPath, remainingMediaAsset } from "./remaining-retailer-media.ts";
@@ -89,6 +90,7 @@ function articleMediaAsset(url:URL,page:URL){
   return dieselMediaPath(url)?dieselPagePhotoAsset(url,page):newBalanceMediaPath(url)?newBalancePagePhotoAsset(url,page):url.hostname==="lscoglobal.scene7.com"?levisPagePhotoAsset(url,page):url.hostname==="image1.lacoste.com"?lacostePagePhotoAsset(url,page):adidasMediaPath(url)?adidasPagePhotoAsset(url,page):null;
 }
 function scopedRetailerImage(url:URL,retailer:string):boolean{
+  if(finalMediaPath(url))return finalMediaRetailer(url)===retailer&&!!finalMediaAsset(url);
   if(denimMediaHost(url))return retailer===(url.hostname==="imageseu.lee.com"?"lee":"wrangler")&&!!followupMediaAsset(url);
   if(url.hostname==="xcdn.next.co.uk")return retailer==="next"&&!!followupMediaAsset(url);
   if(northFaceMediaHost(url))return retailer==="thenorthface"&&!!northFaceMediaAsset(url);
@@ -156,6 +158,7 @@ export function retailerUrl(value: string, retailer?: string, image = false): { 
     const url = new URL(value);
     if (url.protocol !== "https:" || url.port || url.username || url.password) return null;
     if(image&&dickiesStorefront(url)&&!followupMediaAsset(url))return null;
+    if(finalMediaPath(url)&&(!image||!finalMediaAsset(url)||retailer&&retailer!==finalMediaRetailer(url)))return null;
     const shop = Object.entries(shops).find(([name, entry]) =>
       (!retailer || name === retailer) &&
       (entry.pages.includes(url.hostname) || (image && entry.images.includes(url.hostname) && scopedRetailerImage(url,name))),
@@ -340,7 +343,7 @@ function gantStudioPath(url:URL):boolean{
 function productDetailPath(page: URL): boolean {
   const shop = retailerUrl(page.href)?.retailer;
   const path = page.pathname;
-  if (catalogProductRoute(page)||northFaceStyle(page)||jdSportsArticle(page)||kiabiProduct(page)||clarksArticle(page)||columbiaStyle(page)||vansArticle(page)||timberlandArticle(page)||snipesArticle(page)) return true;
+  if (catalogProductRoute(page)||finalCatalogRoute(page)||northFaceStyle(page)||jdSportsArticle(page)||kiabiProduct(page)||clarksArticle(page)||columbiaStyle(page)||vansArticle(page)||timberlandArticle(page)||snipesArticle(page)) return true;
   if (shop === "mango" && mangoProductArticle(page)) return true;
   if (shop === "arket" && arketProductPath(page)) return true;
   if (shop === "decathlon" && decathlonProductPath(page)) return true;
@@ -428,7 +431,7 @@ function candidateIdentity(value: string, page: URL): string | null {
     if (!retailer || !value || value.length > 2048) return null;
     const allowed = retailerUrl(new URL(value, page).href, retailer, true);
     if(!allowed)return null;
-    if(followupMediaHost(allowed.url)||dickiesArticle(page)||nextArticle(page)||denimArticlePath(page)||primarkArticle(page)||northFaceStyle(page)||kiabiProduct(page)||clarksArticle(page)||columbiaStyle(page)||vansArticle(page)||timberlandArticle(page))return followupPageAsset(allowed.url,page)?.key??null;
+    if(followupMediaHost(allowed.url)||dickiesArticle(page)||nextArticle(page)||denimArticlePath(page)||primarkArticle(page)||northFaceStyle(page)||kiabiProduct(page)||clarksArticle(page)||columbiaStyle(page)||vansArticle(page)||timberlandArticle(page)||hackettStyle(page)||brooksArticle(page)||sarenzaArticle(page))return followupPageAsset(allowed.url,page)?.key??null;
     if(allowed.url.hostname==="cdn.aboutstatic.com"&&!aboutYouProductId(page))return null;
     if(birkenstockMediaPath(allowed.url)&&birkenstockProductPath(page))return birkenstockPagePhotoAsset(allowed.url,page)?.key??null;
     if(fredPerryMediaPath(allowed.url)&&fredPerryArticlePath(page))return fredPerryPagePhotoAsset(allowed.url,page)?.key??null;
@@ -982,7 +985,7 @@ export function needsScotchPhotoGallery(imageUrls:readonly string[],page:URL):bo
 export function isProductPhotoResponse(url:URL,page:URL,requested:URL):boolean{
   if(explicitThumbnail(url))return false;
   const retailer=retailerUrl(page.href)?.retailer;
-  if(followupMediaHost(url)||followupMediaHost(requested)||dickiesArticle(page)||nextArticle(page)||denimArticlePath(page)||primarkArticle(page)||northFaceStyle(page)||kiabiProduct(page)||clarksArticle(page)||columbiaStyle(page)||vansArticle(page)||timberlandArticle(page)){
+  if(followupMediaHost(url)||followupMediaHost(requested)||dickiesArticle(page)||nextArticle(page)||denimArticlePath(page)||primarkArticle(page)||northFaceStyle(page)||kiabiProduct(page)||clarksArticle(page)||columbiaStyle(page)||vansArticle(page)||timberlandArticle(page)||hackettStyle(page)||brooksArticle(page)||sarenzaArticle(page)){
     const actual=followupPageAsset(url,page),expected=followupPageAsset(requested,page);
     return !!actual&&!!expected&&actual.key===expected.key&&followupFullSize(actual);
   }
@@ -1100,7 +1103,7 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
       const allowed = retailerUrl(url.href, retailer, true);
       if (!allowed) continue;
       const followupAsset=followupPageAsset(allowed.url,page);
-      if((followupMediaHost(allowed.url)||dickiesArticle(page)||nextArticle(page)||denimArticlePath(page)||primarkArticle(page)||northFaceStyle(page)||kiabiProduct(page)||clarksArticle(page)||columbiaStyle(page)||vansArticle(page)||timberlandArticle(page))&&(!followupAsset||!followupFullSize(followupAsset)))continue;
+      if((followupMediaHost(allowed.url)||dickiesArticle(page)||nextArticle(page)||denimArticlePath(page)||primarkArticle(page)||northFaceStyle(page)||kiabiProduct(page)||clarksArticle(page)||columbiaStyle(page)||vansArticle(page)||timberlandArticle(page)||hackettStyle(page)||brooksArticle(page)||sarenzaArticle(page))&&(!followupAsset||!followupFullSize(followupAsset)))continue;
       if(allowed.url.hostname==="cdn.aboutstatic.com"&&!aboutYouProductId(page))continue;
       const birkAsset=birkenstockPagePhotoAsset(allowed.url,page);
       if(birkenstockProductPath(page)&&birkenstockMediaPath(allowed.url)&&!birkAsset)continue;
@@ -1550,9 +1553,11 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   if(columbia&&!columbiaSelection(page))return null;
   const footwear=shopId==="vans"&&!!vansArticle(page)||shopId==="timberland"&&!!timberlandArticle(page);
   const snipes=shopId==="snipes"&&!!snipesArticle(page);
-  const followup=shopId==="dickies"&&!!dickiesArticle(page)||shopId==="next"&&!!nextArticle(page)||denim||shopId==="primark"&&!!primarkArticle(page)||northface||columbia||clarks||footwear;
+  const finalMedia=shopId==="hackett"&&!!hackettStyle(page)||shopId==="brooksbrothers"&&!!brooksArticle(page)||shopId==="sarenza"&&!!sarenzaArticle(page);
+  if(shopId==="hackett"&&hackettStyle(page)&&!hackettSelection(page))return null;
+  const followup=shopId==="dickies"&&!!dickiesArticle(page)||shopId==="next"&&!!nextArticle(page)||denim||shopId==="primark"&&!!primarkArticle(page)||northface||columbia||clarks||footwear||finalMedia;
   if(shopId==="dickies"&&dickiesStorefront(page)&&!followup)return null;
-  const exactArticle=zalando||lacoste||adidas||marketplace||cos||levis||diesel||nb||torfs||carhartt||birkenstock||fred||replay||followup||jd||kiabi||snipes||catalogProductRoute(page);
+  const exactArticle=zalando||lacoste||adidas||marketplace||cos||levis||diesel||nb||torfs||carhartt||birkenstock||fred||replay||followup||jd||kiabi||snipes||catalogProductRoute(page)||finalCatalogRoute(page);
   if(nb&&!newBalanceSelection(page)?.style)return null;
   if(zalando&&!zalandoArticleSku(page)||lacoste&&!lacosteSelection(page))return null;
   if(shopId==="converse"&&converseListingPath(page))return null;
@@ -1727,7 +1732,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const fredGallery=fred&&!selection.ambiguous&&!unresolvedVariant&&
     (product?selection.relation==="exact":exactOgIdentity&&pathProduct)?
     galleryImageValues(html).filter(value=>{try{return !!fredPerryPagePhotoAsset(new URL(value,page),page);}catch{return false;}}):[];
-  const followupGallery=followup&&!selection.ambiguous&&!unresolvedVariant&&(!hasVariantParameter||northface&&!!northFaceArticle(page)||columbia&&!!columbiaSelection(page)?.colour)&&
+  const followupGallery=followup&&!selection.ambiguous&&!unresolvedVariant&&(!hasVariantParameter||northface&&!!northFaceArticle(page)||columbia&&!!columbiaSelection(page)?.colour||shopId==="hackett"&&!!hackettSelection(page)?.colour)&&
     (product?selection.relation==="exact":exactOgIdentity&&pathProduct)?
     galleryImageValues(html).filter(value=>{try{return !!followupPageAsset(new URL(value,page),page);}catch{return false;}}):[];
   const extraImageValues=[...extraViews.map(imageValue),...auditedMassimoGallery,...mangoGallery];
