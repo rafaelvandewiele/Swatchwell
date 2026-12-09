@@ -1,8 +1,12 @@
 import { normalizeProductSourceUrl } from "./product-source";
-export { normalizeProductSourceUrl, normalizePrivateImportRequestUrl, sameProductSourceUrl } from "./product-source";
+import { normalizeEncodedProductPhoto, fullSizeImportedPhotoDimensions } from "./import-photo";
+export { fullSizeImportedPhotoDimensions, probeImportedProductPhoto } from "./import-photo";
+export { normalizeProductSourceUrl, normalizePrivateImportRequestUrl, sameProductSourceUrl, matchesImportedProductRequest } from "./product-source";
+export { isKnownRetailerNavigation } from "./retailer-navigation";
 export { mergeImportedGarmentDetails } from "./product-import-draft";
 export { suggestProductFromLink, type ProductLinkHints } from "./product-link-hints";
-export { IMPORT_RETAILER_NAMES } from "./retailer-directory";
+export { IMPORT_RETAILER_NAMES, CATALOG_RETAILER_NAMES } from "./retailer-directory";
+export { isActiveImportUrl } from "./retailer-release";
 export { REMOVED_WARDROBE_PHOTO_KEY, isRemovedWardrobePhoto, scopedLegacyPhotoKeys, hasScopedLegacyPhoto, wardrobePhotoKeyAfterEdit } from "./wardrobe-photo";
 export { screenPhotoComposition, photoDimensionQuality, type PhotoComposition, type PhotoDimensionQuality } from "./photo-composition";
 
@@ -117,25 +121,12 @@ export function normalizeImportedProduct(value: unknown): ImportedProduct | null
   if (!sourceUrl) return null;
   const matchedSourceUrl=normalizeProductSourceUrl(raw.matchedSourceUrl);
   const colors = [...new Set(raw.colors.filter((color): color is string => typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color)).map(color => color.toUpperCase()))].slice(0, 6);
-  let image: ImportedProduct["image"] = null;
-  if (raw.image && typeof raw.image === "object") {
-    const photo = raw.image as Record<string, unknown>;
-    if (typeof photo.contentType === "string" && ["image/jpeg", "image/png", "image/webp"].includes(photo.contentType) &&
-      typeof photo.base64 === "string" && photo.base64.length > 0 && photo.base64.length <= 2666668 &&
-      photo.base64.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(photo.base64)) {
-      image = { contentType: photo.contentType, base64: photo.base64 };
-    }
-  }
+  const image = normalizeEncodedProductPhoto(raw.image);
   // Only accept the enumerated result codes, never arbitrary retailer text.
   const status=raw.photoStatus;
   const photoStatus:ProductPhotoStatus|undefined=image?(status==="imported"?"imported":undefined):
     typeof status==="string"&&Object.prototype.hasOwnProperty.call(PRODUCT_PHOTO_MESSAGES,status)?status as Exclude<ProductPhotoStatus,"imported">:status==="imported"?"quality_rejected":undefined;
-  const dimensions=raw.photoDimensions;
-  let photoDimensions:ImportedProduct["photoDimensions"];
-  if(image&&dimensions&&typeof dimensions==="object"&&"width" in dimensions&&"height" in dimensions){
-    const {width,height}=dimensions;
-    if(typeof width==="number"&&typeof height==="number"&&Number.isInteger(width)&&Number.isInteger(height)&&Math.min(width,height)>=600&&Math.max(width,height)>=1000&&width<=12000&&height<=12000&&width*height<=32_000_000)photoDimensions={width,height};
-  }
+  const photoDimensions=image?fullSizeImportedPhotoDimensions(raw.photoDimensions):undefined;
   return {
     name: raw.name.trim().slice(0, 70), brand: typeof raw.brand === "string" ? raw.brand.trim().slice(0, 50) : "",
     category: typeof raw.category === "string" && IMPORT_CATEGORIES.includes(raw.category) ? raw.category : undefined,

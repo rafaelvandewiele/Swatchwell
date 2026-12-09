@@ -1,0 +1,93 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createActiveImportHandler} from '../supabase/functions/import-wardrobe-product/handler.ts';
+import {shopifyProductEndpoint} from '../supabase/functions/import-wardrobe-product/product.ts';
+import {jpegFixture} from '../supabase/functions/import-wardrobe-product/image-fixtures.ts';
+import {matchesImportedProductRequest,normalizePrivateImportRequestUrl} from '../packages/shared/src/product-source.ts';
+import {ACTIVE_IMPORT_RETAILER_IDS,isActiveImportUrl} from '../packages/shared/src/retailer-release.ts';
+
+// Documented product-link shapes, with entirely synthetic metadata and raster
+// responses. No retailer, image CDN or production service is contacted.
+type Sample={id:string;sample:{url:string}|null};
+const ledger=JSON.parse(readFileSync(new URL('../docs/retailer-qa-state.json',import.meta.url),'utf8')) as {retailers:Sample[]};
+const project='https://fixture.supabase.co',auth=project+'/auth/v1/user',quota=project+'/rest/v1/rpc/reserve_wardrobe_import';
+const config={projectUrl:project,anonKey:'fixture-anon',serviceKey:'fixture-service'};
+const user={id:'11111111-2222-4333-8444-555555555555',email_confirmed_at:'2026-01-01T00:00:00Z'};
+const photoFor=(id:string,page:URL)=>id==='uniqlo'?'https://image.uniqlo.com/UQ/ST3/WesternCommon/imagesgoods/486578/item/goods_65_486578_3x4.jpg':
+  id==='tyrwhitt'?page.origin+'/images/KNJ0432OLV_FULL_04.jpg':
+  id==='brooklyn'?page.origin+'/media/catalog/product/1264_0001_e527.jpg':
+  id==='e5'?'https://cdn.e5.be/products/blauw-hemd-regular-fit-matinique-8337249.jpg':
+  'https://cdn.shopify.com/s/files/1/0123/4567/8910/files/fixture-packshot-front.jpg?v=1796560000';
+
+for(const id of ACTIVE_IMPORT_RETAILER_IDS){
+  test(id+': documented product route imports exact controlled metadata and full-size raster',async()=>{
+    const source=ledger.retailers.find(row=>row.id===id)?.sample?.url;
+    assert.ok(source,id+' sample');
+    const requestUrl=normalizePrivateImportRequestUrl(source);
+    assert.ok(requestUrl);
+    assert.equal(isActiveImportUrl(requestUrl),true);
+    const page=new URL(requestUrl),photo=photoFor(id,page),endpoint=shopifyProductEndpoint(page,id)?.href;
+    const title=id==='tyrwhitt'?'Olive green jumper':id==='arte'?'White T-shirt':'Blue Oxford shirt';
+    const category=id==='tyrwhitt'?'Sweaters':id==='arte'?'T-shirts':'Shirts';
+    const colour=id==='tyrwhitt'?'Olive green':id==='arte'?'White':'Blue';
+    const data={'@type':'Product',url:page.href,name:title,category,color:colour,image:id==='uniqlo'?[photo.replace('goods_65_','goods_01_'),photo]:[photo]};
+    const shopify={id:123456789,handle:page.pathname.replace(/\/$/,'').split('/').at(-1),title,type:category,featured_image:photo,images:[photo],variants:[],options:[]};
+    const calls:string[]=[];
+    const handler=createActiveImportHandler(config,async(input,init)=>{
+      const value=String(input);calls.push(value);
+      if(value===auth)return Response.json(user);
+      if(value===quota)return Response.json(true);
+      const headers=new Headers(init?.headers);assert.equal(headers.has('Authorization'),false);assert.equal(headers.has('apikey'),false);assert.equal(headers.has('Cookie'),false);
+      if(value===endpoint)return Response.json(shopify);
+      if(value===page.href)return new Response('<script type="application/ld+json">'+JSON.stringify(data)+'</script><img src="'+photo+'" alt="Product only front view">',{headers:{'content-type':'text/html'}});
+      if(value===photo)return new Response(jpegFixture(1200,1800),{headers:{'content-type':'image/jpeg'}});
+      throw Error('Unexpected request: '+value);
+    });
+    const response=await handler(new Request('https://fixture.example/import',{method:'POST',headers:{Authorization:'Bearer fixture','Content-Type':'application/json'},body:JSON.stringify({url:source,purpose:'private-wardrobe-v1',privateUse:true,includePhoto:true})}));
+    const result=await response.json();
+    assert.equal(response.status,200,id+': '+JSON.stringify(result));
+    assert.equal(matchesImportedProductRequest(source,result),true,id+' response identity');
+    assert.equal(result.category,category);
+    assert.equal(result.photoStatus,'imported',id+' '+JSON.stringify(calls));
+    assert.deepEqual(result.photoDimensions,{width:1200,height:1800});
+    assert.deepEqual(calls,[auth,quota,endpoint??page.href,photo]);
+  });
+}
+
+// Exercise explicit selected variants on the real recorded Shopify route shapes.
+// IDs and galleries here are fixtures, not a claim about a retailer's catalogue.
+for(const id of ACTIVE_IMPORT_RETAILER_IDS){
+  const source=ledger.retailers.find(row=>row.id===id)?.sample?.url;
+  if(!source)continue; // The per-retailer reference check above requires a source.
+  const page=new URL(source),endpoint=shopifyProductEndpoint(page,id)?.href;
+  if(!endpoint)continue;
+  test(id+': explicit Shopify variant keeps its own photo and unknown variant never borrows the default',async()=>{
+    const red='https://cdn.shopify.com/s/files/1/0123/4567/8910/files/red-packshot-front.jpg?v=1796560000';
+    const blue=red.replace('red-packshot','blue-packshot');
+    const data={id:123456789,handle:page.pathname.replace(/\/$/,'').split('/').at(-1),title:'Oxford Shirt',type:'Shirt',
+      options:[{name:'Color',position:1,values:['Red','Polar Blue']}],variants:[
+        {id:101,sku:'RED-S',options:['Red'],featured_image:{src:red}},
+        {id:102,sku:'BLUE-M',options:['Polar Blue'],featured_image:{src:blue}}],featured_image:red,images:[red,blue]};
+    for(const variant of ['102','999']){
+      const selected=new URL(page);selected.searchParams.set('variant',variant);
+      const calls:string[]=[];
+      const handler=createActiveImportHandler(config,async(input)=>{
+        const value=String(input);calls.push(value);
+        if(value===auth)return Response.json(user);
+        if(value===quota)return Response.json(true);
+        if(value===endpoint)return Response.json(data);
+        if(value===blue)return new Response(jpegFixture(1200,1800),{headers:{'content-type':'image/jpeg'}});
+        throw Error('Unexpected image or metadata request '+value);
+      });
+      const response=await handler(new Request('https://fixture.example/import',{method:'POST',headers:{Authorization:'Bearer fixture','Content-Type':'application/json'},body:JSON.stringify({url:selected.href,purpose:'private-wardrobe-v1',privateUse:true,includePhoto:true})}));
+      const result=await response.json();
+      assert.equal(response.status,200,id+': '+JSON.stringify(result));
+      assert.equal(matchesImportedProductRequest(selected.href,result),true);
+      assert.deepEqual(result.colors,variant==='102'?['#A9C9E9']:[]);
+      assert.deepEqual(calls,variant==='102'?[auth,quota,endpoint,blue]:[auth,quota,endpoint]);
+      if(variant==='102')assert.equal(result.photoStatus,'imported');
+      else assert.equal(result.image,null);
+    }
+  });
+}

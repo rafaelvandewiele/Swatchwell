@@ -234,3 +234,67 @@ describe("explicit Shopify selectors and original product photos",()=>{
     expect(fetcher.mock.calls.map(call=>call[0])).toEqual([base+".js",original,original+"&width=1600"]);
   });
 });
+
+describe("Shopify incomplete variant identity and gallery scope",()=>{
+  const base="https://colorfulstandard.com/products/oxford-shirt";
+  const red="https://cdn.shopify.com/red-packshot-front.jpg",blue="https://cdn.shopify.com/blue-model-front.jpg";
+  const explicit="https://cdn.shopify.com/opaque-blue-packshot-front.jpg";
+  const unassigned="https://cdn.shopify.com/unassigned-packshot-front.jpg";
+  const noColour={...sample,title:"Red Oxford Shirt",options:[{name:"Size",position:1,values:["S","M"]}],
+    variants:[{id:101,sku:"RED-S",options:["S"],featured_image:{src:red}},
+      {id:102,sku:"BLUE-M",options:["M"],featured_image:{src:blue}}],
+    featured_image:red,images:[red,blue,unassigned,{src:explicit,variant_ids:[102]}]};
+  it("uses only the selected variant's explicitly associated views when its colour is missing",()=>{
+    for(const selector of ["?variant=102","?sku=BLUE-M"]){
+      expect(parseShopifyProduct(noColour,new URL(base+selector))).toMatchObject({colors:[],imageUrls:[explicit,blue]});
+    }
+    const withoutOwnPhoto={...noColour,variants:[noColour.variants[0],{id:102,sku:"BLUE-M",options:["M"]}]};
+    expect(parseShopifyProduct(withoutOwnPhoto,new URL(base+"?variant=102"))?.imageUrls).toEqual([explicit]);
+    expect(parseShopifyProduct({...withoutOwnPhoto,images:[red,unassigned]},new URL(base+"?variant=102"))?.imageUrls).toEqual([]);
+  });
+  it("rejects malformed or duplicate variant identities for every kind of explicit selector",()=>{
+    const valid={...sample,variants:[{...sample.variants[0],sku:"RED-S"},{...sample.variants[1],sku:"BLUE-M"}]};
+    for(const variants of [[...valid.variants,{...valid.variants[1],id:101}], [...valid.variants,{id:"102"}],
+      [...valid.variants,{id:Number.MAX_SAFE_INTEGER+1}], [...valid.variants,{id:"01"}],
+      [...valid.variants,...Array.from({length:249},(_,i)=>({id:1000+i}))]]){
+      for(const query of ["?variant=102","?sku=BLUE-M","?color=Polar%20Blue",""]){
+        expect(parseShopifyProduct({...valid,variants},new URL(base+query))).toMatchObject({colors:[],imageUrls:[]});
+      }
+    }
+  });
+  it("keeps a proven single-colour gallery but excludes contradictory image assignments",()=>{
+    const unknown="https://cdn.shopify.com/wrong-packshot-front.jpg";
+    const data={...sample,options:[{name:"Color",position:1,values:["Blue"]}],variants:[
+      {id:101,options:["Blue"],featured_image:{src:blue}},{id:102,options:["Blue"],featured_image:{src:blue}}],
+      featured_image:blue,images:[blue,unassigned,{src:unknown,variant_ids:[999]}]};
+    expect(parseShopifyProduct(data,new URL(base+"?variant=102"))?.imageUrls).toEqual([unassigned,blue]);
+  });
+});
+
+describe("Shopify proven shared featured image on size-only variants",()=>{
+  const base="https://colorfulstandard.com/products/oxford-shirt";
+  const featured="https://cdn.shopify.com/s/files/1/0123/4567/8910/files/blue-front.jpg?v=1796560000";
+  const other="https://cdn.shopify.com/red-packshot-front.jpg";
+  const data={...sample,title:"Oxford Shirt",options:[{name:"Size",position:1,values:["S","M","L"]}],
+    variants:[{id:101,options:["S"],featured_image:{src:featured+"&width=1200"}},
+      {id:102,options:["M"],featured_image:{src:featured}},
+      {id:103,options:["L"],featured_image:{src:other}}],
+    featured_image:other,images:[{src:featured,variant_ids:[101,102]},{src:other,variant_ids:[103]}]};
+  it("permits the exact shared file but not other size galleries or inferred colours",()=>{
+    for(const selector of ["?variant=101","?variant=102"]){
+      expect(parseShopifyProduct(data,new URL(base+selector))).toMatchObject({colors:[],imageUrls:[featured,...(selector.endsWith("101")?[featured+"&width=1200"]:[])]});
+    }
+    const siblingOnly="https://cdn.shopify.com/opaque-packshot-front.jpg";
+    const extra={...data,images:[...data.images,{src:siblingOnly,variant_ids:[101]}]};
+    expect(parseShopifyProduct(extra,new URL(base+"?variant=102"))?.imageUrls).not.toContain(siblingOnly);
+  });
+  it("never waives contradictory or unknown mappings and requires actual size-only metadata",()=>{
+    for(const bad of [
+      {...data,options:[{name:"Style",position:1,values:["S","M","L"]}]},
+      {...data,options:[{name:"Size",position:2,values:["S","M","L"]}]},
+      {...data,variants:[...data.variants,{id:104,featured_image:{src:featured}}]},
+      {...data,images:[{src:featured,variant_ids:[101,102,999]}]},
+      {...data,images:[{src:featured,variant_ids:[101,102,103]}]},
+    ])expect(parseShopifyProduct(bad,new URL(base+"?variant=102"))?.imageUrls).toEqual([]);
+  });
+});

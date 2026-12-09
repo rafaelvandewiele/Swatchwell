@@ -30,3 +30,15 @@ describe("user-opened product transfer",()=>{
     expect(makeTransfer({...product,image:{contentType:"image/jpeg",base64:"AAAA"}})).toBeNull();
   });
 });
+
+it("Zalando preview keeps ordinary sizes and refuses unknown product selectors or conflicting canonical colour",()=>{
+  const source="https://www.zalando.be/fixture-shirt-qs122d0j2-k11.html";
+  const picture="https://img01.ztat.net/article/spp-media-p1/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg?imwidth=1600";
+  const og='<meta property="og:url" content="'+source+'"><link rel="canonical" href="'+source+'"><meta property="og:type" content="product"><meta property="og:title" content="Blue Oxford Shirt"><meta property="og:image" content="'+picture+'">';
+  const withSize=source+"?size=45.5";
+  expect(parseOpenedProduct({url:withSize,html:og,observed:[picture]},withSize)?.product.sourceUrl).toBe(source);
+  const unknown=source+"?unreviewedSelector=example";
+  expect(parseOpenedProduct({url:unknown,html:og,observed:[picture]},unknown)).toBeNull();
+  const conflict=og+'<link rel="canonical" href="'+source.replace("k11.html","k12.html")+'">';
+  expect(parseOpenedProduct({url:source,html:conflict,observed:[picture]},source)).toBeNull();
+});

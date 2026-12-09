@@ -68,3 +68,10 @@ describe("partial import and reimport",()=>{
     expect(mergeImportedGarmentDetails(before,before,imported)).toMatchObject({color:"#AABBCC",extraColors:[],pattern:"checked"});
   });
 });
+
+it("rejects a photo whose base64 length fits the limit but whose decoded bytes exceed two megabytes",()=>{
+  const oversized={...product,image:{contentType:"image/jpeg",base64:"A".repeat(2666668)},photoStatus:"imported",photoDimensions:{width:1200,height:1800}};
+  expect(normalizeImportedProduct(oversized)).toMatchObject({name:"Blue shirt",image:null,photoStatus:"quality_rejected"});
+  expect(normalizeImportedProduct(oversized)?.photoDimensions).toBeUndefined();
+  expect(normalizeImportedProduct({...oversized,image:{...oversized.image,base64:"A".repeat(2666667)+"="}})?.image).not.toBeNull();
+});

@@ -1,3 +1,8 @@
+import { isKnownRetailerNavigation } from "./retailer-navigation.ts";
+import { readBounded, readBoundedPrefix, discardResponse } from "./response-body.ts";
+import { fetchCheckedRetailerResponse, RetailerHttpError } from "./retailer-transport.ts";
+export { RetailerHttpError } from "./retailer-transport.ts";
+export { readBounded, readBoundedPrefix } from "./response-body.ts";
 import { parseProduct, parseShopifyProduct, retailerUrl, shopifyProductEndpoint, isProductPhotoResponse, scotchPhotoGalleryEndpoint, needsScotchPhotoGallery, isScotchStudioPhoto } from "./product.ts";
 import { productSourceUrl, productLinkRelation } from "./product-evidence.ts";
 import { reviewedRetailerAccess, RetailerRightsError, responseReservesRights, pageReservesRights, type RetailerAccess } from "./rights-policy.ts";
@@ -6,92 +11,22 @@ import { inspectRasterImage, isFullSizeProductPhoto } from "./image-quality.ts";
 type PhotoStatus = "imported" | "not_requested" | "restricted" | "not_found" | "quality_rejected" | "unavailable" | "timed_out";
 import { asicsArticle, knownIndependentListing, independentSearchUrl, uniqueIndependentListing, matchesAsicsArticle } from "./asics-independent.ts";
 
-export async function readBounded(response: Response, maxBytes: number): Promise<Uint8Array> {
-  if (!response.body) throw new Error("Missing body");
-  if (Number(response.headers.get("content-length")) > maxBytes) {
-    await response.body.cancel();
-    throw new Error("Response too large");
-  }
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > maxBytes) throw new Error("Response too large");
-      chunks.push(value);
-    }
-  } finally { await reader.cancel().catch(() => undefined); }
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-  return bytes;
-}
-
-// HTML can exceed the existing response budget even if the complete product
-// metadata is in its head. Read at most the same number of bytes, cancel the
-// rest, and require explicit product identity when parsing a truncated page.
-export async function readBoundedPrefix(response: Response, maxBytes: number): Promise<{ bytes: Uint8Array; truncated: boolean }> {
-  if (!response.body) throw new Error("Missing body");
-  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new Error("Invalid byte limit");
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  let truncated = false;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      const take = Math.min(value.byteLength, maxBytes - size);
-      if (take) chunks.push(take === value.byteLength ? value : value.slice(0,take));
-      size += take;
-      if (size >= maxBytes) { truncated = true; break; }
-    }
-  } finally { await reader.cancel().catch(() => undefined); }
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) { bytes.set(chunk,offset); offset += chunk.byteLength; }
-  return { bytes, truncated };
-}
-
-export class RetailerHttpError extends Error {
-  constructor(public readonly status: number) { super("Retailer unavailable"); }
+class PhotoIdentityError extends Error {
+  constructor(){super("Product photo redirect changes identity");}
 }
 
 // Fixed HTTPS retailer/CDN allowlists and checked redirect hops prevent arbitrary URL fetching.
 // No cookies, user tokens or API keys are forwarded to external sites.
-export async function getRetailerResponse(url: URL, retailer: string, image: boolean, signal: AbortSignal, fetcher: typeof fetch, accept?: string, access: RetailerAccess = reviewedRetailerAccess) {
-  let next = url;
-  for (let hop = 0; hop <= 3; hop++) {
+export async function getRetailerResponse(url: URL, retailer: string, image: boolean, signal: AbortSignal, fetcher: typeof fetch, accept?: string, access: RetailerAccess = reviewedRetailerAccess, imagePage?: URL) {
+  return fetchCheckedRetailerResponse(url,{image,signal,fetcher,accept,checkHop:(next,hop)=>{
+    if(!image&&isKnownRetailerNavigation(next))throw new ProductImportError("not_a_product");
     if (!retailerUrl(next.href, retailer, image)) throw new Error("Unsupported host");
     if (!access(retailer,next,image?"wardrobe-photo":"product-metadata")) throw new RetailerRightsError();
+    if(image&&hop>0&&imagePage&&!isProductPhotoResponse(next,imagePage,url))throw new PhotoIdentityError();
     // A broad reviewed route must not make a redirect to another article
     // or colour variant acceptable. Permit canonical same-resource redirects.
     if(!image&&hop>0&&productLinkRelation([next.href],url)!=="exact")throw new ProductImportError("not_a_product");
-    const response = await fetcher(next.href, {
-      redirect: "manual", credentials:"omit",referrerPolicy:"no-referrer",signal,
-      headers: { Accept: accept ?? (image ? "image/jpeg,image/png,image/webp" : "text/html,application/xhtml+xml") },
-    });
-    if(responseReservesRights(response.headers,image)){
-      await response.body?.cancel();
-      throw new RetailerRightsError();
-    }
-    if ([301, 302, 303, 307, 308].includes(response.status)) {
-      const location = response.headers.get("location");
-      await response.body?.cancel();
-      if (!location) throw new Error("Invalid redirect");
-      next = new URL(location, next);
-      continue;
-    }
-    if (!response.ok) {
-      await response.body?.cancel();
-      throw new RetailerHttpError(response.status);
-    }
-    return { response, url: next };
-  }
-  throw new Error("Too many redirects");
+  }});
 }
 
 function base64(bytes: Uint8Array): string {
@@ -131,7 +66,7 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
     // Shopify's documented .js endpoint sometimes serves strict JSON with
     // a JavaScript MIME type. Parse as JSON only; never execute the response.
     if (!/^(?:application\/(?:json|javascript|x-javascript)|text\/(?:javascript|json))(?:;|$)/i.test(contentType)) {
-      await data.response.body?.cancel();
+      discardResponse(data.response);
       throw new ProductImportError("not_a_product");
     }
     const value = JSON.parse(new TextDecoder().decode(await readBounded(data.response, 1_500_000)));
@@ -147,7 +82,7 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
     if(responseReservesRights(page.response.headers,true))restrictPhoto();
     const type = page.response.headers.get("content-type") ?? "";
     if (!/^(text\/html|application\/xhtml\+xml)(;|$)/i.test(type)) {
-      await page.response.body?.cancel();
+      discardResponse(page.response);
       throw new ProductImportError("not_a_product");
     }
     const { bytes, truncated } = await readBoundedPrefix(page.response, 2_500_000);
@@ -170,7 +105,7 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
       const {response}=await getRetailerResponse(scotchEndpoint,target.retailer,false,extraSignal,fetcher,"application/json",access);
       if(responseReservesRights(response.headers,true)){
         restrictPhoto();
-        await response.body?.cancel();
+        discardResponse(response);
         throw new RetailerRightsError();
       }
       const type=response.headers.get("content-type")??"";
@@ -179,7 +114,7 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
         const gallery=parseShopifyProduct(value,pageUrl);
         const studio=(gallery?.imageUrls??[]).filter(url=>isScotchStudioPhoto(url,pageUrl));
         product={...product,imageUrls:[...new Set([...studio,...product.imageUrls])].slice(0,8)};
-      }else await response.body?.cancel();
+      }else discardResponse(response);
     }catch(error){
       // A refused optional gallery is not a licence to fetch another photo.
       // Keep the already proven product details; only ordinary unavailability
@@ -197,14 +132,14 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
     for (const candidate of candidates) {
       if(signal.aborted){photoStatus="timed_out";break;}
       try {
-        const response = await getRetailerResponse(new URL(candidate), target.retailer, true, signal, fetcher,undefined,access);
+        const response = await getRetailerResponse(new URL(candidate), target.retailer, true, signal, fetcher,undefined,access,pageUrl);
         if(!isProductPhotoResponse(response.url,pageUrl,new URL(candidate))){
-          await response.response.body?.cancel();photoStatus="quality_rejected";continue;
+          discardResponse(response.response);photoStatus="quality_rejected";continue;
         }
         const declaredMime = (response.response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
         const mime = ["image/jpg", "image/pjpeg"].includes(declaredMime) ? "image/jpeg" : declaredMime;
         if (!["image/jpeg", "image/png", "image/webp"].includes(mime)) {
-          await response.response.body?.cancel();photoStatus="quality_rejected";continue;
+          discardResponse(response.response);photoStatus="quality_rejected";continue;
         }
         const bytes = await readBounded(response.response, 2_000_000);
         const raster=inspectRasterImage(bytes);
@@ -222,7 +157,7 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
         if(signal.aborted||error instanceof Error&&["TimeoutError","AbortError"].includes(error.name)){
           photoStatus="timed_out";break;
         }
-        if(error instanceof Error&&error.message==="Response too large")photoStatus="quality_rejected";
+        if(error instanceof PhotoIdentityError||error instanceof Error&&error.message==="Response too large")photoStatus="quality_rejected";
         else if(photoStatus!=="quality_rejected")photoStatus="unavailable";
       }
     }
@@ -250,7 +185,7 @@ export async function fetchWardrobeProduct(target:{url:URL;retailer:string},fetc
         if(!search)throw new ProductImportError("not_a_product");
         const {response}=await getRetailerResponse(search,"notre",false,signal,fetcher,"application/json",access);
         if(!/^application\/json(?:;|$)/i.test(response.headers.get("content-type")??"")){
-          await response.body?.cancel();
+          discardResponse(response);
           throw new ProductImportError("not_a_product");
         }
         listing=uniqueIndependentListing(JSON.parse(new TextDecoder().decode(await readBounded(response,200_000))));

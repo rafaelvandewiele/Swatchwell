@@ -1,0 +1,3781 @@
+{
+  "schemaVersion": 1,
+  "reviewedOn": "2026-12-09",
+  "scope": "Historical diagnostics and public product references only; no new live import, visual training dataset, permission grant or account-level verification. Historical encoded dimensions are not decoded image evidence.",
+  "retailers": [
+    {
+      "id": "suitsupply",
+      "name": "Suitsupply",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://suitsupply.com/en-be/men/shirts/light-blue-striped-widespread-collar-shirt/H7002.html",
+        "evidence": "historical_diagnostic_input",
+        "observedOn": "2026-12-06",
+        "expectedTitle": null,
+        "expectedCategory": null,
+        "variantEvidence": null
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "tyrwhitt",
+      "name": "Charles Tyrwhitt",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.charlestyrwhitt.com/eu/en_IE/pure-merino-zip-neck-jumper---olive-green/KNJ0432OLV.html",
+        "evidence": "historical_diagnostic_input",
+        "observedOn": "2026-12-06",
+        "expectedTitle": null,
+        "expectedCategory": null,
+        "variantEvidence": null
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "complete",
+          "sourcePath": "/eu/en_IE/pure-merino-zip-neck-jumper---olive-green/KNJ0432OLV.html",
+          "reportedName": "Pure Merino Zip Neck Jumper - Olive Green",
+          "reportedCategory": "Sweaters",
+          "reportedColors": [
+            "#687348"
+          ],
+          "photo": {
+            "host": "www.charlestyrwhitt.com",
+            "file": "KNJ0432OLV_FULL_04.jpg",
+            "label": "standalone_label",
+            "encodedWidth": 1505,
+            "encodedHeight": 1890,
+            "contentType": "image/jpeg"
+          }
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "massimo",
+      "name": "Massimo Dutti",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.massimodutti.com/be/overhemd-regular-fit-popeline-100-katoen-l01906256?pelement=67504306",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Overhemd regular fit popeline",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "White; article 01906256; pelement=67504306"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 200,
+          "error": "not_a_product"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_transport_or_parser_failure",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "zara",
+      "name": "Zara",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.zara.com/be/nl/relaxed-fit-overhemd-met-zakken-p04391804.html?v1=561615146",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Relaxed-fit overhemd met zakken",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Article 04391804; v1=561615146"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 200,
+          "error": "not_a_product"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_transport_or_parser_failure",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "ralph",
+      "name": "Ralph Lauren",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.ralphlauren.be/en/classic-fit-striped-poplin-shirt-100111314.html",
+        "evidence": "historical_diagnostic_input",
+        "observedOn": "2026-12-06",
+        "expectedTitle": null,
+        "expectedCategory": null,
+        "variantEvidence": null
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "hm",
+      "name": "H&M",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www2.hm.com/nl_be/productpage.1269599002.html",
+        "evidence": "historical_diagnostic_input",
+        "observedOn": "2026-12-06",
+        "expectedTitle": null,
+        "expectedCategory": null,
+        "variantEvidence": null
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "uniqlo",
+      "name": "Uniqlo",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.uniqlo.com/be/en/products/E486578-000/00?colorDisplayCode=65",
+        "evidence": "historical_diagnostic_input",
+        "observedOn": "2026-12-06",
+        "expectedTitle": null,
+        "expectedCategory": null,
+        "variantEvidence": null
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "partial",
+          "sourcePath": "/be/en/products/E486578-000/00",
+          "reportedName": "Mens Oxford Shirt (Striped)",
+          "reportedCategory": "Shirts",
+          "reportedColors": [
+            "#416A9B"
+          ]
+        },
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47656933059,
+          "job": 146105417934,
+          "diagnosticStatus": "complete",
+          "sourcePath": "/be/en/products/E486578-000/00",
+          "reportedName": "Mens Oxford Shirt (Striped)",
+          "reportedCategory": "Shirts",
+          "reportedColors": [
+            "#416A9B"
+          ],
+          "photo": {
+            "host": "image.uniqlo.com",
+            "file": "eugoods_65_486578_3x4.jpg",
+            "label": "unknown",
+            "encodedWidth": 1500,
+            "encodedHeight": 2000,
+            "contentType": "image/jpeg"
+          }
+        },
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47657264157,
+          "job": 146106471799,
+          "diagnosticStatus": "complete",
+          "sourcePath": "/be/en/products/E486578-000/00",
+          "reportedName": "Mens Oxford Shirt (Striped)",
+          "reportedCategory": "Shirts",
+          "reportedColors": [
+            "#416A9B"
+          ],
+          "photo": {
+            "host": "image.uniqlo.com",
+            "file": "eugoods_65_486578_3x4.jpg",
+            "label": "unknown",
+            "encodedWidth": 1500,
+            "encodedHeight": 2000,
+            "contentType": "image/jpeg"
+          }
+        },
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47657734085,
+          "job": 146107943565,
+          "diagnosticStatus": "complete",
+          "sourcePath": "/be/en/products/E486578-000/00",
+          "reportedName": "Mens Oxford Shirt (Striped)",
+          "reportedCategory": "Shirts",
+          "reportedColors": [
+            "#416A9B"
+          ],
+          "photo": {
+            "host": "image.uniqlo.com",
+            "file": "eugoods_65_486578_3x4.jpg",
+            "label": "standalone_label",
+            "encodedWidth": 1500,
+            "encodedHeight": 2000,
+            "contentType": "image/jpeg"
+          }
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "zalando",
+      "name": "Zalando",
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.zalando.be/qs-regular-fit-stehkragen-aus-oxford-overhemd-tiefblau-qs122d0j2-k11.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "QS regular fit Oxford overhemd",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Indexed colour-specific article QS122D0J2-K11, tiefblau; published size=42. Historical HTTP 403 remains unresolved; not a current import pass."
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "mango",
+      "name": "Mango",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://shop.mango.com/be/nl/p/heren/overhemden/effen/100-katoenen-overhemd/37017935/50/00",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Slim-fit overhemd 100% katoen",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Hemelsblauw; article 37017935; colour 50; published gallery labels"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "cos",
+      "name": "COS",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.cos.com/en-eu-e/men/menswear/shirts/cottonshirts/product/cotton-oxford-shirt-white-1307720014",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Cotton Oxford Shirt",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "White; article 1307720014; Belgian-linked EU storefront listing and page title; PDP body not available to research"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "arket",
+      "name": "ARKET",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.arket.com/en-eu/product/regular-oxford-shirt-bluewhite-0989216055/",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Regular Oxford Shirt",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Blue/White; article 0989216055"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "as",
+      "name": "ASOS",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.asos.com/nl/asos-design/asos-design-regular-fit-oxford-overhemd-in-blauw/prd/211324690",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "ASOS DESIGN regular-fit Oxford overhemd",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Blue; product 211324690"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "dickies",
+      "name": "Dickies",
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://dickies.eu/en-be/products/hickory-long-sleeve-work-shirt-dk0a889sri21-blue",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Hickory long sleeve work shirt",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Published Retro indigo article DK0A889SRI2; gallery filename/version observed, 800px rendition published. Image bytes unavailable to research browser; HTML-only adapter."
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "error": "fetch failed"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "public_reference_only",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "colorfulstandard",
+      "name": "Colorful Standard",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://colorfulstandard.com/products/organic-button-down-shirt-shirt-polar-blue-male",
+        "evidence": "historical_diagnostic_input",
+        "observedOn": "2026-12-06",
+        "expectedTitle": null,
+        "expectedCategory": null,
+        "variantEvidence": null
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "complete",
+          "sourcePath": "/products/organic-button-down-shirt-shirt-polar-blue-male",
+          "reportedName": "Organic Button Down Shirt - Polar Blue",
+          "reportedCategory": "Shirts",
+          "reportedColors": [
+            "#A9C9E9"
+          ],
+          "photo": {
+            "host": "cdn.shopify.com",
+            "file": "CS4002_Male_OrganicButtonDownShirt-PolarBlue_2.jpg",
+            "label": "unknown",
+            "encodedWidth": 3000,
+            "encodedHeight": 3750,
+            "contentType": "image/webp"
+          }
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "portugueseflannel",
+      "name": "Portuguese Flannel",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.portugueseflannel.com/products/denim-shirt-2",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Denim Shirt",
+        "expectedCategory": "Shirts",
+        "variantEvidence": null
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "partial",
+          "sourcePath": "/products/denim-shirt-2",
+          "reportedName": "Denim Shirt",
+          "reportedCategory": "Shirts",
+          "reportedColors": [],
+          "photo": {
+            "host": "cdn.shopify.com",
+            "file": "DENIM_SHIRT_099_053.jpg",
+            "label": "unknown",
+            "encodedWidth": 2000,
+            "encodedHeight": 2500,
+            "contentType": "image/jpeg"
+          }
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_live_verification_pending",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "boggi",
+      "name": "Boggi Milano",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.boggi.com/it_IT/camicia-a-righe-in-cotone-slim-fit-BO25A0416.html?dwvar_BO25A0416_color=LTBL",
+        "evidence": "historical_diagnostic_input",
+        "observedOn": "2026-12-06",
+        "expectedTitle": null,
+        "expectedCategory": null,
+        "variantEvidence": null
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 200,
+          "error": "not_a_product"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_transport_or_parser_failure",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "jackjones",
+      "name": "Jack & Jones",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.jackjones.com/nl-be/product/12293325_1256_1251302/regular-fit-button-down-kraag-overhemd",
+        "evidence": "historical_diagnostic_input",
+        "observedOn": "2026-12-06",
+        "expectedTitle": null,
+        "expectedCategory": null,
+        "variantEvidence": null
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "partial",
+          "sourcePath": "/nl-be/product/12293325_1256_1251302/regular-fit-button-down-kraag-overhemd",
+          "reportedName": "Regular Fit Casual overhemd",
+          "reportedCategory": "Shirts",
+          "reportedColors": [],
+          "photo": {
+            "host": "images.jackjones.com",
+            "file": "jackjones-jauharveyoxfordl-sshirtnoos-blauw.jpg",
+            "label": "unknown",
+            "encodedWidth": 4235,
+            "encodedHeight": 5646,
+            "contentType": "image/jpeg"
+          }
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "ami",
+      "name": "AMI Paris",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.amiparis.com/en-be/products/blue-cotton-shirt-with-ami-de-coeur-hsh958co03074844",
+        "evidence": "historical_diagnostic_input",
+        "observedOn": "2026-12-06",
+        "expectedTitle": null,
+        "expectedCategory": null,
+        "variantEvidence": null
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "complete",
+          "sourcePath": "/en-be/products/blue-cotton-shirt-with-ami-de-coeur-hsh958co03074844",
+          "reportedName": "Blue cotton shirt with Ami de Coeur",
+          "reportedCategory": "Shirts",
+          "reportedColors": [
+            "#416A9B"
+          ],
+          "photo": {
+            "host": "cdn.shopify.com",
+            "file": "HSH958.CO0307.jpg",
+            "label": "unknown",
+            "encodedWidth": 2280,
+            "encodedHeight": 2850,
+            "contentType": "image/webp"
+          }
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "carharttwip",
+      "name": "Carhartt WIP",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.carhartt-wip.com/en-be/p/l-s-lucas-shirt-blue-bleached-1085",
+        "evidence": "historical_diagnostic_input",
+        "observedOn": "2026-12-06",
+        "expectedTitle": null,
+        "expectedCategory": null,
+        "variantEvidence": null
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 200,
+          "error": "not_a_product"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_transport_or_parser_failure",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "brooklyn",
+      "name": "Brooklyn",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.brooklyn.be/nl/twelve-ounce-lichtblauw-the-oxford-hemd-blauw-201887186-1264",
+        "evidence": "historical_diagnostic_input",
+        "observedOn": "2026-12-06",
+        "expectedTitle": null,
+        "expectedCategory": null,
+        "variantEvidence": null
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "partial",
+          "sourcePath": "/nl/twelve-ounce-lichtblauw-the-oxford-hemd-blauw-201887186-1264",
+          "reportedName": "Twelve Ounce - Lichtblauw The Oxford hemd",
+          "reportedCategory": "Shirts",
+          "reportedColors": [
+            "#A9C9E9"
+          ]
+        },
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47656933059,
+          "job": 146105417934,
+          "diagnosticStatus": "partial",
+          "sourcePath": "/nl/twelve-ounce-lichtblauw-the-oxford-hemd-blauw-201887186-1264",
+          "reportedName": "Twelve Ounce - Lichtblauw The Oxford hemd",
+          "reportedCategory": "Shirts",
+          "reportedColors": [
+            "#A9C9E9"
+          ]
+        },
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47657264157,
+          "job": 146106471799,
+          "diagnosticStatus": "partial",
+          "sourcePath": "/nl/twelve-ounce-lichtblauw-the-oxford-hemd-blauw-201887186-1264",
+          "reportedName": "Twelve Ounce - Lichtblauw The Oxford hemd",
+          "reportedCategory": "Shirts",
+          "reportedColors": [
+            "#A9C9E9"
+          ]
+        },
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47657734085,
+          "job": 146107943565,
+          "diagnosticStatus": "complete",
+          "sourcePath": "/nl/twelve-ounce-lichtblauw-the-oxford-hemd-blauw-201887186-1264",
+          "reportedName": "Twelve Ounce - Lichtblauw The Oxford hemd",
+          "reportedCategory": "Shirts",
+          "reportedColors": [
+            "#A9C9E9"
+          ],
+          "photo": {
+            "host": "www.brooklyn.be",
+            "file": "1264_0001_e527.jpg",
+            "label": "unknown",
+            "encodedWidth": 1331,
+            "encodedHeight": 1999,
+            "contentType": "image/jpeg"
+          }
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "danjohn",
+      "name": "Dan John",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://danjohn.com/it-it/products/camicia-misto-lino-coreana-a-righe-celeste",
+        "evidence": "historical_diagnostic_input",
+        "observedOn": "2026-12-06",
+        "expectedTitle": null,
+        "expectedCategory": null,
+        "variantEvidence": null
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "complete",
+          "sourcePath": "/it-it/products/camicia-misto-lino-coreana-a-righe-celeste",
+          "reportedName": "Camicia misto lino coreana a righe celeste",
+          "reportedCategory": "Shirts",
+          "reportedColors": [
+            "#A9C9E9"
+          ],
+          "photo": {
+            "host": "cdn.shopify.com",
+            "file": "2602_DJ_26S_05039.jpg",
+            "label": "unknown",
+            "encodedWidth": 1800,
+            "encodedHeight": 2700,
+            "contentType": "image/webp"
+          }
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "pmelegend",
+      "name": "PME Legend",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.pme-legend.com/be/nl/overhemd-met-garment-dye-wassing-en-borstzak-obsidian-bruin-psi2606204-9140",
+        "evidence": "historical_diagnostic_input",
+        "observedOn": "2026-12-06",
+        "expectedTitle": null,
+        "expectedCategory": null,
+        "variantEvidence": null
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "partial",
+          "sourcePath": "/be/nl/overhemd-met-garment-dye-wassing-en-borstzak-obsidian-bruin-psi2606204-9140",
+          "reportedName": "Overhemd met garment-dye wassing en borstzak",
+          "reportedCategory": "Shirts",
+          "reportedColors": [
+            "#79573E"
+          ]
+        },
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47656933059,
+          "job": 146105417934,
+          "diagnosticStatus": "partial",
+          "sourcePath": "/be/nl/overhemd-met-garment-dye-wassing-en-borstzak-obsidian-bruin-psi2606204-9140",
+          "reportedName": "Overhemd met garment-dye wassing en borstzak",
+          "reportedCategory": "Shirts",
+          "reportedColors": [
+            "#79573E"
+          ]
+        },
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47657264157,
+          "job": 146106471799,
+          "diagnosticStatus": "partial",
+          "sourcePath": "/be/nl/overhemd-met-garment-dye-wassing-en-borstzak-obsidian-bruin-psi2606204-9140",
+          "reportedName": "Overhemd met garment-dye wassing en borstzak",
+          "reportedCategory": "Shirts",
+          "reportedColors": [
+            "#79573E"
+          ]
+        },
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47657734085,
+          "job": 146107943565,
+          "diagnosticStatus": "partial",
+          "sourcePath": "/be/nl/overhemd-met-garment-dye-wassing-en-borstzak-obsidian-bruin-psi2606204-9140",
+          "reportedName": "Overhemd met garment-dye wassing en borstzak",
+          "reportedCategory": "Shirts",
+          "reportedColors": [
+            "#79573E"
+          ]
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "carhartt",
+      "name": "Carhartt",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.carhartt.com/en-eu/p/dearborn-relaxed-pocket-t-shirt/103296-DOVSREG",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Dearborn Relaxed Pocket T-Shirt",
+        "expectedCategory": "T-shirts",
+        "variantEvidence": "Dusty Olive, S Regular; full SKU 103296-DOVSREG; indexed page, no current gallery binary"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "jbc",
+      "name": "JBC",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.jbc.be/nl-be/heren/kleding/hemden/blauw-hemd-slim-fit-lichtblauw-iveo/318946BLL.html?dwvar_318946_color=BLL",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Blauw hemd, slim fit",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "318946BLL; BLL"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "zeb",
+      "name": "ZEB",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.zeb.be/products/premium-by-jack-jones-hemden-korte-mouwen-blauw-12289361-navy-blazer-aop",
+        "evidence": "historical_diagnostic_input",
+        "observedOn": "2026-12-06",
+        "expectedTitle": null,
+        "expectedCategory": null,
+        "variantEvidence": null
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "partial",
+          "sourcePath": "/products/premium-by-jack-jones-hemden-korte-mouwen-blauw-12289361-navy-blazer-aop",
+          "reportedName": "Hemd - blauw",
+          "reportedCategory": "Shirts",
+          "reportedColors": []
+        },
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47656933059,
+          "job": 146105417934,
+          "diagnosticStatus": "complete",
+          "sourcePath": "/products/premium-by-jack-jones-hemden-korte-mouwen-blauw-12289361-navy-blazer-aop",
+          "reportedName": "Hemd - blauw",
+          "reportedCategory": "Shirts",
+          "reportedColors": [
+            "#416A9B"
+          ],
+          "photo": {
+            "host": "cdn.shopify.com",
+            "file": "12289361_NAVY_20BLAZER_20AOP.jpg",
+            "label": "unknown",
+            "encodedWidth": 1800,
+            "encodedHeight": 2700,
+            "contentType": "image/webp"
+          }
+        },
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47657264157,
+          "job": 146106471799,
+          "diagnosticStatus": "unavailable",
+          "error": "fetch failed"
+        },
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47657734085,
+          "job": 146107943565,
+          "diagnosticStatus": "unavailable",
+          "error": "The operation was aborted due to timeout"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_transport_or_parser_failure",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "e5",
+      "name": "e5",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.e5.be/nl/matinique-blauw-hemd-regular-fit-30205626-8337249",
+        "evidence": "historical_diagnostic_input",
+        "observedOn": "2026-12-06",
+        "expectedTitle": null,
+        "expectedCategory": null,
+        "variantEvidence": null
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "complete",
+          "sourcePath": "/nl/matinique-blauw-hemd-regular-fit-30205626-8337249",
+          "reportedName": "Blauw hemd - Regular fit",
+          "reportedCategory": "Shirts",
+          "reportedColors": [
+            "#416A9B"
+          ],
+          "photo": {
+            "host": "cdn.e5.be",
+            "file": "blauw-hemd-regular-fit-matinique-8337249.jpg",
+            "label": "unknown",
+            "encodedWidth": 727,
+            "encodedHeight": 1091,
+            "contentType": "image/jpeg"
+          }
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "ca",
+      "name": "C&A",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.c-and-a.com/be/nl/shop/business-overhemd-regular-fit-kent-strijkvrij-gestreept-2258399/2",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Business overhemd regular fit, gestreept",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "2258399/2"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "wefashion",
+      "name": "WE Fashion",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.wefashion.com/nl_BE/we-fashion-heren-slim-fit-overhemd-met-structuur-44942793_0100.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Heren Slim fit overhemd met structuur",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Article 44942793, colour code 0100 (Wit)"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 404,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_live_verification_pending",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "belbo",
+      "name": "Bel&Bo",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.bel-bo.be/nl/bruin-jeanshemd-met-strik-en-studs-1203133.html",
+        "evidence": "historical_diagnostic_input",
+        "observedOn": "2026-12-06",
+        "expectedTitle": null,
+        "expectedCategory": null,
+        "variantEvidence": null
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "partial",
+          "sourcePath": "/nl/bruin-jeanshemd-met-strik-en-studs-1203133.html",
+          "reportedName": "Bruin jeanshemd met strik en studs",
+          "reportedCategory": "Shirts",
+          "reportedColors": [
+            "#79573E"
+          ]
+        },
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47656933059,
+          "job": 146105417934,
+          "diagnosticStatus": "partial",
+          "sourcePath": "/nl/bruin-jeanshemd-met-strik-en-studs-1203133.html",
+          "reportedName": "Bruin jeanshemd met strik en studs",
+          "reportedCategory": "Shirts",
+          "reportedColors": [
+            "#79573E"
+          ]
+        },
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47657264157,
+          "job": 146106471799,
+          "diagnosticStatus": "complete",
+          "sourcePath": "/nl/bruin-jeanshemd-met-strik-en-studs-1203133.html",
+          "reportedName": "Bruin jeanshemd met strik en studs",
+          "reportedCategory": "Shirts",
+          "reportedColors": [
+            "#79573E"
+          ],
+          "photo": {
+            "host": "www.bel-bo.be",
+            "file": "1203133-a-1795129921.jpg",
+            "label": "unknown",
+            "encodedWidth": 1280,
+            "encodedHeight": 1920,
+            "contentType": "image/jpeg"
+          }
+        },
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47657734085,
+          "job": 146107943565,
+          "diagnosticStatus": "unavailable",
+          "http": 200,
+          "error": "The operation was aborted due to timeout"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_transport_or_parser_failure",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "inno",
+      "name": "INNO",
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.inno.be/nl/print-stretch-overhemd/f4bd5dda-5333-4169-8a95-2e4d65d38f64.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Print stretch overhemd",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Official INNO No Excess category links UUID f4bd5dda-5333-4169-8a95-2e4d65d38f64, one listed colour darkGrey. Direct product page unavailable to research. UUID is product identity, not proof of selected colour or photo."
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "torfs",
+      "name": "Torfs",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.torfs.be/nl/heren/schoenen/lage-schoenen/origin-beige-sneakers/36976809.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Origin Beige Sneakers",
+        "expectedCategory": "Shoes",
+        "variantEvidence": "Beige; published six-digit colour article 369768, URL size 09 (42); other size and category URLs retain the article"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "asadventure",
+      "name": "A.S.Adventure",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.asadventure.com/nl/p/fynch-hatton-hemd-16098780-A12BCB1024.html?colour=10296",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Fynch-Hatton hemd",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "A12BCB1024; colour=10296"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "veritas",
+      "name": "Veritas",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.veritas.be/nl_be/effen-thermosokken-met-comfortboord-118159560002-i40",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Effen thermosokken",
+        "expectedCategory": "Accessories",
+        "variantEvidence": "118159560002-i40"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "bellerose",
+      "name": "Bellerose",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://bellerose.com/products/men-shirts-gollip-blue-fog",
+        "evidence": "historical_diagnostic_input",
+        "observedOn": "2026-12-06",
+        "expectedTitle": null,
+        "expectedCategory": null,
+        "variantEvidence": null
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "complete",
+          "sourcePath": "/products/men-shirts-gollip-blue-fog",
+          "reportedName": "Gollip checked shirt (262 / M / BLUE FOG)",
+          "reportedCategory": "Shirts",
+          "reportedColors": [
+            "#416A9B"
+          ],
+          "photo": {
+            "host": "cdn.shopify.com",
+            "file": "BM26240220C1438-925_1.webp",
+            "label": "unknown",
+            "encodedWidth": 4000,
+            "encodedHeight": 3000,
+            "contentType": "image/webp"
+          }
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "essentiel",
+      "name": "Essentiel Antwerp",
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.essentiel-antwerp.com/be_nl/p/blue-shirt-hamadeus",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Wit katoenen overhemd met maokraag en volants",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Indexed official title and reference HAMADEUS-WH00 indicate white, despite blue in URL slug. Direct page unavailable to research browser; do not infer colour from URL."
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 404,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "public_reference_only",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "arte",
+      "name": "Arte Antwerp",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://arte-antwerp.com/products/pink-serial-t-shirt-white",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Pink Serial T-shirt",
+        "expectedCategory": "T-shirts",
+        "variantEvidence": "White"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "complete",
+          "sourcePath": "/products/pink-serial-t-shirt-white",
+          "reportedName": "Pink Serial T-shirt - White",
+          "reportedCategory": "T-shirts",
+          "reportedColors": [
+            "#FFFFFF"
+          ],
+          "photo": {
+            "host": "cdn.shopify.com",
+            "file": "122twhite.jpg",
+            "label": "unknown",
+            "encodedWidth": 1500,
+            "encodedHeight": 2250,
+            "contentType": "image/webp"
+          }
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "cks",
+      "name": "CKS",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.cks-fashion.com/nl-nl/blouse-korte-mouwen-rosaline-blauw-143727BLM.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Blouse korte mouwen Rosaline",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Blue; 143727BLM"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "lolaliza",
+      "name": "LolaLiza",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.lolaliza.com/be-nl/blouse_met_kant-optical_white-1115585.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Blouse met kant",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Optical white; 1115585"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "xandres",
+      "name": "Xandres",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.xandres.com/nl-be/products/hemd-van-organisch-katoen-wit-14621-01-0166",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Hemd van organisch katoen",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "White; 14621-01-0166"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "mayerline",
+      "name": "Mayerline",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.mayerline.be/nl-be/shop-ameline/onze-collectie/blouses/loose-fit-blouse-met-pofmouw/001736BLD.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Loose fit blouse met pofmouw",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Dark blue; 001736BLD"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "error": "fetch failed"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_transport_or_parser_failure",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "paprika",
+      "name": "Paprika",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.paprika-shopping.be/nl/products/blouse-met-tuniekhals-en-zebraprint-h26t000232",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Blouse met tuniekhals en zebraprint",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "h26t000232; exact selected colour not established"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "error": "fetch failed"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_transport_or_parser_failure",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "riverwoods",
+      "name": "River Woods",
+      "reviewedOn": "2026-12-09",
+      "sample": null,
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "official_site_unavailable_in_research_environment",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "selected",
+      "name": "Selected",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.selected.com/nl-be/p/katoenen-overhemd/16101696_ChocolateChip_1310601",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Katoenen overhemd",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "16101696_ChocolateChip_1310601"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "only",
+      "name": "ONLY",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.only.com/nl-be/product/15401078_127_1378573/regular-fit-overhemd-kraag-verlaagde-schoudernaden-overhemd",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "ONLLAXY overhemd",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Feather Gray; 15401078_127_1378573"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "veromoda",
+      "name": "Vero Moda",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.veromoda.com/nl-be/product/10366078_2051_1372883/relaxed-fit-overhemd-kraag-overhemd",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Relaxed fit overhemd",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "10366078_2051_1372883"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "nameit",
+      "name": "NAME IT",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.nameit.com/nl-be/ni-kids-all-tops/ni-kids-all-tops-shirts/hemden/oxford-overhemd-13218953_Campanula_1183899.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Oxford overhemd",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "13218953_Campanula_1183899"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "pieces",
+      "name": "PIECES",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.pieces.com/nl-be/pceverett-loose-overhemd-17167784_CoffeeQuartz_1333214.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "PCEVERETT loose overhemd",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "17167784_CoffeeQuartz_1333214"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "vila",
+      "name": "VILA",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.vila.com/nl-be/visofie-lange-mouwen-overhemd-14121998_CoffeeBean_1339664.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "VISOFIE lange mouwen overhemd",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "14121998_CoffeeBean_1339664"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "bershka",
+      "name": "Bershka",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.bershka.com/be/nl/overhemd-met-lange-mouw-en-ruitenprint-c0p251466584.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Overhemd met lange mouw en ruitenprint",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Brown; 3625/335/700; PDP 251466584"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "pullbear",
+      "name": "Pull&Bear",
+      "reviewedOn": "2026-12-09",
+      "sample": null,
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "third_party_product_link_syntax_documented_official_page_unavailable",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "stradivarius",
+      "name": "Stradivarius",
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.stradivarius.com/be/popeline-blouse-met-plooien-l02230536?colorId=003&pelement=513011626",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Popeline blouse met plooien",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Official Belgian listing links white variant, path article 02230536, colourId 003, pelement 513011626. Direct product page unavailable."
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "public_reference_only",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "reserved",
+      "name": "Reserved",
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.reserved.com/be/nl/slim-fit-katoenen-overhemd-2-568ht-00x",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Slim fit katoenen overhemd",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Indexed article 568HT-00X, white. Direct product page unavailable to research."
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 301,
+          "error": "Unsupported host"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "public_reference_only",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "sinsay",
+      "name": "Sinsay",
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.sinsay.com/de/de/skinny-jeans-in-washout-optik-263hr-59j",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Skinny Jeans in Washout-Optik",
+        "expectedCategory": "Trousers",
+        "variantEvidence": "Indexed official German article 263HR-59J, Navy. Direct product retrieval unavailable; no Belgian catalogue link or image bytes established."
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 301,
+          "error": "Unsupported host"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "public_reference_only",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "primark",
+      "name": "Primark",
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.primark.com/nl-be/p/oxford-overhemd-van-puur-katoen-met-regular-fit-zwart-991183046804",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Oxford-overhemd van puur katoen met regular fit",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Reference 991183046804, black; published _05 isolated front inspected in research. Live importer and decoded production bytes unverified."
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "kiabi",
+      "name": "Kiabi",
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.kiabi.be/nl/wit-recht-overhemd-wit_P622608C622609",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Wit, recht overhemd",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Public Belgian catalog links P622608C622609; indexed product page reference XE383, white. Published exact image file width 800; image bytes unavailable. The image name does not encode the P/C pair, so exact page metadata is required."
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "hema",
+      "name": "HEMA",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.hema.com/nl-be/baby/babykleding/baby-truien-gilets/babytrui-noors-33048681.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "babytrui Noors",
+        "expectedCategory": "Sweaters",
+        "variantEvidence": "Article 33048681, beige"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "partial",
+          "sourcePath": "/nl-be/baby/babykleding/baby-truien-gilets/babytrui-noors-33048681.html",
+          "reportedName": "babytrui Noors",
+          "reportedCategory": "Sweaters",
+          "reportedColors": []
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_live_verification_pending",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "next",
+      "name": "Next",
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.nextdirect.com/be/en/style/su620384/f30002",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "White Regular Fit Oxford Long Sleeve Shirt",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Published article F30-002 (URL F30002), white regular fit. Seventh thumbnail shows standalone front; first and second views are on-body, eighth detail. Full-size seventh view not verified."
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "error": "fetch failed"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "public_reference_only",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "marksandspencer",
+      "name": "Marks & Spencer",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.marksandspencer.com/embellished-funnel-neck-knitted-top-with-wool/p/clp61248223",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Embellished Funnel Neck Knitted Top",
+        "expectedCategory": "Sweaters",
+        "variantEvidence": "clp61248223"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unclassified",
+          "sourcePath": "/embellished-funnel-neck-knitted-top-with-wool/p/clp61248223",
+          "reportedName": "Embellished Funnel Neck Knitted Top",
+          "reportedCategory": null,
+          "reportedColors": []
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "aboutyou",
+      "name": "ABOUT YOU",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.aboutyou.be/p/we-fashion/overhemd-31804808",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "WE Fashion Regular fit Overhemd in Donkerbruin",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Donkerbruin; product ID 31804808; published item nr. WEFeiu5001000006"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 200,
+          "error": "not_a_product"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "public_reference_only",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "peekcloppenburg",
+      "name": "Peek & Cloppenburg",
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.peek-cloppenburg.de/de/p/eterna-regular-fit-modern-fit-businesshemd-aus-oxford-bleu-4431358",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Modern Fit Businesshemd aus Oxford",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Official German product 4431358, ETERNA supplier code 8100 X13K, colour bleu. Belgian storefront shows loyalty/account pages, not an established product catalogue; no Belgian product link or full-size photo verified."
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "tommy",
+      "name": "Tommy Hilfiger",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://be.tommy.com/regular-fit-lichtgewicht-oxford-overhemd-mw0mw42287ybr",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Regular fit lichtgewicht Oxford overhemd",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Wit; full published article MW0MW42287YBR"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 302,
+          "error": "The operation was aborted due to timeout"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "public_reference_only",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "calvinklein",
+      "name": "Calvin Klein",
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.calvinklein.be/oxford-katoenen-button-down-overhemd-lv140em1255ma",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Oxford katoenen button-down overhemd",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Official Belgian listing links full article LV140EM1255MA. Colour label and gallery not verified; direct product page unavailable."
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 301,
+          "error": "The operation was aborted due to timeout"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "public_reference_only",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "boss",
+      "name": "BOSS / HUGO",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.hugoboss.com/be/t-shirt-van-stretchkatoen/hbeu50542968_237.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "T-shirt van stretchkatoen",
+        "expectedCategory": "T-shirts",
+        "variantEvidence": "50542968_237"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "gant",
+      "name": "GANT",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://gant.com/p/classic-regular-oxford-shirt-white/3000200-110",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Classic Regular Oxford Shirt",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "White; 3000200-110"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "lacoste",
+      "name": "Lacoste",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.lacoste.com/be/nl/lacoste/heren/kleding/polos/short-sleeves/L1212-00-59X.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Classic Fit L.12.12 Original Polohemd",
+        "expectedCategory": "Polo shirts",
+        "variantEvidence": "L1212-00, Vert 59X; distinct query and suffix URL forms"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "fredperry",
+      "name": "Fred Perry",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.fredperry.com/eu/men/the-fred-perry-shirt/m3600-m3600-73c.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "The Fred Perry Shirt M3600",
+        "expectedCategory": "Polo shirts",
+        "variantEvidence": "Twilight Navy / Snow White / Dark Caramel; article M3600-73C, public EU listing; inspected model front only"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "scotchsoda",
+      "name": "Scotch & Soda",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.scotchandsoda.com/fr-fr/products/cotton-seersucker-check-relaxed-shirt-185088-270-eggnog-check",
+        "evidence": "historical_diagnostic_input",
+        "observedOn": "2026-12-06",
+        "expectedTitle": null,
+        "expectedCategory": null,
+        "variantEvidence": null
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "complete",
+          "sourcePath": "/fr-fr/products/cotton-seersucker-check-relaxed-shirt-185088-270-eggnog-check",
+          "reportedName": "Chemise décontractée en coton seersucker à carreaux",
+          "reportedCategory": "Shirts",
+          "reportedColors": [
+            "#F2EBDD"
+          ],
+          "photo": {
+            "host": "www.scotchandsoda.com",
+            "file": "185088_270_R_10_FNT_C_6b7cae20-6b6f-403d-9317-3b12171867dc.png",
+            "label": "unknown",
+            "encodedWidth": 1125,
+            "encodedHeight": 1500,
+            "contentType": "image/webp"
+          }
+        },
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47656933059,
+          "job": 146105417934,
+          "diagnosticStatus": "partial",
+          "sourcePath": "/fr-fr/products/cotton-seersucker-check-relaxed-shirt-185088-270-eggnog-check",
+          "reportedName": "Chemise décontractée en coton seersucker à carreaux",
+          "reportedCategory": "Shirts",
+          "reportedColors": [],
+          "photo": {
+            "host": "cdn.shopify.com",
+            "file": "185088_270_R_10_FNT_C_6b7cae20-6b6f-403d-9317-3b12171867dc.png",
+            "label": "unknown",
+            "encodedWidth": 1125,
+            "encodedHeight": 1500,
+            "contentType": "image/webp"
+          }
+        },
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47657264157,
+          "job": 146106471799,
+          "diagnosticStatus": "unavailable",
+          "http": 200,
+          "error": "The operation was aborted due to timeout"
+        },
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47657734085,
+          "job": 146107943565,
+          "diagnosticStatus": "unavailable",
+          "error": "fetch failed"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_transport_or_parser_failure",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "superdry",
+      "name": "Superdry",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.superdry.be/be-nl/heren/hemden/katoenen-lumberjack-overhemd-met-lange-mouwen-277859.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Katoenen lumberjack overhemd",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "277859; colour not established"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "marcopolo",
+      "name": "Marc O'Polo",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.marc-o-polo.com/nl-be/p/oxford-overhemd-regular-gemaakt-van-gestreept-biologisch-katoen-5000009436_4440",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Oxford overhemd regular",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "5000009436_4440"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "stateofart",
+      "name": "State of Art",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.stateofart.be/products/essentials-strijkvrij-overhemd-91200-1100?variant=58309116297603",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Essentials strijkvrij overhemd",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "91200-1100; variant=58309116297603"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "castiron",
+      "name": "Cast Iron",
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://castiron.pme-legend.com/nl/nl/overhemd-van-twill-jersey-black-zwart-csi00940-999",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Overhemd van twill jersey",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Official Dutch Cast Iron article CSI00940-999, colour Black. Published gallery labels retain full article/colour code; image URLs and decoded image size not established. Belgian product page could not be opened; Dutch product reference only."
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "error": "The operation was aborted due to timeout"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "public_reference_only",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "vanguard",
+      "name": "Vanguard",
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://vanguard.pme-legend.com/be/nl/overhemd-met-korte-mouwen-en-ingeweven-streeppatroon-aqua-gray-grijs-vsis2605284-9089",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Overhemd met korte mouwen en ingeweven streeppatroon",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Official Belgian Vanguard article VSIS2605284-9089, colour Aqua Gray. Published gallery labels retain full article/colour code; image URLs and decoded image size not established."
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 301,
+          "error": "Unsupported host"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "public_reference_only",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "noexcess",
+      "name": "No Excess",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://no-excess.com/products/sedoc-travel-shirt-dark-brown",
+        "evidence": "historical_diagnostic_input",
+        "observedOn": "2026-12-06",
+        "expectedTitle": null,
+        "expectedCategory": null,
+        "variantEvidence": null
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "partial",
+          "sourcePath": "/products/sedoc-travel-shirt-dark-brown",
+          "reportedName": "Sedoc Travel Shirt | Dark Brown",
+          "reportedCategory": "Shirts",
+          "reportedColors": []
+        },
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47656933059,
+          "job": 146105417934,
+          "diagnosticStatus": "complete",
+          "sourcePath": "/products/sedoc-travel-shirt-dark-brown",
+          "reportedName": "Sedoc Travel Shirt | Dark Brown",
+          "reportedCategory": "Shirts",
+          "reportedColors": [
+            "#4D372A"
+          ],
+          "photo": {
+            "host": "cdn.shopify.com",
+            "file": "33410885SN_042_1.jpg",
+            "label": "unknown",
+            "encodedWidth": 1212,
+            "encodedHeight": 1750,
+            "contentType": "image/webp"
+          }
+        },
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47657264157,
+          "job": 146106471799,
+          "diagnosticStatus": "complete",
+          "sourcePath": "/products/sedoc-travel-shirt-dark-brown",
+          "reportedName": "Sedoc Travel Shirt | Dark Brown",
+          "reportedCategory": "Shirts",
+          "reportedColors": [
+            "#4D372A"
+          ],
+          "photo": {
+            "host": "cdn.shopify.com",
+            "file": "33410885SN_042_1.jpg",
+            "label": "unknown",
+            "encodedWidth": 1212,
+            "encodedHeight": 1750,
+            "contentType": "image/webp"
+          }
+        },
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47657734085,
+          "job": 146107943565,
+          "diagnosticStatus": "complete",
+          "sourcePath": "/products/sedoc-travel-shirt-dark-brown",
+          "reportedName": "Sedoc Travel Shirt | Dark Brown",
+          "reportedCategory": "Shirts",
+          "reportedColors": [
+            "#4D372A"
+          ],
+          "photo": {
+            "host": "cdn.shopify.com",
+            "file": "33410885SN_042_1.jpg",
+            "label": "unknown",
+            "encodedWidth": 1212,
+            "encodedHeight": 1750,
+            "contentType": "image/webp"
+          }
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "olymp",
+      "name": "OLYMP",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.olymp.com/be_nl/Comfort-Fit/Lichtblauw/p/11802410",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "OLYMP Comfort Fit",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Lichtblauw; 11802410"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "eterna",
+      "name": "ETERNA",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.eterna.de/eterna-1863-luxury-shirt-modern-fit-hemd-weiss-einfarbig-8217x65920?number=8217.X659.20-39",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "ETERNA Modern Fit shirt",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "White; 8217.X659.20-39"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "seidensticker",
+      "name": "Seidensticker",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.seidensticker.com/eu/en/regular-business-shirt-structure-white-21272-2650",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Regular business shirt",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "White; 21272-2650"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "hackett",
+      "name": "Hackett London",
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.hackett.com/eu/en_be/pd/tailored-fit-washed-oxford-shirt-HM309361513.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Tailored Fit Washed Oxford Shirt",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Official Belgian full colour article HM309361513, Sky Blue; published Hackett image names contain HM309361_513 and version/view. The 600px media links could not be opened; no packshot or decoded full-size photo verified."
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "brooksbrothers",
+      "name": "Brooks Brothers",
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.brooksbrothers.eu/en-nl/men/clothing/casual-shirts/regular-fit-oxford-non-iron-button-down-shirt-light-blue-1000095299US100199963.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Regular Fit Oxford Non-Iron Button Down Shirt",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Official Netherlands EU product style 1000095299US and selected colour 100199963, Light Blue. The published 375x516 fit images show model view 0 and standalone front 5; both too small. Belgian locale and larger published rendition unverified."
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "lesdeux",
+      "name": "Les Deux",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://lesdeux.com/products/garment-dyed-shirt-black",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Garment dyed shirt",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Black"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "dstrezzed",
+      "name": "Dstrezzed",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.dstrezzed.com/products/ben-polo",
+        "evidence": "historical_diagnostic_input",
+        "observedOn": "2026-12-06",
+        "expectedTitle": null,
+        "expectedCategory": null,
+        "variantEvidence": null
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "partial",
+          "sourcePath": "/products/ben-polo",
+          "reportedName": "Ben Polo - Silver Birch / M",
+          "reportedCategory": "Polo shirts",
+          "reportedColors": [],
+          "photo": {
+            "host": "www.dstrezzed.com",
+            "file": "406815_107_2_halfbody_front_1.jpg",
+            "label": "front_unverified",
+            "encodedWidth": 1800,
+            "encodedHeight": 2600,
+            "contentType": "image/webp"
+          }
+        },
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47656933059,
+          "job": 146105417934,
+          "diagnosticStatus": "partial",
+          "sourcePath": "/products/ben-polo",
+          "reportedName": "Ben Polo",
+          "reportedCategory": "Polo shirts",
+          "reportedColors": [],
+          "photo": {
+            "host": "cdn.shopify.com",
+            "file": "406815_107_8_flatshot.jpg",
+            "label": "standalone_label",
+            "encodedWidth": 1800,
+            "encodedHeight": 2600,
+            "contentType": "image/webp"
+          }
+        },
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47657264157,
+          "job": 146106471799,
+          "diagnosticStatus": "partial",
+          "sourcePath": "/products/ben-polo",
+          "reportedName": "Ben Polo",
+          "reportedCategory": "Polo shirts",
+          "reportedColors": [],
+          "photo": {
+            "host": "cdn.shopify.com",
+            "file": "406815_107_8_flatshot.jpg",
+            "label": "standalone_label",
+            "encodedWidth": 1800,
+            "encodedHeight": 2600,
+            "contentType": "image/webp"
+          }
+        },
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47657734085,
+          "job": 146107943565,
+          "diagnosticStatus": "partial",
+          "sourcePath": "/products/ben-polo",
+          "reportedName": "Ben Polo",
+          "reportedCategory": "Polo shirts",
+          "reportedColors": []
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "armedangels",
+      "name": "ARMEDANGELS",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.armedangels.com/fr-fr/products/rib-knit-sweater-frosted-rose",
+        "evidence": "historical_diagnostic_input",
+        "observedOn": "2026-12-06",
+        "expectedTitle": null,
+        "expectedCategory": null,
+        "variantEvidence": null
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "partial",
+          "sourcePath": "/fr-fr/products/rib-knit-sweater-frosted-rose",
+          "reportedName": "\"PULL EN MAILLES CÔTELÉES Mélange de laine bio\"",
+          "reportedCategory": "Sweaters",
+          "reportedColors": [],
+          "photo": {
+            "host": "www.armedangels.com",
+            "file": "30007677-3652_111.jpg",
+            "label": "unknown",
+            "encodedWidth": 1024,
+            "encodedHeight": 1475,
+            "contentType": "image/webp"
+          }
+        },
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47656933059,
+          "job": 146105417934,
+          "diagnosticStatus": "partial",
+          "sourcePath": "/fr-fr/products/rib-knit-sweater-frosted-rose",
+          "reportedName": "PULL EN MAILLES CÔTELÉES | rose givré",
+          "reportedCategory": "Sweaters",
+          "reportedColors": []
+        },
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47657264157,
+          "job": 146106471799,
+          "diagnosticStatus": "unavailable",
+          "http": 200,
+          "error": "The operation was aborted due to timeout"
+        },
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47657734085,
+          "job": 146107943565,
+          "diagnosticStatus": "partial",
+          "sourcePath": "/fr-fr/products/rib-knit-sweater-frosted-rose",
+          "reportedName": "\"PULL EN MAILLES CÔTELÉES Mélange de laine bio\"",
+          "reportedCategory": "Sweaters",
+          "reportedColors": [],
+          "photo": {
+            "host": "www.armedangels.com",
+            "file": "30007677-3652_111.jpg",
+            "label": "unknown",
+            "encodedWidth": 1024,
+            "encodedHeight": 1475,
+            "contentType": "image/webp"
+          }
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "levis",
+      "name": "Levi's",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.levi.com/BE/nl_BE/kleding/heren/jeans/501-levis-original-jeans/p/005010165",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "501 Original Jeans",
+        "expectedCategory": "Trousers",
+        "variantEvidence": "Original Black; PC9 005010165 / image identifier 00501-0165"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "gstar",
+      "name": "G-STAR",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.g-star.com/nl_be/shop/heren/overhemden/d25196-c436-h528",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "G-STAR overhemd",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "D25196-C436-H528"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "diesel",
+      "name": "Diesel",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://be.diesel.com/en/slim/slim-jeans-2019-d-strukt-0adbl-blue/A035580ADBL01.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "2019 D-Strukt Slim Jeans",
+        "expectedCategory": "Trousers",
+        "variantEvidence": "Blue; full article A035580ADBL01; published gallery A03558_0ADBL_01"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "replay",
+      "name": "Replay",
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.replayjeans.com/be/en/anbass-slim-fit-jeans-m914-000-661-e01-098/",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Anbass slim-fit jeans",
+        "expectedCategory": "Trousers",
+        "variantEvidence": "Published style M914 .000.661 E01, black; URL colour suffix 098. Public page evidence only; no current live import."
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "error": "fetch failed"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "public_reference_only",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "lee",
+      "name": "Lee",
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://eu.lee.com/be-nl/shop/heren/stijlen/daren-regular-straight/daren-regular-straight-medium-stretch-jean-in-rinse-112118455.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Daren Regular Straight Medium Stretch Jean",
+        "expectedCategory": "Trousers",
+        "variantEvidence": "Article 112118455, Rinse. Published large first and second photos show the garment on a model; no standalone photo verified. Historical server denial remains."
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "wrangler",
+      "name": "Wrangler",
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://eu.wrangler.com/be-nl/shop/jeans/heren-jeans-per-stijl/texas-regular-straight/texas-straight-high-stretch-jean-in-rustic-navy-112370854.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Texas Straight High Stretch Jean",
+        "expectedCategory": "Trousers",
+        "variantEvidence": "Indexed article 112370854, Rustic Navy. Separate Texas Sky 112386860 product page publishes exact-colour large gallery URLs. Image bytes unavailable; historical server denial remains."
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "nike",
+      "name": "Nike",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.nike.com/be/t/sportswear-t-shirt-1iXy9GyQ/IM9339-010",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Nike Sportswear T-shirt",
+        "expectedCategory": "T-shirts",
+        "variantEvidence": "IM9339-010"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "adidas",
+      "name": "adidas",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.adidas.be/fr/chaussure-samba-og/B75806.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Chaussure Samba OG",
+        "expectedCategory": "Shoes",
+        "variantEvidence": "B75806; Cloud White / Core Black / Clear Granite"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "puma",
+      "name": "PUMA",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://eu.puma.com/be/nl/pd/puma-sport-logo-play-tee-men/694317?swatch=02",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "PUMA Sport Logo Play Tee",
+        "expectedCategory": "T-shirts",
+        "variantEvidence": "White; 694317; swatch=02"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "newbalance",
+      "name": "New Balance",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.newbalance.be/fr/pd/574/U574V2-51505.html?dwvar_U574V2-51505_style=U574BGR",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "574 chaussures",
+        "expectedCategory": "Shoes",
+        "variantEvidence": "Explicit style U574BGR; published shoe-only 440x440 side image; colour name unavailable in opened page; no full-resolution image verified"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "asics",
+      "name": "ASICS",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.asics.com/be/nl-be/gel-1130/p/1203A609-115.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "GEL-1130",
+        "expectedCategory": "Shoes",
+        "variantEvidence": "White/Storm Cloud; 1203A609-115"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "notre",
+      "name": "Notre",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.notre-shop.com/collections/asics-mens/products/gel-1130-sneaker-in-white-storm-cloud",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "GEL-1130 sneaker",
+        "expectedCategory": "Shoes",
+        "variantEvidence": "1203A609-115; White/Storm Cloud"
+      },
+      "historical": [],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "converse",
+      "name": "Converse",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.converse.com/fr/shop/p/chuck-taylor-all-star-classic-unisexe/M7652C_120.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Chuck Taylor All Star Classic",
+        "expectedCategory": "Shoes",
+        "variantEvidence": "Blanc optique; M7652C_120"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "partial",
+          "sourcePath": "/fr/products/femme/sneakers-femme/converse-hautes-femme",
+          "reportedName": "Chaussures et baskets montantes pour femme | Converse FR",
+          "reportedCategory": "Shoes",
+          "reportedColors": [],
+          "invalidSample": "category page, not an individual product"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_category_false_positive",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "vans",
+      "name": "Vans",
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.vans.com/nl-be/p/old-skool-schoenen-VN000D3HY28",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Old Skool Schoenen",
+        "expectedCategory": "Shoes",
+        "variantEvidence": "Published full colour article VN000D3HY28, black; official gallery includes same-asset 2000x2500 rendition and 652x815 DPR2 display, 56x70 DPR2 tile. Research tool could not open the image bytes."
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "decathlon",
+      "name": "Decathlon",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.decathlon.be/nl/p/wandelbroek-voor-heren-nh500-regular-bruin/327102/c259m8974717",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Wandelbroek voor heren NH500 regular bruin",
+        "expectedCategory": "Trousers",
+        "variantEvidence": "Kaneelbruin; product 327102; model 8974717; c259"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "jd",
+      "name": "JD Sports",
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.jdsports.be/product/brown-adidas-originals-samba-og/19731663_jdsportsbe/",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "adidas Originals Samba OG",
+        "expectedCategory": "Shoes",
+        "variantEvidence": "Belgian product ID 19731663, manufacturer KK2065; official product page identifies brown Aurora Coffee Samba footwear. Only small media references observed; no new image host permission or successful live import asserted."
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "error": "fetch failed"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "public_reference_only",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "footlocker",
+      "name": "Foot Locker",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.footlocker.be/nl/product/nike-air-max-tuned-1-heren-schoenen/314206535404.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Nike Air Max Tuned 1",
+        "expectedCategory": "Shoes",
+        "variantEvidence": "314206535404"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "snipes",
+      "name": "SNIPES",
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.snipes.com/nl-be/p/adidas-originals-samba-og-bruin-103439",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Samba OG",
+        "expectedCategory": "Shoes",
+        "variantEvidence": "Official Belgian article page 103439, manufacturer KI8139, internal article 11680713 and product/media code 02711873, brown/warm vanilla/maroon. Observed 108 and 680 square image URLs contain fallback and conditional overlay; no full-size asset established. Metadata route only."
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "sarenza",
+      "name": "Sarenza",
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.sarenza.com/be/nl/lage-sneakers-mr530-wit/PCID_596890.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Lage sneakers MR530 wit",
+        "expectedCategory": "Shoes",
+        "variantEvidence": "Belgian product PCID 596890, supplier WHITE/SILVER (118), New Balance MR530. Official gallery repeats PCID and directory; displayed published _09.jpg is a standalone angled front. Real Swatchwell binary validation unverified."
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "clarks",
+      "name": "Clarks",
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.clarks.com/en-be/desert-boot/26188312-p",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Desert Boot Sand Suede",
+        "expectedCategory": "Shoes",
+        "variantEvidence": "Belgian article 26188312, Sand Suede. Published GW_1 and GW_2 are standalone sides, GW_3 is sole-only, GW_4 is an angled front pair; research displayed images at published w=2088 URLs. Production byte validation and live import unverified."
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "timberland",
+      "name": "Timberland",
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.timberland.com/nl-be/p/heren-10029/timberland-premium-waterdichte-6-inch-boot-voor-heren-in-geel-TB110061713",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Timberland Premium Waterdichte 6-Inch Boot voor heren in geel",
+        "expectedCategory": "Shoes",
+        "variantEvidence": "Published article TB110061713, yellow; separate black article TB110073001. Viewed ALT4 display (angled standalone pair) and ALT2 larger rendition (standalone top view); exact versions, 650 and 1300 square DPR2 transforms. Larger ALT4 image retrieval unavailable in research."
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "thenorthface",
+      "name": "The North Face",
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.thenorthface.com/nl-be/p/heren-211701/1996-retro-nuptse-jas-voor-heren-NF0A3C8D?color=RH1",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "1996 Retro Nuptse-jas voor heren",
+        "expectedCategory": "Outerwear",
+        "variantEvidence": "Official Belgian selected style NF0A3C8D and colour RH1; published media includes exact NF0A3C8DRH1 asset ID and 2000x2500 rendition. Actual image binary unavailable during research; no live importer verification."
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "error": "fetch failed"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "public_reference_only",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "patagonia",
+      "name": "Patagonia",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://eu.patagonia.com/be/en/product/mens-p-6-logo-responsili-tee/38504.html?cgid=mens-t-shirts",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Men's P-6 Logo Responsibili-Tee",
+        "expectedCategory": "T-shirts",
+        "variantEvidence": "38504; colour not established"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "no_product_link",
+          "http": 200
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "current_authorised_import_not_verified",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "columbia",
+      "name": "Columbia",
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.columbiasportswear.be/NLBE/p/inner-limits-iii-waterdichte-jas-voor-heren-2071215.html?dwvar_2071215_color=013",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Inner Limits III waterdichte jas voor heren",
+        "expectedCategory": "Outerwear",
+        "variantEvidence": "Style 2071215 and explicit selected colour 013 Black; exact published gallery files contain 2071215_013. Observed 768x806 rendition below the minimum long side, image bytes unavailable; no larger published rendition verified."
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "http": 403,
+          "error": "Retailer unavailable"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "historical_upstream_access_denied",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    },
+    {
+      "id": "birkenstock",
+      "name": "Birkenstock",
+      "reviewedOn": "2026-12-08",
+      "sample": {
+        "url": "https://www.birkenstock.com/be-nl/arizona-eva/arizona-eva-eva-0-eva-u_3716.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-08",
+        "expectedTitle": "Arizona EVA",
+        "expectedCategory": "Shoes",
+        "variantEvidence": "Black, art. 0129421/0129423; inspected isolated 160px main image; published 656px fit boxes, no verified full-size bytes"
+      },
+      "historical": [
+        {
+          "date": "2026-12-06",
+          "workflowRun": 47655725476,
+          "job": 146101558295,
+          "diagnosticStatus": "unavailable",
+          "error": "fetch failed"
+        }
+      ],
+      "verification": {
+        "status": "unverified",
+        "reason": "public_reference_only",
+        "verifiedAt": null,
+        "productResponse": null,
+        "photo": null,
+        "savedAndReloaded": null
+      }
+    }
+  ]
+}

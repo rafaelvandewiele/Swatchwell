@@ -4,9 +4,9 @@
 export function readOpenedProduct(expected){
   if(location.href!==expected||location.protocol!=="https:"||window!==window.top)return null;
   const metaNames=new Set(["og:title","og:type","og:url","og:image","og:image:url","og:image:secure_url","product:brand","product:color","product:colour","product:category","product:price:amount","product:retailer_item_id"]);
-  const stop=Array.from(document.querySelectorAll('meta[name="robots"],meta[name="tdm-reservation"],meta[name="googlebot"]')).some(node=>{
+  const stop=Array.from(document.querySelectorAll('meta[name="robots" i],meta[name="tdm-reservation" i],meta[name="googlebot" i]')).some(node=>{
     const value=node.getAttribute("content")??"";
-    return /(?:^|[\s,:;])(?:noai|noimageai|noarchive)(?:$|[\s,:;])/i.test(value)||(node.getAttribute("name")==="tdm-reservation"&&value.trim()==="1");
+    return /(?:^|[\s,:;])(?:noai|noimageai|noimageindex|noarchive)(?:$|[\s,:;])/i.test(value)||(node.getAttribute("name")?.toLowerCase()==="tdm-reservation"&&value.trim()==="1");
   });
   if(stop)return {blocked:true};
   const fragments=[];
@@ -34,6 +34,15 @@ export function readOpenedProduct(expected){
       if(i<value.length)i++;
     }
   }
+  // Preserve all explicit canonical declarations. Dropping a conflicting
+  // canonical URL would defeat the shared parser's exact-product checks.
+  const canonicals=Array.from(document.querySelectorAll('link[rel]')).filter(node=>node.getAttribute("rel")?.toLowerCase().split(/\s+/).includes("canonical"));
+  if(canonicals.length>16)return null;
+  for(const node of canonicals){
+    const value=node.getAttribute("href")??"";
+    if(!value||value.length>2048)return null;
+    const el=document.createElement("link");el.setAttribute("rel","canonical");el.setAttribute("href",value);add(el.outerHTML);
+  }
   for(const node of Array.from(document.querySelectorAll("meta[property],meta[name]")).slice(0,160)){
     const property=(node.getAttribute("property")??node.getAttribute("name")??"").toLowerCase();
     if(!metaNames.has(property))continue;
@@ -57,8 +66,13 @@ export function readOpenedProduct(expected){
       if(key==="src"||key==="data-src")note(value);
       if(key==="srcset"||key==="data-srcset")srcset(value);
     }
-    if(node instanceof HTMLImageElement&&node.currentSrc){note(node.currentSrc);el.setAttribute("src",node.currentSrc);}
     add(el.outerHTML);
+    // The browser may load a small responsive rendition. Keep the published
+    // original src and its labels; record the chosen rendition separately.
+    if(node instanceof HTMLImageElement&&node.currentSrc&&node.currentSrc.length<=2048){
+      note(node.currentSrc);
+      if(node.currentSrc!==node.getAttribute("src")){el.setAttribute("src",node.currentSrc);add(el.outerHTML);}
+    }
   }
   return {url:location.href,html:fragments.join("\n"),observed:[...observed]};
 }
@@ -89,9 +103,9 @@ export async function copyOpenedPhoto(expected,photo){
   }
   const exact=values.some(value=>{try{return typeof value==="string"&&value.length<=2048&&new URL(value,location.href).href===target.href;}catch{return false;}});
   if(!exact)return null;
-  const denied=Array.from(document.querySelectorAll('meta[name="robots"],meta[name="tdm-reservation"],meta[name="googlebot"]')).some(node=>{
+  const denied=Array.from(document.querySelectorAll('meta[name="robots" i],meta[name="tdm-reservation" i],meta[name="googlebot" i]')).some(node=>{
     const value=node.getAttribute("content")??"";
-    return /(?:^|[\s,:;])(?:noai|noimageai|noarchive)(?:$|[\s,:;])/i.test(value)||(node.getAttribute("name")==="tdm-reservation"&&value.trim()==="1");
+    return /(?:^|[\s,:;])(?:noai|noimageai|noimageindex|noarchive)(?:$|[\s,:;])/i.test(value)||(node.getAttribute("name")?.toLowerCase()==="tdm-reservation"&&value.trim()==="1");
   });
   if(denied)return null;
   // Ordinary browser request in the page context, with normal CORS, no

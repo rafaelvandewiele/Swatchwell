@@ -1,4 +1,5 @@
 import {parseProduct,retailerUrl} from "../../supabase/functions/import-wardrobe-product/product.ts";
+import {normalizePrivateImportRequestUrl} from "../../supabase/functions/import-wardrobe-product/product-evidence.ts";
 import {inspectRasterImage,isFullSizeProductPhoto} from "../../supabase/functions/import-wardrobe-product/image-quality.ts";
 import {normalizeImportedProduct,normalizeProductSourceUrl,PRIVATE_PRODUCT_FORMAT,MAX_PRIVATE_PRODUCT_FILE_BYTES,type ImportedProduct} from "../../packages/shared/src/index.ts";
 
@@ -6,11 +7,12 @@ export function parseOpenedProduct(value:unknown,expected:string){
   if(!value||typeof value!=="object")return null;
   const raw=value as Record<string,unknown>;
   if(raw.url!==expected||typeof raw.html!=="string"||raw.html.length>1_000_000||!Array.isArray(raw.observed)||raw.observed.length>400)return null;
-  const source=retailerUrl(expected);
+  const requestUrl=normalizePrivateImportRequestUrl(expected);
+  const source=requestUrl?retailerUrl(requestUrl):null;
   if(!source)return null;
   const result=parseProduct(raw.html,source.url,{requireExplicitIdentity:true});
   if(!result)return null;
-  const product=normalizeImportedProduct({...result,sourceUrl:normalizeProductSourceUrl(expected),image:null});
+  const product=normalizeImportedProduct({...result,sourceUrl:normalizeProductSourceUrl(requestUrl),image:null});
   if(!product)return null;
   const observed=new Set(raw.observed.filter((item):item is string=>typeof item==="string"&&item.length<=2048));
   // Existing ranker orders packshot/front views and excludes known details.

@@ -8,6 +8,23 @@ function info(contentType:RasterInfo["contentType"],width:number,height:number):
   return Number.isInteger(width)&&Number.isInteger(height)&&width>0&&height>0&&width<=12000&&height<=12000&&width*height<=MAX_PIXELS
     ?{contentType,width,height}:null;
 }
+// PNG includes a CRC over every chunk's type and data. A small lookup table
+// keeps the bounded 2 MB import check linear without a decoder dependency.
+const pngCrcTable=Uint32Array.from({length:256},(_,value)=>{
+  let crc=value;
+  for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);
+  return crc>>>0;
+});
+function pngCrc(bytes:Uint8Array,start:number,end:number):number{
+  let crc=0xffffffff;
+  for(let p=start;p<end;p++)crc=(crc>>>8)^pngCrcTable[(crc^bytes[p])&255];
+  return (crc^0xffffffff)>>>0;
+}
+function validPngHeader(bytes:Uint8Array):boolean{
+  const depth=bytes[24],colour=bytes[25];
+  const allowed=colour===0?[1,2,4,8,16]:colour===3?[1,2,4,8]:[2,4,6].includes(colour)?[8,16]:[];
+  return allowed.includes(depth)&&bytes[26]===0&&bytes[27]===0&&bytes[28]<=1;
+}
 export function inspectRasterImage(bytes:Uint8Array):RasterInfo|null{
   const n=bytes.length;
   const u16=(p:number)=>bytes[p]*256+bytes[p+1];
@@ -48,14 +65,30 @@ export function inspectRasterImage(bytes:Uint8Array):RasterInfo|null{
   if(n>=45&&[137,80,78,71,13,10,26,10].every((b,i)=>bytes[i]===b)){
     if(u32(8)!==13||!tag(12,"IHDR"))return null;
     const size=info("image/png",u32(16),u32(20));
-    if(!size)return null;
-    let hasData=false,p=8;
+    if(!size||!validPngHeader(bytes))return null;
+    const depth=bytes[24],colour=bytes[25];
+    let hasData=false,startedData=false,endedData=false,hasPalette=false,p=8;
     for(let chunk=0;chunk<4096&&p+12<=n;chunk++){
       const length=u32(p),end=p+12+length;
-      if(end>n)return null;
-      if(tag(p+4,"acTL")||tag(p+4,"fdAT"))return null;
-      if(tag(p+4,"IDAT")&&length>0)hasData=true;
-      if(tag(p+4,"IEND"))return hasData&&length===0&&end===n?size:null;
+      if(end>n||length>0x7fffffff)return null;
+      const type=String.fromCharCode(...bytes.subarray(p+4,p+8));
+      if(!/^[A-Za-z]{2}[A-Z][A-Za-z]$/.test(type)||pngCrc(bytes,p+4,end-4)!==u32(end-4))return null;
+      if(type==="IHDR"){
+        if(chunk!==0||length!==13)return null;
+      }else if(type==="PLTE"){
+        if(hasPalette||startedData||colour===0||colour===4||!length||length%3!==0||length>768||colour===3&&length/3>2**depth)return null;
+        hasPalette=true;
+      }else if(type==="IDAT"){
+        if(endedData||colour===3&&!hasPalette)return null;
+        startedData=true;
+        if(length>0)hasData=true;
+      }else if(type==="IEND"){
+        return hasData&&length===0&&end===n?size:null;
+      }else{
+        // Unknown critical chunks and animation controls are not supported.
+        if(/^[A-Z]/.test(type)||["acTL","fcTL","fdAT"].includes(type))return null;
+        if(startedData)endedData=true;
+      }
       p=end;
     }
     return null;

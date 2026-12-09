@@ -75,3 +75,38 @@ it("accepts documented Google Shopping and Ads tracking tags without losing the 
     expect(edgeRequestUrl(input+suffix)).toBeNull();
   }
 });
+
+it("Zalando local suggestions accept confirmed Belgian size-only links without guessing a brand",()=>{
+  const nl="https://www.zalando.be/qs-regular-fit-stehkragen-aus-oxford-overhemd-tiefblau-qs122d0j2-k11.html";
+  const fr="https://fr.zalando.be/pier-one-chemise-dark-blue-pi922da31-k12.html";
+  for(const [url,selector] of [[nl,"42"],[fr,"S"],[fr,"L"]]){
+    expect(suggestProductFromLink(url+"?size="+selector)).toMatchObject({sourceUrl:url,brand:undefined,category:"Shirts",color:"#172D50"});
+  }
+  expect(suggestProductFromLink(fr+"?size=S&color=red")?.color).toBe("#A63D40");
+  expect(suggestProductFromLink(fr+"?size=S&size=L")?.color).toBeUndefined();
+  expect(suggestProductFromLink(fr.replace("fr.zalando.be","fr.zalando.be.example.org"))).toBeNull();
+  expect(suggestProductFromLink("https://fr.zalando.be/femme/chemises/")).toBeNull();
+  expect(suggestProductFromLink("https://fr.zalando.be/nike-sportswear-baskets-basses-white-ni112n022-a11.html")?.category).toBe("Shoes");
+});
+
+it("Zalando product-link suggestions use the actual category, not brand words",()=>{
+  const cap="https://www.zalando.be/polo-ralph-lauren-pet-dark-blue-po254b03r-k11.html";
+  const polo="https://www.zalando.be/polo-ralph-lauren-poloshirt-dark-blue-po222o0sx-k11.html";
+  const shoe="https://www.zalando.be/adidas-originals-samba-sneakers-laag-ad115o03m-a11.html";
+  expect(suggestProductFromLink(cap)).toMatchObject({category:"Accessories",color:"#172D50",brand:undefined});
+  expect(suggestProductFromLink(polo)).toMatchObject({category:"Polo shirts"});
+  expect(suggestProductFromLink(shoe+"?size=45.5")).toMatchObject({category:"Shoes",sourceUrl:shoe});
+  expect(suggestProductFromLink(cap.replace("pet-dark-blue","dark-blue"))).toBeNull();
+});
+
+it("Zalando uses sportswear categories and does not invent a single colour for composite labels",()=>{
+  const black="https://www.zalando.be/adidas-originals-trainingsvest-black-ad122t0j1-q11.html";
+  const two="https://www.zalando.be/adidas-originals-trainingsvest-black-white-ad122t0gj-q11.html";
+  const cream="https://www.zalando.be/adidas-originals-trainingsvest-off-white-ad121g0pb-a11.html";
+  expect(suggestProductFromLink(black+"?size=XL")).toMatchObject({sourceUrl:black,category:"Outerwear",color:"#171717"});
+  expect(suggestProductFromLink(two)).toMatchObject({category:"Outerwear",color:undefined});
+  expect(suggestProductFromLink(two+"?size=XL")).toMatchObject({sourceUrl:two,category:"Outerwear",color:undefined});
+  expect(suggestProductFromLink(cream)).toMatchObject({category:"Outerwear",color:"#F2EBDD"});
+  expect(suggestProductFromLink(cream+"?size=XL&variant=opaque")?.color).toBeUndefined();
+  expect(suggestProductFromLink(black+"?size=XL&size=L")?.color).toBeUndefined();
+});

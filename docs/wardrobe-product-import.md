@@ -1,5 +1,8 @@
 # Wardrobe product import (issue #32)
 
+**Current release scope (9 December 2026, draft #117):** the 106 entries below are the internal technical catalogue, not public automatic-import availability. The candidate release list is AMI Paris, Arte Antwerp, Bellerose, Brooklyn, Charles Tyrwhitt, Colorful Standard, Dan John, No Excess, Uniqlo, e5 (10 stores). The other 96 are paused at the production handler and client controls. This is based on historical complete diagnostics, not current live certification; actual deployment and validation are still pending. See [the development roadmap](development-roadmap.md) and [QA ledger](retailer-qa-ledger.md).
+
+
 Paste an HTTPS product page from a supported retailer, then review the imported garment before saving. Import is best-effort: product pages that are JS-only, blocked, too large or lack product metadata cannot be reliably imported. Manual entry remains available.
 
 The authenticated Supabase Edge Function `import-wardrobe-product` uses structured Product/ProductGroup JSON-LD and product Open Graph metadata, never executes retailer scripts, and fetches at most one validated product photo. Colour names are mapped to approximate HEX values; never assume a retailer's colour text is calibrated. The function limits redirects, bytes, candidate images and request time. HTTPS hosts are explicitly allowlisted per retailer; extend only with verified retailer-owned domains. No external API or paid AI dependency.
@@ -118,6 +121,10 @@ Support the current State of Art Shopify-shaped product links with the bounded e
 
 Recognise the observed State of Art Belgian Shopify product paths and the OLYMP locale/article path aliases. Normalise ETERNA's redundant article/colour/collar-size parameter only when the article matches, and the scoped Seidensticker navigation context. Require exact canonical product evidence for unstructured fallback on the seven newly reviewed retailers. Recover Les Deux's exact original from its observed Shopify centre-crop URL; do not infer alternate photos, relax raster/byte limits or retry access denials. See QA ledger for source observations and unverified live results.
 
+### Sportswear product identity
+
+Preserve PUMA's scoped two-digit swatch selector, require exact selected-product evidence and reject unrelated variant images. Scope Patagonia `cgid` to known product paths. Match Foot Locker's same-store article redirects and recover only the exact published FLDM asset without downscaling. New image host is restricted to that gallery path; FLEU colour tiles remain excluded. Nike and G-STAR product-path fallback requires exact canonical metadata. See the QA ledger for live verification limitations.
+
 
 ### GANT / BOSS
 
@@ -126,3 +133,31 @@ Prefer published GANT PhotoStudio flat-fv for the exact article and colour over 
 ### Zara / Massimo Dutti
 
 Preserve Zara v1 on the observed product route, require exact selected-variant evidence and recognize same-locale same-article slug redirects. Massimo Dutti's visually observed white shirt has a scoped standalone-front preference only for its exact published variant. See retailer QA ledger. Actual authenticated production imports still require separate testing.
+
+### Mayerline
+
+Recover the exact colour-specific original from the observed ImageKit SEO gallery without requesting its default-image transform. The additional image-only hostname is scoped to the published tenant and file layout. Require matching article/colour and exact canonical evidence for unstructured metadata. Reject redirects to different assets or the fallback wrapper. No new live import pass; see QA ledger.
+
+### Paprika / Xandres
+
+Recognise the relaunched Belgian Paprika storefront and its scoped public Shopify Product Ajax candidate, preserve the selected variant and explicit vendor, and recover the same versioned image on the observed same-host Shopify path. The legacy .com remains HTML-only. Accept exact canonical Xandres product paths with the observed article suffixes. No additional unverified CDN hosts or live passes. See QA ledger.
+
+### Shopify incomplete variant identity
+
+A selected variant without a published colour label must not inherit the parent product's colour or unassigned gallery; only its own non-conflicting featured or explicitly mapped image may be imported. Reject colour/photo selection for incomplete, oversized, malformed or duplicate variant ID lists. Even a single-colour gallery must exclude contradictory image-to-variant assignments when a selection is explicit. The isolated policy helper passed 30 local assertions and strict TypeScript; the integrated synthetic regressions require the combined CI run.
+
+### Foot Locker published resolution fallback
+
+Prefer the exact FLDM original (`scl=1`); if ordinary unavailability or the binary quality gate rejects it, retain at most the largest explicitly published eligible rendition of the same view. A 500×500 or 800×800 requested box cannot satisfy the existing 600/1000 minimum sides. No guessed upscaling, no new requests budget and no fallback after explicit upstream access refusal. The isolated scoped asset/rendition helper passed 36 local assertions and strict TypeScript; the full synthetic import tests are staged for the combined run. Original-size and high-resolution live delivery remain unverified.
+
+### Exact same-colour and same-size identity follow-up
+
+Mayerline's observed colour-specific path may match a canonical URL without its exact redundant `dwvar_<article>_color` selector. All other article, size and selector distinctions remain. Client and server identity comparisons share the same scoped rule. Shopify size-only products may reuse a directly assigned featured file explicitly shared by multiple sizes, but cannot inherit other size associations or the unassigned parent gallery. Missing size metadata or contradictory image-to-variant mappings remain excluded. Synthetic regressions cover both cases; production import verification remains separate.
+
+### ONLY, NAME IT, Bershka and Marc O'Polo
+
+Recognise the observed Belgian product paths with exact canonical evidence. ONLY's new image-only host is scoped to the published asset shape, transform keys and version; require a unique opaque colour-folder among exact canonical image anchors and accept only explicitly published renditions of an anchored same file. Never infer view types or generate a new image width. Existing binary and access limits stay in force. See the QA ledger for direct retrieval limitations.
+
+### Converse and LolaLiza
+
+Reject observed Converse `/products/` category paths instead of treating a category as a wardrobe item. For published `/shop/p/` products, accept exact canonical product evidence and a separately provided category. For scoped same-SKU Converse Salesforce catalogue photos, recover only the exact published static original and retain an eligible published rendition. No new image host; original delivery is unverified. Recognise observed LolaLiza Belgian product IDs without relaxing encoded-path protections. All 12 local policy/evidence test groups passed; integrated fixtures have not been executed on the combined head.

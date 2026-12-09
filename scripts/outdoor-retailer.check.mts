@@ -1,0 +1,40 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {northFaceStyle,northFaceArticle,northFaceMediaAsset,northFacePageAsset,jdSportsArticle,jdSportsFootwearArticle} from "../supabase/functions/import-wardrobe-product/outdoor-retailer.ts";
+import {followupFullSize,followupMediaHost,followupPageAsset} from "../supabase/functions/import-wardrobe-product/retailer-media-followup.ts";
+const nuptse="https://www.thenorthface.com/nl-be/p/heren-211701/1996-retro-nuptse-jas-voor-heren-NF0A3C8D?color=RH1";
+const hydrenalite="https://www.thenorthface.com/nl-be/p/heren-211701/hydrenalite-donsjas-met-capuchon-voor-heren-NF0A5GIE?color=2EK";
+const large="https://assets.thenorthface.eu/images/t_img/c_fill%2Cf_auto%2Ch_2500%2Ce_sharpen%3A60%2Cw_2000/v1778683660/NF0A3C8DRH1-HERO/Mens-1996-Retro-Nuptse-Jacket-TNF-Burgundy-CrushTNF-Black-HERO.jpg";
+const small="https://assets.thenorthface.eu/images/t_img/c_fill%2Cf_auto%2Ch_625%2Ce_sharpen%3A60%2Cw_500/dpr_2.0/v1778683660/NF0A3C8DRH1-HERO/Mens-1996-Retro-Nuptse-Jacket-TNF-Burgundy-CrushTNF-Black-HERO.jpg";
+const second="https://assets.thenorthface.eu/images/t_img/c_fill%2Cf_auto%2Ch_2500%2Ce_sharpen%3A60%2Cw_2000/v1773502321/NF0A5GIE2EK-HERO/Mens-Hydrenalite-Hooded-Down-Jacket-TNF-Caraway-Seed-HERO.jpg";
+test("The North Face: style and explicit colour must agree with the exact gallery asset",()=>{
+  assert.equal(northFaceStyle(new URL(nuptse)),"NF0A3C8D");
+  assert.equal(northFaceArticle(new URL(nuptse)),"NF0A3C8DRH1");
+  assert.equal(northFaceArticle(new URL(hydrenalite)),"NF0A5GIE2EK");
+  assert.equal(northFaceArticle(new URL(nuptse+"&utm_source=example")),"NF0A3C8DRH1");
+  for(const u of [nuptse.split("?")[0],nuptse+"&color=2EK",nuptse+"&variant=3",nuptse.replace("RH1","RH12"),nuptse.replace("RH1","rh1"),nuptse.replace("thenorthface.com","thenorthface.com.evil.example"),nuptse+"#other",nuptse.replace("nl-be","en-us")])assert.equal(northFaceArticle(new URL(u)),null,u);
+  assert.equal(northFacePageAsset(new URL(large),new URL(nuptse))?.article,"NF0A3C8DRH1");
+  assert.equal(northFacePageAsset(new URL(second),new URL(hydrenalite))?.article,"NF0A5GIE2EK");
+  assert.equal(northFacePageAsset(new URL(second),new URL(nuptse)),null);
+  assert.equal(northFacePageAsset(new URL(large),new URL(nuptse.replace("RH1","2EK"))),null);
+  assert.equal(northFacePageAsset(new URL(large),new URL(nuptse.split("?")[0])),null);
+});
+test("The North Face: published full-size path, thumbnail and asset-version isolation",()=>{
+  const full=northFaceMediaAsset(new URL(large))!,thumb=northFaceMediaAsset(new URL(small))!;
+  assert.equal(full.key,thumb.key);
+  assert.equal(full.width,2000);
+  assert.equal(followupFullSize(full),true);
+  assert.equal(followupFullSize(thumb),false);
+  assert.equal(followupMediaHost(new URL(large)),true);
+  assert.equal(followupPageAsset(new URL(large),new URL(nuptse))?.key,full.key);
+  assert.notEqual(northFaceMediaAsset(new URL(large.replace("1778683660","1778683649")))?.key,full.key);
+  for(const u of [large.replace("w_2000","w_9999"),large.replace("h_2500","h_100"),large.replace("c_fill","c_crop"),large.replace("-HERO.jpg","-ALT1.jpg"),large.replace("/v1778683660/","/../"),large+"?redirect=other",large.replace("assets.thenorthface.eu","assets.thenorthface.eu.example.org")])assert.equal(northFaceMediaAsset(new URL(u)),null,u);
+});
+test("JD Sports: exact Belgian article routes; category limited to audited shoes",()=>{
+  const brown="https://www.jdsports.be/product/brown-adidas-originals-samba-og/19731663_jdsportsbe/",black="https://www.jdsports.be/product/black-adidas-originals-samba-og/19706482_jdsportsbe/";
+  assert.equal(jdSportsArticle(new URL(brown)),"19731663");
+  assert.equal(jdSportsFootwearArticle(new URL(brown)),true);
+  assert.equal(jdSportsFootwearArticle(new URL(black)),true);
+  assert.equal(jdSportsFootwearArticle(new URL(brown.replace("19731663","19731664"))),false);
+  for(const u of ["https://www.jdsports.be/collection/adidas-originals-samba/",brown.replace("_jdsportsbe","_jdsportsnl"),brown.replace("jdsports.be","jdsports.be.example.org"),brown+"extra",brown+"#another"])assert.equal(jdSportsArticle(new URL(u)),null,u);
+});

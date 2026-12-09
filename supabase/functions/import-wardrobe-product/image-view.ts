@@ -11,11 +11,17 @@ function describe(value: string) {
   const text = words(value);
   // Remove explicit absence phrases before testing for a visible mannequin/model.
   // "Ghost mannequin" is the hollow, invisible-form product photography style.
-  const absence = /\b(?:ghost ?mannequin|invisible (?:mannequin|model)|(?:no|without|off|sans|zonder|ohne|senza|sin) (?:a |an |any )?(?:model|modelo|modello|modella|mannequin|person|paspop|etalagepop|manichino|maniqui)|(?:model|mannequin|person) free|modelvrij|model ?less|mannequin ?less|off ?body|off ?figure|niet gedragen|non indossato|non porte)\b/g;
+  const absence = /\b(?:ghost ?mannequin|invisible (?:mannequin|model)|(?:no|without|off|sans|zonder|ohne|senza|sin) (?:a |an |any )?(?:visible )?(?:models?|modelos?|modello|modella|mannequins?|persons?|paspop|etalagepop|manichino|maniqui)|(?:model|mannequin|person) free|modelvrij|model ?less|mannequin ?less|off ?body|off ?figure|niet gedragen|non indossato|non porte(?:e|s|es)?)\b/g;
   const without = absence.test(text);
   absence.lastIndex = 0;
   const remainder = text.replace(absence, " ");
-  const onBody = /\b(?:models?|modelos?|modella|modelle|modelled|modeled|modeling|modelling|mannequins?|paspop|etalagepop|schaufensterpuppe|manichino|maniqui|on ?model|on ?body|on ?figure|half ?body|upper ?body|lower ?body|full ?body|body ?shot|worn by|worn with|worn over|wearing|on a person|on a human|sur mannequin|su manichino|gedragen door|gedragen met|gedragen over|op (?:een )?(?:model|paspop)|porte par|getragen von|lifestyle|editorial|lookbook|draagfoto)\b/.test(remainder);
+  // Published outfit captions can describe another garment without naming a
+  // model. Deprioritize these styled views, not ordinary material combinations.
+  // This is caption evidence of a non-isolated presentation, not person detection.
+  const styling = /\b(?:gecombineerd met|gestyled met|styled with|paired with|combined with|associe(?:e|s|es)? a|combine(?:e|s|es)? avec|superpose(?:e|s|es)? a)(?: [a-z0-9]+){0,7} (?:jeans?|spijkerbroek(?:en)?|broek(?:en)?|broeken?|trui(?:en)?|t shirts?|shirts?|hemden?|overhemden?|sweaters?|hoodies?|trousers?|pants|sneakers?|schoenen|laarzen|boots?|rokken?|skirts?|pantalons?|pulls?|chemises?|chaussures?|bottes?|jupes?)\b/g;
+  const styledOutfit = [...remainder.matchAll(styling)].some(match =>
+    !/\b(?:niet|not|never|nooit|non|pas|sans etre) $/.test(remainder.slice(0, match.index)));
+  const onBody = styledOutfit || /\b(?:models?|modelos?|modella|modelle|modelled|modeled|modeling|modelling|mannequins?|paspop|etalagepop|schaufensterpuppe|manichino|maniqui|on ?model|on ?body|on ?figure|half ?body|upper ?body|lower ?body|full ?body|body ?shot|worn by|worn with|worn over|wearing|on a person|on a human|sur mannequin|su manichino|gedragen door|gedragen met|gedragen over|op (?:een )?(?:model|paspop)|porte(?:e|s|es)? (?:par|sur|avec)|getragen von|lifestyle|editorial|lookbook|draagfoto)\b/.test(remainder);
   const isolated = without || /\b(?:flat ?lay|flat ?shot|flat|pack ?shot|still ?life|product ?shot|studio product|garment only|clothing only|produktfotografie|produktfotos|foto producto|producto aislado|foto prodotto|prodotto isolato|ghost|cut ?out|isolated|lay ?down|laid flat|product ?only|stand ?alone|hanger|hanging|folded|gevouwen|vrijstaand|platliggend|productfoto|freisteller|freigestellt|liegend|gefaltet|a plat|detoure|plie|steso|piegato)\b/.test(remainder);
   const folded = /\b(?:folded|gevouwen|gefaltet|plie|piegato)\b/.test(text);
   return { onBody, isolated, folded };
@@ -29,11 +35,17 @@ export function classifyPhoto(filename: string, sku: string | undefined, descrip
   const file = words(sku && stem.toLowerCase().startsWith(sku.toLowerCase()) ? stem.slice(sku.length) : stem);
   const has = (pattern: RegExp) => pattern.test(file);
   const hints = descriptions.slice(0, 8).map(value => value.slice(0, 400));
+  // Exclude explicit underside/sole-only views, not ordinary shoe names
+  // containing "sole" or "outsole" as a construction detail.
+  const underside = /\b(?:(?:outsole|sole|underside|bottom) (?:only|view|shot|photo)|view of (?:the )?(?:outsole|sole|underside)|onderaanzicht|vue de la semelle|vista de la suela|sohlenansicht)\b/;
+  if (underside.test(file) || hints.some(value => underside.test(words(value)))) {
+    return { score: -100, onBody: false };
+  }
   if (has(/\b(?:swatch|swatches|chip|placeholder|icon|banner|spinner|loading|size ?guide|thumbnail|thumb|detail|details|close ?up|macro|feature|features|zoom|preview|sample|colour ?tile|color ?tile|colour ?selector|color ?selector|lqip|blur|blurred|low ?res|low resolution|pixelated|cropped)\b/) ||
       (requireViewEvidence && has(/\b(?:sw|swch|swtch|colou?r|fabric|texture|material|pattern|tile|close|crop)\b/)) ||
       (sku && has(/\b(?:collar|cuff|fabric|texture|logo)\b/)) ||
       (!sku && /(?:^|[_-])(?:logo|swatch|collar|cuff|fabric|texture)(?:[_-]\d+)?$/i.test(stem)) ||
-      hints.some(value => /\b(?:swatch(?:es)?|colour chip|color chip|colour selected|color selected|(?:select|choose) (?:a )?colou?r|colou?r (?:option|selector|tile)|fabric (?:sample|texture|detail)|material sample|brand logo|placeholder|lqip|close ?up|macro (?:photo|shot|view)|detail (?:photo|shot|view)|detailfoto|detailansicht|vue de detail|size (?:guide|chart))\b/.test(words(value)))) {
+      hints.some(value => /\b(?:swatch(?:es)?|colour chip|color chip|colour selected|color selected|(?:select|choose) (?:a )?colou?r|colou?r (?:option|selector|tile)|fabric (?:sample|texture|detail)|material sample|brand logo|placeholder|lqip|close ?up|macro (?:photo|shot|view)|detail (?:photo|shot|view)|detailfoto|detail van het artikel|detailansicht|vue de detail|size (?:guide|chart))\b/.test(words(value)))) {
     return { score: -100, onBody: false };
   }
   const descriptionsOfPhoto = [file, ...hints].map(describe);
@@ -52,7 +64,7 @@ export function classifyPhoto(filename: string, sku: string | undefined, descrip
   }
   const hintWords = hints.map(words);
   const rear = has(/\b(?:back|rear|side|profile|three quarter|3 4|achterkant|zijkant|ruckansicht|seitenansicht|dos)\b/) ||
-    hintWords.some(value => /\b(?:back view|rear view|side view|side profile|view from (?:the )?(?:back|side)|achteraanzicht|zijaanzicht|achterkant|zijkant|ruckansicht|seitenansicht|vue (?:de dos|de cote)|vista (?:posteriore|laterale|trasera))\b/.test(value));
+    hintWords.some(value => /\b(?:back view|rear view|side view|side profile|view from (?:the )?(?:back|side)|achteraanzicht|zijaanzicht|achterkant|zijkant|ruckansicht|seitenansicht|vue (?:de dos|de cote|de profil)|presente(?:e|s|es)? de profil|vista (?:posteriore|laterale|trasera))\b/.test(value));
   const front = !rear && (has(/\b(?:front|face|frontal|voorkant|voorzijde|vorderansicht|fronte)\b/) ||
     hintWords.some(value => /\b(?:front view|front shot|front photo|frontal|front facing|view from (?:the )?front|vooraanzicht|voorkant|voorzijde|vue de face|vorderansicht|frontalansicht|vista frontale|vista frontal|vista de frente|vista anteriore)\b/.test(value) || /^(?:front|face|fronte)$/.test(value)));
   // A "front" label alone does not establish that the garment is unworn.

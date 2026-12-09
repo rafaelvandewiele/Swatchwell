@@ -80,3 +80,21 @@ The live request normalizer is stricter than manual link retention: only establi
 Reviewed route scopes do not relax exact product identity: metadata redirects are accepted only for the same canonical resource and unchanged product selectors, before contacting the redirected URL. Product response headers can independently suppress photo retrieval. The importer sends no credentials or referrer to shops. Web and mobile retain an existing draft photo after a successful import only when its saved source matches the returned product, so a failed photo import cannot silently retain an image from a different item.
 
 The local link suggestion action is primary on web and mobile. It uses no remote requests or quota, preserves manual price and notes, and does not authorize or attach photos. Remote import is secondary, requires consent, and remains denied without an independently reviewed rights grant. Duplicate selectors (including case variants) are refused. The extension entry point is hidden in the wardrobe interface.
+
+
+## Zalando — priority access investigation (8 December)
+
+An upstream HTTP 403 is recorded in the historical diagnostics and production aggregates. The indexed public article examples establish useful route/colour evidence, not permission or successful server access. The Belgian Dutch and French storefronts are recognised in draft #117. No alternate locale retry, proxy, undocumented API, credential sharing or bulk audit is introduced.
+
+Zalando's official partner integration documentation concerns merchants submitting product and inventory information; it does not establish a general consumer-wide catalogue reading feed. Affiliate listings (including separate Lounge programmes) do not by themselves establish permission for Swatchwell to copy and store Zalando product photography. No applicable grant or working feed has been verified, no account has been created and no provider has been contacted.
+
+Seek an approved, scoped product data and image route that resolves the user's exact colour-specific article SKU, covers the intended Belgian storefronts, identifies allowed metadata and published photo renditions, permits the intended private wardrobe retention/display, and specifies rate limits and revocation. Verify rights and live behaviour independently before claiming full support. Preserve the existing user-directed safety and resource controls. Until then, keep the current failure status truthful and retain editable local hints/manual photo entry.
+
+
+## 2026-12-09 — three-store source review
+
+- Zalando's [archived official public Shop API documentation](https://github.com/zalando/shop-api-documentation) explicitly withdraws product catalogue access. The [current seller integration guide](https://partner.zalando.com/university/article/integration-options) is not a consumer catalogue read API. Awin's [Belgian Lounge listing](https://ui.awin.com/merchant-profile/8383) describes a distinct outlet programme, not an approved source for the ordinary Zalando shop. No new credentials or permission inferred.
+- Pull&Bear affiliate directories describe country-specific programmes, e.g. [Netherlands](https://directory.tradedoubler.com/fr/programs/317287-PULL-and-BEAR-NL). No current Belgian feed and permission for private wardrobe photo storage was established. A third-party link example is not a grant. The existing allowed-host selector handling can be improved independently of live source approval.
+- River Woods' [Magento development case study](https://www.phpro.be/en/cases/new-webshop-for-river-woods) establishes platform context only. It does not expose a licensed product feed or grant access to Magento storefront APIs. Third-party stockists cannot establish an exact original article mapping without explicit evidence.
+
+For each of these retailers, obtain a documented approved source (including Belgium and private wardrobe storage/display/retention), two or more official direct product URLs with explicit colour/variant evidence, and exact published original photo references. A feed or publisher approval must actually cover Swatchwell's use, not merely promotional linking. No account registration, outbound communication, paid service, terms acceptance or access workaround was performed. Keep the live audit and deployment gates unchanged.

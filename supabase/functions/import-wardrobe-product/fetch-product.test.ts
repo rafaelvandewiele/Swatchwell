@@ -171,14 +171,12 @@ describe("validate the final redirected product photo",()=>{
     const fetcher=vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(markup,{headers:{"content-type":"text/html"}}))
       .mockResolvedValueOnce(new Response(null,{status:302,headers:{location:"/KNJ0432NAV_FRONT.jpg"}}))
-      .mockResolvedValueOnce(new Response(jpegFixture(),{headers:{"content-type":"image/jpeg"}}))
       .mockResolvedValueOnce(new Response(null,{status:302,headers:{location:"/KNJ0432OLV_SWATCH.jpg"}}))
-      .mockResolvedValueOnce(new Response(jpegFixture(),{headers:{"content-type":"image/jpeg"}}))
       .mockResolvedValueOnce(new Response(jpegFixture(),{headers:{"content-type":"image/jpeg"}}));
     expect((await fetchRetailerProduct(target,fetcher)).image?.contentType).toBe("image/jpeg");
     expect(fetcher.mock.calls.map(call=>new URL(String(call[0])).pathname)).toEqual([
-      "/eu/KNJ0432OLV.html","/KNJ0432OLV_PACKSHOT_FRONT.jpg","/KNJ0432NAV_FRONT.jpg",
-      "/KNJ0432OLV_FOLDED.jpg","/KNJ0432OLV_SWATCH.jpg","/KNJ0432OLV_MODEL_FRONT.jpg"]);
+      "/eu/KNJ0432OLV.html","/KNJ0432OLV_PACKSHOT_FRONT.jpg",
+      "/KNJ0432OLV_FOLDED.jpg","/KNJ0432OLV_MODEL_FRONT.jpg"]);
   });
 });
 
@@ -189,11 +187,10 @@ it("does not accept a same-SKU model redirect in place of a ranked standalone ph
   const fetcher=vi.fn<typeof fetch>()
     .mockResolvedValueOnce(new Response(markup,{headers:{"content-type":"text/html"}}))
     .mockResolvedValueOnce(new Response(null,{status:302,headers:{location:"/KNJ0432OLV_MODEL_FRONT.jpg"}}))
-    .mockResolvedValueOnce(new Response(jpegFixture(),{headers:{"content-type":"image/jpeg"}}))
     .mockResolvedValueOnce(new Response(jpegFixture(),{headers:{"content-type":"image/jpeg"}}));
   expect((await fetchRetailerProduct(exact,fetcher)).image?.contentType).toBe("image/jpeg");
   expect(fetcher.mock.calls.map(call=>new URL(String(call[0])).pathname).slice(1)).toEqual([
-    "/KNJ0432OLV_PACKSHOT_FRONT.jpg","/KNJ0432OLV_MODEL_FRONT.jpg","/KNJ0432OLV_FOLDED.jpg"]);
+    "/KNJ0432OLV_PACKSHOT_FRONT.jpg","/KNJ0432OLV_FOLDED.jpg"]);
 });
 
 
@@ -204,10 +201,9 @@ it("rejects a known model redirect for a standalone front on any supported retai
   const fetcher=vi.fn<typeof fetch>()
     .mockResolvedValueOnce(new Response(html,{headers:{"content-type":"text/html"}}))
     .mockResolvedValueOnce(new Response(null,{status:302,headers:{location:"/ART123456_model_front.jpg"}}))
-    .mockResolvedValueOnce(new Response(jpegFixture(),{headers:{"content-type":"image/jpeg"}}))
     .mockResolvedValueOnce(new Response(jpegFixture(),{headers:{"content-type":"image/jpeg"}}));
   expect((await fetchRetailerProduct(shop,fetcher)).image?.contentType).toBe("image/jpeg");
-  expect(fetcher.mock.calls.map(call=>new URL(String(call[0])).pathname).slice(1)).toEqual([front,"/ART123456_model_front.jpg",fallback]);
+  expect(fetcher.mock.calls.map(call=>new URL(String(call[0])).pathname).slice(1)).toEqual([front,fallback]);
 });
 
 
@@ -277,9 +273,9 @@ describe("Scotch & Soda public gallery enrichment without metadata regression",(
   });
   it("rejects a redirect from the selected studio view to a model photo",async()=>{
     const fetcher=vi.fn<typeof fetch>().mockResolvedValueOnce(html([model,front]))
-      .mockResolvedValueOnce(new Response(null,{status:302,headers:{location:model}})).mockResolvedValueOnce(raster()).mockResolvedValueOnce(raster());
+      .mockResolvedValueOnce(new Response(null,{status:302,headers:{location:model}})).mockResolvedValueOnce(raster());
     expect((await fetchRetailerProduct(page,fetcher)).image?.contentType).toBe("image/jpeg");
-    expect(fetcher.mock.calls.map(call=>call[0])).toEqual([page.url.href,abs(front),abs(model),abs(model)]);
+    expect(fetcher.mock.calls.map(call=>call[0])).toEqual([page.url.href,abs(front),abs(model)]);
   });
 });
 
@@ -308,9 +304,9 @@ describe("partial product import results",()=>{
     const html=()=>new Response(markup,{headers:{"content-type":"text/html"}});
     const photo=()=>new Response(jpegFixture(1200,1800),{headers:{"content-type":"image/jpeg"}});
     for(const location of ["/other-article.jpg","/opaque-a.jpg?variant=red"]){
-      const get=vi.fn<typeof fetch>().mockResolvedValueOnce(html()).mockResolvedValueOnce(new Response(null,{status:302,headers:{location}})).mockResolvedValueOnce(photo()).mockResolvedValueOnce(photo());
+      const get=vi.fn<typeof fetch>().mockResolvedValueOnce(html()).mockResolvedValueOnce(new Response(null,{status:302,headers:{location}})).mockResolvedValueOnce(photo());
       expect(await fetchRetailerProduct(exact,get)).toMatchObject({photoStatus:"imported"});
-      expect(get.mock.calls.map(call=>new URL(String(call[0])).pathname)).toEqual(["/products/blue-shirt","/opaque-a.jpg",new URL(location,exact.url).pathname,"/opaque-b.jpg"]);
+      expect(get.mock.calls.map(call=>new URL(String(call[0])).pathname)).toEqual(["/products/blue-shirt","/opaque-a.jpg","/opaque-b.jpg"]);
     }
     const same=vi.fn<typeof fetch>().mockResolvedValueOnce(html()).mockResolvedValueOnce(new Response(null,{status:302,headers:{location:"/opaque-a.jpg?width=1800"}})).mockResolvedValueOnce(photo());
     expect(await fetchRetailerProduct(exact,same)).toMatchObject({photoStatus:"imported"});
