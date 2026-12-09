@@ -62,13 +62,15 @@ test("every supported retailer has exactly one dated QA record and no unproven l
   }
 });
 
-test("live-pass identity cannot substitute another colour, product, locale, title or undocumented expected output",()=>{
+test("live-pass identity cannot substitute another colour, product, market, title or undocumented expected output",()=>{
   const url="https://www.zalando.be/oxford-shirt-dark-blue-qs122d0j2-k11.html";
   const expected={url,expectedCategory:"Shirts",expectedImportName:"Oxford shirt",expectedVariant:"QS122D0J2-K11"};
   const observed={sourceUrl:url,name:"Oxford shirt",category:"Shirts",variant:"QS122D0J2-K11",reviewReference:"synthetic"};
   assert.equal(verifiedProductIdentity(expected,observed,productLinkRelation),true);
   assert.equal(verifiedProductIdentity(expected,{...observed,sourceUrl:url.replace("oxford-shirt-dark-blue","new-slug"),name:" OXFORD  shirt "},productLinkRelation),true);
-  for(const patch of [{sourceUrl:url.replace("-k11","-a11")},{sourceUrl:url.replace("www.zalando.be","fr.zalando.be")},{name:"Red shirt"},{variant:"QS122D0J2-A11"},{category:"Polo shirts"},{reviewReference:"  "}])assert.equal(verifiedProductIdentity(expected,{...observed,...patch},productLinkRelation),false);
+  const french=url.replace("www.zalando.be","fr.zalando.be");
+  assert.equal(verifiedProductIdentity(expected,{...observed,sourceUrl:french},productLinkRelation),true);
+  for(const patch of [{sourceUrl:url.replace("-k11","-a11")},{sourceUrl:french.replace("-k11","-a11")},{sourceUrl:url.replace("www.zalando.be","www.zalando.fr")},{sourceUrl:url.replace("www.zalando.be","www.zalando.nl")},{name:"Red shirt"},{variant:"QS122D0J2-A11"},{category:"Polo shirts"},{reviewReference:"  "}])assert.equal(verifiedProductIdentity(expected,{...observed,...patch},productLinkRelation),false);
   for(const patch of [{expectedImportName:undefined},{expectedVariant:undefined},{expectedVariant:" "}])assert.equal(verifiedProductIdentity({...expected,...patch},observed,productLinkRelation),false);
 });
 
