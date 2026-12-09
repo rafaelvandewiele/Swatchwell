@@ -1118,15 +1118,27 @@ test("failed upstream body cleanup cannot cause another photo request after a re
 });
 test("failed upstream body cleanup cannot erase a Shopify endpoint refusal or absence",async()=>{
   const target=retailerUrl("https://www.amiparis.com/en-be/products/blue-shirt")!;
+  const endpoint=shopifyProductEndpoint(target.url,target.retailer)!.href;
+  const photo=new URL("/product-front.jpg",target.url).href;
   for(const status of [403,429,404]){
-    let calls=0;
-    const request=fetchRetailerProduct(target,async()=>{
-      if(++calls===1)return new Response(new ReadableStream<Uint8Array>({cancel(){return Promise.reject(Error("cleanup failed"));}}),{status});
-      if(status!==404)throw Error("Unexpected HTML fallback");
-      return htmlResponse(jsonld(garment()));
+    const calls:string[]=[];
+    const request=fetchRetailerProduct(target,async(input)=>{
+      const url=String(input);calls.push(url);
+      if(url===endpoint&&calls.length===1)return new Response(new ReadableStream<Uint8Array>({cancel(){return Promise.reject(Error("cleanup failed"));}}),{status});
+      if(status!==404)throw Error("Unexpected HTML or photo fallback after refusal");
+      if(url===target.url.href&&calls.length===2)return htmlResponse(jsonld(garment({url:target.url.href,image:photo})));
+      if(url===photo&&calls.length===3)return new Response(jpegFixture(1200,1800),{headers:{"content-type":"image/jpeg"}});
+      throw Error("Unexpected request");
     });
-    if(status===404){assert.equal((await request).name,"Blue striped Oxford shirt");assert.equal(calls,2);}
-    else{await assert.rejects(request,error=>error instanceof Error&&"status" in error&&error.status===status);assert.equal(calls,1);}
+    if(status===404){
+      const result=await request;
+      assert.equal(result.name,"Blue striped Oxford shirt");
+      assert.equal(result.photoStatus,"imported");
+      assert.deepEqual(calls,[endpoint,target.url.href,photo]);
+    }else{
+      await assert.rejects(request,error=>error instanceof Error&&"status" in error&&error.status===status);
+      assert.deepEqual(calls,[endpoint]);
+    }
   }
 });
 
