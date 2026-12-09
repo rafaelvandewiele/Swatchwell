@@ -28,8 +28,8 @@ const categories:readonly [RegExp,ProductLinkHints["category"]][]=[
   [/\b(?:t shirts?|tshirts?|tees?|camisetas?)\b/i,"T-shirts"],
   [/\b(?:sweaters?|sweatshirts?|hoodies?|jumpers?|pullovers?|cardigans?|knitwear|trui(?:en)?|pulls?|strickjacke|rollneck|turtleneck)\b/i,"Sweaters"],
   [/\b(?:trousers?|pants|chinos?|jeans|shorts|broeken?|broek|pantalons?|hosen?|trainingsbroeken?|sportbroeken?)\b/i,"Trousers"],
-  [/\b(?:blazers?|jackets?|coats?|overcoats?|parkas?|overshirts?|jassen?|jas|mantels?|manteaux?|vestes?|jacken?|trainingsvesten?|trainingsjacken?|overhemdjacken?|shackets?)\b/i,"Outerwear"],
-  [/\b(?:sneakers?|shoes?|loafers?|boots?|trainers?|schoenen|chaussures|baskets? (?:basses?|hautes?)|schuhe|sandalen)\b/i,"Shoes"],
+  [/\b(?:blazers?|jackets?|coats?|overcoats?|parkas?|overshirts?|jassen?|jas|mantels?|manteaux?|vestes?|jacken?|trainingsvesten?|trainingsjacken?|overhemdjacken?|shackets?|bomberjack(?:s|en)?|spijkerjas(?:sen)?|tussenjas(?:sen)?|regenjas(?:sen)?)\b/i,"Outerwear"],
+  [/\b(?:sneakers?|shoes?|loafers?|boots?|trainers?|schoenen|chaussures|baskets? (?:basses?|hautes?)|schuhe|sandalen|pantoffels?|sloffen|instappers?|muiltjes?|clogs?|veterboots?|bootschoenen|mocassins?|pantoufles?|chaussons?|slippers?)\b/i,"Shoes"],
   [/\b(?:ties?|belts?|scarves|scarf|hats?|caps?|stropdas|sjaal|riem)\b/i,"Accessories"],
   [/\b(?:shirts?|hemden?|hemd|overhemden?|overhemd|(?:business|freizeit|oxford|herren|flanell|popeline)hemd(?:en)?|chemises?|blouses?|camisas?)\b/i,"Shirts"]
 ];

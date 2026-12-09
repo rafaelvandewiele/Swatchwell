@@ -1,0 +1,78 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {suggestProductFromLink} from "../packages/shared/src/product-link-hints.ts";
+import {normalizeProductSourceUrl, normalizePrivateImportRequestUrl as clientRequest, sameProductSourceUrl} from "../packages/shared/src/product-source.ts";
+import {productSourceUrl, normalizePrivateImportRequestUrl as edgeRequest, productLinkRelation, consistentProductLinkRelation, zalandoStructuredRelation, hasMeaningfulProductVariant} from "../supabase/functions/import-wardrobe-product/product-evidence.ts";
+import {inferCategory} from "../supabase/functions/import-wardrobe-product/product-category.ts";
+import {isKnownRetailerNavigation as clientNavigation} from "../packages/shared/src/retailer-navigation.ts";
+import {isKnownRetailerNavigation as edgeNavigation} from "../supabase/functions/import-wardrobe-product/retailer-navigation.ts";
+
+// Documented external syntax example, not a confirmed live import.
+const pullbear = "https://www.pullandbear.com/es/en/faux-fur-hooded-jacket-l07720332?cS=716&pelement=775847000";
+const zalando = "https://www.zalando.be/qs-regular-fit-stehkragen-aus-oxford-overhemd-tiefblau-qs122d0j2-k11.html";
+
+test("Pull&Bear actual client and Edge normalizers preserve the same selected product",()=>{
+  for(const normalize of [normalizeProductSourceUrl,productSourceUrl,clientRequest,edgeRequest]){
+    assert.equal(normalize(pullbear+"&utm_source=fixture"),pullbear);
+    for(const suffix of ["&cS=700","&cs=716","&pelement=2","&color=red"])assert.equal(normalize(pullbear+suffix),null,suffix);
+  }
+  for(const normalize of [clientRequest,edgeRequest])assert.equal(normalize(pullbear+"&token=private"),null);
+  const other=pullbear.replace("cS=716","cS=700");
+  assert.equal(sameProductSourceUrl(pullbear,other),false);
+  assert.equal(hasMeaningfulProductVariant(new URL(pullbear)),true);
+  assert.equal(productLinkRelation([pullbear],new URL(pullbear)),"exact");
+  assert.equal(consistentProductLinkRelation([pullbear,other],new URL(pullbear)),"unrelated");
+  assert.equal(suggestProductFromLink(pullbear)?.category,"Outerwear");
+  assert.equal(suggestProductFromLink(pullbear)?.color,undefined);
+  assert.equal(suggestProductFromLink(pullbear)?.sourceUrl,pullbear);
+});
+
+test("Zalando actual normalizers and structured identity keep article colour and size navigation separate",()=>{
+  for(const size of ["42","42.5","XL"]){
+    const request=zalando+"?size="+size+"&utm_source=fixture";
+    assert.equal(clientRequest(request),zalando);
+    assert.equal(edgeRequest(request),zalando);
+    assert.equal(sameProductSourceUrl(request,zalando),true);
+    assert.equal(zalandoStructuredRelation([zalando],"QS122D0J2-K11",new URL(request)),"exact");
+    assert.equal(zalandoStructuredRelation([zalando],"QS122D0J2-A11",new URL(request)),"unrelated");
+  }
+  for(const normalize of [clientRequest,edgeRequest])assert.equal(normalize(zalando+"?size=42&size=44"),null);
+  assert.equal(zalandoStructuredRelation([zalando.replace("-k11","-a11"),zalando],"QS122D0J2-K11",new URL(zalando)),"unrelated");
+  assert.equal(suggestProductFromLink(zalando)?.category,"Shirts");
+});
+
+test("known River Woods and Pull&Bear navigation is not a garment or a source of guessed product data",()=>{
+  for(const url of ["https://www.riverwoods.net/","https://riverwoods.net/?utm_source=fixture","https://www.pullandbear.com/be/nl/heren/kleding/overhemden-n6313","https://www.pullandbear.com/null"]){
+    assert.equal(clientNavigation(url),true,url);assert.equal(edgeNavigation(url),true,url);
+    assert.equal(suggestProductFromLink(url),null,url);
+  }
+  assert.equal(clientNavigation(pullbear),false);assert.equal(edgeNavigation(pullbear),false);
+});
+
+test("published Dutch jacket terms remain Outerwear in direct product metadata and Pull&Bear link hints",()=>{
+  // Synthetic product URLs exercise wording only, not store availability.
+  for(const [name,slug] of [
+    ["Bomberjack met rits","bomberjack-met-rits"],
+    ["Spijkerjas met contrastkraag","spijkerjas-met-contrastkraag"],
+    ["Tussenjas met capuchon","tussenjas-met-capuchon"],
+    ["Regenjas met zakken","regenjas-met-zakken"],
+  ]){
+    assert.equal(inferCategory(name),"Outerwear",name);
+    const url="https://www.pullandbear.com/be/nl/"+slug+"-l01234567?cS=716";
+    const result=suggestProductFromLink(url);
+    assert.equal(result?.category,"Outerwear",url);
+    assert.equal(result?.sourceUrl,url);assert.equal(result?.color,undefined);
+    assert.equal(result?.pattern,undefined);assert.equal("image" in (result??{}),false);
+  }
+  for(const name of ["Bomberjackaccessoires","Spijkerjasreparatie","Regenjaszak"])assert.equal(inferCategory(name),undefined,name);
+});
+
+test("published River Woods footwear terms are recognized consistently by direct metadata and Zalando link suggestions",()=>{
+  // Product-type examples from the documented assortment; no live claim.
+  for(const name of ["Pantoffels","Sloffen","Instappers","Muiltjes","Veterboots","Bootschoenen","Mocassins","Pantoufles","Chaussons"]){
+    assert.equal(inferCategory("River Woods "+name),"Shoes",name);
+    const url="https://www.zalando.be/river-woods-"+name.toLowerCase()+"-blauw-r4611d00r-k11.html";
+    assert.equal(suggestProductFromLink(url)?.category,"Shoes",name);
+  }
+  assert.equal(inferCategory("Instapperskast"),undefined);
+});
