@@ -3,6 +3,7 @@ export { normalizeProductSourceUrl, normalizePrivateImportRequestUrl, sameProduc
 export { mergeImportedGarmentDetails } from "./product-import-draft";
 export { suggestProductFromLink, type ProductLinkHints } from "./product-link-hints";
 export { IMPORT_RETAILER_NAMES } from "./retailer-directory";
+export { importedDetailsTone, retailerImportHelp, type ImportFeedback, type ImportFeedbackTone } from "./import-feedback";
 export { REMOVED_WARDROBE_PHOTO_KEY, isRemovedWardrobePhoto, scopedLegacyPhotoKeys, hasScopedLegacyPhoto, wardrobePhotoKeyAfterEdit } from "./wardrobe-photo";
 export { screenPhotoComposition, photoDimensionQuality, type PhotoComposition, type PhotoDimensionQuality } from "./photo-composition";
 
