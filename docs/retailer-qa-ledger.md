@@ -367,3 +367,9 @@ The existing unpublished desktop preview now preserves every bounded canonical l
 
 - Extract the existing pure HTML/Shopify category inference from product.ts into product-category.ts, retaining the exported API and rule precedence. Recognise observed German compound shirt names (Businesshemd) and Dutch shirt jackets (Overhemdjack), plus narrowly specified equivalent garment terms. These changes avoid missing categories in the staged Peek & Cloppenburg fixture and improve generic Dutch sportswear labels.
 - 59/59 reconstructed local Node tests passed (three new category groups); strict TypeScript for exercised modules passed. Exact source and test hashes verified. Integrated parser and app build checks remain pending.
+
+## 2026-12-09 — expanded offline policy validation and PNG integrity
+
+- Reconstructed the exact current Lacoste/adidas, marketplace and import-policy sources/checks from GitHub and verified their Git blob hashes. All 15 additional existing tests passed (74 local tests before the new raster checks).
+- Reproduced acceptance of CRC-corrupt PNGs and structurally invalid PNGs (duplicate headers, invalid bit-depth/colour combinations, malformed palettes, non-consecutive IDAT, unsupported critical chunks). Verify CRC on each bounded chunk, IHDR fields, palette/order, nonempty IDAT and final IEND; reject all APNG control chunks. JPEG/WebP branches and existing resolution/byte limits remain unchanged. Two new regression groups failed before the patch; all four raster groups pass after it. This is structural inspection, not full raster decoding, and cannot prove that a photo shows the correct garment.
+- 78/78 locally reconstructed tests passed; strict TypeScript for the exercised source modules passed. Full parser/fetcher, app build and real import verification remain outstanding. River Woods and Pull&Bear remain unconfirmed; public catalogues do not supply a usable direct product reference. No new runner or production changes.
