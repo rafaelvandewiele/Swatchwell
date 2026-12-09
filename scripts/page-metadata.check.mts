@@ -19,11 +19,13 @@ test('legacy absent-page-metadata fallback remains distinct from explicit contra
   assert.deepEqual(pageMetadataEvidence([],new URL(base),true),{relation:'absent',usable:false});
   assert.deepEqual(pageMetadataEvidence([page.href],page,true),{relation:'exact',usable:true});
 });
-test('article aliases and documented navigation remain exact, never a different colour or locale',()=>{
+test('article aliases and documented navigation remain exact, never a different colour or market',()=>{
   const zalando=new URL('https://www.zalando.be/oxford-shirt-dark-blue-qs122d0j2-k11.html?size=42');
   const canonical='https://www.zalando.be/renamed-shirt-qs122d0j2-k11.html';
   assert.deepEqual(pageMetadataEvidence([canonical],zalando,true),{relation:'exact',usable:true});
-  for(const other of [canonical.replace('-k11','-a11'),canonical.replace('www.zalando.be','fr.zalando.be'),canonical+'?color=red']){
+  const french=canonical.replace('www.zalando.be','fr.zalando.be');
+  assert.deepEqual(pageMetadataEvidence([canonical,french],zalando,true),{relation:'exact',usable:true});
+  for(const other of [canonical.replace('-k11','-a11'),french.replace('-k11','-a11'),canonical.replace('www.zalando.be','www.zalando.fr'),canonical.replace('www.zalando.be','www.zalando.nl'),canonical+'?color=red']){
     assert.equal(pageMetadataEvidence([canonical,other],zalando,true).usable,false,other);
   }
   const ct=new URL('https://www.charlestyrwhitt.com/eu/en_IE/shirt/FOB0001WHT.html?sourceCode=TEST');

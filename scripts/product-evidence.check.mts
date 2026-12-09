@@ -115,7 +115,11 @@ test("Zalando: exact French Belgian storefront and observed letter-size links",(
   }
   assert.equal(zalandoArticleSku(new URL(selected)),"PI922DA31-K12");
   assert.equal(productLinkRelation([light],new URL(selected)),"unrelated");
-  assert.equal(productLinkRelation([dark.replace("fr.zalando.be","www.zalando.be")],new URL(selected)),"unrelated");
+  const dutch=dark.replace("fr.zalando.be","www.zalando.be");
+  assert.equal(productLinkRelation([dutch],new URL(selected)),"exact");
+  assert.equal(sameProductSourceUrl(dutch,selected),true);
+  assert.equal(productLinkRelation([dutch.replace("-k12.html","-k11.html")],new URL(selected)),"unrelated");
+  assert.equal(productLinkRelation([dark.replace("fr.zalando.be","www.zalando.fr")],new URL(selected)),"unrelated");
   for(const href of [dark+"?size=blue",dark+"?size=S&size=L",dark+"?size=XYZ",dark+"?size=S&token=secret",dark.replace("fr.zalando.be","fr.zalando.be.evil.example")+"?size=S"]){
     assert.equal(serverNormalize(href),null);
     assert.equal(clientNormalize(href),null);
@@ -156,7 +160,10 @@ test("Zalando: changed descriptive slug retains identity only for the exact colo
   assert.equal(productLinkRelation([current],new URL(old+"?size=42")),"exact");
   assert.equal(zalandoStructuredRelation([current],"QS122D0J2-K11",new URL(old)),"exact");
   assert.equal(sameProductSourceUrl(old,current),true);
-  for(const other of [current.replace("-K11","-A11"),current.replace("zalando.be","fr.zalando.be"),current.replace("zalando.be","zalando.nl"),current.replace("zalando.be","zalando.be.example.org"),current.replace("/oxford","/heren/oxford")]){
+  const french=current.replace("zalando.be","fr.zalando.be");
+  assert.equal(productLinkRelation([french],new URL(old)),"exact");
+  assert.equal(sameProductSourceUrl(old,french),true);
+  for(const other of [current.replace("-K11","-A11"),french.replace("-K11","-A11"),current.replace("zalando.be","zalando.fr"),current.replace("zalando.be","zalando.nl"),current.replace("zalando.be","zalando.be.example.org"),current.replace("/oxford","/heren/oxford")]){
     assert.equal(productLinkRelation([other],new URL(old)),"unrelated");
     assert.equal(sameProductSourceUrl(old,other),false);
   }
