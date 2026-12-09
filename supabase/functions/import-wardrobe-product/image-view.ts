@@ -11,7 +11,7 @@ function describe(value: string) {
   const text = words(value);
   // Remove explicit absence phrases before testing for a visible mannequin/model.
   // "Ghost mannequin" is the hollow, invisible-form product photography style.
-  const absence = /\b(?:ghost ?mannequin|invisible (?:mannequin|model)|(?:no|without|off|sans|zonder|ohne|senza|sin) (?:a |an |any )?(?:model|modelo|modello|modella|mannequin|person|paspop|etalagepop|manichino|maniqui)|(?:model|mannequin|person) free|modelvrij|model ?less|mannequin ?less|off ?body|off ?figure|niet gedragen|non indossato|non porte)\b/g;
+  const absence = /\b(?:ghost ?mannequin|invisible (?:mannequin|model)|(?:no|without|off|sans|zonder|ohne|senza|sin) (?:a |an |any )?(?:visible )?(?:models?|modelos?|modello|modella|mannequins?|persons?|paspop|etalagepop|manichino|maniqui)|(?:model|mannequin|person) free|modelvrij|model ?less|mannequin ?less|off ?body|off ?figure|niet gedragen|non indossato|non porte)\b/g;
   const without = absence.test(text);
   absence.lastIndex = 0;
   const remainder = text.replace(absence, " ");
@@ -29,6 +29,12 @@ export function classifyPhoto(filename: string, sku: string | undefined, descrip
   const file = words(sku && stem.toLowerCase().startsWith(sku.toLowerCase()) ? stem.slice(sku.length) : stem);
   const has = (pattern: RegExp) => pattern.test(file);
   const hints = descriptions.slice(0, 8).map(value => value.slice(0, 400));
+  // Exclude explicit underside/sole-only views, not ordinary shoe names
+  // containing "sole" or "outsole" as a construction detail.
+  const underside = /\b(?:(?:outsole|sole|underside|bottom) (?:only|view|shot|photo)|view of (?:the )?(?:outsole|sole|underside)|onderaanzicht|vue de la semelle|vista de la suela|sohlenansicht)\b/;
+  if (underside.test(file) || hints.some(value => underside.test(words(value)))) {
+    return { score: -100, onBody: false };
+  }
   if (has(/\b(?:swatch|swatches|chip|placeholder|icon|banner|spinner|loading|size ?guide|thumbnail|thumb|detail|details|close ?up|macro|feature|features|zoom|preview|sample|colour ?tile|color ?tile|colour ?selector|color ?selector|lqip|blur|blurred|low ?res|low resolution|pixelated|cropped)\b/) ||
       (requireViewEvidence && has(/\b(?:sw|swch|swtch|colou?r|fabric|texture|material|pattern|tile|close|crop)\b/)) ||
       (sku && has(/\b(?:collar|cuff|fabric|texture|logo)\b/)) ||

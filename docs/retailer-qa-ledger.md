@@ -378,3 +378,8 @@ The existing unpublished desktop preview now preserves every bounded canonical l
 
 - Extract the already observed Hackett embedded-colour and explicit colour selector forms into identical client and Edge modules. Compare a validated full style/colour plus locale, not a slug; preserve the real selected query in the request and retained source. Reject conflicting, duplicate, malformed and unknown selectors consistently before automatic import. The alternate same-article URL in tests is synthetic; it does not assert that a retailer publishes that particular alias. No additional image host or live request.
 - Both new canonical/selector regressions failed before the patch; **80/80** reconstructed local tests pass after it. Strict TypeScript for the exercised source modules passed. Exact changed blob hashes verified. Full importer integration, app builds and live certification remain outstanding.
+
+## 2026-12-09 — Explicit standalone and underside photo evidence
+
+- Reproduced two independent photo-ranking regressions: explicit descriptions such as `without a visible mannequin` were treated as model photos, while explicit sole-only views remained eligible. Recognize the absence phrases including plural models/mannequins and reject narrowly identified sole/underside views without excluding ordinary shoe names that mention a sole. Conflicting positive model evidence still takes precedence; opaque filenames do not gain proof of a standalone view.
+- Two of three new regression groups failed before the patch; all three pass after it. **83/83** reconstructed local tests and strict TypeScript for exercised modules passed. This remains a retailer-metadata heuristic, not visual inspection. No new dependencies, requests, runner jobs or production changes.
