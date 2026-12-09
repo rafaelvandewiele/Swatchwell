@@ -6,9 +6,18 @@ export function primarkArticle(u:URL):string|null{
   if(!safe(u)||root(u)!=="primark.com")return null;
   return u.pathname.match(/^\/(?:nl|fr)-be\/p\/[a-z0-9][a-z0-9-]{2,180}-(\d{12})\/?$/i)?.[1]??null;
 }
+// Cast Iron and Vanguard have separate official storefronts under the
+// PME Legend domain. Their observed shirt codes include the full colour.
+export function justbrandsShirtArticle(u:URL):string|null{
+  if(!safe(u))return null;
+  const prefix=u.hostname==="castiron.pme-legend.com"?"csi":u.hostname==="vanguard.pme-legend.com"?"vsi":null;
+  if(!prefix)return null;
+  const m=u.pathname.match(/^\/(?:nl|be)\/nl\/[a-z0-9][a-z0-9-]{2,180}-((?:csi|vsi)s?(?:\d{5}|\d{7})-\d{3,4})\/?$/i);
+  return m&&m[1].toLowerCase().startsWith(prefix)?m[1].toUpperCase():null;
+}
 export function catalogProductRoute(u:URL):boolean{
   if(!safe(u))return false;
-  if(primarkArticle(u))return true;
+  if(primarkArticle(u)||justbrandsShirtArticle(u))return true;
   if(root(u)==="reserved.com")return /^\/be\/(?:nl|fr)\/[a-z0-9][a-z0-9-]{2,180}-\d{3}[a-z0-9]{2}-[a-z0-9]{3}\/?$/i.test(u.pathname);
   if(root(u)==="calvinklein.be")return /^\/[a-z0-9][a-z0-9-]{2,180}-lv\d{3}[a-z]{2}\d{3}[a-z0-9]{3}\/?$/i.test(u.pathname);
   if(root(u)==="stradivarius.com")return /^\/be\/[a-z0-9][a-z0-9-]{2,180}-l\d{8}\/?$/i.test(u.pathname);

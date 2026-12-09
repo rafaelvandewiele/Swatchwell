@@ -1,7 +1,7 @@
 import {followupMediaHost,followupPageAsset,followupFullSize,followupPhotoLabel} from "../supabase/functions/import-wardrobe-product/retailer-media-followup.ts";
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {primarkArticle,catalogProductRoute,primarkMediaPath,primarkMediaAsset,primarkPageAsset,primarkPhotoLabel} from "../supabase/functions/import-wardrobe-product/catalog-retailer.ts";
+import {primarkArticle,justbrandsShirtArticle,catalogProductRoute,primarkMediaPath,primarkMediaAsset,primarkPageAsset,primarkPhotoLabel} from "../supabase/functions/import-wardrobe-product/catalog-retailer.ts";
 const white=new URL("https://www.primark.com/nl-be/p/oxford-overhemd-van-puur-katoen-met-regular-fit-wit-991183046002");
 const black=new URL("https://www.primark.com/nl-be/p/oxford-overhemd-van-puur-katoen-met-regular-fit-zwart-991183046804");
 const photo="https://cdn.media.amplience.net/i/primark/991183046804_05";
@@ -37,4 +37,18 @@ test("Primark uses existing full-size and view policy without capturing the Carh
   assert.equal(followupPhotoLabel(u,black),"product only front view");
   assert.equal(followupPageAsset(u,white),null);
   assert.equal(followupPageAsset(other,black),null);
+});
+
+
+test("Just Brands storefronts retain distinct brand and complete shirt colour codes",()=>{
+  const iron="https://castiron.pme-legend.com/nl/nl/overhemd-van-twill-jersey-black-zwart-csi00940-999";
+  const vanguard="https://vanguard.pme-legend.com/be/nl/overhemd-met-korte-mouwen-en-ingeweven-streeppatroon-aqua-gray-grijs-vsis2605284-9089";
+  assert.equal(justbrandsShirtArticle(new URL(iron)),"CSI00940-999");
+  assert.equal(justbrandsShirtArticle(new URL(vanguard)),"VSIS2605284-9089");
+  for(const u of [iron,vanguard])assert.equal(catalogProductRoute(new URL(u)),true,u);
+  assert.notEqual(justbrandsShirtArticle(new URL(iron.replace("-999","-9076"))),justbrandsShirtArticle(new URL(iron)));
+  for(const u of [iron.replace("castiron.pme-legend.com","vanguard.pme-legend.com"),vanguard.replace("vanguard.pme-legend.com","castiron.pme-legend.com"),iron.replace("castiron.pme-legend.com","www.pme-legend.com"),iron.replace("castiron.pme-legend.com","castiron.pme-legend.com.example.org"),iron.replace("https://","http://"),iron.replace(".com/",".com:444/"),iron+"#other",iron+"/related",iron.replace("-999",""),"https://castiron.pme-legend.com/nl/nl/overhemden","https://vanguard.pme-legend.com/be/nl/overhemden"]){
+    assert.equal(justbrandsShirtArticle(new URL(u)),null,u);
+    assert.equal(catalogProductRoute(new URL(u)),false,u);
+  }
 });

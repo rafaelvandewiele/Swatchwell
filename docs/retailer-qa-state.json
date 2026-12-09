@@ -2499,8 +2499,15 @@
     {
       "id": "castiron",
       "name": "Cast Iron",
-      "reviewedOn": "2026-12-08",
-      "sample": null,
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://castiron.pme-legend.com/nl/nl/overhemd-van-twill-jersey-black-zwart-csi00940-999",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Overhemd van twill jersey",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Official Dutch Cast Iron article CSI00940-999, colour Black. Published gallery labels retain full article/colour code; image URLs and decoded image size not established. Belgian product page could not be opened; Dutch product reference only."
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -2522,8 +2529,15 @@
     {
       "id": "vanguard",
       "name": "Vanguard",
-      "reviewedOn": "2026-12-08",
-      "sample": null,
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://vanguard.pme-legend.com/be/nl/overhemd-met-korte-mouwen-en-ingeweven-streeppatroon-aqua-gray-grijs-vsis2605284-9089",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Overhemd met korte mouwen en ingeweven streeppatroon",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Official Belgian Vanguard article VSIS2605284-9089, colour Aqua Gray. Published gallery labels retain full article/colour code; image URLs and decoded image size not established."
+      },
       "historical": [
         {
           "date": "2026-12-06",

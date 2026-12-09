@@ -996,3 +996,16 @@ test("Exact child does not inherit foreign ProductGroup metadata",()=>{
     assert.deepEqual(result?.imageUrls,["https://www.brooklyn.be/blue.jpg"]);
   }
 });
+
+
+test("Cast Iron and Vanguard: official storefront identity is not PME Legend identity",()=>{
+  const iron=new URL("https://castiron.pme-legend.com/nl/nl/overhemd-van-twill-jersey-black-zwart-csi00940-999");
+  const vanguard=new URL("https://vanguard.pme-legend.com/be/nl/overhemd-met-korte-mouwen-en-ingeweven-streeppatroon-aqua-gray-grijs-vsis2605284-9089");
+  assert.equal(retailerUrl(iron.href)?.retailer,"castiron");
+  assert.equal(retailerUrl(vanguard.href)?.retailer,"vanguard");
+  assert.equal(retailerUrl(iron.href,"pmelegend"),null);
+  assert.equal(retailerUrl(vanguard.href,"castiron"),null);
+  assert.equal(retailerUrl(iron.href.replace("castiron.pme-legend.com","castiron.pme-legend.com.example.org")),null);
+  assert.equal(retailerUrl("https://webcdn.justbrands.nl/example.jpg","castiron",true),null);
+  assert.equal(retailerUrl("https://webcdn.justbrands.nl/example.jpg","vanguard",true),null);
+});
