@@ -97,14 +97,14 @@ Recognized official storefronts, not a guarantee that every product can be impor
 | New Balance | `newbalance.be`, `newbalance.eu`, `newbalance.com` | Product JSON-LD / Open Graph / microdata |
 | ASICS | `asics.com` | Product JSON-LD / Open Graph / microdata |
 | Converse | `converse.com` | Product JSON-LD / Open Graph / microdata |
-| Vans | `vans.be`, `vans.com` | Product JSON-LD / Open Graph / microdata |
+| Vans | `vans.be`, `vans.com` | Product JSON-LD / Open Graph / microdata; exact current Belgian colour article and scoped published EU media |
 | Decathlon | `decathlon.be`, `decathlon.fr`, `decathlon.nl`, `decathlon.com` | Product JSON-LD / Open Graph / microdata |
 | JD Sports | `jdsports.be`, `jdsports.nl`, `jdsports.com` | Product JSON-LD / Open Graph / microdata; exact observed Belgian article route, individually confirmed footwear codes |
 | Foot Locker | `footlocker.be`, `footlocker.eu`, `footlocker.nl` | Product JSON-LD / Open Graph / microdata |
-| SNIPES | `snipes.be`, `snipes.com` | Product JSON-LD / Open Graph / microdata |
+| SNIPES | `snipes.be`, `snipes.com` | Product JSON-LD / Open Graph / microdata; exact Belgian article route; no new unverified image host |
 | Sarenza | `sarenza.be`, `sarenza.com` | Product JSON-LD / Open Graph / microdata |
 | Clarks | `clarks.com` | Product JSON-LD / Open Graph / microdata; exact observed colour article and scoped Amplience Clarks tenant |
-| Timberland | `timberland.be`, `timberland.com` | Product JSON-LD / Open Graph / microdata |
+| Timberland | `timberland.be`, `timberland.com` | Product JSON-LD / Open Graph / microdata; exact current Belgian colour article and scoped published EU media |
 | The North Face | `thenorthface.be`, `thenorthface.com` | Product JSON-LD / Open Graph / microdata; selected Belgian colour/style, scoped published asset renditions |
 | Patagonia | `patagonia.com` | Product JSON-LD / Open Graph / microdata |
 | Columbia | `columbiasportswear.be`, `columbiasportswear.fr`, `columbia.com` | Product JSON-LD / Open Graph / microdata; exact Belgian style-bound colour selection and scoped gallery |

@@ -3364,8 +3364,15 @@
     {
       "id": "vans",
       "name": "Vans",
-      "reviewedOn": "2026-12-08",
-      "sample": null,
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.vans.com/nl-be/p/old-skool-schoenen-VN000D3HY28",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Old Skool Schoenen",
+        "expectedCategory": "Shoes",
+        "variantEvidence": "Published full colour article VN000D3HY28, black; official gallery includes same-asset 2000x2500 rendition and 652x815 DPR2 display, 56x70 DPR2 tile. Research tool could not open the image bytes."
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -3479,8 +3486,15 @@
     {
       "id": "snipes",
       "name": "SNIPES",
-      "reviewedOn": "2026-12-08",
-      "sample": null,
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.snipes.com/nl-be/p/adidas-originals-samba-og-bruin-103439",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Samba OG",
+        "expectedCategory": "Shoes",
+        "variantEvidence": "Official Belgian article page 103439, manufacturer KI8139, internal article 11680713 and product/media code 02711873, brown/warm vanilla/maroon. Observed 108 and 680 square image URLs contain fallback and conditional overlay; no full-size asset established. Metadata route only."
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -3558,8 +3572,15 @@
     {
       "id": "timberland",
       "name": "Timberland",
-      "reviewedOn": "2026-12-08",
-      "sample": null,
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.timberland.com/nl-be/p/heren-10029/timberland-premium-waterdichte-6-inch-boot-voor-heren-in-geel-TB110061713",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Timberland Premium Waterdichte 6-Inch Boot voor heren in geel",
+        "expectedCategory": "Shoes",
+        "variantEvidence": "Published article TB110061713, yellow; separate black article TB110073001. Viewed ALT4 display (angled standalone pair) and ALT2 larger rendition (standalone top view); exact versions, 650 and 1300 square DPR2 transforms. Larger ALT4 image retrieval unavailable in research."
+      },
       "historical": [
         {
           "date": "2026-12-06",
