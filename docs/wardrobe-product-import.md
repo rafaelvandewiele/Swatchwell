@@ -1,5 +1,8 @@
 # Wardrobe product import (issue #32)
 
+**Current release scope (9 December 2026, draft #117):** the 106 entries below are the internal technical catalogue, not public automatic-import availability. The candidate release list is AMI Paris, Arte Antwerp, Bellerose, Brooklyn, Charles Tyrwhitt, Colorful Standard, Dan John, No Excess, Uniqlo, e5 (10 stores). The other 96 are paused at the production handler and client controls. This is based on historical complete diagnostics, not current live certification; actual deployment and validation are still pending. See [the development roadmap](development-roadmap.md) and [QA ledger](retailer-qa-ledger.md).
+
+
 Paste an HTTPS product page from a supported retailer, then review the imported garment before saving. Import is best-effort: product pages that are JS-only, blocked, too large or lack product metadata cannot be reliably imported. Manual entry remains available.
 
 The authenticated Supabase Edge Function `import-wardrobe-product` uses structured Product/ProductGroup JSON-LD and product Open Graph metadata, never executes retailer scripts, and fetches at most one validated product photo. Colour names are mapped to approximate HEX values; never assume a retailer's colour text is calibrated. The function limits redirects, bytes, candidate images and request time. HTTPS hosts are explicitly allowlisted per retailer; extend only with verified retailer-owned domains. No external API or paid AI dependency.

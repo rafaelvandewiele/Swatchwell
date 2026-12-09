@@ -1,5 +1,8 @@
 # Retailer catalog (106 retailer families)
 
+**Current release scope (9 December 2026, draft #117):** the 106 entries below are the internal technical catalogue, not public automatic-import availability. The candidate release list is AMI Paris, Arte Antwerp, Bellerose, Brooklyn, Charles Tyrwhitt, Colorful Standard, Dan John, No Excess, Uniqlo, e5 (10 stores). The other 96 are paused at the production handler and client controls. This is based on historical complete diagnostics, not current live certification; actual deployment and validation are still pending. See [the development roadmap](development-roadmap.md) and [QA ledger](retailer-qa-ledger.md).
+
+
 Recognized official storefronts, not a guarantee that every product can be imported. See the live diagnostic for individual results. No paid scraping service or unrestricted URL fetching is used.
 
 | Store | Storefront domains | Import route |
