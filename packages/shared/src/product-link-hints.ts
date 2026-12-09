@@ -1,5 +1,5 @@
 import { catalogLinkHint } from "./product-link-catalog.ts";
-import { normalizeProductSourceUrl, normalizePrivateImportRequestUrl } from "./product-source.ts";
+import { normalizeProductSourceUrl, normalizePrivateImportRequestUrl, lacosteSelection } from "./product-source.ts";
 import { zalandoCategoryHint } from "./zalando-category.ts";
 import { foldProductLinkText as fold, productLinkColour as color, productLinkSuffixColour as suffixColor } from "./product-link-colour.ts";
 
@@ -50,6 +50,14 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
   const catalog=catalogLinkHint(url);
   const path=url.pathname;
   const zalando=["zalando.be","fr.zalando.be","zalando.nl","zalando.de","zalando.fr","zalando.com"].includes(host);
+  if(host==="lacoste.com"){
+    // Only the observed short-sleeve polo route with an exact selected
+    // article. The colour code is opaque: leave colour and photo to review.
+    const request=normalizePrivateImportRequestUrl(input);
+    const selection=request?lacosteSelection(new URL(request)):null;
+    if(selection?.colour&&/\/polos\/short-sleeves\/$/i.test(selection.prefix))return {sourceUrl,name:selection.model+" polo shirt",brand:"Lacoste",category:"Polo shirts"};
+    return null;
+  }
   if(host==="asics.com"){
     // GEL and GT numbered shoe lines are recognisable from ASICS's exact
     // article route. The numeric colour code is opaque: never guess a colour.

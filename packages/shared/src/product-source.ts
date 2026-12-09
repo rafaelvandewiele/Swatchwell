@@ -128,7 +128,7 @@ function lacosteProductRoute(page:URL):LacosteRoute|null{
   if(!match||page.pathname.split("/").some(part=>/^(?:account|cart|checkout|login|search)$/i.test(part)))return null;
   return {prefix:match[1],model:match[2].toUpperCase(),colour:match[3]?.toUpperCase()??null};
 }
-function lacosteSelection(page:URL):LacosteRoute|null{
+export function lacosteSelection(page:URL):LacosteRoute|null{
   const route=lacosteProductRoute(page);
   if(!route)return null;
   const keys:string[]=[];

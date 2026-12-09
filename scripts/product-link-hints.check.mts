@@ -115,3 +115,23 @@ test("shared and Edge request normalization remains in parity",()=>{
     }
   }
 });
+
+test("Lacoste URL-only suggestions require a selected article and retain opaque colour codes without guessing a shade",()=>{
+  const prefix="https://www.lacoste.com/be/nl/lacoste/heren/kleding/polos/short-sleeves/";
+  for(const [suffix,source] of [
+    ["L1212-00-59X.html","L1212-00-59X.html"],
+    ["L1212-00-59X.html?size=7&utm_source=fixture","L1212-00-59X.html"],
+    ["L1212-00.html?color=59X&size=7","L1212-00.html?color=59X"],
+    ["L1212-00-056.html","L1212-00-056.html"],
+  ]){
+    assert.deepEqual(suggestProductFromLink(prefix+suffix),{sourceUrl:prefix+source,name:"L1212 polo shirt",brand:"Lacoste",category:"Polo shirts"});
+    assert.equal(clientNormalize(prefix+suffix),edgeNormalize(prefix+suffix));
+  }
+});
+test("Lacoste URL-only suggestions reject missing, conflicting or unknown variant selectors and unobserved categories",()=>{
+  const prefix="https://www.lacoste.com/be/nl/lacoste/heren/kleding/polos/short-sleeves/";
+  for(const suffix of ["L1212-00.html","L1212-00.html?size=7","L1212-00-59X.html?color=056","L1212-00-59X.html?color=59X&color=59X","L1212-00-59X.html?size=S","L1212-00-59X.html?size=7&size=8","L1212-00-59X.html?variant=42","L1212-00-59X.html?token=private","L1212-00-59X.html#variant-red",""]){
+    assert.equal(suggestProductFromLink(prefix+suffix),null,suffix);
+  }
+  for(const url of [prefix.replace("www.lacoste.com","lacoste.com.example.org"),prefix.replace("polos/short-sleeves","shirts/short-sleeves"),prefix.replace("heren","account"),prefix.replace("polos/","polos%2F")])assert.equal(suggestProductFromLink(url+"L1212-00-59X.html"),null,url);
+});
