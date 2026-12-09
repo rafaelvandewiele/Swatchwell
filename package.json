@@ -12,7 +12,7 @@
     "dev:web": "npm run dev --workspace=@swatchwell/web",
     "dev:mobile": "npm run start --workspace=@swatchwell/mobile",
     "build:web": "npm run build --workspace=@swatchwell/web",
-    "test:import:offline": "node --experimental-transform-types --test scripts/product-evidence.check.mts scripts/import-offline.check.mts scripts/import-policy.check.mts scripts/retailer-qa.check.mts scripts/zalando-category.check.mts scripts/retailer-article.check.mts scripts/marketplace-product.check.mts scripts/browser-import.check.mts scripts/retailer-media-followup.check.mts scripts/denim-retailer.check.mts scripts/catalog-retailer.check.mts scripts/product-link-colour.check.mts scripts/outdoor-retailer.check.mts scripts/remaining-retailer-media.check.mts scripts/footwear-retailer.check.mts scripts/structured-identity.check.mts scripts/final-retailer.check.mts",
+    "test:import:offline": "node --experimental-transform-types --test scripts/product-evidence.check.mts scripts/import-offline.check.mts scripts/import-policy.check.mts scripts/retailer-qa.check.mts scripts/zalando-category.check.mts scripts/retailer-article.check.mts scripts/marketplace-product.check.mts scripts/browser-import.check.mts scripts/retailer-media-followup.check.mts scripts/denim-retailer.check.mts scripts/catalog-retailer.check.mts scripts/product-link-colour.check.mts scripts/outdoor-retailer.check.mts scripts/remaining-retailer-media.check.mts scripts/footwear-retailer.check.mts scripts/structured-identity.check.mts scripts/final-retailer.check.mts scripts/product-category.check.mts",
     "build:private-import": "npm exec --workspace=@swatchwell/web -- vite build --config ../../tools/private-import-extension/vite.config.mts"
   },
   "keywords": [],

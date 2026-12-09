@@ -1,3 +1,5 @@
+import { inferCategory } from "./product-category.ts";
+export { inferCategory } from "./product-category.ts";
 import { finalCatalogRoute, hackettStyle, hackettSelection, brooksArticle, sarenzaArticle, finalMediaPath, finalMediaAsset, finalMediaRetailer, innoEditorialMedia } from "./final-retailer.ts";
 import { vansArticle, timberlandArticle, snipesArticle, snipesFootwearArticle, footwearMediaHost, footwearMediaAsset } from "./footwear-retailer.ts";
 import { columbiaStyle, columbiaSelection } from "./columbia-selection.ts";
@@ -285,20 +287,6 @@ export function inferPattern(value: string) {
   return undefined;
 }
 
-export function inferCategory(value: string) {
-  const text = normalize(value);
-  const rules: [string, string][] = [
-    ["polo(?: shirt)?s?|poloshirts?|polohemd(?:en)?", "Polo shirts"],
-    ["t[- ]?shirts?|tee(?: shirt)?s?|tshirts?|camisetas?|magliett[ae]", "T-shirts"],
-    ["sweaters?|sweatshirts?|hoodies?|pullovers?|jumpers?|cardigans?|knitwear|knitted[- ]tops?|rollneck|turtleneck|(?:baby|kinder)?trui(?:en)?|vest(?:en)?|pulls?|strick|strickjacke|gilets?|maglion[ei]|maglia|maglieria|felp[ae]|sudaderas?|jerseys?", "Sweaters"],
-    ["trousers?|pants|chinos?|jeans|shorts|(?:wandel|trainings|sport)?broek(?:en)?|pantalons?|pantaloni|pantalones|hose[n]?|bermudas?", "Trousers"],
-    ["blazers?|jackets?|coats?|overcoats?|parkas?|jas(?:sen)?|mantels?|vestes?|manteaux?|jacken?|sakko|surchemises?|overshirts?|giacch[ae]|giubbott[oi]|cappott[oi]|chaquetas?|abrigos?", "Outerwear"],
-    ["sneakers?|shoes?|loafers?|boots?|trainers?|schoenen|chaussures?|baskets? (?:basses?|hautes?)|schuhe|stiefel|scarpe|mocassini|zapatos|zapatillas|sandal(?:en|s)?|slippers?|flip[- ]flops?|clogs?|klompen|pantoffels?|mules|sandales?|tongs", "Shoes"],
-    ["socks?|sokken|chaussettes|socken|calzini|calcetines|ties?|scarves|scarf|belts?|hats?|caps?|bags?|accessories|stropdas|sjaal|riem|cravate|echarpe|ceinture|gurtel|cravatt[ae]|cintur[ae]|borse|cinturon", "Accessories"],
-    ["shirts?|hemd(?:en)?|overhemd(?:en)?|jeanshemd(?:en)?|chemises?|hemdbluse|blouses?|camici[ae]|camisas?", "Shirts"],
-  ];
-  return rules.find(([expression]) => matches(text, expression))?.[1];
-}
 
 // Refine a broad retailer colour only within the same colour family, and never
 // override a selected variant or an explicitly specific colour.
