@@ -38,3 +38,17 @@ test('unknown garment routes, unrelated hosts and product-like suffixes are not 
     '',null,undefined,123,{},
   ])for(const classify of [client,edge])assert.equal(classify(value),false,String(value));
 });
+
+test('all active storefront roots are known navigation, not product pages',()=>{
+  const roots=['amiparis.com','arte-antwerp.com','bellerose.com','brooklyn.be','charlestyrwhitt.com','ctshirts.com','colorfulstandard.com','danjohn.com','e5.be','e5mode.be','no-excess.com','uniqlo.com'];
+  for(const root of roots)for(const host of [root,'www.'+root])for(const classify of [client,edge]){
+    const href='https://'+host+'/';
+    assert.equal(classify(href),true,href);
+    assert.equal(classify(new URL(href+'?utm_source=fixture')),true,href);
+    assert.equal(classify(href+'products/shirt'),false,href);
+    assert.equal(classify(href+'fixture'),false,href);
+    assert.equal(classify('https://'+host+'.example.org/'),false);
+    assert.equal(classify('https://user@'+host+'/'),false);
+    assert.equal(classify('https://'+host+':444/'),false);
+  }
+});

@@ -91,3 +91,18 @@ test('active imports cannot follow a redirect into a paused retailer',async()=>{
   assert.equal(result.status,422);
   assert.deepEqual(calls,[auth,quota,url]);
 });
+
+test('active storefront homepages never consume import quota or contact a retailer',async()=>{
+  for(const id of active)for(const host of retailers[id].pages){
+    const calls:string[]=[];
+    const handler=createActiveImportHandler(config,async input=>{
+      const value=String(input);calls.push(value);
+      if(value===auth)return Response.json(user);
+      throw Error('Homepage request reached quota or retailer');
+    });
+    const result=await handler(request('https://'+host+'/?utm_source=fixture'));
+    assert.equal(result.status,422,id+' '+host);
+    assert.deepEqual(await result.json(),{error:'not_a_product'},id);
+    assert.deepEqual(calls,[auth],id);
+  }
+});

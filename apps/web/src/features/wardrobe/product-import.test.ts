@@ -63,3 +63,52 @@ describe("web import response identity and release scope",()=>{
     expect(invoke).not.toHaveBeenCalled();
   });
 });
+
+describe("direct web import request and preview boundaries",()=>{
+  it("sends the normalized product identity, not tracking data",async()=>{
+    const source=product.sourceUrl+"?color=blue&variant=102";
+    invoke.mockResolvedValue({data:{...product,sourceUrl:source,image:null,photoStatus:"not_found"},error:null});
+    expect(await importWardrobeProduct("  "+source+"&utm_source=fixture&gclid=synthetic-tracker  ")).toMatchObject({sourceUrl:source,photoStatus:"not_found"});
+    expect(invoke).toHaveBeenCalledExactlyOnceWith("import-wardrobe-product",{body:{url:source,purpose:"private-wardrobe-v1",privateUse:true,includePhoto:true,allowIndependentSource:true}});
+  });
+  it.each([
+    product.sourceUrl+"?token=private",
+    product.sourceUrl+"?variant=101&variant=102",
+    product.sourceUrl+"?color=blue&COLOR=red",
+    product.sourceUrl+"?unknown=1",
+    product.sourceUrl+"#variant",
+    product.sourceUrl.replace("/products/","/products%2f"),
+    product.sourceUrl.replace("https:","http:"),
+    product.sourceUrl.replace("https://","https://fixture@"),
+  ])("rejects unsafe input before invoking (%s)",async(url)=>{
+    await expect(importWardrobeProduct(url)).rejects.toThrow("invalid_url");
+    expect(invoke).not.toHaveBeenCalled();
+  });
+  it.each(["https://www.brooklyn.be/","https://www.uniqlo.com/?utm_source=fixture"])("refuses a storefront homepage (%s)",async(url)=>{
+    await expect(importWardrobeProduct(url)).rejects.toThrow("not_a_product");
+    expect(invoke).not.toHaveBeenCalled();
+  });
+  it("revokes the temporary object URL if browser Image construction throws",async()=>{
+    invoke.mockResolvedValue({data:product,error:null});
+    vi.stubGlobal("Image",class { constructor(){throw Error("Image unavailable")} });
+    vi.spyOn(URL,"createObjectURL").mockReturnValue("blob:fixture");
+    const revoke=vi.spyOn(URL,"revokeObjectURL");
+    expect(await importWardrobeProduct(product.sourceUrl)).toMatchObject({name:product.name,image:null,photoStatus:"quality_rejected"});
+    expect(revoke).toHaveBeenCalledExactlyOnceWith("blob:fixture");
+  });
+  it("retains a decoded photo and revokes its URL even when preview reset throws",async()=>{
+    invoke.mockResolvedValue({data:product,error:null});
+    vi.stubGlobal("Image",class {
+      naturalWidth=1400;naturalHeight=2100;
+      onload:(()=>void)|null=null;
+      onerror:(()=>void)|null=null;
+      set src(value:string){if(value)queueMicrotask(()=>this.onload?.());else throw Error("Preview cleanup failed");}
+    });
+    vi.spyOn(URL,"createObjectURL").mockReturnValue("blob:fixture");
+    const revoke=vi.spyOn(URL,"revokeObjectURL");
+    const result=await importWardrobeProduct(product.sourceUrl);
+    expect(result.image).toBeInstanceOf(File);
+    expect(result).toMatchObject({photoStatus:"imported",photoDimensions:{width:1400,height:2100}});
+    expect(revoke).toHaveBeenCalledExactlyOnceWith("blob:fixture");
+  });
+});

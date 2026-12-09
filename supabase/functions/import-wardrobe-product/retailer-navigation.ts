@@ -1,3 +1,5 @@
+import { isActiveImportUrl } from "./retailer-release.ts";
+
 // Known navigation routes, not an exhaustive product allowlist. Reject only
 // observed non-product paths, leaving unknown product routes to the parser.
 export function isKnownRetailerNavigation(value: unknown): boolean {
@@ -7,6 +9,7 @@ export function isKnownRetailerNavigation(value: unknown): boolean {
     if (page.protocol !== "https:" || page.port || page.username || page.password) return false;
     const host = page.hostname.replace(/^www\./, "");
     const path = page.pathname;
+    if (path === "/" && isActiveImportUrl(page.href)) return true;
     if (host === "riverwoods.net") return path === "/";
     if (host !== "pullandbear.com") return false;
     // The Belgian catalogue publishes -n<number> category links and /null
