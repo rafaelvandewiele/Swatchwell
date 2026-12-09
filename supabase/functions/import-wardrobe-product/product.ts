@@ -1,3 +1,4 @@
+import { replayProductPath } from "./replay-route.ts";
 // Pure product parsing and URL policy. Never execute scripts from retailer pages.
 import { retailers as shops } from "./retailers.ts";
 import { isProductVariantParameter, productLinkRelation, selectStructuredProduct, jbcProductCode, jbcSelectedArticle, hasMeaningfulProductVariant, olympArticlePath, eternaArticle, seidenstickerProductPath, pumaProductPath, patagoniaProductPath, footLockerArticlePath, bossProductPath, zaraVariantParameter, zalandoArticleSku, zalandoStructuredRelation } from "./product-evidence.ts";
@@ -384,6 +385,7 @@ function productDetailPath(page: URL): boolean {
   if (shop === "carharttwip") return /\/(?:[a-z]{2}-[a-z]{2}\/)?p\/[a-z0-9-]+-\d+\/?$/i.test(path);
   if (shop === "marksandspencer") return /\/p\/clp\d{7,10}\/?$/i.test(path);
   if (shop === "pmelegend") return /-[a-z]{3}\d{6,9}-\d{3,6}\/?$/i.test(path);
+  if (shop === "replay" && replayProductPath(page)) return true;
   if (shop === "zalando") return !!zalandoArticleSku(page);
   return !!shop && !!shopifyProductEndpoint(page, shop);
 }
@@ -1507,7 +1509,8 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const carhartt=shopId==="carhartt"&&!!carharttArticlePath(page);
   const birkenstock=shopId==="birkenstock"&&birkenstockProductPath(page);
   const fred=shopId==="fredperry"&&!!fredPerryArticlePath(page);
-  const exactArticle=zalando||lacoste||adidas||marketplace||cos||levis||diesel||nb||torfs||carhartt||birkenstock||fred;
+  const replay=shopId==="replay"&&replayProductPath(page);
+  const exactArticle=zalando||lacoste||adidas||marketplace||cos||levis||diesel||nb||torfs||carhartt||birkenstock||fred||replay;
   if(nb&&!newBalanceSelection(page)?.style)return null;
   if(zalando&&!zalandoArticleSku(page)||lacoste&&!lacosteSelection(page))return null;
   if(shopId==="converse"&&converseListingPath(page))return null;

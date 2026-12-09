@@ -1,3 +1,5 @@
+import { verifiedProductIdentity } from "./retailer-qa-identity.mts";
+import { productLinkRelation } from "../supabase/functions/import-wardrobe-product/product-evidence.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -5,7 +7,7 @@ import { retailers } from "../supabase/functions/import-wardrobe-product/retaile
 import { IMPORT_RETAILER_NAMES } from "../packages/shared/src/retailer-directory.ts";
 import { newBalanceStyleParameter, newBalanceProductRoute, newBalanceSelection } from "../supabase/functions/import-wardrobe-product/fashion-article.ts";
 
-type QARecord={id:string;name:string;reviewedOn:string;sample:null|{url:string;evidence:string;observedOn:string;expectedTitle:string|null;expectedCategory:string|null;variantEvidence:string|null};historical:{date:string;diagnosticStatus:string;invalidSample?:string}[];verification:{status:string;reason:string|null;verifiedAt:string|null;productResponse:null|{http:number;name:string;category:string;variant:string;sourceUrl:string;reviewReference:string};photo:null|{decodedWidth:number;decodedHeight:number;view:string;correctVariant:boolean};savedAndReloaded:boolean|null}};
+type QARecord={id:string;name:string;reviewedOn:string;sample:null|{url:string;evidence:string;observedOn:string;expectedTitle:string|null;expectedCategory:string|null;variantEvidence:string|null;expectedImportName?:string|null;expectedVariant?:string|null};historical:{date:string;diagnosticStatus:string;invalidSample?:string}[];verification:{status:string;reason:string|null;verifiedAt:string|null;productResponse:null|{http:number;name:string;category:string;variant:string;sourceUrl:string;reviewReference:string};photo:null|{decodedWidth:number;decodedHeight:number;view:string;correctVariant:boolean};savedAndReloaded:boolean|null}};
 const ledger=JSON.parse(readFileSync(new URL("../docs/retailer-qa-state.json",import.meta.url),"utf8")) as {schemaVersion:number;retailers:QARecord[]};
 const date=(v:unknown)=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
 function validSource(value:string,hosts:readonly string[]){
@@ -44,8 +46,9 @@ test("every supported retailer has exactly one dated QA record and no unproven l
       assert.ok(entry.sample&&entry.sample.expectedTitle&&entry.sample.expectedCategory&&entry.sample.variantEvidence);
       assert.ok(date(v.verifiedAt)&&v.productResponse&&v.photo);
       assert.equal(v.productResponse.http,200);
-      assert.ok(v.productResponse.name&&v.productResponse.category===entry.sample.expectedCategory&&v.productResponse.variant&&v.productResponse.reviewReference);
+      assert.ok(typeof v.verifiedAt==="string"&&v.verifiedAt>=entry.sample.observedOn&&v.verifiedAt<=entry.reviewedOn,entry.id+" verification chronology");
       assert.ok(validSource(v.productResponse.sourceUrl,retailer.pages));
+      assert.ok(verifiedProductIdentity(entry.sample,v.productResponse,productLinkRelation),entry.id+" exact expected import identity");
       assert.equal(v.photo.correctVariant,true);
       assert.ok(["standalone_front","standalone_other","model_only_no_standalone_available"].includes(v.photo.view));
       assert.ok(Number.isInteger(v.photo.decodedWidth)&&Number.isInteger(v.photo.decodedHeight));
@@ -53,4 +56,14 @@ test("every supported retailer has exactly one dated QA record and no unproven l
       assert.equal(v.savedAndReloaded,true);
     }
   }
+});
+
+test("live-pass identity cannot substitute another colour, product, locale, title or undocumented expected output",()=>{
+  const url="https://www.zalando.be/oxford-shirt-dark-blue-qs122d0j2-k11.html";
+  const expected={url,expectedCategory:"Shirts",expectedImportName:"Oxford shirt",expectedVariant:"QS122D0J2-K11"};
+  const observed={sourceUrl:url,name:"Oxford shirt",category:"Shirts",variant:"QS122D0J2-K11",reviewReference:"synthetic"};
+  assert.equal(verifiedProductIdentity(expected,observed,productLinkRelation),true);
+  assert.equal(verifiedProductIdentity(expected,{...observed,sourceUrl:url.replace("oxford-shirt-dark-blue","new-slug"),name:" OXFORD  shirt "},productLinkRelation),true);
+  for(const patch of [{sourceUrl:url.replace("-k11","-a11")},{sourceUrl:url.replace("www.zalando.be","fr.zalando.be")},{name:"Red shirt"},{variant:"QS122D0J2-A11"},{category:"Polo shirts"},{reviewReference:"  "}])assert.equal(verifiedProductIdentity(expected,{...observed,...patch},productLinkRelation),false);
+  for(const patch of [{expectedImportName:undefined},{expectedVariant:undefined},{expectedVariant:" "}])assert.equal(verifiedProductIdentity({...expected,...patch},observed,productLinkRelation),false);
 });

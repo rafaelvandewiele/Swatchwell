@@ -778,3 +778,17 @@ test("Fred Perry: exact polo article, prefer published flat view over MOD image 
   assert.equal(isProductPhotoResponse(new URL(flat),page,new URL(flat)),true);
   for(const bad of [model,wrong,swatch,flat.replace("37469d246cf77364d3a3237fd26a3e0b","89f8e7f36d8755de26df19e0361ed45c")])assert.equal(isProductPhotoResponse(new URL(bad),page,new URL(flat)),false,bad);
 });
+
+test("Replay observed full denim article: only exact page declarations can establish fallback metadata and photo identity",()=>{
+  const page=new URL("https://www.replayjeans.com/be/en/anbass-slim-fit-jeans-m914-000-661-e01-098/");
+  const front="https://www.replayjeans.com/media/catalog/product/synthetic-black-jeans-front.jpg";
+  const wrong=page.href.replace("-098/","-009/");
+  const markup=(canonical:string)=>'<link rel="canonical" href="'+canonical+'"><meta property="og:type" content="product"><meta property="og:title" content="Anbass slim-fit jeans"><meta property="product:color" content="Black"><meta property="og:image" content="'+front+'">';
+  const result=parseProduct(markup(page.href),page);
+  assert.equal(result?.category,"Trousers");
+  assert.deepEqual(result?.colors,inferColors("Black"));
+  assert.deepEqual(result?.imageUrls,[front]);
+  assert.equal(parseProduct(markup(wrong),page),null);
+  assert.equal(parseProduct(markup(page.href)+'<meta property="og:url" content="'+wrong+'">',page),null);
+  assert.equal(parseProduct(jsonld(garment({url:wrong,name:"Anbass slim-fit jeans",image:front})),page),null);
+});

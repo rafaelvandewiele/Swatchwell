@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "reviewedOn": "2026-12-08",
+  "reviewedOn": "2026-12-09",
   "scope": "Historical diagnostics and public product references only; no new live import, visual training dataset, permission grant or account-level verification. Historical encoded dimensions are not decoded image evidence.",
   "retailers": [
     {
@@ -1364,8 +1364,15 @@
     {
       "id": "essentiel",
       "name": "Essentiel Antwerp",
-      "reviewedOn": "2026-12-08",
-      "sample": null,
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.essentiel-antwerp.com/be_nl/p/blue-shirt-hamadeus",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Wit katoenen overhemd met maokraag en volants",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Indexed official title and reference HAMADEUS-WH00 indicate white, despite blue in URL slug. Direct page unavailable to research browser; do not infer colour from URL."
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -1378,7 +1385,7 @@
       ],
       "verification": {
         "status": "unverified",
-        "reason": "representative_product_not_established",
+        "reason": "public_reference_only",
         "verifiedAt": null,
         "productResponse": null,
         "photo": null,
@@ -3007,8 +3014,15 @@
     {
       "id": "replay",
       "name": "Replay",
-      "reviewedOn": "2026-12-08",
-      "sample": null,
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.replayjeans.com/be/en/anbass-slim-fit-jeans-m914-000-661-e01-098/",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Anbass slim-fit jeans",
+        "expectedCategory": "Trousers",
+        "variantEvidence": "Published style M914 .000.661 E01, black; URL colour suffix 098. Public page evidence only; no current live import."
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -3020,7 +3034,7 @@
       ],
       "verification": {
         "status": "unverified",
-        "reason": "representative_product_not_established",
+        "reason": "public_reference_only",
         "verifiedAt": null,
         "productResponse": null,
         "photo": null,
