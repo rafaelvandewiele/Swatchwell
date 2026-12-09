@@ -11,7 +11,7 @@ import { dickiesStorefront, dickiesArticle, nextArticle, followupMediaHost, foll
 import { replayProductPath } from "./replay-route.ts";
 // Pure product parsing and URL policy. Never execute scripts from retailer pages.
 import { retailers as shops } from "./retailers.ts";
-import { isProductVariantParameter, productLinkRelation, consistentProductLinkRelation, compatibleParentRelation, selectStructuredProduct, jbcProductCode, jbcSelectedArticle, hasMeaningfulProductVariant, olympArticlePath, eternaArticle, seidenstickerProductPath, pumaProductPath, patagoniaProductPath, footLockerArticlePath, bossProductPath, zaraVariantParameter, zalandoArticleSku, zalandoStructuredRelation } from "./product-evidence.ts";
+import { isProductVariantParameter, productLinkRelation, consistentProductLinkRelation, compatibleParentRelation, pageMetadataEvidence, selectStructuredProduct, jbcProductCode, jbcSelectedArticle, hasMeaningfulProductVariant, olympArticlePath, eternaArticle, seidenstickerProductPath, pumaProductPath, patagoniaProductPath, footLockerArticlePath, bossProductPath, zaraVariantParameter, zalandoArticleSku, zalandoStructuredRelation } from "./product-evidence.ts";
 import { classifyPhoto } from "./image-view.ts";
 import { mayerlineProductCode, mayerlineImageAsset, mayerlinePhotoSource } from "./mayerline-photo.ts";
 import { MIN_PHOTO_SHORT_SIDE, MIN_PHOTO_LONG_SIDE } from "./image-quality.ts";
@@ -1569,16 +1569,18 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const selection = selectStructuredProduct(direct, groups, variantsOf, relation,parentRelation);
   const product = selection.product;
   const group = selection.group;
-  const skuFallback = skuProductFallback(html, page);
-  const asicsFallback=shopId==="asics"?asicsProductFallback(html,page,meta):null;
-  const ogTitle = clean(meta.get("og:title"), 300);
-  const ogProduct = /^product(?:[.:][a-z]+)?$/i.test(meta.get("og:type") ?? "") || meta.has("product:price:amount") || meta.has("product:retailer_item_id");
-  // An exact Zalando article may have a renamed slug, but all published
-  // page identity declarations must agree before borrowing OG details/photos.
-  const canonicalLinks=exactArticle?[...html.matchAll(/<link\b[^>]*>/gi)].map(match=>attributes(match[0])).filter(attr=>attr.rel?.toLowerCase().split(/\s+/).includes("canonical")).map(attr=>attr.href??""):[];
-  const identityLinks=[...ogUrls,...canonicalLinks];
-  const exactOgIdentity=exactArticle?identityLinks.length>0&&identityLinks.every(link=>productLinkRelation([link],page,ignoreParameter)==="exact"):
-    productLinkRelation([meta.get("og:url")],page,ignoreParameter)==="exact";
+  // Page-level colour, category and photos must not borrow a different
+  // product or variant. A conflicting declaration cannot be outvoted by
+  // another exact link. Keep only independently matched structured data.
+  const canonicalLinks=[...html.matchAll(/<link\b[^>]*>/gi)].map(match=>attributes(match[0])).filter(attr=>attr.rel?.toLowerCase().split(/\s+/).includes("canonical")).map(attr=>attr.href??"");
+  const pageEvidence=pageMetadataEvidence([...ogUrls,...canonicalLinks],page,exactArticle,ignoreParameter);
+  if(pageEvidence.relation==="conflicting"&&selection.relation!=="exact")return null;
+  const skuFallback=pageEvidence.relation!=="conflicting"?skuProductFallback(html,page):null;
+  const asicsFallback=shopId==="asics"&&pageEvidence.relation!=="conflicting"?asicsProductFallback(html,page,meta):null;
+  const ogTitle=pageEvidence.usable?clean(meta.get("og:title"),300):"";
+  const ogProduct=pageEvidence.usable&&(/^product(?:[.:][a-z]+)?$/i.test(meta.get("og:type")??"")||meta.has("product:price:amount")||meta.has("product:retailer_item_id"));
+  const exactOgIdentity=pageEvidence.relation==="exact";
+  if(!pageEvidence.usable)images.length=0;
   const exactOgProduct = ogProduct && !!ogTitle && exactOgIdentity;
   // A list or an unrelated product is not proof of this page's garment.
   if (!product && candidates.length && !skuFallback && !exactOgProduct && !asicsFallback) return null;
@@ -1588,7 +1590,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const explicitRetailerVariant=zaraVersion||explicitPumaSwatch;
   // Unscoped microdata can describe the retailer\'s default colour instead
   // of the exact selected variant. Require variant-bound structured or OG data.
-  const trustMicro = !exactArticle&&!explicitRetailerVariant&&(candidates.length === 0 || !!product);
+  const trustMicro = pageEvidence.usable&&!exactArticle&&!explicitRetailerVariant&&(candidates.length === 0 || !!product);
   const observedNewPdp=exactArticle||(shopId==="mango"&&!!mangoProductArticle(page))||(shopId==="arket"&&arketProductPath(page))||(shopId==="decathlon"&&decathlonProductPath(page));
   const strictCanonicalFallback=observedNewPdp||["olymp","eterna","seidensticker","gant","superdry","lesdeux","stateofart","puma","patagonia","footlocker","nike","gstar","boss","mayerline","xandres","lolaliza","converse","zalando"].includes(shopId??"")||
     (shopId==="wefashion"&&weFashionProductPath(page))||(shopId==="hema"&&hemaProductPath(page));
@@ -1619,7 +1621,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const property = (names: RegExp) => props.find(entry => names.test(normalize(clean(entry.name ?? entry.propertyID))))?.value;
   const ownMetadataOnly = selection.matchedVariant||(explicitRetailerVariant&&!!product);
   const microValue = (key: string) => trustMicro && !ownMetadataOnly ? micro.get(key) : undefined;
-  const metaValue = (key: string) => !ownMetadataOnly&&(!exactArticle||exactOgIdentity) ? meta.get(key) : undefined;
+  const metaValue = (key: string) => !ownMetadataOnly&&pageEvidence.usable ? meta.get(key) : undefined;
   const brandValue = product?.brand ?? group?.brand ?? microValue("brand") ?? metaValue("product:brand") ?? property(/^(brand|merk|marque|marke|marca)$/) ?? skuFallback?.brand ?? asicsFallback?.brand;
   const brand = clean(record(brandValue)?.name ?? brandValue, 50) || (uniqlo ? "UNIQLO" : retailer?.ownBrand ? retailer.name : "");
   const colorText = list(product?.color ?? product?.colour ?? property(/^(colou?r|kleur(?:detail)?|couleur|farbe|colore|coloris)$/) ?? microValue("color") ?? metaValue("product:color") ?? metaValue("product:colour") ?? asicsFallback?.colorText).map(color => clean(record(color)?.name ?? color,150)).filter(Boolean).join(" ");

@@ -1059,3 +1059,29 @@ test("INNO UUID product route requires exact identity and rejects public editori
   assert.equal(retailerUrl(editorial,"inno",true),null);
   assert.equal(parseProduct(html,new URL(page.href.replace("f4bd5dda","476bde23"))),null);
 });
+
+
+test("Generic retailer: contradictory Open Graph or canonical links cannot replace exact structured fields",()=>{
+  const page=new URL("https://www.brooklyn.be/products/shirt?color=blue"),right=page.href,wrong=right.replace("blue","red");
+  const own=jsonld({"@type":"Product",url:right,name:"Oxford shirt",image:"/blue.jpg"});
+  const metadata='<meta property="og:type" content="product"><meta property="og:title" content="Red Oxford shirt"><meta property="product:color" content="Red"><meta property="product:brand" content="Unrelated brand"><meta property="og:image" content="/red.jpg"><div itemscope itemtype="https://schema.org/Product"><meta itemprop="color" content="Red"><img itemprop="image" src="/red.jpg"></div>';
+  for(const declarations of [
+    '<meta property="og:url" content="'+wrong+'">',
+    '<meta property="og:url" content="'+right+'"><meta property="og:url" content="'+wrong+'">',
+    '<meta property="og:url" content="'+right+'"><link rel="canonical" href="'+wrong+'">',
+    '<link rel="canonical" href=""><meta property="og:url" content="'+right+'">',
+    '<meta property="og:url" content="'+right+'"><link rel="canonical" href="https://other.example/shirt">',
+  ]){
+    const html=declarations+metadata;
+    assert.equal(parseProduct(html,page),null);
+    assert.equal(parseProduct(jsonld({"@type":"Product",name:"Red shirt",image:"/red.jpg"})+html,page),null);
+    const result=parseProduct(own+html,page);
+    assert.equal(result?.name,"Oxford shirt");
+    assert.equal(result?.brand,"");
+    assert.deepEqual(result?.colors,[]);
+    assert.deepEqual(result?.imageUrls,["https://www.brooklyn.be/blue.jpg"]);
+  }
+  const consistent='<meta property="og:url" content="'+right+'"><link rel="canonical" href="'+right+'">';
+  assert.deepEqual(parseProduct(consistent+metadata,page)?.imageUrls,["https://www.brooklyn.be/red.jpg"]);
+  assert.equal(parseProduct(consistent+metadata,page)?.brand,"Unrelated brand");
+});

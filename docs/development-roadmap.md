@@ -12,7 +12,7 @@ Last updated: 2026-12-09. This is a working tracker reconstructed from the open 
 ## Product import evidence checkpoint (9 December, draft #117)
 
 - 104/106 technical retailer records have representative product URLs, including references from non-Belgian official storefronts where no Belgian catalogue was established. River Woods and Pull&Bear still lack direct product references. 132 historic diagnostics preserved; zero authorised current end-to-end passes.
-- Added exact product/colour and image-file checks for observed retailer routes. The isolated local module/source suite passed 98 tests, including CRC, PNG structure, Hackett colour identity, photo-ranking, shared URL-only fallback, image-payload and bounded stream regressions, with strict TypeScript for exercised source modules. This is not a full parser/fetcher or app build result. Do not deploy the accumulated draft until the full suite and the appropriate end-to-end verification pass.
+- Added exact product/colour and image-file checks for observed retailer routes. The isolated local module/source suite passed 101 tests, including CRC, PNG structure, Hackett colour identity, photo-ranking, shared URL-only fallback, image-payload, bounded stream and page-metadata identity regressions, with strict TypeScript for exercised source modules. This is not a full parser/fetcher or app build result. Do not deploy the accumulated draft until the full suite and the appropriate end-to-end verification pass.
 - Zalando P0 HTTP 403 unresolved. No additional CI runner jobs, no paid scraping provider and no change to production. Exact-head full integration and build validation remain the next release priority.
 
 ## Product import release candidate (8 December, after #105)

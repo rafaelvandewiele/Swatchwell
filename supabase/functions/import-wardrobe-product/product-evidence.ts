@@ -206,6 +206,18 @@ export function compatibleParentRelation(
   return relation;
 }
 
+// Unlike JSON-LD's optional/fragment-only references, explicitly declared
+// Open Graph and canonical page links must each identify the requested item.
+// Preserve the legacy no-declaration fallback on non-strict storefronts.
+export function pageMetadataEvidence(
+  links:readonly unknown[],page:URL,requireExplicitIdentity:boolean,
+  ignoreParameter:(key:string)=>boolean=()=>false,
+):{relation:"exact"|"absent"|"conflicting";usable:boolean}{
+  if(!links.length)return {relation:"absent",usable:!requireExplicitIdentity};
+  const exact=links.every(link=>productLinkRelation([link],page,ignoreParameter)==="exact");
+  return exact?{relation:"exact",usable:true}:{relation:"conflicting",usable:false};
+}
+
 // Only exact URL or explicit colour-specific article SKU is identity proof.
 // A merchant SKU in another format is not Zalando article identity. A
 // conflicting Zalando-shaped SKU or explicit different product URL is fatal.
