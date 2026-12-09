@@ -1,8 +1,9 @@
-import { normalizeImportedProduct, readProductImportError, fullSizeImportedPhotoDimensions, matchesImportedProductRequest, type ImportedProduct } from '@swatchwell/shared'
+import { normalizeImportedProduct, readProductImportError, fullSizeImportedPhotoDimensions, matchesImportedProductRequest, isActiveImportUrl, type ImportedProduct } from '@swatchwell/shared'
 import { supabase } from '../../lib/supabase'
 import { photoPalette } from './photo-colours'
 
 export async function importWardrobeProduct(url: string): Promise<Omit<ImportedProduct, 'image'> & { image: File | null }> {
+  if (!isActiveImportUrl(url)) throw new Error('unsupported_retailer')
   if (!supabase) throw new Error('not_configured')
   const { data: raw, error } = await supabase.functions.invoke<unknown>('import-wardrobe-product', { body: { url, purpose: "private-wardrobe-v1", privateUse: true, includePhoto: true, allowIndependentSource: true } })
   if (error) throw new Error(await readProductImportError(error))

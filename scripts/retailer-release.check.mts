@@ -1,0 +1,93 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import * as client from '../packages/shared/src/retailer-release.ts';
+import * as edge from '../supabase/functions/import-wardrobe-product/retailer-release.ts';
+import {IMPORT_RETAILER_NAMES,CATALOG_RETAILER_NAMES} from '../packages/shared/src/retailer-directory.ts';
+import {retailers} from '../supabase/functions/import-wardrobe-product/retailers.ts';
+import {createActiveImportHandler} from '../supabase/functions/import-wardrobe-product/handler.ts';
+import {jpegFixture} from '../supabase/functions/import-wardrobe-product/image-fixtures.ts';
+
+const project='https://fixture.supabase.co',auth=project+'/auth/v1/user',quota=project+'/rest/v1/rpc/reserve_wardrobe_import';
+const config={projectUrl:project,anonKey:'fixture-anon',serviceKey:'fixture-service'};
+const user={id:'11111111-2222-4333-8444-555555555555',email_confirmed_at:'2026-01-01T00:00:00Z'};
+const active=new Set<string>(client.ACTIVE_IMPORT_RETAILER_IDS);
+function request(url:string){return new Request('https://fixture.example/import',{method:'POST',headers:{Authorization:'Bearer fixture','Content-Type':'application/json'},body:JSON.stringify({url,purpose:'private-wardrobe-v1',privateUse:true,includePhoto:true,allowIndependentSource:true})});}
+
+test('public directory is exactly the active subset; internal catalogue stays intact',()=>{
+  assert.deepEqual(client.ACTIVE_IMPORT_RETAILER_IDS,edge.ACTIVE_IMPORT_RETAILER_IDS);
+  assert.deepEqual(IMPORT_RETAILER_NAMES,client.ACTIVE_IMPORT_RETAILER_NAMES);
+  assert.deepEqual([...CATALOG_RETAILER_NAMES].sort(),Object.values(retailers).map(x=>x.name).sort());
+  assert.equal(active.size,10);
+  for(const [id,shop] of Object.entries(retailers)){
+    assert.equal(client.isActiveImportRetailer(id),active.has(id));
+    assert.equal(edge.isActiveImportRetailer(id),active.has(id));
+    assert.equal(IMPORT_RETAILER_NAMES.some(name=>name===shop.name),active.has(id));
+    for(const host of shop.pages)for(const m of [client,edge]){
+      assert.equal(m.isActiveImportUrl('https://'+host+'/fixture'),active.has(id),host);
+      assert.equal(m.isActiveImportUrl('https://'+host+'.example.org/fixture'),false);
+      assert.equal(m.isActiveImportUrl('https://'+host+':444/fixture'),false);
+      assert.equal(m.isActiveImportUrl('https://user@'+host+'/fixture'),false);
+      assert.equal(m.isActiveImportUrl('http://'+host+'/fixture'),false);
+      assert.equal(m.isActiveImportUrl('https://'+host+'/fixture#variant'),false);
+    }
+  }
+  assert.equal(client.isActiveImportUrl('https://cdn.shopify.com/product.jpg'),false);
+  assert.equal(client.isActiveImportUrl(null),false);
+});
+
+test('all 96 paused retailers are refused by the production handler before quota or network',async()=>{
+  let paused=0;
+  for(const [id,shop] of Object.entries(retailers)){
+    if(active.has(id))continue;
+    paused++;
+    for(const host of shop.pages){
+      const calls:string[]=[];
+      const handler=createActiveImportHandler(config,async input=>{
+        calls.push(String(input));
+        if(String(input)===auth)return Response.json(user);
+        throw Error('Paused retailer contacted');
+      });
+      const url='https://'+host+'/fixture';
+      const result=await handler(request(url));
+      assert.equal(result.status,400,id+' '+host);
+      assert.deepEqual(await result.json(),{error:'unsupported_retailer'},id);
+      assert.deepEqual(calls,[auth],id);
+    }
+  }
+  assert.equal(paused,96);
+});
+
+test('all ten active retailer routes still import controlled full-size photos',async()=>{
+  for(const id of active){
+    const shop=retailers[id],url='https://'+shop.pages[0]+'/fixture';
+    const photo='https://'+shop.pages[0]+'/product-front.jpg';
+    const calls:string[]=[];
+    const handler=createActiveImportHandler(config,async input=>{
+      const value=String(input);calls.push(value);
+      if(value===auth)return Response.json(user);
+      if(value===quota)return Response.json(true);
+      if(value===url)return new Response('<script type="application/ld+json">'+JSON.stringify({'@type':'Product',url,name:'Blue Oxford shirt',color:'Blue',category:'Shirts',image:photo})+'</script>',{headers:{'content-type':'text/html'}});
+      if(value===photo)return new Response(jpegFixture(1200,1800),{headers:{'content-type':'image/jpeg'}});
+      throw Error('Unexpected request '+value);
+    });
+    const result=await handler(request(url));
+    const body=await result.json();
+    assert.equal(result.status,200,id+': '+JSON.stringify(body));
+    assert.equal(body.photoStatus,'imported',id);
+    assert.deepEqual(calls,[auth,quota,url,photo],id);
+  }
+});
+
+test('active imports cannot follow a redirect into a paused retailer',async()=>{
+  const url='https://www.brooklyn.be/fixture',calls:string[]=[];
+  const handler=createActiveImportHandler(config,async input=>{
+    const value=String(input);calls.push(value);
+    if(value===auth)return Response.json(user);
+    if(value===quota)return Response.json(true);
+    if(value===url)return new Response(null,{status:302,headers:{location:'https://www.zalando.be/fixture'}});
+    throw Error('Unexpected external request');
+  });
+  const result=await handler(request(url));
+  assert.equal(result.status,422);
+  assert.deepEqual(calls,[auth,quota,url]);
+});

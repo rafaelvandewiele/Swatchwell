@@ -1,6 +1,6 @@
-// Display directory only. The Edge Function remains authoritative for URL safety.
-// Keep in sync with its explicit retailer catalog (enforced by a regression test).
-export const IMPORT_RETAILER_NAMES = [
+// Full internal catalogue for parser and QA coverage, not the public release list.
+export { ACTIVE_IMPORT_RETAILER_NAMES as IMPORT_RETAILER_NAMES } from "./retailer-release.ts";
+export const CATALOG_RETAILER_NAMES = [
   "A.S.Adventure",
   "ABOUT YOU",
   "adidas",

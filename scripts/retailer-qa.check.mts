@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { retailers } from "../supabase/functions/import-wardrobe-product/retailers.ts";
-import { IMPORT_RETAILER_NAMES } from "../packages/shared/src/retailer-directory.ts";
+import { CATALOG_RETAILER_NAMES } from "../packages/shared/src/retailer-directory.ts";
+import { ACTIVE_IMPORT_RETAILER_IDS } from "../packages/shared/src/retailer-release.ts";
 import { newBalanceStyleParameter, newBalanceProductRoute, newBalanceSelection } from "../supabase/functions/import-wardrobe-product/fashion-article.ts";
 
 type QARecord={id:string;name:string;reviewedOn:string;sample:null|{url:string;evidence:string;observedOn:string;expectedTitle:string|null;expectedCategory:string|null;variantEvidence:string|null;expectedImportName?:string|null;expectedVariant?:string|null};historical:{date:string;diagnosticStatus:string;invalidSample?:string}[];verification:{status:string;reason:string|null;verifiedAt:string|null;productResponse:null|{http:number;name:string;category:string;variant:string;sourceUrl:string;reviewReference:string};photo:null|{decodedWidth:number;decodedHeight:number;view:string;correctVariant:boolean};savedAndReloaded:boolean|null}};
@@ -20,7 +21,7 @@ function validSource(value:string,hosts:readonly string[]){
 test("every supported retailer has exactly one dated QA record and no unproven live pass",()=>{
   assert.equal(ledger.schemaVersion,1);
   assert.deepEqual(ledger.retailers.map(r=>r.id).sort(),Object.keys(retailers).sort());
-  assert.deepEqual(ledger.retailers.map(r=>r.name).sort(),[...IMPORT_RETAILER_NAMES].sort());
+  assert.deepEqual(ledger.retailers.map(r=>r.name).sort(),[...CATALOG_RETAILER_NAMES].sort());
   const ids=new Set<string>();
   for(const entry of ledger.retailers){
     const retailer=retailers[entry.id];
@@ -79,4 +80,12 @@ test("QA evidence retains a documented Pull&Bear selected-colour URL without tre
   assert.equal(validSource(sample+"&cs=716",retailers.pullbear.pages),false);
   assert.equal(validSource(sample+"&token=private",retailers.pullbear.pages),false);
   assert.equal(validSource("https://www.pullandbear.com/be/nl/heren-n6228?cS=716",retailers.pullbear.pages),false);
+});
+
+test("release candidates have a latest complete diagnostic or current verified evidence",()=>{
+  for(const id of ACTIVE_IMPORT_RETAILER_IDS){
+    const row=ledger.retailers.find(r=>r.id===id);
+    assert.ok(row?.sample,id+" missing source");
+    assert.ok(row.verification.status==="verified"||row.historical.at(-1)?.diagnosticStatus==="complete",id+" no completed diagnostic");
+  }
 });

@@ -1,3 +1,4 @@
+import { isActiveImportRetailer } from "./retailer-release.ts";
 import { isKnownRetailerNavigation } from "./retailer-navigation.ts";
 import { retailerUrl } from "./product.ts";
 import {discardResponse} from "./response-body.ts";
@@ -35,12 +36,18 @@ export const userDirectedRetailerAccess:RetailerAccess=(retailer,url,purpose)=>{
   if(purpose!=="product-metadata"&&purpose!=="wardrobe-photo")return false;
   return !url.hash&&Boolean(retailerUrl(url.href,retailer,purpose==="wardrobe-photo"));
 };
+// Full-catalogue constructor for controlled diagnostics and regression tests.
+// The production entry point must use createActiveImportHandler instead.
 export function createUserDirectedImportHandler(config:ImportConfig,fetcher:typeof fetch=fetch){
   return createImportHandler(config,fetcher,userDirectedRetailerAccess);
 }
+export function createActiveImportHandler(config:ImportConfig,fetcher:typeof fetch=fetch){
+  const access:RetailerAccess=(retailer,url,purpose)=>isActiveImportRetailer(retailer)&&userDirectedRetailerAccess(retailer,url,purpose);
+  return createImportHandler(config,fetcher,access,isActiveImportRetailer);
+}
 
 // Retain the independently reviewed mode for source-specific policies/tests.
-export function createImportHandler(config: ImportConfig, fetcher: typeof fetch = fetch, access:RetailerAccess=reviewedRetailerAccess) {
+export function createImportHandler(config: ImportConfig, fetcher: typeof fetch = fetch, access:RetailerAccess=reviewedRetailerAccess, available:(id:string)=>boolean=()=>true) {
   const reserveImport = createImportLimiter();
   return async (req: Request): Promise<Response> => {
   const origin = req.headers.get("Origin") ?? "";
@@ -79,7 +86,7 @@ export function createImportHandler(config: ImportConfig, fetcher: typeof fetch 
   const normalized=normalizePrivateImportRequestUrl(link);
   if(!normalized)return json(origin,{error:"invalid_url"},400);
   const target=retailerUrl(normalized);
-  if (!target) return json(origin, { error: "unsupported_retailer" }, 400);
+  if (!target || !available(target.retailer)) return json(origin, { error: "unsupported_retailer" }, 400);
   // Enforce the selected server-side access policy before reserving quota or contacting the shop.
   if(!access(target.retailer,target.url,"product-metadata"))return json(origin,{error:"rights_not_verified"},403);
   // Require explicit user intent before any external product request.

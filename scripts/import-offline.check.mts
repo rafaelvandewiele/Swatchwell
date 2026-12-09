@@ -6,7 +6,7 @@ import { mayerlineProductCode, mayerlineImageAsset, mayerlinePhotoSource } from 
 import { fetchRetailerProduct as importWithRights, fetchWardrobeProduct, readBoundedPrefix } from '../supabase/functions/import-wardrobe-product/fetch-product.ts';
 import { createUserDirectedImportHandler, userDirectedRetailerAccess } from '../supabase/functions/import-wardrobe-product/handler.ts';
 import { retailers } from '../supabase/functions/import-wardrobe-product/retailers.ts';
-import { IMPORT_RETAILER_NAMES } from '../packages/shared/src/retailer-directory.ts';
+import { CATALOG_RETAILER_NAMES } from '../packages/shared/src/retailer-directory.ts';
 import { normalizeProductSourceUrl, normalizePrivateImportRequestUrl as clientPullbearRequest, sameProductSourceUrl, matchesImportedProductRequest } from '../packages/shared/src/product-source.ts';
 import {suggestProductFromLink as pullbearLinkHint} from '../packages/shared/src/product-link-hints.ts';
 import { productSourceUrl, normalizePrivateImportRequestUrl as edgePullbearRequest, productLinkRelation as pullbearRelation, hasMeaningfulProductVariant as pullbearVariant } from '../supabase/functions/import-wardrobe-product/product-evidence.ts';
@@ -71,7 +71,7 @@ test('Shopify unknown variant stays unselected', () => {
   assert.deepEqual(parseShopifyProduct(data,url)?.imageUrls,['https://colorfulstandard.com/blue.jpg']);
 });
 test('retailer directory matches the server catalog', () => {
-  assert.deepEqual([...IMPORT_RETAILER_NAMES].sort(),Object.values(retailers).map(x=>x.name).sort());
+  assert.deepEqual([...CATALOG_RETAILER_NAMES].sort(),Object.values(retailers).map(x=>x.name).sort());
 });
 test('shared and server source URL normalization preserve variant and remove tokens', () => {
   const link='https://www.brooklyn.be/products/shirt?variant=13&token=secret&utm_source=x&dwvar_A1_color=BLUE#details';
