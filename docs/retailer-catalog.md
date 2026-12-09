@@ -16,7 +16,7 @@ Recognized official storefronts, not a guarantee that every product can be impor
 | COS | `cos.com` | Product JSON-LD / Open Graph / microdata |
 | ARKET | `arket.com` | Product JSON-LD / Open Graph / microdata |
 | ASOS | `asos.com` | Product JSON-LD / Open Graph / microdata |
-| Dickies | `dickieslife.com`, `dickies.com` | Product JSON-LD / Open Graph / microdata |
+| Dickies | `dickieslife.com`, `dickies.com`, `dickies.eu` | Product JSON-LD / Open Graph / microdata; exact current Belgian article and gallery |
 | Colorful Standard | `colorfulstandard.com` | Public Shopify Product Ajax API for recognized product paths; otherwise HTML |
 | Portuguese Flannel | `portugueseflannel.com` | Public Shopify Product Ajax API for recognized product paths; otherwise HTML |
 | Boggi Milano | `boggi.com` | Product JSON-LD / Open Graph / microdata |
@@ -60,7 +60,7 @@ Recognized official storefronts, not a guarantee that every product can be impor
 | Primark | `primark.com` | Product JSON-LD / Open Graph / microdata |
 | Kiabi | `kiabi.be`, `kiabi.com` | Product JSON-LD / Open Graph / microdata |
 | HEMA | `hema.be`, `hema.nl`, `hema.com` | Product JSON-LD / Open Graph / microdata |
-| Next | `next.be`, `nextdirect.com`, `next.co.uk` | Product JSON-LD / Open Graph / microdata |
+| Next | `next.be`, `nextdirect.com`, `next.co.uk` | Product JSON-LD / Open Graph / microdata; exact Belgian article and scoped image-only CDN |
 | Marks & Spencer | `marksandspencer.com` | Product JSON-LD / Open Graph / microdata |
 | ABOUT YOU | `aboutyou.be`, `aboutyou.nl`, `aboutyou.de`, `aboutyou.com` | Product JSON-LD / Open Graph / microdata |
 | Peek & Cloppenburg | `peek-cloppenburg.be`, `peek-cloppenburg.nl`, `peek-cloppenburg.de` | Product JSON-LD / Open Graph / microdata |

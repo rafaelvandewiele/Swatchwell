@@ -453,8 +453,15 @@
     {
       "id": "dickies",
       "name": "Dickies",
-      "reviewedOn": "2026-12-08",
-      "sample": null,
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://dickies.eu/en-be/products/hickory-long-sleeve-work-shirt-dk0a889sri21-blue",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Hickory long sleeve work shirt",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Published Retro indigo article DK0A889SRI2; gallery filename/version observed, 800px rendition published. Image bytes unavailable to research browser; HTML-only adapter."
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -466,7 +473,7 @@
       ],
       "verification": {
         "status": "unverified",
-        "reason": "representative_product_not_established",
+        "reason": "public_reference_only",
         "verifiedAt": null,
         "productResponse": null,
         "photo": null,
@@ -1996,8 +2003,15 @@
     {
       "id": "next",
       "name": "Next",
-      "reviewedOn": "2026-12-08",
-      "sample": null,
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.nextdirect.com/be/en/style/su620384/f30002",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "White Regular Fit Oxford Long Sleeve Shirt",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Published article F30-002 (URL F30002), white regular fit. Seventh thumbnail shows standalone front; first and second views are on-body, eighth detail. Full-size seventh view not verified."
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -2009,7 +2023,7 @@
       ],
       "verification": {
         "status": "unverified",
-        "reason": "representative_product_not_established",
+        "reason": "public_reference_only",
         "verifiedAt": null,
         "productResponse": null,
         "photo": null,

@@ -20,7 +20,7 @@ for (const [id, shop] of Object.entries(retailers)) {
       assert.equal(retailerUrl('https://'+host+'.example.org/item'),null);
       assert.equal(retailerUrl('https://'+host+':444/item'),null);
     }
-    for (const host of shop.images) assert.equal(retailerUrl(host==="lscoglobal.scene7.com"?"https://lscoglobal.scene7.com/is/image/lscoglobal/MB_00501-0165_LSE_CM_D1?fit=crop%2C1&fmt=jpeg&hei=2500&op_usm=0.6%2C0.6%2C8&qlt=70&resMode=sharp2&wid=2000":host==="cdn.aboutstatic.com"?"https://cdn.aboutstatic.com/file/images/d8f05c32a98bbeac6593c3df5eacbcb1.jpg?brightness=0.96&height=480&quality=75&trim=1&width=360":host==="image1.lacoste.com"?"https://image1.lacoste.com/dw/image/v2/AAQM_PRD/on/demandware.static/Sites-BE-Site/Sites-master/nl_BE/dwc4521a78/L1212_59X_20.jpg?impolicy=pctp&imwidth=320":host==="media.mango.com"?"https://media.mango.com/is/image/punto/37017935-50-900?wid=2048":host==="images.only.com"?"https://images.only.com/15401078/5310018/002/only-onllaxyl-sstringdetailshirtwvnex-grijs.jpg?bg-color=%23f5f5f5&format=auto&key=productTile_mainImage-DESKTOP&metadata=c2p&quality=90&v=7e9b4073497c3d59a59d5c95a63422b8&width=700":host==="media.mayerline.be"?"https://media.mayerline.be/may/products/images/001736BLD_70_l.jpg":host==="assets.footlocker.com"?"https://assets.footlocker.com/is/image/FLDM/314206535404_01?bfc=on&fmt=webp-alpha&scl=1":host==="checkout.selected.com"?"https://checkout.selected.com/dw/image/v2/BDTC_PRD/on/demandware.static/-/Sites-pim-catalog/default/dw42e93f21/pim-static/SL/16101696/16101696_ChocolateChip_1310601_003.jpg?sm=fit&strip=false&sw=1730":host==="cdn.media.amplience.net"?"https://cdn.media.amplience.net/i/carhartt_wip/I034525_01_35-ST-01?%24ST%24=&fmt=auto&qlt=default&w=3840":host==="assets.digitalcontent.marksandspencer.app"?"https://assets.digitalcontent.marksandspencer.app/images/w_2560%2Cq_auto%2Cf_auto/SD_01_T38_5324_FS_X_EC_0/Embellished-Funnel-Neck-Knitted-Top":'https://'+host+'/image.jpg',id,true)?.retailer,id);
+    for (const host of shop.images) assert.equal(retailerUrl(host==="xcdn.next.co.uk"?"https://xcdn.next.co.uk/common/items/default/default/itemimages/3_4Ratio/product/lge/F30002s7.jpg?im=Resize%2Cwidth%3D750":host==="lscoglobal.scene7.com"?"https://lscoglobal.scene7.com/is/image/lscoglobal/MB_00501-0165_LSE_CM_D1?fit=crop%2C1&fmt=jpeg&hei=2500&op_usm=0.6%2C0.6%2C8&qlt=70&resMode=sharp2&wid=2000":host==="cdn.aboutstatic.com"?"https://cdn.aboutstatic.com/file/images/d8f05c32a98bbeac6593c3df5eacbcb1.jpg?brightness=0.96&height=480&quality=75&trim=1&width=360":host==="image1.lacoste.com"?"https://image1.lacoste.com/dw/image/v2/AAQM_PRD/on/demandware.static/Sites-BE-Site/Sites-master/nl_BE/dwc4521a78/L1212_59X_20.jpg?impolicy=pctp&imwidth=320":host==="media.mango.com"?"https://media.mango.com/is/image/punto/37017935-50-900?wid=2048":host==="images.only.com"?"https://images.only.com/15401078/5310018/002/only-onllaxyl-sstringdetailshirtwvnex-grijs.jpg?bg-color=%23f5f5f5&format=auto&key=productTile_mainImage-DESKTOP&metadata=c2p&quality=90&v=7e9b4073497c3d59a59d5c95a63422b8&width=700":host==="media.mayerline.be"?"https://media.mayerline.be/may/products/images/001736BLD_70_l.jpg":host==="assets.footlocker.com"?"https://assets.footlocker.com/is/image/FLDM/314206535404_01?bfc=on&fmt=webp-alpha&scl=1":host==="checkout.selected.com"?"https://checkout.selected.com/dw/image/v2/BDTC_PRD/on/demandware.static/-/Sites-pim-catalog/default/dw42e93f21/pim-static/SL/16101696/16101696_ChocolateChip_1310601_003.jpg?sm=fit&strip=false&sw=1730":host==="cdn.media.amplience.net"?"https://cdn.media.amplience.net/i/carhartt_wip/I034525_01_35-ST-01?%24ST%24=&fmt=auto&qlt=default&w=3840":host==="assets.digitalcontent.marksandspencer.app"?"https://assets.digitalcontent.marksandspencer.app/images/w_2560%2Cq_auto%2Cf_auto/SD_01_T38_5324_FS_X_EC_0/Embellished-Funnel-Neck-Knitted-Top":'https://'+host+'/image.jpg',id,true)?.retailer,id);
     const page = new URL('https://'+shop.pages[0]+(id==='zalando'?'/fixture-blue-shirt-qs122d0j2-k11.html':'/product'));
     const product = parseProduct(jsonld(garment(id==='zalando'?{url:page.href}:{})),page);
     assert.equal(product?.name,'Blue striped Oxford shirt');
@@ -791,4 +791,40 @@ test("Replay observed full denim article: only exact page declarations can estab
   assert.equal(parseProduct(markup(wrong),page),null);
   assert.equal(parseProduct(markup(page.href)+'<meta property="og:url" content="'+wrong+'">',page),null);
   assert.equal(parseProduct(jsonld(garment({url:wrong,name:"Anbass slim-fit jeans",image:front})),page),null);
+});
+
+test("Dickies EU: exact product gallery, uncropped published renditions, no colour or file-version substitution",()=>{
+  const page=new URL("https://dickies.eu/en-be/products/hickory-long-sleeve-work-shirt-dk0a889sri21-blue");
+  const asset="https://dickies.eu/cdn/shop/files/DK0A889SRI2-1.jpg?v=1780916525";
+  const small=asset+"&width=160&height=160&crop=center",large=asset+"&width=800";
+  const wrong=large.replace("RI2","BLK"),wrongVersion=large.replace("1780916525","1780916526");
+  const html=jsonld(garment({url:page.href,image:small,name:"Hickory long sleeve work shirt"}))+
+    '<img src="'+large+'" alt="Product front"><img src="'+wrong+'"><img src="'+small+'">';
+  assert.equal(retailerUrl(page.href)?.retailer,"dickies");
+  assert.equal(shopifyProductEndpoint(page,"dickies"),null);
+  assert.equal(retailerUrl("https://dickies.eu/account","dickies",true),null);
+  assert.deepEqual(parseProduct(html,page)?.imageUrls,[large]);
+  assert.equal(isProductPhotoResponse(new URL(large),page,new URL(large)),true);
+  for(const url of [small,wrong,wrongVersion])assert.equal(isProductPhotoResponse(new URL(url),page,new URL(large)),false);
+  assert.equal(parseProduct(jsonld(garment({url:page.href.replace("ri2","blk")})),page),null);
+});
+test("Next: scoped published article gallery ranks a proven full-size packshot ahead of on-body media",()=>{
+  const page=new URL("https://www.nextdirect.com/be/en/style/su620384/f30002");
+  const asset="https://xcdn.next.co.uk/common/items/default/default/itemimages/3_4Ratio/product/lge/F30002s";
+  const front=asset+"7.jpg?im=Resize%2Cwidth%3D750",model=asset+".jpg?im=Resize%2Cwidth%3D750",thumb=front.replace("750","180");
+  const foreign=front.replace("F30002","F30003"),detail=front.replace("s7","s8"),swatch="https://xcdn.next.co.uk/Common/Items/Default/Default/ItemImages/AltItemSwatch/11x11/F30002.jpg";
+  const html=jsonld(garment({url:page.href,image:[model,thumb],name:"White Regular Fit Oxford Long Sleeve Shirt"}))+
+    '<img src="'+front+'"><img src="'+foreign+'"><img src="'+detail+'"><img src="'+swatch+'">';
+  // The 750px packshot URL is a synthetic published-gallery fixture;
+  // only its thumbnail was observed in the public evidence.
+  const result=parseProduct(html,page);
+  assert.equal(result?.imageUrls[0],front);
+  assert.ok(result?.imageUrls.includes(model));
+  for(const url of [thumb,foreign,swatch])assert.ok(!result?.imageUrls.includes(url));
+  assert.equal(retailerUrl(front,"next",true)?.retailer,"next");
+  assert.equal(retailerUrl(front,"next"),null);
+  assert.equal(retailerUrl(swatch,"next",true),null);
+  assert.equal(isProductPhotoResponse(new URL(front),page,new URL(front)),true);
+  for(const url of [model,foreign,thumb,swatch])assert.equal(isProductPhotoResponse(new URL(url),page,new URL(front)),false);
+  assert.equal(parseProduct(jsonld(garment({url:page.href.replace("f30002","f30003")})),page),null);
 });
