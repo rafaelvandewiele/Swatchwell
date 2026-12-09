@@ -3058,8 +3058,15 @@
     {
       "id": "lee",
       "name": "Lee",
-      "reviewedOn": "2026-12-08",
-      "sample": null,
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://eu.lee.com/be-nl/shop/heren/stijlen/daren-regular-straight/daren-regular-straight-medium-stretch-jean-in-rinse-112118455.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Daren Regular Straight Medium Stretch Jean",
+        "expectedCategory": "Trousers",
+        "variantEvidence": "Article 112118455, Rinse. Published large first and second photos show the garment on a model; no standalone photo verified. Historical server denial remains."
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -3082,8 +3089,15 @@
     {
       "id": "wrangler",
       "name": "Wrangler",
-      "reviewedOn": "2026-12-08",
-      "sample": null,
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://eu.wrangler.com/be-nl/shop/jeans/heren-jeans-per-stijl/texas-regular-straight/texas-straight-high-stretch-jean-in-rustic-navy-112370854.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Texas Straight High Stretch Jean",
+        "expectedCategory": "Trousers",
+        "variantEvidence": "Indexed article 112370854, Rustic Navy. Separate Texas Sky 112386860 product page publishes exact-colour large gallery URLs. Image bytes unavailable; historical server denial remains."
+      },
       "historical": [
         {
           "date": "2026-12-06",

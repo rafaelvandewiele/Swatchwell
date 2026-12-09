@@ -20,7 +20,7 @@ for (const [id, shop] of Object.entries(retailers)) {
       assert.equal(retailerUrl('https://'+host+'.example.org/item'),null);
       assert.equal(retailerUrl('https://'+host+':444/item'),null);
     }
-    for (const host of shop.images) assert.equal(retailerUrl(host==="xcdn.next.co.uk"?"https://xcdn.next.co.uk/common/items/default/default/itemimages/3_4Ratio/product/lge/F30002s7.jpg?im=Resize%2Cwidth%3D750":host==="lscoglobal.scene7.com"?"https://lscoglobal.scene7.com/is/image/lscoglobal/MB_00501-0165_LSE_CM_D1?fit=crop%2C1&fmt=jpeg&hei=2500&op_usm=0.6%2C0.6%2C8&qlt=70&resMode=sharp2&wid=2000":host==="cdn.aboutstatic.com"?"https://cdn.aboutstatic.com/file/images/d8f05c32a98bbeac6593c3df5eacbcb1.jpg?brightness=0.96&height=480&quality=75&trim=1&width=360":host==="image1.lacoste.com"?"https://image1.lacoste.com/dw/image/v2/AAQM_PRD/on/demandware.static/Sites-BE-Site/Sites-master/nl_BE/dwc4521a78/L1212_59X_20.jpg?impolicy=pctp&imwidth=320":host==="media.mango.com"?"https://media.mango.com/is/image/punto/37017935-50-900?wid=2048":host==="images.only.com"?"https://images.only.com/15401078/5310018/002/only-onllaxyl-sstringdetailshirtwvnex-grijs.jpg?bg-color=%23f5f5f5&format=auto&key=productTile_mainImage-DESKTOP&metadata=c2p&quality=90&v=7e9b4073497c3d59a59d5c95a63422b8&width=700":host==="media.mayerline.be"?"https://media.mayerline.be/may/products/images/001736BLD_70_l.jpg":host==="assets.footlocker.com"?"https://assets.footlocker.com/is/image/FLDM/314206535404_01?bfc=on&fmt=webp-alpha&scl=1":host==="checkout.selected.com"?"https://checkout.selected.com/dw/image/v2/BDTC_PRD/on/demandware.static/-/Sites-pim-catalog/default/dw42e93f21/pim-static/SL/16101696/16101696_ChocolateChip_1310601_003.jpg?sm=fit&strip=false&sw=1730":host==="cdn.media.amplience.net"?"https://cdn.media.amplience.net/i/carhartt_wip/I034525_01_35-ST-01?%24ST%24=&fmt=auto&qlt=default&w=3840":host==="assets.digitalcontent.marksandspencer.app"?"https://assets.digitalcontent.marksandspencer.app/images/w_2560%2Cq_auto%2Cf_auto/SD_01_T38_5324_FS_X_EC_0/Embellished-Funnel-Neck-Knitted-Top":'https://'+host+'/image.jpg',id,true)?.retailer,id);
+    for (const host of shop.images) assert.equal(retailerUrl(host==="imageseu.lee.com"?"https://imageseu.lee.com/is/image/EULee/112118455_1?%24PDP24-XXLARGE%24=&fit=crop":host==="imageseu.wrangler.com"?"https://imageseu.wrangler.com/is/image/EUWrangler/112386860_1?%24PDP24-XXLARGE%24=&fit=crop":host==="xcdn.next.co.uk"?"https://xcdn.next.co.uk/common/items/default/default/itemimages/3_4Ratio/product/lge/F30002s7.jpg?im=Resize%2Cwidth%3D750":host==="lscoglobal.scene7.com"?"https://lscoglobal.scene7.com/is/image/lscoglobal/MB_00501-0165_LSE_CM_D1?fit=crop%2C1&fmt=jpeg&hei=2500&op_usm=0.6%2C0.6%2C8&qlt=70&resMode=sharp2&wid=2000":host==="cdn.aboutstatic.com"?"https://cdn.aboutstatic.com/file/images/d8f05c32a98bbeac6593c3df5eacbcb1.jpg?brightness=0.96&height=480&quality=75&trim=1&width=360":host==="image1.lacoste.com"?"https://image1.lacoste.com/dw/image/v2/AAQM_PRD/on/demandware.static/Sites-BE-Site/Sites-master/nl_BE/dwc4521a78/L1212_59X_20.jpg?impolicy=pctp&imwidth=320":host==="media.mango.com"?"https://media.mango.com/is/image/punto/37017935-50-900?wid=2048":host==="images.only.com"?"https://images.only.com/15401078/5310018/002/only-onllaxyl-sstringdetailshirtwvnex-grijs.jpg?bg-color=%23f5f5f5&format=auto&key=productTile_mainImage-DESKTOP&metadata=c2p&quality=90&v=7e9b4073497c3d59a59d5c95a63422b8&width=700":host==="media.mayerline.be"?"https://media.mayerline.be/may/products/images/001736BLD_70_l.jpg":host==="assets.footlocker.com"?"https://assets.footlocker.com/is/image/FLDM/314206535404_01?bfc=on&fmt=webp-alpha&scl=1":host==="checkout.selected.com"?"https://checkout.selected.com/dw/image/v2/BDTC_PRD/on/demandware.static/-/Sites-pim-catalog/default/dw42e93f21/pim-static/SL/16101696/16101696_ChocolateChip_1310601_003.jpg?sm=fit&strip=false&sw=1730":host==="cdn.media.amplience.net"?"https://cdn.media.amplience.net/i/carhartt_wip/I034525_01_35-ST-01?%24ST%24=&fmt=auto&qlt=default&w=3840":host==="assets.digitalcontent.marksandspencer.app"?"https://assets.digitalcontent.marksandspencer.app/images/w_2560%2Cq_auto%2Cf_auto/SD_01_T38_5324_FS_X_EC_0/Embellished-Funnel-Neck-Knitted-Top":'https://'+host+'/image.jpg',id,true)?.retailer,id);
     const page = new URL('https://'+shop.pages[0]+(id==='zalando'?'/fixture-blue-shirt-qs122d0j2-k11.html':'/product'));
     const product = parseProduct(jsonld(garment(id==='zalando'?{url:page.href}:{})),page);
     assert.equal(product?.name,'Blue striped Oxford shirt');
@@ -827,4 +827,24 @@ test("Next: scoped published article gallery ranks a proven full-size packshot a
   assert.equal(isProductPhotoResponse(new URL(front),page,new URL(front)),true);
   for(const url of [model,foreign,thumb,swatch])assert.equal(isProductPhotoResponse(new URL(url),page,new URL(front)),false);
   assert.equal(parseProduct(jsonld(garment({url:page.href.replace("f30002","f30003")})),page),null);
+});
+
+test("Lee exact article gallery accepts only published large views, not thumbnails or foreign colours",()=>{
+  const page=new URL("https://eu.lee.com/be-nl/shop/heren/stijlen/daren-regular-straight/daren-regular-straight-medium-stretch-jean-in-rinse-112118455.html");
+  const model="https://imageseu.lee.com/is/image/EULee/112118455_1?%24PDP24-XXLARGE%24=&fit=crop";
+  const front=model.replace("_1?","_2?"),thumb=model.replace("XXLARGE","SMALL").replace("&fit=crop",""),wrong=model.replace("112118455","112118456");
+  const html=jsonld(garment({url:page.href,image:thumb,name:"Daren Regular Straight Medium Stretch Jean"}))+
+    '<img src="'+model+'"><img src="'+front+'"><img src="'+wrong+'">';
+  const result=parseProduct(html,page);
+  assert.equal(result?.category,"Trousers");
+  assert.ok(result?.imageUrls.includes(model));
+  assert.ok(result?.imageUrls.includes(front));
+  assert.ok(!result?.imageUrls.includes(thumb));
+  assert.ok(!result?.imageUrls.includes(wrong));
+  assert.equal(retailerUrl(model,"lee",true)?.retailer,"lee");
+  assert.equal(retailerUrl(model,"lee"),null);
+  assert.equal(retailerUrl(model,"wrangler",true),null);
+  assert.equal(isProductPhotoResponse(new URL(model),page,new URL(model)),true);
+  for(const url of [front,thumb,wrong])assert.equal(isProductPhotoResponse(new URL(url),page,new URL(model)),false);
+  assert.equal(parseProduct(jsonld(garment({url:page.href.replace("112118455","112118456")})),page),null);
 });

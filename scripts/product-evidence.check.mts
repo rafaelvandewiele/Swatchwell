@@ -249,3 +249,19 @@ test("Carhartt and Fred Perry: only exact full article codes within the same sto
     assert.equal(productLinkRelation([b],new URL(a)),"unrelated");assert.equal(sameProductSourceUrl(a,b),false);
   }
 });
+
+test("Lee and Wrangler strip scoped merchCategory, retain article and colour selectors",()=>{
+  const source="https://eu.wrangler.com/be-nl/shop/jeans/heren-jeans-per-stijl/texas-regular-straight/texas-straight-high-stretch-jean-in-texas-sky-112386860.html";
+  const tracked=source+"?merchCategory=c030200";
+  for(const normalize of [serverNormalize,clientNormalize]){
+    assert.equal(normalize(tracked),source);
+    assert.equal(normalize(tracked+"&color=blue"),source+"?color=blue");
+    assert.equal(normalize(tracked+"&merchCategory=slot"),null);
+    assert.equal(normalize(source+"?merchCategory=private"),null);
+  }
+  assert.equal(productLinkRelation([source],new URL(tracked)),"exact");
+  assert.equal(productLinkRelation([source.replace("112386860","112370854")],new URL(tracked)),"unrelated");
+  assert.equal(sameProductSourceUrl(tracked,source),true);
+  assert.equal(sameProductSourceUrl(source,source.replace("112386860","112370854")),false);
+  assert.equal(sameProductSourceUrl(source+"?color=blue",source+"?color=black"),false);
+});

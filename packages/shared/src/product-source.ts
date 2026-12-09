@@ -216,8 +216,21 @@ function fredPerryArticlePath(page:URL):string|null{
   return "/"+(match[1]?"eu/":"")+"article/"+match[2].toUpperCase()+"-"+match[3].toUpperCase();
 }
 
+// Observed Belgian Lee/Wrangler jeans routes carry a full colour article.
+// Keep retailer and locale separate; only known merchandising navigation is ignored.
+function denimArticlePath(page:URL):string|null{
+  if(page.protocol!=="https:"||page.username||page.password||page.port||page.hash||!["eu.lee.com","eu.wrangler.com"].includes(page.hostname))return null;
+  if(page.pathname.split("/").some(s=>/^(?:account|login|search|cart|checkout)$/i.test(s)))return null;
+  const match=page.pathname.match(/^\/(be-nl)\/shop\/(?:[a-z0-9][a-z0-9-]{0,100}\/){1,6}[a-z0-9][a-z0-9-]{1,140}-jean-in-[a-z0-9][a-z0-9-]{0,80}-(\d{9})\.html$/i);
+  return match?"/"+match[1].toLowerCase()+"/article/"+match[2]:null;
+}
+function denimNavigation(url:URL,key:string):boolean{
+  const values=url.searchParams.getAll(key);
+  return key==="merchCategory"&&!!denimArticlePath(url)&&values.length===1&&/^(?:c\d{6}|slot)$/.test(values[0]);
+}
+
 function navigationParameter(url:URL,key:string):boolean{
-  if(zalandoSizeNavigation(url,key)||lacosteSizeNavigation(url,key))return true;
+  if(zalandoSizeNavigation(url,key)||lacosteSizeNavigation(url,key)||denimNavigation(url,key))return true;
   const values=url.searchParams.getAll(key);
   if(values.length!==1)return false;
   if(bossProductPath(url)&&key.toLowerCase()==="tduid"&&/^[a-f0-9]{32}$/i.test(values[0]))return true;
@@ -295,7 +308,7 @@ export function sameProductSourceUrl(a:unknown,b:unknown):boolean {
     const query=new URLSearchParams(url.search);
     for(const key of queryKeys(url))if(redundantProductParameter(url,key))query.delete(key);
     query.sort();
-    return url.hostname.replace(/^www\./,"")+(olympArticlePath(url)??footLockerArticlePath(url)??zaraArticlePath(url)??zalandoArticleSku(url)??lacosteArticlePath(url)??cosArticlePath(url)??levisArticlePath(url)??dieselArticlePath(url)??torfsArticlePath(url)??carharttArticlePath(url)??fredPerryArticlePath(url)??url.pathname.replace(/\/$/,""))+"?"+query.toString();
+    return url.hostname.replace(/^www\./,"")+(olympArticlePath(url)??footLockerArticlePath(url)??zaraArticlePath(url)??zalandoArticleSku(url)??lacosteArticlePath(url)??cosArticlePath(url)??levisArticlePath(url)??dieselArticlePath(url)??torfsArticlePath(url)??carharttArticlePath(url)??fredPerryArticlePath(url)??denimArticlePath(url)??url.pathname.replace(/\/$/,""))+"?"+query.toString();
   };
   return canonical(left)===canonical(right);
 }

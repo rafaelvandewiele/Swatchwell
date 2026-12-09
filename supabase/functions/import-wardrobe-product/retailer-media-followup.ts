@@ -1,6 +1,7 @@
+import { denimMediaHost, denimMediaAsset, denimPageAsset } from "./denim-retailer.ts";
 // Observed Belgian storefronts: exact product/colour article and published
 // media identity. Do not generate gallery URLs or infer view types globally.
-type Asset={article:string;key:string;width:number|null;view:string;cropped:boolean};
+type Asset={article:string;key:string;width:number|null;view:string;cropped:boolean;thumbnail?:boolean};
 const safe=(u:URL)=>u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&!u.hash;
 export const dickiesStorefront=(u:URL)=>["dickies.eu","www.dickies.eu"].includes(u.hostname);
 export function dickiesArticle(u:URL):string|null{
@@ -11,9 +12,10 @@ export function nextArticle(u:URL):string|null{
   if(!safe(u)||!["nextdirect.com","www.nextdirect.com"].includes(u.hostname))return null;
   return u.pathname.match(/^\/be\/(?:en|nl|fr)\/style\/(?:su|sv)\d{6}\/([a-z]\d{5}|[a-z]{2}\d{4})\/?$/i)?.[1]?.toUpperCase()??null;
 }
-export const followupMediaHost=(u:URL)=>dickiesStorefront(u)||u.hostname==="xcdn.next.co.uk";
+export const followupMediaHost=(u:URL)=>dickiesStorefront(u)||u.hostname==="xcdn.next.co.uk"||denimMediaHost(u);
 export function followupMediaAsset(u:URL):Asset|null{
   if(!safe(u)||!followupMediaHost(u)||[...u.searchParams.keys()].some(k=>u.searchParams.getAll(k).length!==1))return null;
+  if(denimMediaHost(u))return denimMediaAsset(u);
   if(dickiesStorefront(u)){
     const m=u.pathname.match(/^\/cdn\/shop\/files\/(dk0a[a-z0-9]{7})-(\d{1,2})\.jpg$/i);
     if(!m||[...u.searchParams.keys()].some(k=>!["v","width","height","crop"].includes(k)))return null;
@@ -32,17 +34,19 @@ export function followupMediaAsset(u:URL):Asset|null{
   return {article:m[1].toUpperCase(),view:m[2]??"",key:u.origin+u.pathname,width:resize?Number(resize[1]):null,cropped:false};
 }
 export function followupPageAsset(u:URL,page:URL):Asset|null{
+  if(denimMediaHost(u))return denimPageAsset(u,page);
   const expected=dickiesStorefront(u)?dickiesArticle(page):nextArticle(page),asset=followupMediaAsset(u);
   return expected&&asset?.article===expected?asset:null;
 }
 export function followupFullSize(asset:Asset):boolean{
-  if(asset.cropped)return false;
+  if(asset.cropped||asset.thumbnail)return false;
   // Next's published portrait ratio needs at least 750px width to meet
   // the existing 1000px long-side gate. Actual binary validation remains.
   return asset.width===null||asset.width>=(asset.key.startsWith("https://xcdn.next.co.uk/")?750:600);
 }
 export function followupPhotoLabel(u:URL,page:URL):string{
   const a=followupPageAsset(u,page);
+  if(a&&u.hostname==="imageseu.lee.com"&&a.article==="112118455")return a.view==="1"?"on model":a.view==="2"?"on model front view":"";
   // These view labels apply ONLY to the one observed Next product, not
   // to other products or an entire numeric view convention.
   if(!a||u.hostname!=="xcdn.next.co.uk"||a.article!=="F30002"||!/^\/be\/(?:en|nl|fr)\/style\/su620384\/f30002\/?$/i.test(page.pathname))return "";

@@ -1,3 +1,4 @@
+import { denimArticlePath, denimNavigation } from "./denim-retailer.ts";
 // Pure helpers: no network requests and no retailer-script execution.
 import { mayerlineRedundantColour } from "./mayerline-photo.ts";
 import { cosArticlePath, levisArticlePath, dieselArticlePath, newBalanceProductRoute, newBalanceStyleParameter, newBalanceSelection, torfsArticlePath, carharttArticlePath, fredPerryArticlePath } from "./fashion-article.ts";
@@ -102,7 +103,7 @@ function zalandoSizeNavigation(url:URL,key:string):boolean{
 }
 
 function navigationParameter(url:URL,key:string):boolean{
-  if(zalandoSizeNavigation(url,key)||lacosteSizeNavigation(url,key))return true;
+  if(zalandoSizeNavigation(url,key)||lacosteSizeNavigation(url,key)||denimNavigation(url,key))return true;
   const values=url.searchParams.getAll(key);
   if(values.length!==1)return false;
   if(bossProductPath(url)&&key.toLowerCase()==="tduid"&&/^[a-f0-9]{32}$/i.test(values[0]))return true;
@@ -145,7 +146,7 @@ export function productLinkRelation(
   let hasLink = false;
   let samePath = false;
   const host = (url: URL) => url.hostname.replace(/^www\./, "");
-  const path = (url: URL) => olympArticlePath(url) ?? footLockerArticlePath(url) ?? zaraArticlePath(url) ?? zalandoArticleSku(url) ?? lacosteArticlePath(url) ?? cosArticlePath(url) ?? levisArticlePath(url) ?? dieselArticlePath(url) ?? torfsArticlePath(url) ?? carharttArticlePath(url) ?? fredPerryArticlePath(url) ?? url.pathname.replace(/\/$/, "");
+  const path = (url: URL) => olympArticlePath(url) ?? footLockerArticlePath(url) ?? zaraArticlePath(url) ?? zalandoArticleSku(url) ?? lacosteArticlePath(url) ?? cosArticlePath(url) ?? levisArticlePath(url) ?? dieselArticlePath(url) ?? torfsArticlePath(url) ?? carharttArticlePath(url) ?? fredPerryArticlePath(url) ?? denimArticlePath(url) ?? url.pathname.replace(/\/$/, "");
   const query = relevantQuery(page, ignoreParameter);
   for (const raw of links) {
     if (typeof raw !== "string" || !raw.trim() || raw.trim().startsWith("#")) continue;

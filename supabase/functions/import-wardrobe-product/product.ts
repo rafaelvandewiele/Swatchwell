@@ -1,3 +1,4 @@
+import { denimArticlePath, denimMediaHost } from "./denim-retailer.ts";
 import { dickiesStorefront, dickiesArticle, nextArticle, followupMediaHost, followupMediaAsset, followupPageAsset, followupFullSize, followupPhotoLabel } from "./retailer-media-followup.ts";
 import { replayProductPath } from "./replay-route.ts";
 // Pure product parsing and URL policy. Never execute scripts from retailer pages.
@@ -83,6 +84,7 @@ function articleMediaAsset(url:URL,page:URL){
   return dieselMediaPath(url)?dieselPagePhotoAsset(url,page):newBalanceMediaPath(url)?newBalancePagePhotoAsset(url,page):url.hostname==="lscoglobal.scene7.com"?levisPagePhotoAsset(url,page):url.hostname==="image1.lacoste.com"?lacostePagePhotoAsset(url,page):adidasMediaPath(url)?adidasPagePhotoAsset(url,page):null;
 }
 function scopedRetailerImage(url:URL,retailer:string):boolean{
+  if(denimMediaHost(url))return retailer===(url.hostname==="imageseu.lee.com"?"lee":"wrangler")&&!!followupMediaAsset(url);
   if(url.hostname==="xcdn.next.co.uk")return retailer==="next"&&!!followupMediaAsset(url);
   if(url.hostname==="lscoglobal.scene7.com")return retailer==="levis"&&!!levisPhotoAsset(url);
   if(url.hostname==="cdn.aboutstatic.com")return retailer==="aboutyou"&&aboutYouPhotoAsset(url);
@@ -388,7 +390,7 @@ function productDetailPath(page: URL): boolean {
   if (shop === "carharttwip") return /\/(?:[a-z]{2}-[a-z]{2}\/)?p\/[a-z0-9-]+-\d+\/?$/i.test(path);
   if (shop === "marksandspencer") return /\/p\/clp\d{7,10}\/?$/i.test(path);
   if (shop === "pmelegend") return /-[a-z]{3}\d{6,9}-\d{3,6}\/?$/i.test(path);
-  if (shop === "dickies" && dickiesArticle(page) || shop === "next" && nextArticle(page)) return true;
+  if (shop === "dickies" && dickiesArticle(page) || shop === "next" && nextArticle(page) || (shop==="lee"||shop==="wrangler")&&denimArticlePath(page)) return true;
   if (shop === "replay" && replayProductPath(page)) return true;
   if (shop === "zalando") return !!zalandoArticleSku(page);
   return !!shop && !!shopifyProductEndpoint(page, shop);
@@ -417,7 +419,7 @@ function candidateIdentity(value: string, page: URL): string | null {
     if (!retailer || !value || value.length > 2048) return null;
     const allowed = retailerUrl(new URL(value, page).href, retailer, true);
     if(!allowed)return null;
-    if(followupMediaHost(allowed.url)||dickiesArticle(page)||nextArticle(page))return followupPageAsset(allowed.url,page)?.key??null;
+    if(followupMediaHost(allowed.url)||dickiesArticle(page)||nextArticle(page)||denimArticlePath(page))return followupPageAsset(allowed.url,page)?.key??null;
     if(allowed.url.hostname==="cdn.aboutstatic.com"&&!aboutYouProductId(page))return null;
     if(birkenstockMediaPath(allowed.url)&&birkenstockProductPath(page))return birkenstockPagePhotoAsset(allowed.url,page)?.key??null;
     if(fredPerryMediaPath(allowed.url)&&fredPerryArticlePath(page))return fredPerryPagePhotoAsset(allowed.url,page)?.key??null;
@@ -971,7 +973,7 @@ export function needsScotchPhotoGallery(imageUrls:readonly string[],page:URL):bo
 export function isProductPhotoResponse(url:URL,page:URL,requested:URL):boolean{
   if(explicitThumbnail(url))return false;
   const retailer=retailerUrl(page.href)?.retailer;
-  if(followupMediaHost(url)||followupMediaHost(requested)||dickiesArticle(page)||nextArticle(page)){
+  if(followupMediaHost(url)||followupMediaHost(requested)||dickiesArticle(page)||nextArticle(page)||denimArticlePath(page)){
     const actual=followupPageAsset(url,page),expected=followupPageAsset(requested,page);
     return !!actual&&!!expected&&actual.key===expected.key&&followupFullSize(actual);
   }
@@ -1089,7 +1091,7 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
       const allowed = retailerUrl(url.href, retailer, true);
       if (!allowed) continue;
       const followupAsset=followupPageAsset(allowed.url,page);
-      if((followupMediaHost(allowed.url)||dickiesArticle(page)||nextArticle(page))&&(!followupAsset||!followupFullSize(followupAsset)))continue;
+      if((followupMediaHost(allowed.url)||dickiesArticle(page)||nextArticle(page)||denimArticlePath(page))&&(!followupAsset||!followupFullSize(followupAsset)))continue;
       if(allowed.url.hostname==="cdn.aboutstatic.com"&&!aboutYouProductId(page))continue;
       const birkAsset=birkenstockPagePhotoAsset(allowed.url,page);
       if(birkenstockProductPath(page)&&birkenstockMediaPath(allowed.url)&&!birkAsset)continue;
@@ -1530,7 +1532,8 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const birkenstock=shopId==="birkenstock"&&birkenstockProductPath(page);
   const fred=shopId==="fredperry"&&!!fredPerryArticlePath(page);
   const replay=shopId==="replay"&&replayProductPath(page);
-  const followup=shopId==="dickies"&&!!dickiesArticle(page)||shopId==="next"&&!!nextArticle(page);
+  const denim=(shopId==="lee"||shopId==="wrangler")&&!!denimArticlePath(page);
+  const followup=shopId==="dickies"&&!!dickiesArticle(page)||shopId==="next"&&!!nextArticle(page)||denim;
   if(shopId==="dickies"&&dickiesStorefront(page)&&!followup)return null;
   const exactArticle=zalando||lacoste||adidas||marketplace||cos||levis||diesel||nb||torfs||carhartt||birkenstock||fred||replay||followup;
   if(nb&&!newBalanceSelection(page)?.style)return null;
@@ -1582,7 +1585,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
     (shopId==="marcopolo"&&marcopoloProductPath(page))||(shopId==="only"&&!!onlyProductArticle(page));
   // An exact canonical product may publish its category separately from an
   // opaque model name (e.g. Converse). Never infer it from page navigation.
-  const provenCategory=birkenstock&&birkenstockArizonaPath(page)?"Shoes":fred&&fredPerryArticlePath(page)?.includes("/article/M3600-")?"Polo shirts":undefined;
+  const provenCategory=denim?"Trousers":birkenstock&&birkenstockArizonaPath(page)?"Shoes":fred&&fredPerryArticlePath(page)?.includes("/article/M3600-")?"Polo shirts":undefined;
   const pathCategory=zalando?(zalandoCategoryHint(meta.get("product:category")??"")??zalandoCategoryHint(ogTitle)):(provenCategory||inferCategory(ogTitle)||inferCategory(meta.get("product:category")??""));
   const pathProduct = productDetailPath(page) && !!ogTitle && !!pathCategory && (images.some(Boolean)||exactArticle&&exactOgProduct) &&
     (!newlyRecognised||exactOgIdentity);
