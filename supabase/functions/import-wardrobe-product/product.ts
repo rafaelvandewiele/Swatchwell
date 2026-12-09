@@ -1,3 +1,4 @@
+import { isKnownRetailerNavigation } from "./retailer-navigation.ts";
 import { imageFilename, imageIdentity, imageResolution, rejectedImageSizing, explicitFullSizeRendition } from "./image-rendition.ts";
 import { inferCategory } from "./product-category.ts";
 export { inferCategory } from "./product-category.ts";
@@ -1463,6 +1464,7 @@ function uniqloVariantColour(page: URL, html: string): string {
 }
 
 export function parseProduct(html: string, page: URL, options: { requireExplicitIdentity?: boolean } = {}) {
+  if(isKnownRetailerNavigation(page))return null;
   const candidates: RecordValue[] = [];
   const linkedImages = new Map<string,RecordValue|null>();
   const meta = new Map<string, string>();

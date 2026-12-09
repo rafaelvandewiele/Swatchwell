@@ -1,3 +1,4 @@
+import { isKnownRetailerNavigation } from "./retailer-navigation.ts";
 import { retailerUrl } from "./product.ts";
 import {discardResponse} from "./response-body.ts";
 import { normalizePrivateImportRequestUrl } from "./product-evidence.ts";
@@ -74,6 +75,7 @@ export function createImportHandler(config: ImportConfig, fetcher: typeof fetch 
     allowIndependentSource=body.allowIndependentSource===true;
   }
   catch { return json(origin, { error: "invalid_url" }, 400); }
+  if(isKnownRetailerNavigation(link))return json(origin,{error:"not_a_product"},422);
   const normalized=normalizePrivateImportRequestUrl(link);
   if(!normalized)return json(origin,{error:"invalid_url"},400);
   const target=retailerUrl(normalized);

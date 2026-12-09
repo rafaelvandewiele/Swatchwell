@@ -1,3 +1,4 @@
+import { isKnownRetailerNavigation } from "./retailer-navigation.ts";
 import { catalogLinkHint } from "./product-link-catalog.ts";
 import { normalizeProductSourceUrl, normalizePrivateImportRequestUrl, lacosteSelection } from "./product-source.ts";
 import { zalandoCategoryHint } from "./zalando-category.ts";
@@ -41,6 +42,7 @@ function pattern(value:string):ProductLinkHints["pattern"]{
   return undefined;
 }
 export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
+  if(isKnownRetailerNavigation(input))return null;
   const sourceUrl=normalizeProductSourceUrl(input);
   if(!sourceUrl)return null;
   const url=new URL(sourceUrl),host=url.hostname.replace(/^www\./,"");

@@ -1128,3 +1128,34 @@ test("failed upstream body cleanup cannot erase a Shopify endpoint refusal or ab
     else{await assert.rejects(request,error=>error instanceof Error&&"status" in error&&error.status===status);assert.equal(calls,1);}
   }
 });
+
+
+test("observed retailer navigation cannot import even when it contains misleading product metadata",async()=>{
+  for(const url of [
+    "https://www.pullandbear.com/be/nl/heren/kleding/overhemden-n6313",
+    "https://www.pullandbear.com/be/nl/heren/kleding/best-sellers-n6312?celement=1030765438",
+    "https://www.pullandbear.com/null",
+    "https://www.riverwoods.net/",
+  ]){
+    const target=retailerUrl(url)!;
+    assert.ok(target,url);
+    const markup=jsonld(garment({url,image:"/wrong-product.jpg"}));
+    assert.equal(parseProduct(markup,target.url),null);
+    let requests=0;
+    await assert.rejects(fetchRetailerProduct(target,async()=>{requests++;return htmlResponse(markup);}),/not_a_product/);
+    assert.equal(requests,0,url);
+    const project="https://fixture.supabase.co",calls:string[]=[];
+    const handler=createUserDirectedImportHandler({projectUrl:project,anonKey:"fixture-anon",serviceKey:"fixture-service"},async(input)=>{
+      calls.push(String(input));
+      if(String(input)===project+"/auth/v1/user")return Response.json({id:"11111111-2222-4333-8444-555555555555",email_confirmed_at:"2026-12-09T00:00:00Z"});
+      throw Error("Unexpected quota or retailer request");
+    });
+    const result=await handler(new Request("https://fixture.example/import",{
+      method:"POST",headers:{Authorization:"Bearer fixture","Content-Type":"application/json"},
+      body:JSON.stringify({url,purpose:"private-wardrobe-v1",privateUse:true,includePhoto:true}),
+    }));
+    assert.equal(result.status,422,url);
+    assert.deepEqual(await result.json(),{error:"not_a_product"});
+    assert.deepEqual(calls,[project+"/auth/v1/user"]);
+  }
+});

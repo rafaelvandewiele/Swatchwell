@@ -1,3 +1,4 @@
+import { isKnownRetailerNavigation } from "./retailer-navigation.ts";
 import { readBounded, readBoundedPrefix, discardResponse } from "./response-body.ts";
 import { fetchCheckedRetailerResponse, RetailerHttpError } from "./retailer-transport.ts";
 export { RetailerHttpError } from "./retailer-transport.ts";
@@ -18,6 +19,7 @@ class PhotoIdentityError extends Error {
 // No cookies, user tokens or API keys are forwarded to external sites.
 export async function getRetailerResponse(url: URL, retailer: string, image: boolean, signal: AbortSignal, fetcher: typeof fetch, accept?: string, access: RetailerAccess = reviewedRetailerAccess, imagePage?: URL) {
   return fetchCheckedRetailerResponse(url,{image,signal,fetcher,accept,checkHop:(next,hop)=>{
+    if(!image&&isKnownRetailerNavigation(next))throw new ProductImportError("not_a_product");
     if (!retailerUrl(next.href, retailer, image)) throw new Error("Unsupported host");
     if (!access(retailer,next,image?"wardrobe-photo":"product-metadata")) throw new RetailerRightsError();
     if(image&&hop>0&&imagePage&&!isProductPhotoResponse(next,imagePage,url))throw new PhotoIdentityError();
