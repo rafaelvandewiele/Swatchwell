@@ -1,6 +1,7 @@
-import { normalizeProductSourceUrl, normalizePrivateImportRequestUrl } from "./product-source";
-import { zalandoCategoryHint } from "./zalando-category";
-import { foldProductLinkText as fold, productLinkColour as color, productLinkSuffixColour as suffixColor } from "./product-link-colour";
+import { catalogLinkHint } from "./product-link-catalog.ts";
+import { normalizeProductSourceUrl, normalizePrivateImportRequestUrl } from "./product-source.ts";
+import { zalandoCategoryHint } from "./zalando-category.ts";
+import { foldProductLinkText as fold, productLinkColour as color, productLinkSuffixColour as suffixColor } from "./product-link-colour.ts";
 
 export type ProductLinkHints = {
   sourceUrl: string;
@@ -24,11 +25,11 @@ const categories:readonly [RegExp,ProductLinkHints["category"]][]=[
   [/\b(?:polo(?: shirts?)?|poloshirts?|polos?)\b/i,"Polo shirts"],
   [/\b(?:t shirts?|tshirts?|tees?|camisetas?)\b/i,"T-shirts"],
   [/\b(?:sweaters?|sweatshirts?|hoodies?|jumpers?|pullovers?|cardigans?|knitwear|trui(?:en)?|pulls?|strickjacke|rollneck|turtleneck)\b/i,"Sweaters"],
-  [/\b(?:trousers?|pants|chinos?|jeans|shorts|broeken?|broek|pantalons?|hosen?)\b/i,"Trousers"],
-  [/\b(?:blazers?|jackets?|coats?|overcoats?|parkas?|overshirts?|jassen?|jas|mantels?|manteaux?|vestes?|jacken?)\b/i,"Outerwear"],
+  [/\b(?:trousers?|pants|chinos?|jeans|shorts|broeken?|broek|pantalons?|hosen?|trainingsbroeken?|sportbroeken?)\b/i,"Trousers"],
+  [/\b(?:blazers?|jackets?|coats?|overcoats?|parkas?|overshirts?|jassen?|jas|mantels?|manteaux?|vestes?|jacken?|trainingsvesten?|trainingsjacken?|overhemdjacken?|shackets?)\b/i,"Outerwear"],
   [/\b(?:sneakers?|shoes?|loafers?|boots?|trainers?|schoenen|chaussures|baskets? (?:basses?|hautes?)|schuhe|sandalen)\b/i,"Shoes"],
   [/\b(?:ties?|belts?|scarves|scarf|hats?|caps?|stropdas|sjaal|riem)\b/i,"Accessories"],
-  [/\b(?:shirts?|hemden?|hemd|overhemden?|overhemd|chemises?|blouses?|camisas?)\b/i,"Shirts"]
+  [/\b(?:shirts?|hemden?|hemd|overhemden?|overhemd|(?:business|freizeit|oxford|herren|flanell|popeline)hemd(?:en)?|chemises?|blouses?|camisas?)\b/i,"Shirts"]
 ];
 function pattern(value:string):ProductLinkHints["pattern"]{
   if(/\b(?:houndstooth|pepita|hahnentritt)\b/i.test(value))return "houndstooth";
@@ -46,6 +47,7 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
   // A percent-encoded separator is not a trusted product route.
   if(/%2f|%5c|%00|%2e/i.test(url.pathname))return null;
   let slug:string|undefined,brand:string|undefined;
+  const catalog=catalogLinkHint(url);
   const path=url.pathname;
   const zalando=["zalando.be","fr.zalando.be","zalando.nl","zalando.de","zalando.fr","zalando.com"].includes(host);
   if(host==="asics.com"){
@@ -55,7 +57,9 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
     if(match&&normalizePrivateImportRequestUrl(input)&&!url.search)return {sourceUrl,name:match[1].toUpperCase(),brand:"ASICS",category:"Shoes"};
     return null;
   }
-  if(Object.prototype.hasOwnProperty.call(shopify,host)){
+  if(catalog){
+    ({slug,brand}=catalog);
+  }else if(Object.prototype.hasOwnProperty.call(shopify,host)){
     slug=path.match(/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:collections\/[a-z0-9-]+\/)?products\/([a-z0-9-]{3,180})\/?$/i)?.[1];
     brand=shopify[host]||undefined;
     if(host==="stateofart.com"||host==="stateofart.be")slug=slug?.replace(/-\d{5}-\d{4}$/i,"");
@@ -81,11 +85,13 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
   if(!slug)return null;
   const words=slug.replace(/-+/g," ").trim();
   if(words.length<3||!/[a-z]/i.test(words)||/\b(?:gift card|size guide|privacy policy|terms|collection|shop all)\b/i.test(words))return null;
-  const category=zalando?zalandoCategoryHint(words):categories.find(([rule])=>rule.test(fold(words)))?.[1];
+  const category=catalog?.category??(zalando?zalandoCategoryHint(words):categories.find(([rule])=>rule.test(fold(words)))?.[1]);
   // A category-only slug is not evidence of a particular garment.
   if(!category||words.split(/\s+/).length<2)return null;
   const explicit:string[]=[];
-  let unresolved=normalizePrivateImportRequestUrl(input)===null;
+  // New catalogue routes carry opaque colour/article codes. A retained
+  // selector may override the readable slug, so leave colour/pattern to review.
+  let unresolved=normalizePrivateImportRequestUrl(input)===null||!!catalog&&!!url.search;
   url.searchParams.forEach((value,key)=>{
     if(/^(?:colou?r|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)){
       const match=color(value.replace(/-/g," "));
@@ -93,7 +99,7 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
     }else unresolved=true; // opaque variant/sku/colour code is not a colour
   });
   const unique=[...new Set(explicit)];
-  const guessedColor=unresolved||unique.length>1?undefined:unique[0]??suffixColor(words,zalando);
+  const guessedColor=unresolved||unique.length>1?undefined:unique[0]??suffixColor(words,true);
   const name=words.charAt(0).toUpperCase()+words.slice(1);
   return {sourceUrl,name:name.slice(0,70),brand,category,color:guessedColor,pattern:unresolved?undefined:pattern(fold(words))};
 }
