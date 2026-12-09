@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {suggestProductFromLink} from "../packages/shared/src/product-link-hints.ts";
-import {normalizeProductSourceUrl, normalizePrivateImportRequestUrl as clientRequest, sameProductSourceUrl} from "../packages/shared/src/product-source.ts";
+import {normalizeProductSourceUrl, normalizePrivateImportRequestUrl as clientRequest, sameProductSourceUrl, matchesImportedProductRequest} from "../packages/shared/src/product-source.ts";
 import {productSourceUrl, normalizePrivateImportRequestUrl as edgeRequest, productLinkRelation, consistentProductLinkRelation, zalandoStructuredRelation, hasMeaningfulProductVariant} from "../supabase/functions/import-wardrobe-product/product-evidence.ts";
 import {inferCategory} from "../supabase/functions/import-wardrobe-product/product-category.ts";
 import {isKnownRetailerNavigation as clientNavigation} from "../packages/shared/src/retailer-navigation.ts";
@@ -156,4 +156,31 @@ test('Zalando Belgian Dutch and French product URLs compare as the same exact ar
   assert.equal(edgeRequest(fr+'?token=private'),null);
   assert.equal(clientRequest(fr+'?size=XL&size=L'),null);
   assert.equal(productLinkRelation(['https://fr.zalando.be/heren'],new URL('https://www.zalando.be/heren')),'unrelated');
+});
+
+
+test('client response validation accepts canonical exact articles, not a different garment or selector',()=>{
+  const nl='https://www.zalando.be/pullandbear-jas-brown-puc22t12z-o11.html';
+  const fr='https://fr.zalando.be/pullandbear-veste-mi-saison-brown-puc22t12z-o11.html';
+  const selected='https://www.pullandbear.com/gb/high-neck-jumper-l03558305?pelement=677318356&colorId=070';
+  const renamed='https://pullandbear.com/gb/knitted-high-neck-jumper-l03558305/?colorId=070&pelement=677318356';
+  const river='https://www.riverwoods.net/fixture-shirt?color=blue';
+  for(const [request,sourceUrl] of [[nl+'?size=XL',fr],[selected,renamed],[river,river.replace('www.','')],[river,river]]){
+    assert.equal(matchesImportedProductRequest(request,{sourceUrl}),true,sourceUrl);
+  }
+  for(const [request,sourceUrl] of [
+    [nl,fr.replace('o11','o12')],[nl,fr.replace('fr.zalando.be','www.zalando.fr')],
+    [selected,renamed.replace('070','418')],[selected,renamed.replace('677318356','677318357')],
+    [selected,renamed.replace('colorId=','cS=')],[selected,renamed+'&unknown=other'],
+    [selected,renamed+'&colorId=070'],[river,river.replace('blue','red')],[river,river.replace('fixture-shirt','other-shirt')],
+    [nl,fr+'?token=private'],[nl,fr+'#variant'],[nl,fr.replace('https://','http://')],
+    [nl,fr.replace('fr.zalando.be','fr.zalando.be.example.org')],
+  ])assert.equal(matchesImportedProductRequest(request,{sourceUrl}),false,sourceUrl);
+  for(const response of [null,undefined,{},[],{sourceUrl:42},{sourceUrl:''},{matchedSourceUrl:nl}])assert.equal(matchesImportedProductRequest(nl,response),false);
+  assert.equal(matchesImportedProductRequest(nl+'?size=XL&size=L',{sourceUrl:fr}),false);
+  // An independently matched listing is provenance only, never the main source identity.
+  const asics='https://www.asics.com/be/nl-be/gel-1130/p/1203A609-115.html';
+  const seller='https://www.notre-shop.com/products/gel-1130-sneaker-in-white-storm-cloud';
+  assert.equal(matchesImportedProductRequest(asics,{sourceUrl:asics,matchedSourceUrl:seller}),true);
+  assert.equal(matchesImportedProductRequest(asics,{sourceUrl:seller,matchedSourceUrl:asics}),false);
 });

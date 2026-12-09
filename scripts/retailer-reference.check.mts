@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {normalizePrivateImportRequestUrl as edgeRequest,productSourceUrl,productLinkRelation} from '../supabase/functions/import-wardrobe-product/product-evidence.ts';
-import {normalizePrivateImportRequestUrl as clientRequest,normalizeProductSourceUrl,sameProductSourceUrl} from '../packages/shared/src/product-source.ts';
+import {normalizePrivateImportRequestUrl as clientRequest,normalizeProductSourceUrl,sameProductSourceUrl,matchesImportedProductRequest} from '../packages/shared/src/product-source.ts';
 import {suggestProductFromLink} from '../packages/shared/src/product-link-hints.ts';
 
 type Reference={id:string;sample:null|{url:string;expectedCategory:string|null}};
@@ -19,6 +19,7 @@ test('all documented retailer references remain exact across web/mobile and Edge
     assert.equal(productLinkRelation([request],new URL(url)),'exact',id+' variant changed');
     assert.equal(normalizeProductSourceUrl(request),productSourceUrl(request),id+' stored source mismatch');
     assert.equal(sameProductSourceUrl(url,request),true,id+' stored source identity');
+    assert.equal(matchesImportedProductRequest(url,{sourceUrl:productSourceUrl(request)}),true,id+' returned source identity');
     for(const normalize of [edgeRequest,clientRequest]){
       assert.equal(normalize(append(url,'utm_source=fixture&fbclid=fixture')),request,id+' tracking changed variant');
       assert.equal(normalize(append(url,'token=private')),null,id+' opaque token accepted');

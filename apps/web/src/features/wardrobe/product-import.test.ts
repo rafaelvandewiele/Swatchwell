@@ -40,3 +40,22 @@ describe("web import photo decoding",()=>{
     expect(constructor).not.toHaveBeenCalled();
   });
 });
+
+describe("web import response identity",()=>{
+  const nl="https://www.zalando.be/pullandbear-jas-brown-puc22t12z-o11.html";
+  const fr="https://fr.zalando.be/pullandbear-veste-mi-saison-brown-puc22t12z-o11.html";
+  it.each([fr.replace("o11","o12"),fr+"?variant=other",fr+"?token=private",fr.replace("fr.zalando.be","www.zalando.fr")])("rejects a different or unsafe response source before decoding (%s)",async(sourceUrl)=>{
+    invoke.mockResolvedValue({data:{...product,sourceUrl},error:null});
+    const constructor=vi.fn();
+    vi.stubGlobal("Image",constructor);
+    await expect(importWardrobeProduct(nl)).rejects.toThrow("not_a_product");
+    expect(constructor).not.toHaveBeenCalled();
+  });
+  it("accepts the exact Belgian article from its canonical language URL",async()=>{
+    invoke.mockResolvedValue({data:{...product,sourceUrl:fr},error:null});
+    vi.stubGlobal("Image",fakeImage(1200,1800));
+    const result=await importWardrobeProduct(nl+"?size=XL");
+    expect(result.sourceUrl).toBe(fr);
+    expect(result.photoStatus).toBe("imported");
+  });
+});

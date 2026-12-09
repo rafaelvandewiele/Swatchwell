@@ -1,7 +1,7 @@
 import { normalizeProductSourceUrl } from "./product-source";
 import { normalizeEncodedProductPhoto, fullSizeImportedPhotoDimensions } from "./import-photo";
 export { fullSizeImportedPhotoDimensions, probeImportedProductPhoto } from "./import-photo";
-export { normalizeProductSourceUrl, normalizePrivateImportRequestUrl, sameProductSourceUrl } from "./product-source";
+export { normalizeProductSourceUrl, normalizePrivateImportRequestUrl, sameProductSourceUrl, matchesImportedProductRequest } from "./product-source";
 export { isKnownRetailerNavigation } from "./retailer-navigation";
 export { mergeImportedGarmentDetails } from "./product-import-draft";
 export { suggestProductFromLink, type ProductLinkHints } from "./product-link-hints";

@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import {matchesImportedProductRequest} from "../packages/shared/src/product-source.ts";
 import assert from 'node:assert/strict';
 import { createUserDirectedImportHandler } from '../supabase/functions/import-wardrobe-product/handler.ts';
 import { parseProduct, inferColors, retailerUrl } from '../supabase/functions/import-wardrobe-product/product.ts';
@@ -27,7 +28,9 @@ function fixture(routes:Record<string,()=>Response>,options:{allowed?:boolean;co
   async function run(url:string,overrides:Record<string,unknown>={}){
     const response=await handler(new Request('https://fixture.example/import',{method:'POST',headers:{Authorization:'Bearer fixture-user','Content-Type':'application/json',Origin:'https://swatchwell.app'},body:JSON.stringify({url,purpose:'private-wardrobe-v1',privateUse:true,includePhoto:true,...overrides})}));
     assert.equal(response.headers.get('Cache-Control'),'no-store');
-    return {status:response.status,body:await response.json()};
+    const body=await response.json();
+    if(response.ok)assert.equal(matchesImportedProductRequest(url,body),true,"Client rejected exact successful server response");
+    return {status:response.status,body};
   }
   return {calls,run};
 }

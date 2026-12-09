@@ -7,7 +7,7 @@ import { fetchRetailerProduct as importWithRights, fetchWardrobeProduct, readBou
 import { createUserDirectedImportHandler, userDirectedRetailerAccess } from '../supabase/functions/import-wardrobe-product/handler.ts';
 import { retailers } from '../supabase/functions/import-wardrobe-product/retailers.ts';
 import { IMPORT_RETAILER_NAMES } from '../packages/shared/src/retailer-directory.ts';
-import { normalizeProductSourceUrl, normalizePrivateImportRequestUrl as clientPullbearRequest, sameProductSourceUrl } from '../packages/shared/src/product-source.ts';
+import { normalizeProductSourceUrl, normalizePrivateImportRequestUrl as clientPullbearRequest, sameProductSourceUrl, matchesImportedProductRequest } from '../packages/shared/src/product-source.ts';
 import {suggestProductFromLink as pullbearLinkHint} from '../packages/shared/src/product-link-hints.ts';
 import { productSourceUrl, normalizePrivateImportRequestUrl as edgePullbearRequest, productLinkRelation as pullbearRelation, hasMeaningfulProductVariant as pullbearVariant } from '../supabase/functions/import-wardrobe-product/product-evidence.ts';
 
@@ -502,6 +502,7 @@ for(const [id,shop] of Object.entries(retailers)){
     assert.equal(response.headers.get("access-control-allow-origin"),"https://swatchwell.app");
     const result=await response.json();
     assert.equal(result.sourceUrl,page);
+    assert.equal(matchesImportedProductRequest(page,result),true);
     assert.equal(result.name,"Blue striped Oxford shirt");
     assert.equal(result.category,"Shirts");
     assert.equal(result.photoStatus,"imported");

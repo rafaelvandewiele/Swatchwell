@@ -324,3 +324,15 @@ export function sameProductSourceUrl(a:unknown,b:unknown):boolean {
   };
   return canonical(left)===canonical(right);
 }
+
+// Check the returned source against the exact user-directed request before
+// applying imported details or decoding a photo. Keep this stricter than
+// manual link retention: unknown selectors and malformed links fail closed.
+// Independent seller imports still return the requested product as sourceUrl;
+// matchedSourceUrl is provenance, not a substitute for the requested identity.
+export function matchesImportedProductRequest(request:unknown,response:unknown):boolean {
+  if(!response||typeof response!=="object"||!("sourceUrl" in response))return false;
+  const expected=normalizePrivateImportRequestUrl(request);
+  const returned=normalizePrivateImportRequestUrl(response.sourceUrl);
+  return !!expected&&!!returned&&sameProductSourceUrl(expected,returned);
+}

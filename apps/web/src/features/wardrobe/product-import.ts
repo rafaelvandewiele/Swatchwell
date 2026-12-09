@@ -1,4 +1,4 @@
-import { normalizeImportedProduct, readProductImportError, fullSizeImportedPhotoDimensions, type ImportedProduct } from '@swatchwell/shared'
+import { normalizeImportedProduct, readProductImportError, fullSizeImportedPhotoDimensions, matchesImportedProductRequest, type ImportedProduct } from '@swatchwell/shared'
 import { supabase } from '../../lib/supabase'
 import { photoPalette } from './photo-colours'
 
@@ -8,6 +8,7 @@ export async function importWardrobeProduct(url: string): Promise<Omit<ImportedP
   if (error) throw new Error(await readProductImportError(error))
   const data = normalizeImportedProduct(raw)
   if (!data) throw new Error('import_failed')
+  if (!matchesImportedProductRequest(url,raw)) throw new Error('not_a_product')
   let image: File | null = null
   if (data.image && ['image/jpeg', 'image/png', 'image/webp'].includes(data.image.contentType) && typeof data.image.base64 === 'string' && data.image.base64.length <= 2_700_000) {
     try {
