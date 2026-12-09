@@ -9,7 +9,7 @@ const {score}=vi.hoisted(()=>({
     score:garments.some(g=>g.id==='pants-0')?90:88,rating:'good',recommendations:[]
   }))
 }));
-vi.mock('./index',()=>({analyzeOutfitHarmony:score}));
+vi.mock('./index',()=>({analyzeOutfitHarmony:score,createOutfitHarmonyAnalyzer:()=>score}));
 
 const item=(id:string,category:ClothingItem['category']):ClothingItem=>({id,category,name:id,color:'#aaccee'});
 const top=item('shirt','shirt');

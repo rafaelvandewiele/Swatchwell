@@ -6,6 +6,7 @@ import type { ColorSeason } from "@swatchwell/color-engine";
 
 import {
   analyzeOutfitHarmony,
+  createOutfitHarmonyAnalyzer,
   type OutfitHarmonyResult,
 } from "./index";
 
@@ -113,11 +114,12 @@ function validateOptions(options: OutfitGeneratorOptions): number {
   return limit;
 }
 
-export function createOutfitRecommendation(
+function buildOutfitRecommendation(
   items: ClothingItem[],
-  season?: ColorSeason,
+  season: ColorSeason | undefined,
+  analyze: typeof analyzeOutfitHarmony,
 ): OutfitRecommendation {
-  const harmony = analyzeOutfitHarmony(
+  const harmony = analyze(
     items.map((item) => ({
       id: item.id,
       name: item.name,
@@ -146,6 +148,13 @@ export function createOutfitRecommendation(
     harmony,
     explanation,
   };
+}
+
+export function createOutfitRecommendation(
+  items: ClothingItem[],
+  season?: ColorSeason,
+): OutfitRecommendation {
+  return buildOutfitRecommendation(items, season, analyzeOutfitHarmony);
 }
 
 function collectOutfitCandidates(
@@ -200,13 +209,14 @@ function collectOutfitCandidates(
 
   const recommendations: OutfitRecommendation[] = [];
   const seen = new Set<string>();
+  const analyze = createOutfitHarmonyAnalyzer();
 
   const consider = (pieces: Array<ClothingItem | undefined>): boolean => {
     const outfit = pieces.filter((item): item is ClothingItem => item !== undefined);
     const id = outfit.map((item) => item.id).sort().join("-");
     if (!seen.has(id)) {
       seen.add(id);
-      recommendations.push(createOutfitRecommendation(outfit, options.season));
+      recommendations.push(buildOutfitRecommendation(outfit, options.season, analyze));
     }
     return recommendations.length >= MAX_CANDIDATES;
   };

@@ -14,7 +14,7 @@ const {evaluated,score}=vi.hoisted(()=>{
   });
   return {evaluated,score};
 });
-vi.mock('./index',()=>({analyzeOutfitHarmony:score}));
+vi.mock('./index',()=>({analyzeOutfitHarmony:score,createOutfitHarmonyAnalyzer:()=>score}));
 
 const piece=(id:string,category:ClothingItem['category'],name=id):ClothingItem=>({id,category,name,color:'#aaccee'});
 const base=Array.from({length:60},(_,i)=>piece('shirt'+String(i).padStart(2,'0'),'shirt','Blue shirt')).concat(piece('pants','pants','Navy trousers'));
