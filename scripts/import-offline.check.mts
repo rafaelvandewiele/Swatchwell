@@ -1085,3 +1085,18 @@ test("Generic retailer: contradictory Open Graph or canonical links cannot repla
   assert.deepEqual(parseProduct(consistent+metadata,page)?.imageUrls,["https://www.brooklyn.be/red.jpg"]);
   assert.equal(parseProduct(consistent+metadata,page)?.brand,"Unrelated brand");
 });
+
+
+test("Generic photo renditions cannot use duplicate or conflicting sizes as same-file evidence",()=>{
+  const page=new URL("https://www.brooklyn.be/products/shirt"),asset=page.origin+"/opaque.jpg",front=page.origin+"/product-front.jpg";
+  const malformed=[asset+"?width=1200&width=1800",asset+"?sw=1200&width=1800",asset+"?width=13000",asset+"?width=800&height=800"];
+  const html=jsonld(garment({url:page.href,image:[asset,front]}))+malformed.map(src=>'<img src="'+src+'" alt="Product only front view">').join("");
+  const result=parseProduct(html,page);
+  assert.ok(result?.imageUrls.includes(front));assert.ok(result?.imageUrls.includes(asset));
+  for(const value of malformed){
+    assert.ok(!result?.imageUrls.includes(value),value);
+    assert.equal(isProductPhotoResponse(new URL(value),page,new URL(asset)),false,value);
+  }
+  assert.equal(isProductPhotoResponse(new URL(asset+"?width=1200&height=1800"),page,new URL(asset)),true);
+  assert.equal(isProductPhotoResponse(new URL(asset+"?width=1200&view=red"),page,new URL(asset)),false);
+});

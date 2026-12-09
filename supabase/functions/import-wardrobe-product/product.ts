@@ -1,3 +1,4 @@
+import { imageFilename, imageIdentity, imageResolution, rejectedImageSizing, explicitFullSizeRendition } from "./image-rendition.ts";
 import { inferCategory } from "./product-category.ts";
 export { inferCategory } from "./product-category.ts";
 import { finalCatalogRoute, hackettStyle, hackettSelection, brooksArticle, sarenzaArticle, finalMediaPath, finalMediaAsset, finalMediaRetailer, innoEditorialMedia } from "./final-retailer.ts";
@@ -397,22 +398,6 @@ function productDetailPath(page: URL): boolean {
   return !!shop && !!shopifyProductEndpoint(page, shop);
 }
 
-// Compare the image's filename, not the surrounding product/CDN directory.
-// A path containing "product" must never make a collar/detail photo rank higher.
-function imageFilename(url: URL): string {
-  const name = url.pathname.split("/").pop() ?? "";
-  try { return decodeURIComponent(name).toLowerCase(); } catch { return name.toLowerCase(); }
-}
-// Do not associate opaque CDN URLs that differ in content-selecting query
-// parameters. Only numeric sizing parameters are irrelevant to image identity.
-function imageIdentity(url: URL, sku?: string): string {
-  const params = new URLSearchParams(url.search);
-  for (const key of ["sw", "sh", "width", "height", "w", "h"]) {
-    if (params.getAll(key).length && params.getAll(key).every(value => /^\d{1,5}$/.test(value))) params.delete(key);
-  }
-  params.sort();
-  return (sku ? imageFilename(url) : url.origin + url.pathname) + "?" + params.toString();
-}
 type ImageHints = Map<string, string[]>;
 function candidateIdentity(value: string, page: URL): string | null {
   try {
@@ -595,11 +580,6 @@ function collectImageHints(page: URL, candidates: string[], objects: unknown[] =
   return hints;
 }
 
-function imageResolution(url: URL): number {
-  const width = Number(url.searchParams.get("sw") ?? url.searchParams.get("width") ?? url.searchParams.get("w") ?? 0);
-  const height = Number(url.searchParams.get("sh") ?? url.searchParams.get("height") ?? url.searchParams.get("h") ?? 0);
-  return Math.max(Number.isFinite(width) ? width : 0, Number.isFinite(height) ? height : 0);
-}
 // Reverse only the documented Charles Tyrwhitt Salesforce DIS wrapper for
 // the same observed static source path. No new filename, host, SKU or
 // content-selecting query parameters are guessed. Prefer the actual original;
@@ -774,10 +754,7 @@ export function explicitThumbnail(url:URL):boolean{
   for(const key of qualityKeys){
     if(url.searchParams.getAll(key).some(value=>/^\d{1,3}$/.test(value)&&Number(value)<35))return true;
   }
-  for(const key of ["sw","sh","width","height","w","h"]){
-    if(url.searchParams.getAll(key).some(value=>/^\d{1,5}$/.test(value)&&Number(value)>0&&Number(value)<MIN_PHOTO_SHORT_SIDE))return true;
-  }
-  return false;
+  return rejectedImageSizing(url);
 }
 function originalStatic(url:URL):boolean{
   return /^\/on\/demandware\.static\/-\/Sites-ctshirts-master\/default\//i.test(url.pathname)&&!url.search;
@@ -1182,8 +1159,7 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
     if(retailer==="zalando"&&zalandoMediaPath(url)){
       const width=zalandoPhotoAsset(url)?.width;return typeof width==="number"&&width>=MIN_PHOTO_SHORT_SIDE;
     }
-    const entries=[...url.searchParams].filter(([key])=>["sw","sh","width","height","w","h"].includes(key));
-    return entries.length>0&&entries.every(([key,value])=>url.searchParams.getAll(key).length===1&&/^[1-9]\d{0,4}$/.test(value)&&Number(value)>=MIN_PHOTO_SHORT_SIDE);
+    return explicitFullSizeRendition(url);
   };
   for (const entry of ranked) {
     // SKU galleries can publish the same file with several sizing URLs.
