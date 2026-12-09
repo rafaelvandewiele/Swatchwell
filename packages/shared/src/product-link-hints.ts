@@ -1,5 +1,6 @@
 import { normalizeProductSourceUrl, normalizePrivateImportRequestUrl } from "./product-source";
 import { zalandoCategoryHint } from "./zalando-category";
+import { foldProductLinkText as fold, productLinkColour as color, productLinkSuffixColour as suffixColor } from "./product-link-colour";
 
 export type ProductLinkHints = {
   sourceUrl: string;
@@ -29,30 +30,6 @@ const categories:readonly [RegExp,ProductLinkHints["category"]][]=[
   [/\b(?:ties?|belts?|scarves|scarf|hats?|caps?|stropdas|sjaal|riem)\b/i,"Accessories"],
   [/\b(?:shirts?|hemden?|hemd|overhemden?|overhemd|chemises?|blouses?|camisas?)\b/i,"Shirts"]
 ];
-const colors:readonly [RegExp,string][]=[
-  [/^(?:navy(?: blue)?|marine(?: blue| blauw)?|donkerblauw|bleu marine|dunkelblau|tiefblau|dark blue|bleu fonce)$/i,"#172D50"],
-  [/^(?:light blue|sky blue|lichtblauw|bleu clair|hellblau)$/i,"#A9C9E9"],
-  [/^(?:olive(?: green)?|olijfgroen|vert olive|olivgrun)$/i,"#687348"],
-  [/^(?:dark green|donkergroen|vert fonce|dunkelgrun)$/i,"#244A36"],
-  [/^(?:dark brown|donkerbruin|brun fonce|dunkelbraun)$/i,"#4D372A"],
-  [/^(?:white|wit|blanc|weiss)$/i,"#FFFFFF"],
-  [/^(?:black|zwart|noir|schwarz)$/i,"#171717"],
-  [/^(?:blue|blauw|bleu|blau)$/i,"#416A9B"],
-  [/^(?:green|groen|vert|grun)$/i,"#477653"],
-  [/^(?:beige|sand|zand|sable)$/i,"#D8C5A8"],
-  [/^(?:brown|bruin|brun|braun)$/i,"#79573E"],
-  [/^(?:grey|gray|grijs|gris|grau)$/i,"#8B8D91"],
-  [/^(?:red|rood|rouge|rot)$/i,"#A63D40"],
-  [/^(?:pink|roze|rose|rosa)$/i,"#D9A2B0"]
-];
-function fold(value:string){return value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();}
-function color(value:string){return colors.find(([rule])=>rule.test(fold(value)))?.[1];}
-function suffixColor(value:string){
-  const words=value.split(/\s+/);
-  // Only an explicit colour suffix, not a random word such as "black watch".
-  for(let n=Math.min(3,words.length-1);n>0;n--){const result=color(words.slice(-n).join(" "));if(result)return result;}
-  return undefined;
-}
 function pattern(value:string):ProductLinkHints["pattern"]{
   if(/\b(?:houndstooth|pepita|hahnentritt)\b/i.test(value))return "houndstooth";
   if(/\b(?:herringbone|visgraat|fischgrat)\b/i.test(value))return "herringbone";
@@ -116,7 +93,7 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
     }else unresolved=true; // opaque variant/sku/colour code is not a colour
   });
   const unique=[...new Set(explicit)];
-  const guessedColor=unresolved||unique.length>1?undefined:unique[0]??suffixColor(words);
+  const guessedColor=unresolved||unique.length>1?undefined:unique[0]??suffixColor(words,zalando);
   const name=words.charAt(0).toUpperCase()+words.slice(1);
   return {sourceUrl,name:name.slice(0,70),brand,category,color:guessedColor,pattern:unresolved?undefined:pattern(fold(words))};
 }

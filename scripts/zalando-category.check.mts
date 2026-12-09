@@ -31,3 +31,20 @@ test("Zalando: category labels are not confused with the brand",()=>{
     assert.equal(edge(name),expected,name);
   }
 });
+
+test("Zalando: sportswear category labels on web, mobile and Edge",()=>{
+  for(const [name,category] of [
+    ["adidas Originals Trainingsvest - black","Outerwear"],
+    ["adidas-originals-trainingsvest-black-white","Outerwear"],
+    ["adidas-originals-trainingsvest-off-white","Outerwear"],
+    ["adidas Originals Track Jacket","Outerwear"],
+    ["Veste de survetement","Outerwear"],
+    ["Trainingsjack - zwart","Outerwear"],
+    ["Trainingsbroek - zwart","Trousers"],
+    ["Sportbroeken","Trousers"],
+    ["adidas trainingsvest collection T-shirt - white","T-shirts"],
+  ] as const){
+    assert.equal(client(name),category,name);
+    assert.equal(edge(name),category,name);
+  }
+});

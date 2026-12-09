@@ -98,3 +98,15 @@ it("Zalando product-link suggestions use the actual category, not brand words",(
   expect(suggestProductFromLink(shoe+"?size=45.5")).toMatchObject({category:"Shoes",sourceUrl:shoe});
   expect(suggestProductFromLink(cap.replace("pet-dark-blue","dark-blue"))).toBeNull();
 });
+
+it("Zalando uses sportswear categories and does not invent a single colour for composite labels",()=>{
+  const black="https://www.zalando.be/adidas-originals-trainingsvest-black-ad122t0j1-q11.html";
+  const two="https://www.zalando.be/adidas-originals-trainingsvest-black-white-ad122t0gj-q11.html";
+  const cream="https://www.zalando.be/adidas-originals-trainingsvest-off-white-ad121g0pb-a11.html";
+  expect(suggestProductFromLink(black+"?size=XL")).toMatchObject({sourceUrl:black,category:"Outerwear",color:"#171717"});
+  expect(suggestProductFromLink(two)).toMatchObject({category:"Outerwear",color:undefined});
+  expect(suggestProductFromLink(two+"?size=XL")).toMatchObject({sourceUrl:two,category:"Outerwear",color:undefined});
+  expect(suggestProductFromLink(cream)).toMatchObject({category:"Outerwear",color:"#F2EBDD"});
+  expect(suggestProductFromLink(cream+"?size=XL&variant=opaque")?.color).toBeUndefined();
+  expect(suggestProductFromLink(black+"?size=XL&size=L")?.color).toBeUndefined();
+});
