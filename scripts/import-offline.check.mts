@@ -1212,3 +1212,21 @@ test("Pull&Bear selected product needs exact evidence and never borrows a known 
   assert.equal(result.sourceUrl,selected);
   assert.equal(result.photoStatus,"imported");assert.deepEqual(calls,[selected,correct]);
 });
+
+test("Zalando: published Dutch styling and product categories remain exact-article scoped",()=>{
+  // Actual public article routes, synthetic image IDs, captions and metadata.
+  // These fixtures are not a live-import certification.
+  const jacket=new URL("https://www.zalando.be/pullandbear-jas-brown-puc22t12z-o11.html");
+  const shoe=new URL("https://www.zalando.be/river-woods-pantoffels-pantoffels-blauw-r4611d00r-k11.html");
+  const image=(n:string)=>"https://img01.ztat.net/article/spp-media-p1/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/"+n.repeat(32)+".jpg?imwidth=1800";
+  const model=image("b"),front=image("c"),unrelated=image("d");
+  const data={"@type":"Product",sku:"PUC22T12Z-O11",name:"Jas - brown",brand:"Pull&Bear",color:"Brown",image:[model,front]};
+  const html='<img src="'+model+'" alt="Bruine jas, gecombineerd met een blauwe jeans"><img src="'+front+'" alt="Vooraanzicht van de bruine jas"><img src="'+unrelated+'" alt="Product only front view">';
+  const result=parseProduct(jsonld(data)+html,jacket);
+  assert.equal(result?.category,"Outerwear");
+  assert.deepEqual(result?.imageUrls,[front,model]);
+  assert.equal(parseProduct(jsonld({...data,sku:"PUC22T12Z-O12"})+html,jacket),null);
+  const footwear=parseProduct(jsonld({"@type":"Product",sku:"R4611D00R-K11",name:"Pantoffels - blauw",brand:"River Woods",color:"Blue",category:"Pantoffels",image:front}),shoe);
+  assert.equal(footwear?.category,"Shoes");
+  assert.equal(footwear?.brand,"River Woods");
+});

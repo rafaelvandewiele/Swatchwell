@@ -32,3 +32,31 @@ test('standalone front wins over uncertain or on-model front and non-frontal vie
   assert.equal(classifyPhoto('ABC123_FULL_04.jpg', 'ABC123', [], false, true).score, 220);
   assert.equal(classify('front view on model').onBody, true);
 });
+
+test('explicit styling with another garment is not an isolated product photo', () => {
+  const styled = [
+    'Bruine jas, gecombineerd met lichtblauwe wijde jeans',
+    'Bomberjack, gecombineerd met losse blauwe spijkerbroek',
+    'Jas gestyled met een donkergrijze trui',
+    'Jacket paired with light blue jeans',
+    'Jacket styled with a white shirt',
+  ];
+  for (const hint of styled) {
+    assert.equal(classify(hint).onBody, true, hint);
+    assert.ok(classify('front view').score > classify(hint).score, hint);
+    assert.equal(classifyPhoto('packshot.jpg', undefined, [hint]).onBody, true, hint);
+  }
+});
+
+test('ordinary material combinations and explicitly negated styling remain eligible', () => {
+  for (const hint of [
+    'Jas gecombineerd met een zachte katoenen voering',
+    'Jacket combined with a contrast collar',
+    'Front view, not paired with jeans',
+    'Productfoto, niet gecombineerd met een broek',
+    'Leren jas met een rits aan de voorkant',
+  ]) {
+    assert.equal(classify(hint).onBody, false, hint);
+    assert.ok(classify(hint).score >= 100, hint);
+  }
+});

@@ -8,8 +8,8 @@ const categories:readonly [string,ZalandoCategory][]=[
   ["t shirts?|tshirts?|tees?|longsleeves?|long sleeve t shirts?|camisetas?|magliett[ae]", "T-shirts"],
   ["sweaters?|sweatshirts?|hoodies?|pullovers?|jumpers?|cardigans?|knitwear|rollneck|turtleneck|(?:baby|kinder)?trui(?:en)?|pulls?|strickjacke|gilets?|maglion[ei]|felp[ae]|sudaderas?|jerseys?", "Sweaters"],
   ["trousers?|pants|chinos?|jeans|shorts|broeken?|broek|pantalons?|pantaloni|pantalones|hosen?|bermudas?|trainingsbroek(?:en)?|sportbroek(?:en)?", "Trousers"],
-  ["blazers?|jackets?|coats?|overcoats?|parkas?|jassen?|jas|mantels?|manteaux?|vestes?|jacken?|sakko|surchemises?|overshirts?|giacch[ae]|cappott[oi]|chaquetas?|abrigos?|trainingsvest(?:en)?|trainingsjack(?:en)?|track jackets?", "Outerwear"],
-  ["sneakers?(?: laag| hoog)?|shoes?|loafers?|boots?|trainers?|(?:hardloop)?schoenen|chaussures|baskets?(?: basses?| hautes?)|schuhe|stiefel|scarpe|mocassini|zapatos|zapatillas|sandal(?:en|s)?|laarzen", "Shoes"],
+  ["blazers?|jackets?|coats?|overcoats?|parkas?|jassen?|jas|mantels?|manteaux?|vestes?|jacken?|sakko|surchemises?|overshirts?|giacch[ae]|cappott[oi]|chaquetas?|abrigos?|trainingsvest(?:en)?|trainingsjack(?:en)?|track jackets?|bomberjack(?:s|en)?|spijkerjas(?:sen)?|tussenjas(?:sen)?|regenjas(?:sen)?", "Outerwear"],
+  ["sneakers?(?: laag| hoog)?|shoes?|loafers?|boots?|trainers?|(?:hardloop)?schoenen|chaussures|baskets?(?: basses?| hautes?)|schuhe|stiefel|scarpe|mocassini|zapatos|zapatillas|sandal(?:en|s)?|laarzen|pantoffels?|sloffen|instappers?|muiltjes?|clogs?|veterboots?|bootschoenen|mocassins?|pantoufles?|chaussons?|slippers?", "Shoes"],
   ["socks?|sokken|chaussettes|socken|ties?|belts?|scarves|scarf|hats?|caps?|bags?|accessories|accessoires|pet(?:ten)?|hoed(?:en)?|muts(?:en)?|casquettes?|bonnets?|stropdas|sjaal|riem|heuptas(?:sen)?|tassen?|handtas(?:sen)?|cravate|echarpe|ceinture|gurtel", "Accessories"],
   ["shirts?|hemden?|hemd|overhemden?|overhemd|jeanshemden?|chemises?|hemdbluse|blouses?|camici[ae]|camisas?", "Shirts"],
 ];

@@ -48,3 +48,24 @@ test("Zalando: sportswear category labels on web, mobile and Edge",()=>{
     assert.equal(edge(name),category,name);
   }
 });
+
+test("Zalando: published River Woods and Pull&Bear category terms",()=>{
+  for(const [name,category] of [
+    ["River Woods PANTOFFELS - Pantoffels - blauw","Shoes"],
+    ["River Woods PANTOFFELS - Instappers - kaki","Shoes"],
+    ["River Woods Muiltjes - cognac","Shoes"],
+    ["River Woods Clogs - beige","Shoes"],
+    ["River Woods LAARZEN - Veterboots - bruin","Shoes"],
+    ["River Woods INSTAPPERS - Bootschoenen - jeansblauw","Shoes"],
+    ["River Woods INSTAPPERS - Mocassins - beige","Shoes"],
+    ["pullandbear-contrast-collar-spijkerjas-light-blue-denim","Outerwear"],
+    ["PULL&BEAR - Bomberjacks - brown","Outerwear"],
+    ["Tussenjassen","Outerwear"],
+    ["River Woods - Pantoufles - bleu","Shoes"],
+    ["Polo Ralph Lauren","undefined"],
+  ] as const){
+    const expected=category==="undefined"?undefined:category;
+    assert.equal(client(name),expected,name);
+    assert.equal(edge(name),expected,name);
+  }
+});
