@@ -1100,3 +1100,31 @@ test("Generic photo renditions cannot use duplicate or conflicting sizes as same
   assert.equal(isProductPhotoResponse(new URL(asset+"?width=1200&height=1800"),page,new URL(asset)),true);
   assert.equal(isProductPhotoResponse(new URL(asset+"?width=1200&view=red"),page,new URL(asset)),false);
 });
+
+
+test("failed upstream body cleanup cannot cause another photo request after a refusal",async()=>{
+  const target=retailerUrl("https://www.brooklyn.be/products/shirt")!;
+  for(const status of [401,403,429,451]){
+    let calls=0;
+    const result=await fetchRetailerProduct(target,async()=>{
+      if(++calls===1)return htmlResponse(jsonld(garment({image:["/opaque-one.jpg","/opaque-two.jpg"]})));
+      if(calls===2)return new Response(new ReadableStream<Uint8Array>({cancel(){return Promise.reject(Error("cleanup failed"));}}),{status});
+      throw Error("Unexpected request after refusal");
+    });
+    assert.equal(result.name,"Blue striped Oxford shirt");
+    assert.equal(result.photoStatus,"restricted");assert.equal(result.image,null);assert.equal(calls,2);
+  }
+});
+test("failed upstream body cleanup cannot erase a Shopify endpoint refusal or absence",async()=>{
+  const target=retailerUrl("https://www.amiparis.com/en-be/products/blue-shirt")!;
+  for(const status of [403,429,404]){
+    let calls=0;
+    const request=fetchRetailerProduct(target,async()=>{
+      if(++calls===1)return new Response(new ReadableStream<Uint8Array>({cancel(){return Promise.reject(Error("cleanup failed"));}}),{status});
+      if(status!==404)throw Error("Unexpected HTML fallback");
+      return htmlResponse(jsonld(garment()));
+    });
+    if(status===404){assert.equal((await request).name,"Blue striped Oxford shirt");assert.equal(calls,2);}
+    else{await assert.rejects(request,error=>error instanceof Error&&"status" in error&&error.status===status);assert.equal(calls,1);}
+  }
+});

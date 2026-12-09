@@ -1,4 +1,5 @@
 import { retailerUrl } from "./product.ts";
+import {discardResponse} from "./response-body.ts";
 import { normalizePrivateImportRequestUrl } from "./product-evidence.ts";
 import { fetchWardrobeProduct, ProductImportError, RetailerHttpError, readBounded } from "./fetch-product.ts";
 import { createImportLimiter } from "./limiter.ts";
@@ -53,7 +54,7 @@ export function createImportHandler(config: ImportConfig, fetcher: typeof fetch 
       headers: { Authorization: authorization, apikey: anonKey },
       signal: AbortSignal.timeout(4000),
     });
-    if (!auth.ok) { await auth.body?.cancel(); return json(origin, { error: "authentication_required" }, 401); }
+    if (!auth.ok) { discardResponse(auth); return json(origin, { error: "authentication_required" }, 401); }
     const user = await auth.json();
     if (typeof user.id !== "string" || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(user.id) || !user.email_confirmed_at || user.is_anonymous === true) return json(origin, { error: "authentication_required" }, 401);
     userId = user.id;

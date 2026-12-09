@@ -7,6 +7,9 @@ function validLimit(maxBytes:number):void{
 function cancelBody(body:ReadableStream<Uint8Array>):void{
   try{void body.cancel().catch(()=>undefined);}catch{/* Already locked or closed. */}
 }
+export function discardResponse(response:Response):void{
+  if(response.body)cancelBody(response.body);
+}
 async function consumeBounded(response:Response,maxBytes:number,prefix:boolean):Promise<{bytes:Uint8Array;truncated:boolean}>{
   validLimit(maxBytes);
   if(!response.body)throw new Error("Missing body");
