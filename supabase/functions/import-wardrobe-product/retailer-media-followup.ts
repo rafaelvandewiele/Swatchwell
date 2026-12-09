@@ -1,3 +1,4 @@
+import { primarkMediaPath, primarkMediaAsset, primarkPageAsset, primarkPhotoLabel } from "./catalog-retailer.ts";
 import { denimMediaHost, denimMediaAsset, denimPageAsset } from "./denim-retailer.ts";
 // Observed Belgian storefronts: exact product/colour article and published
 // media identity. Do not generate gallery URLs or infer view types globally.
@@ -12,9 +13,10 @@ export function nextArticle(u:URL):string|null{
   if(!safe(u)||!["nextdirect.com","www.nextdirect.com"].includes(u.hostname))return null;
   return u.pathname.match(/^\/be\/(?:en|nl|fr)\/style\/(?:su|sv)\d{6}\/([a-z]\d{5}|[a-z]{2}\d{4})\/?$/i)?.[1]?.toUpperCase()??null;
 }
-export const followupMediaHost=(u:URL)=>dickiesStorefront(u)||u.hostname==="xcdn.next.co.uk"||denimMediaHost(u);
+export const followupMediaHost=(u:URL)=>dickiesStorefront(u)||u.hostname==="xcdn.next.co.uk"||denimMediaHost(u)||primarkMediaPath(u);
 export function followupMediaAsset(u:URL):Asset|null{
   if(!safe(u)||!followupMediaHost(u)||[...u.searchParams.keys()].some(k=>u.searchParams.getAll(k).length!==1))return null;
+  if(primarkMediaPath(u))return primarkMediaAsset(u);
   if(denimMediaHost(u))return denimMediaAsset(u);
   if(dickiesStorefront(u)){
     const m=u.pathname.match(/^\/cdn\/shop\/files\/(dk0a[a-z0-9]{7})-(\d{1,2})\.jpg$/i);
@@ -34,6 +36,7 @@ export function followupMediaAsset(u:URL):Asset|null{
   return {article:m[1].toUpperCase(),view:m[2]??"",key:u.origin+u.pathname,width:resize?Number(resize[1]):null,cropped:false};
 }
 export function followupPageAsset(u:URL,page:URL):Asset|null{
+  if(primarkMediaPath(u))return primarkPageAsset(u,page);
   if(denimMediaHost(u))return denimPageAsset(u,page);
   const expected=dickiesStorefront(u)?dickiesArticle(page):nextArticle(page),asset=followupMediaAsset(u);
   return expected&&asset?.article===expected?asset:null;
@@ -45,6 +48,7 @@ export function followupFullSize(asset:Asset):boolean{
   return asset.width===null||asset.width>=(asset.key.startsWith("https://xcdn.next.co.uk/")?750:600);
 }
 export function followupPhotoLabel(u:URL,page:URL):string{
+  if(primarkMediaPath(u))return primarkPhotoLabel(u,page);
   const a=followupPageAsset(u,page);
   if(a&&u.hostname==="imageseu.lee.com"&&a.article==="112118455")return a.view==="1"?"on model":a.view==="2"?"on model front view":"";
   // These view labels apply ONLY to the one observed Next product, not

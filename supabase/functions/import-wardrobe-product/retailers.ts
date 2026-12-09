@@ -66,7 +66,7 @@ export const retailers: Readonly<Record<string, Retailer>> = {
   stradivarius: shop("Stradivarius", "stradivarius.com", "static.stradivarius.net", true, false),
   reserved: shop("Reserved", "reserved.com", "", true, false),
   sinsay: shop("Sinsay", "sinsay.com", "", true, false),
-  primark: shop("Primark", "primark.com", "", true, false),
+  primark: shop("Primark", "primark.com", "cdn.media.amplience.net", true, false),
   kiabi: shop("Kiabi", "kiabi.be kiabi.com", "", true, false),
   hema: shop("HEMA", "hema.be hema.nl hema.com", "static.hema.com", true, false),
   next: shop("Next", "next.be nextdirect.com next.co.uk", "xcdn.next.co.uk", false, false),

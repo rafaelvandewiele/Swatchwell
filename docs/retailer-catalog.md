@@ -54,10 +54,10 @@ Recognized official storefronts, not a guarantee that every product can be impor
 | VILA | `vila.com` | Product JSON-LD / Open Graph / microdata |
 | Bershka | `bershka.com` | Product JSON-LD / Open Graph / microdata |
 | Pull&Bear | `pullandbear.com` | Product JSON-LD / Open Graph / microdata |
-| Stradivarius | `stradivarius.com` | Product JSON-LD / Open Graph / microdata |
-| Reserved | `reserved.com` | Product JSON-LD / Open Graph / microdata |
+| Stradivarius | `stradivarius.com` | Product JSON-LD / Open Graph / microdata; exact Belgian article and explicit variant identity |
+| Reserved | `reserved.com` | Product JSON-LD / Open Graph / microdata; exact Belgian colour article |
 | Sinsay | `sinsay.com` | Product JSON-LD / Open Graph / microdata |
-| Primark | `primark.com` | Product JSON-LD / Open Graph / microdata |
+| Primark | `primark.com` | Product JSON-LD / Open Graph / microdata; exact Belgian colour article and scoped Amplience Primark tenant |
 | Kiabi | `kiabi.be`, `kiabi.com` | Product JSON-LD / Open Graph / microdata |
 | HEMA | `hema.be`, `hema.nl`, `hema.com` | Product JSON-LD / Open Graph / microdata |
 | Next | `next.be`, `nextdirect.com`, `next.co.uk` | Product JSON-LD / Open Graph / microdata; exact Belgian article and scoped image-only CDN |
@@ -65,7 +65,7 @@ Recognized official storefronts, not a guarantee that every product can be impor
 | ABOUT YOU | `aboutyou.be`, `aboutyou.nl`, `aboutyou.de`, `aboutyou.com` | Product JSON-LD / Open Graph / microdata |
 | Peek & Cloppenburg | `peek-cloppenburg.be`, `peek-cloppenburg.nl`, `peek-cloppenburg.de` | Product JSON-LD / Open Graph / microdata |
 | Tommy Hilfiger | `tommy.com` | Product JSON-LD / Open Graph / microdata |
-| Calvin Klein | `calvinklein.be`, `calvinklein.nl`, `calvinklein.com` | Product JSON-LD / Open Graph / microdata |
+| Calvin Klein | `calvinklein.be`, `calvinklein.nl`, `calvinklein.com` | Product JSON-LD / Open Graph / microdata; exact observed Belgian menswear colour article |
 | BOSS / HUGO | `hugoboss.com` | Product JSON-LD / Open Graph / microdata |
 | GANT | `gant.be`, `gant.nl`, `gant.com` | Product JSON-LD / Open Graph / microdata |
 | Lacoste | `lacoste.com` | Product JSON-LD / Open Graph / microdata |

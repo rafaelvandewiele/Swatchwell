@@ -20,7 +20,7 @@ for (const [id, shop] of Object.entries(retailers)) {
       assert.equal(retailerUrl('https://'+host+'.example.org/item'),null);
       assert.equal(retailerUrl('https://'+host+':444/item'),null);
     }
-    for (const host of shop.images) assert.equal(retailerUrl(host==="imageseu.lee.com"?"https://imageseu.lee.com/is/image/EULee/112118455_1?%24PDP24-XXLARGE%24=&fit=crop":host==="imageseu.wrangler.com"?"https://imageseu.wrangler.com/is/image/EUWrangler/112386860_1?%24PDP24-XXLARGE%24=&fit=crop":host==="xcdn.next.co.uk"?"https://xcdn.next.co.uk/common/items/default/default/itemimages/3_4Ratio/product/lge/F30002s7.jpg?im=Resize%2Cwidth%3D750":host==="lscoglobal.scene7.com"?"https://lscoglobal.scene7.com/is/image/lscoglobal/MB_00501-0165_LSE_CM_D1?fit=crop%2C1&fmt=jpeg&hei=2500&op_usm=0.6%2C0.6%2C8&qlt=70&resMode=sharp2&wid=2000":host==="cdn.aboutstatic.com"?"https://cdn.aboutstatic.com/file/images/d8f05c32a98bbeac6593c3df5eacbcb1.jpg?brightness=0.96&height=480&quality=75&trim=1&width=360":host==="image1.lacoste.com"?"https://image1.lacoste.com/dw/image/v2/AAQM_PRD/on/demandware.static/Sites-BE-Site/Sites-master/nl_BE/dwc4521a78/L1212_59X_20.jpg?impolicy=pctp&imwidth=320":host==="media.mango.com"?"https://media.mango.com/is/image/punto/37017935-50-900?wid=2048":host==="images.only.com"?"https://images.only.com/15401078/5310018/002/only-onllaxyl-sstringdetailshirtwvnex-grijs.jpg?bg-color=%23f5f5f5&format=auto&key=productTile_mainImage-DESKTOP&metadata=c2p&quality=90&v=7e9b4073497c3d59a59d5c95a63422b8&width=700":host==="media.mayerline.be"?"https://media.mayerline.be/may/products/images/001736BLD_70_l.jpg":host==="assets.footlocker.com"?"https://assets.footlocker.com/is/image/FLDM/314206535404_01?bfc=on&fmt=webp-alpha&scl=1":host==="checkout.selected.com"?"https://checkout.selected.com/dw/image/v2/BDTC_PRD/on/demandware.static/-/Sites-pim-catalog/default/dw42e93f21/pim-static/SL/16101696/16101696_ChocolateChip_1310601_003.jpg?sm=fit&strip=false&sw=1730":host==="cdn.media.amplience.net"?"https://cdn.media.amplience.net/i/carhartt_wip/I034525_01_35-ST-01?%24ST%24=&fmt=auto&qlt=default&w=3840":host==="assets.digitalcontent.marksandspencer.app"?"https://assets.digitalcontent.marksandspencer.app/images/w_2560%2Cq_auto%2Cf_auto/SD_01_T38_5324_FS_X_EC_0/Embellished-Funnel-Neck-Knitted-Top":'https://'+host+'/image.jpg',id,true)?.retailer,id);
+    for (const host of shop.images) assert.equal(retailerUrl(host==="imageseu.lee.com"?"https://imageseu.lee.com/is/image/EULee/112118455_1?%24PDP24-XXLARGE%24=&fit=crop":host==="imageseu.wrangler.com"?"https://imageseu.wrangler.com/is/image/EUWrangler/112386860_1?%24PDP24-XXLARGE%24=&fit=crop":host==="xcdn.next.co.uk"?"https://xcdn.next.co.uk/common/items/default/default/itemimages/3_4Ratio/product/lge/F30002s7.jpg?im=Resize%2Cwidth%3D750":host==="lscoglobal.scene7.com"?"https://lscoglobal.scene7.com/is/image/lscoglobal/MB_00501-0165_LSE_CM_D1?fit=crop%2C1&fmt=jpeg&hei=2500&op_usm=0.6%2C0.6%2C8&qlt=70&resMode=sharp2&wid=2000":host==="cdn.aboutstatic.com"?"https://cdn.aboutstatic.com/file/images/d8f05c32a98bbeac6593c3df5eacbcb1.jpg?brightness=0.96&height=480&quality=75&trim=1&width=360":host==="image1.lacoste.com"?"https://image1.lacoste.com/dw/image/v2/AAQM_PRD/on/demandware.static/Sites-BE-Site/Sites-master/nl_BE/dwc4521a78/L1212_59X_20.jpg?impolicy=pctp&imwidth=320":host==="media.mango.com"?"https://media.mango.com/is/image/punto/37017935-50-900?wid=2048":host==="images.only.com"?"https://images.only.com/15401078/5310018/002/only-onllaxyl-sstringdetailshirtwvnex-grijs.jpg?bg-color=%23f5f5f5&format=auto&key=productTile_mainImage-DESKTOP&metadata=c2p&quality=90&v=7e9b4073497c3d59a59d5c95a63422b8&width=700":host==="media.mayerline.be"?"https://media.mayerline.be/may/products/images/001736BLD_70_l.jpg":host==="assets.footlocker.com"?"https://assets.footlocker.com/is/image/FLDM/314206535404_01?bfc=on&fmt=webp-alpha&scl=1":host==="checkout.selected.com"?"https://checkout.selected.com/dw/image/v2/BDTC_PRD/on/demandware.static/-/Sites-pim-catalog/default/dw42e93f21/pim-static/SL/16101696/16101696_ChocolateChip_1310601_003.jpg?sm=fit&strip=false&sw=1730":host==="cdn.media.amplience.net"&&id==="primark"?"https://cdn.media.amplience.net/i/primark/991183046804_05":host==="cdn.media.amplience.net"?"https://cdn.media.amplience.net/i/carhartt_wip/I034525_01_35-ST-01?%24ST%24=&fmt=auto&qlt=default&w=3840":host==="assets.digitalcontent.marksandspencer.app"?"https://assets.digitalcontent.marksandspencer.app/images/w_2560%2Cq_auto%2Cf_auto/SD_01_T38_5324_FS_X_EC_0/Embellished-Funnel-Neck-Knitted-Top":'https://'+host+'/image.jpg',id,true)?.retailer,id);
     const page = new URL('https://'+shop.pages[0]+(id==='zalando'?'/fixture-blue-shirt-qs122d0j2-k11.html':'/product'));
     const product = parseProduct(jsonld(garment(id==='zalando'?{url:page.href}:{})),page);
     assert.equal(product?.name,'Blue striped Oxford shirt');
@@ -847,4 +847,41 @@ test("Lee exact article gallery accepts only published large views, not thumbnai
   assert.equal(isProductPhotoResponse(new URL(model),page,new URL(model)),true);
   for(const url of [front,thumb,wrong])assert.equal(isProductPhotoResponse(new URL(url),page,new URL(model)),false);
   assert.equal(parseProduct(jsonld(garment({url:page.href.replace("112118455","112118456")})),page),null);
+});
+
+test("Primark scoped gallery ranks the observed black Oxford packshot and keeps the Carhartt tenant separate",async()=>{
+  const page=retailerUrl("https://www.primark.com/nl-be/p/oxford-overhemd-van-puur-katoen-met-regular-fit-zwart-991183046804")!;
+  const front="https://cdn.media.amplience.net/i/primark/991183046804_05",other=front.replace("804_05","002_05");
+  const first=front.replace("_05","_01"),foreign="https://cdn.media.amplience.net/i/carhartt_wip/I034525_01_35-ST-01?%24ST%24=&fmt=auto&qlt=default&w=3840";
+  const html=jsonld(garment({url:page.url.href,name:"Oxford-overhemd van puur katoen met regular fit",color:"Black",image:first}))+
+    '<img src="'+front+'"><img src="'+other+'"><img src="'+foreign+'">';
+  assert.deepEqual(parseProduct(html,page.url)?.imageUrls,[front,first]);
+  assert.equal(retailerUrl(front,"primark",true)?.retailer,"primark");
+  assert.equal(retailerUrl(front,"carharttwip",true),null);
+  assert.equal(retailerUrl(foreign,"primark",true),null);
+  assert.equal(retailerUrl(foreign,"carharttwip",true)?.retailer,"carharttwip");
+  assert.equal(retailerUrl(front,"primark"),null);
+  for(const u of [other,first,foreign,front+"?w=400"])assert.equal(isProductPhotoResponse(new URL(u),page.url,new URL(front)),false);
+  const calls:string[]=[];
+  const result=await fetchRetailerProduct(page,async(input)=>{
+    const u=String(input);calls.push(u);
+    if(u===page.url.href)return htmlResponse(html);
+    if(u===front)return new Response(jpegFixture(750,1000),{headers:{"content-type":"image/jpeg"}});
+    throw Error("Unexpected request");
+  });
+  assert.equal(result.photoStatus,"imported");
+  assert.deepEqual(calls,[page.url.href,front]);
+});
+test("Reserved, Calvin Klein and Stradivarius exact catalogue routes reject conflicting canonical or variant declarations",()=>{
+  for(const [url,wrong] of [
+    ["https://www.reserved.com/be/nl/slim-fit-katoenen-overhemd-2-568ht-00x","https://www.reserved.com/be/nl/slim-fit-katoenen-overhemd-2-568ht-99x"],
+    ["https://www.calvinklein.be/oxford-katoenen-button-down-overhemd-lv140em1255ma","https://www.calvinklein.be/oxford-katoenen-button-down-overhemd-lv140em125pf0"],
+    ["https://www.stradivarius.com/be/popeline-blouse-met-plooien-l02230536?colorId=003&pelement=513011626","https://www.stradivarius.com/be/popeline-blouse-met-plooien-l02230536?colorId=004&pelement=513011626"],
+  ]){
+    const page=new URL(url),image=new URL("/fixture-front.jpg",page).href;
+    const markup=(canonical:string)=>'<link rel="canonical" href="'+canonical.replaceAll("&","&amp;")+'"><meta property="og:type" content="product"><meta property="og:title" content="Oxford shirt"><meta property="og:image" content="'+image+'">';
+    assert.equal(parseProduct(markup(url),page)?.category,"Shirts");
+    assert.equal(parseProduct(markup(wrong),page),null);
+    assert.equal(parseProduct(jsonld(garment({url:wrong})),page),null);
+  }
 });

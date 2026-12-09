@@ -1851,8 +1851,15 @@
     {
       "id": "stradivarius",
       "name": "Stradivarius",
-      "reviewedOn": "2026-12-08",
-      "sample": null,
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.stradivarius.com/be/popeline-blouse-met-plooien-l02230536?colorId=003&pelement=513011626",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Popeline blouse met plooien",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Official Belgian listing links white variant, path article 02230536, colourId 003, pelement 513011626. Direct product page unavailable."
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -1874,8 +1881,15 @@
     {
       "id": "reserved",
       "name": "Reserved",
-      "reviewedOn": "2026-12-08",
-      "sample": null,
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.reserved.com/be/nl/slim-fit-katoenen-overhemd-2-568ht-00x",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Slim fit katoenen overhemd",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Indexed article 568HT-00X, white. Direct product page unavailable to research."
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -1922,8 +1936,15 @@
     {
       "id": "primark",
       "name": "Primark",
-      "reviewedOn": "2026-12-08",
-      "sample": null,
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.primark.com/nl-be/p/oxford-overhemd-van-puur-katoen-met-regular-fit-zwart-991183046804",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Oxford-overhemd van puur katoen met regular fit",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Reference 991183046804, black; published _05 isolated front inspected in research. Live importer and decoded production bytes unverified."
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -2152,8 +2173,15 @@
     {
       "id": "calvinklein",
       "name": "Calvin Klein",
-      "reviewedOn": "2026-12-08",
-      "sample": null,
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.calvinklein.be/oxford-katoenen-button-down-overhemd-lv140em1255ma",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Oxford katoenen button-down overhemd",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Official Belgian listing links full article LV140EM1255MA. Colour label and gallery not verified; direct product page unavailable."
+      },
       "historical": [
         {
           "date": "2026-12-06",
