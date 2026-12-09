@@ -15,3 +15,10 @@ test("Dutch sports jackets and shirt jackets are not ordinary shirts or knitwear
 test("Specific garment categories keep precedence and multilingual titles retain existing behaviour",()=>{
   for(const [name,category] of [["Polohemd","Polo shirts"],["Oxford polo shirt","Polo shirts"],["T-Shirt","T-shirts"],["Katoenen T-shirt","T-shirts"],["Hoodie","Sweaters"],["Skinny Jeans in Washout-Optik","Trousers"],["Lage sneakers MR530 wit","Shoes"],["Desert Boot","Shoes"],["Wollen sjaal","Accessories"],["Coton chemise","Shirts"]])assert.equal(inferCategory(name),category,name);
 });
+test("Explicit canonical wardrobe category labels are recognized",()=>{
+  for(const category of ["Shirts","T-shirts","Polo shirts","Sweaters","Trousers","Outerwear","Shoes","Accessories"]){
+    assert.equal(inferCategory(category),category);
+  }
+  assert.equal(inferCategory("Outerwear > Rain jackets"),"Outerwear");
+  assert.equal(inferCategory("Outerweariness"),undefined);
+});

@@ -69,3 +69,11 @@ test("Zalando: published River Woods and Pull&Bear category terms",()=>{
     assert.equal(edge(name),expected,name);
   }
 });
+
+test("Zalando: explicit English Outerwear metadata on client and Edge",()=>{
+  for(const hint of [client,edge]){
+    assert.equal(hint("Outerwear"),"Outerwear");
+    assert.equal(hint("Clothing > Outerwear"),"Outerwear");
+    assert.equal(hint("Outerweariness"),undefined);
+  }
+});
