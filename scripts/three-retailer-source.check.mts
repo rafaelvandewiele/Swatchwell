@@ -76,3 +76,24 @@ test("published River Woods footwear terms are recognized consistently by direct
   }
   assert.equal(inferCategory("Instapperskast"),undefined);
 });
+
+test('Pull&Bear colorId URLs preserve the selected colour across actual request, source and identity modules',()=>{
+  const root='https://www.pullandbear.com/gb/high-neck-jumper-l03558305';
+  const selected=root+'?pelement=677318356&colorId=070';
+  for(const normalize of [normalizeProductSourceUrl,productSourceUrl,clientRequest,edgeRequest]){
+    assert.equal(normalize(selected+'&utm_source=fixture'),selected);
+    assert.equal(normalize(root+'?colorId=070'),root+'?colorId=070');
+    for(const bad of ['&cS=070','&cS=418','&ColorId=070','&colorId=070','&variant=3'])assert.equal(normalize(selected+bad),null,bad);
+    for(const bad of ['?colorId=blue','?colorId=70','?colorid=070'])assert.equal(normalize(root+bad),null,bad);
+  }
+  assert.equal(hasMeaningfulProductVariant(new URL(selected)),true);
+  assert.equal(sameProductSourceUrl(selected,selected.replace('070','418')),false);
+  assert.equal(productLinkRelation([selected],new URL(selected)),'exact');
+  assert.equal(productLinkRelation([selected.replace('070','418')],new URL(selected)),'path');
+  // Without evidence of equivalence, do not alias different selector names.
+  assert.equal(productLinkRelation([selected.replace('colorId=','cS=')],new URL(selected)),'path');
+  assert.equal(suggestProductFromLink(selected)?.category,'Sweaters');
+  assert.equal(suggestProductFromLink(selected)?.color,undefined);
+  assert.equal(suggestProductFromLink(selected)?.sourceUrl,selected);
+  assert.equal(clientRequest('https://www.stradivarius.com/be/popeline-blouse-met-plooien-l02230536?colorId=003&pelement=513011626'),'https://www.stradivarius.com/be/popeline-blouse-met-plooien-l02230536?colorId=003&pelement=513011626');
+});

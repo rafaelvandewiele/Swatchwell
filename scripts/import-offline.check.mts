@@ -1230,3 +1230,24 @@ test("Zalando: published Dutch styling and product categories remain exact-artic
   assert.equal(footwear?.category,"Shoes");
   assert.equal(footwear?.brand,"River Woods");
 });
+
+test("Pull&Bear colorId-only and colorId/pelement metadata cannot borrow a different selected colour or page-level gallery",()=>{
+  // Published URL syntax; synthetic image IDs and structured metadata.
+  const root="https://www.pullandbear.com/gb/high-neck-jumper-l03558305";
+  const directory="https://static.pullandbear.net/assets/public/aaaa/bbbb/cccc/dddd/";
+  const asset=(key:string)=>directory+key+"/"+key+".jpg?ts=1731510422687";
+  const exact=asset("03558305070-A8M"),wrong=asset("03558305418-M");
+  const opaque="https://static.pullandbear.net/opaque.jpg";
+  for(const suffix of ["?colorId=070","?pelement=677318356&colorId=070"]){
+    const selected=root+suffix,page=new URL(selected);
+    const data={"@type":"Product",url:selected,name:"High neck jumper",color:"Black",image:[wrong,exact]};
+    const meta='<meta property="og:url" content="'+selected+'"><meta property="og:type" content="product"><meta property="og:title" content="Blue jumper"><meta property="product:color" content="Blue"><meta property="og:image" content="'+opaque+'">';
+    const parsed=parseProduct(jsonld(data)+meta,page);
+    assert.deepEqual(parsed?.imageUrls,[exact]);
+    assert.deepEqual(parsed?.colors,inferColors("Black"));
+    assert.equal(parseProduct(jsonld({...data,url:selected.replace("070","418")}),page),null);
+    assert.equal(parseProduct(jsonld(data),new URL(selected+"&cS=418")),null);
+    assert.equal(isProductPhotoResponse(new URL(wrong),page,new URL(wrong)),false);
+    assert.equal(isProductPhotoResponse(new URL(exact),page,new URL(exact)),true);
+  }
+});

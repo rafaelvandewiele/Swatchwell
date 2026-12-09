@@ -1569,7 +1569,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const zaraVersion=zaraVariantParameter(page,"v1");
   if(zaraVersion&&(selection.ambiguous||!(product?selection.relation==="exact":!candidates.length&&exactOgProduct)))return null;
   const explicitPumaSwatch=shopId==="puma"&&pumaProductPath(page)&&page.searchParams.has("swatch");
-  const explicitRetailerVariant=zaraVersion||explicitPumaSwatch||pullbear&&(page.searchParams.has("cS")||page.searchParams.has("pelement"));
+  const explicitRetailerVariant=zaraVersion||explicitPumaSwatch||pullbear&&hasMeaningfulProductVariant(page);
   // Unscoped microdata can describe the retailer\'s default colour instead
   // of the exact selected variant. Require variant-bound structured or OG data.
   const trustMicro = pageEvidence.usable&&!exactArticle&&!explicitRetailerVariant&&(candidates.length === 0 || !!product);

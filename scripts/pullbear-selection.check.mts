@@ -48,3 +48,21 @@ test('do not broaden selector support to category, placeholder, foreign or unsaf
     }
   }
 });
+
+test('documented colorId selectors are validated with the same scope as cS',()=>{
+  const root='https://www.pullandbear.com/gb/high-neck-jumper-l03558305';
+  for(const m of modules){
+    for(const suffix of ['?colorId=070','?pelement=677318356&colorId=070','?colorId=418&utm_source=fixture']){
+      const page=new URL(root+suffix);
+      assert.equal(m.pullbearInvalidSelection(page),false,suffix);
+      assert.equal(m.pullbearColourParameter(page,'colorId'),true,suffix);
+    }
+    for(const suffix of ['?colorId=','?colorId=blue','?colorId=70','?colorId=0070','?colorId=070&colorId=418','?colorId=070&ColorId=070','?colorid=070','?ColorId=070','?cS=070&colorId=070','?cS=418&colorId=070','?colorId=070&pelement=0','?colorId=070&color=red']){
+      const page=new URL(root+suffix);
+      assert.equal(m.pullbearInvalidSelection(page),true,suffix);
+      assert.equal(m.pullbearColourParameter(page,'colorId'),false,suffix);
+    }
+    assert.equal(m.pullbearInvalidSelection(new URL('https://www.pullandbear.com/be/nl/heren-n6228?colorId=070')),true);
+    assert.equal(m.pullbearColourParameter(new URL('https://other.example/fixture-l03558305?colorId=070'),'colorId'),false);
+  }
+});
