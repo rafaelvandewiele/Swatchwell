@@ -1,6 +1,6 @@
 # Working development roadmap
 
-Last updated: 2026-12-08. This is a working tracker reconstructed from the open GitHub issues and the current implementation; it is not a replacement for any separate original development plan. Review the issue acceptance criteria before implementation. The current [development and CI budget](development-budget.md) applies to every batch.
+Last updated: 2026-12-09. This is a working tracker reconstructed from the open GitHub issues and the current implementation; it is not a replacement for any separate original development plan. Review the issue acceptance criteria before implementation. The current [development and CI budget](development-budget.md) applies to every batch.
 
 ## P0 launch priority — Zalando (8 December, draft #117)
 
@@ -8,6 +8,12 @@ Last updated: 2026-12-08. This is a working tracker reconstructed from the open 
 - Require ordinary CI on the exact candidate within the verified existing Sengi allowance, then authorised NL/FR imports, colour and size regressions, decoded garment photo quality and web/mobile wardrobe save/reload/sync. Do not mark the launch gate complete on indexed evidence or offline fixtures. No new paid service, bulk live QA or production deployment without verification.
 
 - Further Zalando work: ordinary half shoe sizes, localized categories (including caps, long sleeves and shoes), and ranking hints for an already-proven published packshot asset. Twenty dependency-free local test groups passed; integrated parser/client checks remain staged. No upstream access change or newly verified end-to-end pass.
+
+## Product import evidence checkpoint (9 December, draft #117)
+
+- 104/106 technical retailer records have representative product URLs, including references from non-Belgian official storefronts where no Belgian catalogue was established. River Woods and Pull&Bear still lack direct product references. 132 historic diagnostics preserved; zero authorised current end-to-end passes.
+- Added exact product/colour and image-file checks for observed retailer routes. The isolated local module/source suite passed 56 tests, with strict TypeScript for exercised source modules. This is not a full parser/fetcher or app build result. Do not deploy the accumulated draft until the full suite and the appropriate end-to-end verification pass.
+- Zalando P0 HTTP 403 unresolved. No additional CI runner jobs, no paid scraping provider and no change to production. Exact-head full integration and build validation remain the next release priority.
 
 ## Product import release candidate (8 December, after #105)
 

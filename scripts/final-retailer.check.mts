@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {hackettStyle,hackettSelection,brooksArticle,sarenzaArticle,finalCatalogRoute,finalMediaPath,finalMediaAsset,finalPageAsset,finalPhotoLabel,finalMediaRetailer} from "../supabase/functions/import-wardrobe-product/final-retailer.ts";
+import {hackettStyle,hackettSelection,brooksArticle,sarenzaArticle,finalCatalogRoute,finalMediaPath,finalMediaAsset,finalPageAsset,finalPhotoLabel,finalMediaRetailer,innoProductId,innoEditorialMedia} from "../supabase/functions/import-wardrobe-product/final-retailer.ts";
 import {followupFullSize,followupMediaHost,followupPageAsset,followupPhotoLabel} from "../supabase/functions/import-wardrobe-product/retailer-media-followup.ts";
 const hackett="https://www.hackett.com/eu/en_be/pd/tailored-fit-washed-oxford-shirt-HM309361513.html";
 const striped="https://www.hackett.com/eu/en_be/pd/classic-fit-striped-oxford-shirt-HM3010909.html?color=584";
@@ -66,4 +66,19 @@ test("Official catalogue shapes and image hosts remain restricted to their respe
   for(const [url,retailer] of [[hphoto,"hackett"],[front,"brooksbrothers"],[sphoto,"sarenza"]] as const){assert.equal(finalMediaPath(new URL(url)),true);assert.equal(finalMediaRetailer(new URL(url)),retailer);}
   assert.equal(finalMediaPath(new URL(brooks)),false);
   assert.equal(finalMediaRetailer(new URL("https://cdn.media.amplience.net/i/primark/991183046804_05")),null);
+});
+
+
+test("INNO: exact product UUID, distinct from category, account and editorial image routes",()=>{
+  const shirt="https://www.inno.be/nl/print-stretch-overhemd/f4bd5dda-5333-4169-8a95-2e4d65d38f64.html";
+  const jersey="https://www.inno.be/nl/jersey-shirt/476bde23-c3e0-4412-81c8-85b1dc971d79.html";
+  assert.equal(innoProductId(new URL(shirt)),"f4bd5dda-5333-4169-8a95-2e4d65d38f64");
+  assert.equal(innoProductId(new URL(jersey)),"476bde23-c3e0-4412-81c8-85b1dc971d79");
+  assert.equal(finalCatalogRoute(new URL(shirt)),true);
+  assert.notEqual(innoProductId(new URL(shirt)),innoProductId(new URL(jersey)));
+  for(const u of ["https://www.inno.be/nl/merken/noexcess/search","https://www.inno.be/nl/men-home.html","https://www.inno.be/nl/404",shirt.replace("inno.be","inno.be.example.org"),shirt.replace("f4bd5dda","f4bd5dd"),shirt+"#other",shirt+"/related",shirt.replace("https:","http:"),shirt.replace(".be/",".be:444/")])assert.equal(innoProductId(new URL(u)),null,u);
+  const editorial="https://www.inno.be/dw/image/v2/BFHR_PRD/on/demandware.static/-/Library-Sites-Shared-Library-Inno/default/dw9489ebd7/2026/October%202026/Men/brand%20box6%20(2).jpg";
+  assert.equal(innoEditorialMedia(new URL(editorial)),true);
+  assert.equal(innoEditorialMedia(new URL(editorial.replace("inno.be","inno.be.example.org"))),false);
+  assert.equal(innoEditorialMedia(new URL(shirt)),false);
 });

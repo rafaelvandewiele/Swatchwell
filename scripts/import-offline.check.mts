@@ -1050,3 +1050,12 @@ test("Sinsay and Peek & Cloppenburg exact German catalogue routes require matchi
     assert.equal(parseProduct(jsonld(garment({url:"/other",name})),page),null);
   }
 });
+
+test("INNO UUID product route requires exact identity and rejects public editorial library images",()=>{
+  const page=new URL("https://www.inno.be/nl/print-stretch-overhemd/f4bd5dda-5333-4169-8a95-2e4d65d38f64.html"),editorial="https://www.inno.be/dw/image/v2/BFHR_PRD/on/demandware.static/-/Library-Sites-Shared-Library-Inno/default/dw9489ebd7/2026/October%202026/Men/brand%20box6%20(2).jpg";
+  const html=jsonld(garment({url:page.href,name:"Print stretch overhemd",brand:"NO EXCESS",color:"Dark Grey",image:editorial}));
+  assert.equal(parseProduct(html,page)?.category,"Shirts");
+  assert.deepEqual(parseProduct(html,page)?.imageUrls,[]);
+  assert.equal(retailerUrl(editorial,"inno",true),null);
+  assert.equal(parseProduct(html,new URL(page.href.replace("f4bd5dda","476bde23"))),null);
+});

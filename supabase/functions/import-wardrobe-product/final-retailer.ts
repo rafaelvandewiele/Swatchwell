@@ -29,9 +29,20 @@ export function sarenzaArticle(page:URL):string|null{
   if(!safe(page)||root(page)!=="sarenza.com")return null;
   return page.pathname.match(/^\/be\/nl\/[a-z0-9][a-z0-9-]{2,180}\/PCID_(\d{6,9})\.html$/)?.[1]??null;
 }
+// INNO's official category pages publish UUID product references. The UUID
+// is product identity, not proof of a particular selected colour.
+export function innoProductId(page:URL):string|null{
+  if(!safe(page)||root(page)!=="inno.be")return null;
+  return page.pathname.match(/^\/(?:nl|fr)\/[a-z0-9][a-z0-9-]{2,180}\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.html$/i)?.[1]?.toLowerCase()??null;
+}
+// The public INNO home page exposes this editorial library. Its photos
+// are not product gallery evidence, even when they are high resolution.
+export function innoEditorialMedia(u:URL):boolean{
+  return root(u)==="inno.be"&&/^\/dw\/image\/v2\/BFHR_PRD\/on\/demandware\.static\/-\/Library-Sites-Shared-Library-Inno\//i.test(u.pathname);
+}
 export function finalCatalogRoute(page:URL):boolean{
   if(!safe(page))return false;
-  if(hackettStyle(page)||brooksArticle(page)||sarenzaArticle(page))return true;
+  if(hackettStyle(page)||brooksArticle(page)||sarenzaArticle(page)||innoProductId(page))return true;
   if(root(page)==="sinsay.com")return /^\/de\/de\/[a-z0-9][a-z0-9-]{2,180}-[a-z0-9]{5}-[a-z0-9]{3}\/?$/i.test(page.pathname);
   if(root(page)==="peek-cloppenburg.de")return /^\/de\/p\/[a-z0-9][a-z0-9-]{2,180}-\d{7}\/?$/i.test(page.pathname);
   return false;

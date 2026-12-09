@@ -28,7 +28,8 @@ test("every supported retailer has exactly one dated QA record and no unproven l
     assert.ok(date(entry.reviewedOn),entry.id);
     if(entry.sample){
       assert.ok(validSource(entry.sample.url,retailer.pages),entry.id+" sample URL");
-      assert.ok(date(entry.sample.observedOn),entry.id+" sample date");
+      assert.ok(date(entry.sample.observedOn)&&entry.sample.observedOn<=entry.reviewedOn,entry.id+" sample date");
+      assert.notEqual(entry.verification.reason,"representative_product_not_established",entry.id+" stale missing-reference reason");
       assert.ok(["documented_public_product","historical_diagnostic_input"].includes(entry.sample.evidence));
     }
     for(const historical of entry.historical){

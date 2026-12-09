@@ -33,7 +33,7 @@ Recognized official storefronts, not a guarantee that every product can be impor
 | C&A | `c-and-a.com` | Product JSON-LD / Open Graph / microdata |
 | WE Fashion | `wefashion.com` | Product JSON-LD / Open Graph / microdata |
 | Bel&Bo | `bel-bo.be` | Product JSON-LD / Open Graph / microdata |
-| INNO | `inno.be` | Product JSON-LD / Open Graph / microdata |
+| INNO | `inno.be` | Product JSON-LD / Open Graph / microdata; observed UUID product routes, editorial library images excluded |
 | Torfs | `torfs.be` | Product JSON-LD / Open Graph / microdata |
 | A.S.Adventure | `asadventure.com` | Product JSON-LD / Open Graph / microdata |
 | Veritas | `veritas.be` | Product JSON-LD / Open Graph / microdata |

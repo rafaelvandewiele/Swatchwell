@@ -1,4 +1,4 @@
-import { finalCatalogRoute, hackettStyle, hackettSelection, brooksArticle, sarenzaArticle, finalMediaPath, finalMediaAsset, finalMediaRetailer } from "./final-retailer.ts";
+import { finalCatalogRoute, hackettStyle, hackettSelection, brooksArticle, sarenzaArticle, finalMediaPath, finalMediaAsset, finalMediaRetailer, innoEditorialMedia } from "./final-retailer.ts";
 import { vansArticle, timberlandArticle, snipesArticle, snipesFootwearArticle, footwearMediaHost, footwearMediaAsset } from "./footwear-retailer.ts";
 import { columbiaStyle, columbiaSelection } from "./columbia-selection.ts";
 import { kiabiProduct, clarksArticle, remainingMediaPath, remainingMediaAsset } from "./remaining-retailer-media.ts";
@@ -157,6 +157,7 @@ export function retailerUrl(value: string, retailer?: string, image = false): { 
   try {
     const url = new URL(value);
     if (url.protocol !== "https:" || url.port || url.username || url.password) return null;
+    if(image&&innoEditorialMedia(url))return null;
     if(image&&dickiesStorefront(url)&&!followupMediaAsset(url))return null;
     if(finalMediaPath(url)&&(!image||!finalMediaAsset(url)||retailer&&retailer!==finalMediaRetailer(url)))return null;
     const shop = Object.entries(shops).find(([name, entry]) =>

@@ -1213,8 +1213,15 @@
     {
       "id": "inno",
       "name": "INNO",
-      "reviewedOn": "2026-12-08",
-      "sample": null,
+      "reviewedOn": "2026-12-09",
+      "sample": {
+        "url": "https://www.inno.be/nl/print-stretch-overhemd/f4bd5dda-5333-4169-8a95-2e4d65d38f64.html",
+        "evidence": "documented_public_product",
+        "observedOn": "2026-12-09",
+        "expectedTitle": "Print stretch overhemd",
+        "expectedCategory": "Shirts",
+        "variantEvidence": "Official INNO No Excess category links UUID f4bd5dda-5333-4169-8a95-2e4d65d38f64, one listed colour darkGrey. Direct product page unavailable to research. UUID is product identity, not proof of selected colour or photo."
+      },
       "historical": [
         {
           "date": "2026-12-06",
@@ -1871,7 +1878,7 @@
       ],
       "verification": {
         "status": "unverified",
-        "reason": "representative_product_not_established",
+        "reason": "public_reference_only",
         "verifiedAt": null,
         "productResponse": null,
         "photo": null,
@@ -1902,7 +1909,7 @@
       ],
       "verification": {
         "status": "unverified",
-        "reason": "representative_product_not_established",
+        "reason": "public_reference_only",
         "verifiedAt": null,
         "productResponse": null,
         "photo": null,
@@ -1933,7 +1940,7 @@
       ],
       "verification": {
         "status": "unverified",
-        "reason": "representative_product_not_established",
+        "reason": "public_reference_only",
         "verifiedAt": null,
         "productResponse": null,
         "photo": null,
@@ -2122,7 +2129,7 @@
       ],
       "verification": {
         "status": "unverified",
-        "reason": "representative_product_not_established",
+        "reason": "public_reference_only",
         "verifiedAt": null,
         "productResponse": null,
         "photo": null,
@@ -2184,7 +2191,7 @@
       ],
       "verification": {
         "status": "unverified",
-        "reason": "representative_product_not_established",
+        "reason": "public_reference_only",
         "verifiedAt": null,
         "productResponse": null,
         "photo": null,
@@ -2215,7 +2222,7 @@
       ],
       "verification": {
         "status": "unverified",
-        "reason": "representative_product_not_established",
+        "reason": "public_reference_only",
         "verifiedAt": null,
         "productResponse": null,
         "photo": null,
@@ -2533,7 +2540,7 @@
       ],
       "verification": {
         "status": "unverified",
-        "reason": "representative_product_not_established",
+        "reason": "public_reference_only",
         "verifiedAt": null,
         "productResponse": null,
         "photo": null,
@@ -2564,7 +2571,7 @@
       ],
       "verification": {
         "status": "unverified",
-        "reason": "representative_product_not_established",
+        "reason": "public_reference_only",
         "verifiedAt": null,
         "productResponse": null,
         "photo": null,
@@ -3488,7 +3495,7 @@
       ],
       "verification": {
         "status": "unverified",
-        "reason": "representative_product_not_established",
+        "reason": "public_reference_only",
         "verifiedAt": null,
         "productResponse": null,
         "photo": null,
@@ -3672,7 +3679,7 @@
       ],
       "verification": {
         "status": "unverified",
-        "reason": "representative_product_not_established",
+        "reason": "public_reference_only",
         "verifiedAt": null,
         "productResponse": null,
         "photo": null,
@@ -3763,7 +3770,7 @@
       ],
       "verification": {
         "status": "unverified",
-        "reason": "representative_product_not_established",
+        "reason": "public_reference_only",
         "verifiedAt": null,
         "productResponse": null,
         "photo": null,
