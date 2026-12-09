@@ -1,3 +1,4 @@
+import {pullbearProductRoute} from "./pullbear-selection.ts";
 import { isKnownRetailerNavigation } from "./retailer-navigation.ts";
 import { catalogLinkHint } from "./product-link-catalog.ts";
 import { normalizeProductSourceUrl, normalizePrivateImportRequestUrl, lacosteSelection } from "./product-source.ts";
@@ -67,7 +68,11 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
     if(match&&normalizePrivateImportRequestUrl(input)&&!url.search)return {sourceUrl,name:match[1].toUpperCase(),brand:"ASICS",category:"Shoes"};
     return null;
   }
-  if(catalog){
+  if(host==="pullandbear.com"){
+    const request=normalizePrivateImportRequestUrl(input);
+    if(!request)return null;
+    slug=pullbearProductRoute(new URL(request))?.slug;brand="Pull&Bear";
+  }else if(catalog){
     ({slug,brand}=catalog);
   }else if(Object.prototype.hasOwnProperty.call(shopify,host)){
     slug=path.match(/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:collections\/[a-z0-9-]+\/)?products\/([a-z0-9-]{3,180})\/?$/i)?.[1];
@@ -101,7 +106,7 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
   const explicit:string[]=[];
   // New catalogue routes carry opaque colour/article codes. A retained
   // selector may override the readable slug, so leave colour/pattern to review.
-  let unresolved=normalizePrivateImportRequestUrl(input)===null||!!catalog&&!!url.search;
+  let unresolved=host==="pullandbear.com"||normalizePrivateImportRequestUrl(input)===null||!!catalog&&!!url.search;
   url.searchParams.forEach((value,key)=>{
     if(/^(?:colou?r|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)){
       const match=color(value.replace(/-/g," "));

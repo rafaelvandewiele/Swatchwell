@@ -1,3 +1,4 @@
+import {pullbearInvalidSelection,pullbearColourParameter} from "./pullbear-selection.ts";
 import { hackettStyle, hackettSelection, hackettArticlePath, hackettComparisonColour } from "./hackett-selection.ts";
 import { columbiaStyle, columbiaSelection, columbiaSizeNavigation } from "./columbia-selection.ts";
 // An optional source reference for manual or automatic wardrobe entry.
@@ -258,13 +259,13 @@ export function normalizeProductSourceUrl(value: unknown): string | null {
   try {
     const source = new URL(value.trim());
     if (source.protocol !== "https:" || source.username || source.password || source.port) return null;
-    if(newBalanceProductRoute(source)&&!newBalanceSelection(source)||columbiaStyle(source)&&!columbiaSelection(source))return null;
+    if(pullbearInvalidSelection(source)||newBalanceProductRoute(source)&&!newBalanceSelection(source)||columbiaStyle(source)&&!columbiaSelection(source))return null;
     const hackettSource=new URL(source.href);hackettSource.hash="";
     if(hackettStyle(hackettSource)&&!hackettSelection(hackettSource))return null;
     const keys: string[] = [];
     source.searchParams.forEach((_value,key) => keys.push(key));
     for (const key of keys) {
-      if (!/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)&&!pumaSwatchParameter(source,key)&&!zaraVariantParameter(source,key)&&!newBalanceStyleParameter(source,key)) source.searchParams.delete(key);
+      if (!/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)&&!pumaSwatchParameter(source,key)&&!zaraVariantParameter(source,key)&&!newBalanceStyleParameter(source,key)&&!pullbearColourParameter(source,key)) source.searchParams.delete(key);
     }
     source.hash = "";
     return source.href;
@@ -282,7 +283,7 @@ export function normalizePrivateImportRequestUrl(value: unknown): string | null 
     const url=new URL(value.trim());
     if(url.protocol!=="https:"||url.username||url.password||url.port||
        url.hash&&url.hash!=="#"||/%(?:2f|5c|00|2e)/i.test(url.pathname))return null;
-    if(lacosteProductRoute(url)&&!lacosteSelection(url)||newBalanceProductRoute(url)&&!newBalanceSelection(url)||columbiaStyle(url)&&!columbiaSelection(url)||hackettStyle(url)&&!hackettSelection(url))return null;
+    if(pullbearInvalidSelection(url)||lacosteProductRoute(url)&&!lacosteSelection(url)||newBalanceProductRoute(url)&&!newBalanceSelection(url)||columbiaStyle(url)&&!columbiaSelection(url)||hackettStyle(url)&&!hackettSelection(url))return null;
     const keys:string[]=[];
     url.searchParams.forEach((_value,key)=>keys.push(key));
     const selectors=new Set<string>();
@@ -293,7 +294,7 @@ export function normalizePrivateImportRequestUrl(value: unknown): string | null 
       const normalizedKey=key.toLowerCase();
       if(selectors.has(normalizedKey))return null;
       selectors.add(normalizedKey);
-      if((!/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)&&!pumaSwatchParameter(url,key)&&!zaraVariantParameter(url,key)&&!newBalanceStyleParameter(url,key))||
+      if((!/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)&&!pumaSwatchParameter(url,key)&&!zaraVariantParameter(url,key)&&!newBalanceStyleParameter(url,key)&&!pullbearColourParameter(url,key))||
          url.searchParams.getAll(key).length!==1||
          !/^[a-z0-9._ -]{1,100}$/i.test(url.searchParams.get(key)??""))return null;
     }

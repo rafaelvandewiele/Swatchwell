@@ -1,3 +1,4 @@
+import {pullbearInvalidSelection,pullbearColourParameter} from "./pullbear-selection.ts";
 import { hackettStyle, hackettSelection, hackettArticlePath, hackettComparisonColour } from "./hackett-selection.ts";
 import { columbiaStyle, columbiaSelection, columbiaSizeNavigation } from "./columbia-selection.ts";
 import { denimArticlePath, denimNavigation } from "./denim-retailer.ts";
@@ -127,7 +128,7 @@ function redundantProductParameter(url:URL,key:string):boolean{
 }
 
 export function hasMeaningfulProductVariant(url:URL):boolean{
-  return queryKeys(url).some(key=>(isProductVariantParameter(key)||pumaProductPath(url)&&key==="swatch"||zaraVariantParameter(url,key)||newBalanceStyleParameter(url,key))&&!redundantProductParameter(url,key));
+  return queryKeys(url).some(key=>(isProductVariantParameter(key)||pumaProductPath(url)&&key==="swatch"||zaraVariantParameter(url,key)||newBalanceStyleParameter(url,key)||pullbearColourParameter(url,key))&&!redundantProductParameter(url,key));
 }
 
 function relevantQuery(url: URL, ignoreParameter: (key: string) => boolean): string {
@@ -145,7 +146,7 @@ function relevantQuery(url: URL, ignoreParameter: (key: string) => boolean): str
 export function productLinkRelation(
   links: readonly unknown[], page: URL, ignoreParameter: (key: string) => boolean = () => false,
 ): ProductLinkRelation {
-  if(hackettStyle(page)&&!hackettSelection(page))return "unrelated";
+  if(pullbearInvalidSelection(page)||hackettStyle(page)&&!hackettSelection(page))return "unrelated";
   let hasLink = false;
   let samePath = false;
   const host = (url: URL) => url.hostname.replace(/^www\./, "");
@@ -157,7 +158,7 @@ export function productLinkRelation(
     try {
       const link = new URL(raw, page);
       if (link.protocol !== "https:" || link.username || link.password || link.port ||
-          hackettStyle(link)&&!hackettSelection(link) || host(link) !== host(page) || path(link) !== path(page)) continue;
+          pullbearInvalidSelection(link) || hackettStyle(link)&&!hackettSelection(link) || host(link) !== host(page) || path(link) !== path(page)) continue;
       samePath = true;
       if ((!link.hash || link.hash === page.hash) && relevantQuery(link, ignoreParameter) === query) return "exact";
     } catch { /* Invalid links are not evidence of product identity. */ }
@@ -299,10 +300,10 @@ export function productSourceUrl(value: string): string | null {
   try {
     const source = new URL(value.trim());
     if (source.protocol !== "https:" || source.username || source.password || source.port) return null;
-    if(newBalanceProductRoute(source)&&!newBalanceSelection(source)||columbiaStyle(source)&&!columbiaSelection(source))return null;
+    if(pullbearInvalidSelection(source)||newBalanceProductRoute(source)&&!newBalanceSelection(source)||columbiaStyle(source)&&!columbiaSelection(source))return null;
     const hackettSource=new URL(source.href);hackettSource.hash="";
     if(hackettStyle(hackettSource)&&!hackettSelection(hackettSource))return null;
-    for (const key of [...source.searchParams.keys()]) if (!isProductVariantParameter(key)&&!pumaSwatchParameter(source,key)&&!zaraVariantParameter(source,key)&&!newBalanceStyleParameter(source,key)) source.searchParams.delete(key);
+    for (const key of [...source.searchParams.keys()]) if (!isProductVariantParameter(key)&&!pumaSwatchParameter(source,key)&&!zaraVariantParameter(source,key)&&!newBalanceStyleParameter(source,key)&&!pullbearColourParameter(source,key)) source.searchParams.delete(key);
     source.hash = "";
     return source.href;
   } catch { return null; }
@@ -319,7 +320,7 @@ export function normalizePrivateImportRequestUrl(value: unknown): string | null 
     const url=new URL(value.trim());
     if(url.protocol!=="https:"||url.username||url.password||url.port||
        url.hash&&url.hash!=="#"||/%(?:2f|5c|00|2e)/i.test(url.pathname))return null;
-    if(lacosteProductRoute(url)&&!lacosteSelection(url)||newBalanceProductRoute(url)&&!newBalanceSelection(url)||columbiaStyle(url)&&!columbiaSelection(url)||hackettStyle(url)&&!hackettSelection(url))return null;
+    if(pullbearInvalidSelection(url)||lacosteProductRoute(url)&&!lacosteSelection(url)||newBalanceProductRoute(url)&&!newBalanceSelection(url)||columbiaStyle(url)&&!columbiaSelection(url)||hackettStyle(url)&&!hackettSelection(url))return null;
     const keys=[...url.searchParams.keys()];
     const selectors=new Set<string>();
     for(const key of keys){
@@ -329,7 +330,7 @@ export function normalizePrivateImportRequestUrl(value: unknown): string | null 
       const normalizedKey=key.toLowerCase();
       if(selectors.has(normalizedKey))return null;
       selectors.add(normalizedKey);
-      if((!/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)&&!pumaSwatchParameter(url,key)&&!zaraVariantParameter(url,key)&&!newBalanceStyleParameter(url,key))||
+      if((!/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)&&!pumaSwatchParameter(url,key)&&!zaraVariantParameter(url,key)&&!newBalanceStyleParameter(url,key)&&!pullbearColourParameter(url,key))||
          url.searchParams.getAll(key).length!==1||
          !/^[a-z0-9._ -]{1,100}$/i.test(url.searchParams.get(key)??""))return null;
     }

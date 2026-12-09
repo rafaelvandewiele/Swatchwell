@@ -7,8 +7,9 @@ import { fetchRetailerProduct as importWithRights, fetchWardrobeProduct, readBou
 import { createUserDirectedImportHandler, userDirectedRetailerAccess } from '../supabase/functions/import-wardrobe-product/handler.ts';
 import { retailers } from '../supabase/functions/import-wardrobe-product/retailers.ts';
 import { IMPORT_RETAILER_NAMES } from '../packages/shared/src/retailer-directory.ts';
-import { normalizeProductSourceUrl } from '../packages/shared/src/product-source.ts';
-import { productSourceUrl } from '../supabase/functions/import-wardrobe-product/product-evidence.ts';
+import { normalizeProductSourceUrl, normalizePrivateImportRequestUrl as clientPullbearRequest, sameProductSourceUrl } from '../packages/shared/src/product-source.ts';
+import {suggestProductFromLink as pullbearLinkHint} from '../packages/shared/src/product-link-hints.ts';
+import { productSourceUrl, normalizePrivateImportRequestUrl as edgePullbearRequest, productLinkRelation as pullbearRelation, hasMeaningfulProductVariant as pullbearVariant } from '../supabase/functions/import-wardrobe-product/product-evidence.ts';
 
 // Offline fixtures exercise the actual importer; they do not prove live retailer access.
 const jsonld = (data: unknown) => '<script type="application/ld+json">' + JSON.stringify(data) + '</script>';
@@ -1158,4 +1159,56 @@ test("observed retailer navigation cannot import even when it contains misleadin
     assert.deepEqual(await result.json(),{error:"not_a_product"});
     assert.deepEqual(calls,[project+"/auth/v1/user"]);
   }
+});
+
+
+test("Pull&Bear opaque colour and element selection survives client and Edge request and source normalization",()=>{
+  // The documented non-Belgian URL is a reference for syntax only.
+  const root="https://www.pullandbear.com/es/en/faux-fur-hooded-jacket-l07720332";
+  const selected=root+"?cS=716&pelement=775847000";
+  for(const normalize of [normalizeProductSourceUrl,productSourceUrl,clientPullbearRequest,edgePullbearRequest]){
+    assert.equal(normalize(selected+"&utm_source=fixture"),selected);
+    for(const bad of ["&cS=700","&cs=716","&color=red","&pelement=775847000"])assert.equal(normalize(selected+bad),null);
+  }
+  assert.equal(clientPullbearRequest(selected+"&token=private"),null);
+  assert.equal(edgePullbearRequest(selected+"&token=private"),null);
+  assert.equal(sameProductSourceUrl(selected,selected.replace("cS=716","cS=700")),false);
+  assert.equal(sameProductSourceUrl(selected,root+"?pelement=775847000"),false);
+  assert.equal(sameProductSourceUrl(selected,root+"?pelement=775847000&cS=716"),true);
+  assert.equal(pullbearRelation([selected],new URL(selected)),"exact");
+  assert.equal(pullbearRelation([selected.replace("cS=716","cS=700")],new URL(selected)),"path");
+  assert.equal(pullbearRelation([selected+"&cs=716"],new URL(selected)),"unrelated");
+  assert.equal(pullbearVariant(new URL(root+"?cS=716")),true);
+  for(const request of [clientPullbearRequest,edgePullbearRequest])assert.equal(request("https://www.brooklyn.be/products/shirt?cS=716"),null);
+  const hint=pullbearLinkHint(selected);
+  assert.equal(hint?.sourceUrl,selected);assert.equal(hint?.category,"Outerwear");
+  assert.equal(hint?.brand,"Pull&Bear");assert.equal(hint?.color,undefined);
+  assert.equal(hint?.pattern,undefined);assert.equal("image" in (hint??{}),false);
+});
+
+test("Pull&Bear selected product needs exact evidence and never borrows a known wrong-colour photo",async()=>{
+  const root="https://www.pullandbear.com/es/en/faux-fur-hooded-jacket-l07720332";
+  const selected=root+"?cS=716&pelement=775847000",page=new URL(selected);
+  const directory="https://static.pullandbear.net/assets/public/eb3f/1ab4/3fc94fc39125/bbb3c0f46bde/";
+  const asset=(key:string)=>directory+key+"/"+key+".jpg?ts=1794557097166";
+  const correct=asset("07720332716-M"),wrong=asset("07720332700-M"),other=asset("07720333716-M");
+  const exact=jsonld({"@type":"Product",url:selected,name:"Faux fur hooded jacket",color:"Dark brown",image:[wrong,other,correct]});
+  const metadata='<meta property="og:url" content="'+selected+'"><meta property="og:type" content="product"><meta property="og:title" content="Default red jacket"><meta property="product:color" content="Red"><meta property="og:image" content="'+wrong+'">';
+  assert.deepEqual(parseProduct(exact+metadata,page)?.imageUrls,[correct]);
+  assert.deepEqual(parseProduct(exact+metadata,page)?.colors,inferColors("Dark brown"));
+  assert.equal(parseProduct(jsonld({"@type":"Product",url:root,name:"Default jacket",image:wrong}),page),null);
+  assert.equal(parseProduct(jsonld({"@type":"Product",url:selected.replace("cS=716","cS=700"),name:"Other jacket",image:wrong}),page),null);
+  assert.equal(parseProduct(exact,new URL(selected+"&cS=700")),null);
+  assert.equal(isProductPhotoResponse(new URL(correct),page,new URL(correct)),true);
+  assert.equal(isProductPhotoResponse(new URL(wrong),page,new URL(wrong)),false);
+  assert.equal(isProductPhotoResponse(new URL(wrong),page,new URL(correct)),false);
+  const calls:string[]=[];
+  const result=await fetchRetailerProduct(retailerUrl(selected)!,async(input)=>{
+    const value=String(input);calls.push(value);
+    if(value===selected)return htmlResponse(exact+metadata);
+    assert.equal(value,correct);
+    return new Response(jpegFixture(1200,1800),{headers:{"content-type":"image/jpeg"}});
+  });
+  assert.equal(result.sourceUrl,selected);
+  assert.equal(result.photoStatus,"imported");assert.deepEqual(calls,[selected,correct]);
 });
