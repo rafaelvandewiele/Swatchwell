@@ -1,4 +1,4 @@
-import { Children, isValidElement, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Children, isValidElement, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { moveSelectIndex, searchSelectIndex, type SelectOption } from "./select-options";
 import "./SwatchControls.css";
@@ -43,28 +43,29 @@ export function SwatchSelect({value, onValueChange, children, disabled=false, cl
   const visible = open && !disabled && firstEnabled !== -1 && !!position;
   const activeIndex = options[active] && !options[active].disabled ? active : firstEnabled;
 
-  function measure() {
+  const close = useCallback(() => { setOpen(false); typing.current={text:"",at:0}; }, []);
+  const measure = useCallback(() => {
     const rect = trigger.current?.getBoundingClientRect();
-    if (!rect) return;
+    if (!rect) return false;
     const viewport = window.visualViewport;
     const viewHeight = viewport?.height ?? window.innerHeight;
     const viewTop = viewport?.offsetTop ?? 0;
     const viewWidth = viewport?.width ?? window.innerWidth;
     const viewLeft = viewport?.offsetLeft ?? 0;
+    if (rect.bottom <= viewTop || rect.top >= viewTop+viewHeight) {close();return false;}
     const below = viewTop + viewHeight - rect.bottom - 12;
     const above = rect.top - viewTop - 12;
     const upward = below < 220 && above > below;
     const width = Math.min(Math.max(0, viewWidth-16), Math.max(rect.width, 180));
     const left = Math.max(viewLeft+8, Math.min(rect.left, viewLeft+viewWidth-width-8));
-    const next = {left,width,maxHeight:Math.max(32, Math.min(320, upward?above:below)), ...(upward?{bottom:window.innerHeight-rect.top+5}:{top:rect.bottom+5})};
+    const next: Position = {left,width,maxHeight:Math.max(32, Math.min(320, upward?above:below)), ...(upward?{bottom:window.innerHeight-rect.top+5}:{top:rect.bottom+5})};
     setPosition(previous => previous && previous.left===next.left && previous.width===next.width && previous.maxHeight===next.maxHeight && previous.top===next.top && previous.bottom===next.bottom ? previous : next);
-  }
-  function close() { setOpen(false); typing.current={text:"",at:0}; }
+    return true;
+  },[close]);
   function show(index=selectedIndex) {
     if (disabled || firstEnabled===-1) return;
     setActive(index>=0&&!options[index]?.disabled?index:firstEnabled);
-    measure();
-    setOpen(true);
+    if (measure()) setOpen(true);
   }
   function choose(index: number) {
     const option=options[index];
@@ -76,10 +77,10 @@ export function SwatchSelect({value, onValueChange, children, disabled=false, cl
   useEffect(()=>{
     if (!visible) return;
     const outside=(event:PointerEvent)=>{
-      if(event.target instanceof Node && !trigger.current?.contains(event.target) && !menu.current?.contains(event.target)) setOpen(false);
+      if(event.target instanceof Node && !trigger.current?.contains(event.target) && !menu.current?.contains(event.target)) close();
     };
     const update=()=>measure();
-    const blur=()=>setOpen(false);
+    const blur=()=>close();
     document.addEventListener("pointerdown",outside,true);
     window.addEventListener("resize",update);
     window.addEventListener("scroll",update,true);
@@ -94,7 +95,7 @@ export function SwatchSelect({value, onValueChange, children, disabled=false, cl
       window.visualViewport?.removeEventListener("resize",update);
       window.visualViewport?.removeEventListener("scroll",update);
     };
-  },[visible]);
+  },[visible,measure,close]);
   useEffect(()=>{
     if (!visible) return;
     const list=menu.current;
@@ -112,7 +113,7 @@ export function SwatchSelect({value, onValueChange, children, disabled=false, cl
     const key=event.key;
     if(key==="Escape" && visible){event.preventDefault();event.stopPropagation();close();return;}
     if(key==="Tab"){close();return;}
-    if(key==="Enter" || key===" " && (!visible || !typing.current.text)){
+    if(key==="Enter" || key===" " && (!visible || !typing.current.text || Date.now()-typing.current.at>=700)){
       event.preventDefault();
       if(visible) choose(activeIndex); else show();
       return;
@@ -135,7 +136,7 @@ export function SwatchSelect({value, onValueChange, children, disabled=false, cl
     }
   }
   return <>
-    <button ref={trigger} type="button" className={("swatch-select "+className).trim()}
+    <button ref={trigger} id={listId+"-trigger"} type="button" className={("swatch-select "+className).trim()}
       role="combobox" aria-label={ariaLabel} aria-labelledby={labelledBy} aria-haspopup="listbox"
       aria-expanded={visible} aria-controls={visible?listId:undefined}
       aria-activedescendant={visible&&activeIndex>=0?listId+"-"+activeIndex:undefined}
@@ -144,7 +145,7 @@ export function SwatchSelect({value, onValueChange, children, disabled=false, cl
       <span className="swatch-select-label">{selected?.label??""}</span>
       <svg className="swatch-select-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
     </button>
-    {visible&&position&&createPortal(<div ref={menu} className="swatch-select-list" role="listbox" id={listId} aria-label={ariaLabel??selected?.label} style={position}>
+    {visible&&position&&createPortal(<div ref={menu} className="swatch-select-list" role="listbox" id={listId} aria-label={ariaLabel} aria-labelledby={labelledBy??(!ariaLabel?listId+"-trigger":undefined)} style={position}>
       {options.map((option,index)=><div key={index+":"+option.value} id={listId+"-"+index} role="option"
         aria-selected={index===selectedIndex} aria-disabled={option.disabled||undefined} data-active={index===activeIndex}
         className="swatch-select-option" onPointerDown={event=>{if(event.pointerType==="mouse")event.preventDefault();}}
