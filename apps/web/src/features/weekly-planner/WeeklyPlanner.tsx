@@ -78,6 +78,8 @@ function toDbDays(days: PlannedDay[]) {
 
 export default function WeeklyPlanner({ isPremium, onSignIn, onOpenWardrobe, accountId }: WeeklyPlannerProps) {
   const { t, language } = useI18n();
+  const translationRef=useRef(t);
+  useEffect(()=>{translationRef.current=t;},[t]);
   const m = (key: Parameters<typeof profileText>[1]) => profileText(language,key);
   const [userId, setUserId] = useState<string | null>(null);
   const wear=useWearHistory<OutfitWearRecord>(accountId,isPremium,"revision");
@@ -135,8 +137,8 @@ export default function WeeklyPlanner({ isPremium, onSignIn, onOpenWardrobe, acc
       if (!isActive() || request !== loadGeneration.current) return;
       const { data: currentAuth } = await supabase.auth.getUser();
       if (!isActive() || request !== loadGeneration.current) return;
-      if(currentAuth.user?.id!==id||!currentAuth.user.email_confirmed_at)throw new Error(t("The weekly plan could not be loaded."));
-      if (styleData?.userId !== id) throw new Error(t("Your wardrobe could not be loaded. Please refresh."));
+      if(currentAuth.user?.id!==id||!currentAuth.user.email_confirmed_at)throw new Error(translationRef.current("The weekly plan could not be loaded."));
+      if (styleData?.userId !== id) throw new Error(translationRef.current("Your wardrobe could not be loaded. Please refresh."));
       setWardrobe(styleData.wardrobe as StoredWardrobeItem[]);
       const { data: statusRows, error: statusError } = await supabase.from("user_garment_statuses").select("item_id,status").eq("user_id", id);
       if (statusError && !isMissingRotationMigration(statusError.message)) throw statusError;
@@ -158,12 +160,12 @@ export default function WeeklyPlanner({ isPremium, onSignIn, onOpenWardrobe, acc
         setRecentHistory([]);
         setHasSavedPlan(false);
         setError(migrationMissing
-          ? t("Your wardrobe is loaded, but cloud sync is unavailable until the weekly planner Supabase migration is applied.")
-          : t("Your wardrobe is loaded, but your saved weekly plan could not be reached."));
+          ? translationRef.current("Your wardrobe is loaded, but cloud sync is unavailable until the weekly planner Supabase migration is applied.")
+          : translationRef.current("Your wardrobe is loaded, but your saved weekly plan could not be reached."));
         return;
       }
       if (!isActive() || request !== loadGeneration.current) return;
-      if(planResult.data&&(typeof planResult.data.id!=="string"||!Number.isSafeInteger(planResult.data.plan_revision)||planResult.data.plan_revision<0))throw new Error(t("The weekly plan could not be loaded."));
+      if(planResult.data&&(typeof planResult.data.id!=="string"||!Number.isSafeInteger(planResult.data.plan_revision)||planResult.data.plan_revision<0))throw new Error(translationRef.current("The weekly plan could not be loaded."));
       const normalized = normalizeWeeklyPlan(targetWeek, planResult.data?.days);
       const sanitized = sanitizeWeeklyPlanForWardrobe(normalized, availableIds, toGeneratorWardrobe(styleData.wardrobe as StoredWardrobeItem[])).days;
       const historical = (historyResult.data ?? []).flatMap((row) => Array.isArray(row.days) ? row.days : []).flatMap((entry) => {
@@ -183,11 +185,11 @@ export default function WeeklyPlanner({ isPremium, onSignIn, onOpenWardrobe, acc
       setPlanStamp(planResult.data?{id:planResult.data.id,revision:planResult.data.plan_revision,week:targetWeek}:null);
       setPlanLoaded(true);
     } catch (loadError) {
-      if (isActive() && request === loadGeneration.current) setError(loadError instanceof Error ? loadError.message : t("The weekly plan could not be loaded."));
+      if (isActive() && request === loadGeneration.current) setError(loadError instanceof Error ? loadError.message : translationRef.current("The weekly plan could not be loaded."));
     } finally {
       if (isActive() && request === loadGeneration.current) setLoading(false);
     }
-  }, [t]);
+  }, []);
 
   // The plan version belongs to the same render as its visible days.
   // A stale tab must never upsert over a newer worn marker or plan edit.
@@ -285,7 +287,7 @@ export default function WeeklyPlanner({ isPremium, onSignIn, onOpenWardrobe, acc
     return () => {active=false;void supabase.removeChannel(channel);};
   }, [isPremium, userId, weekStart,loadWeek]);
 
-  useStyleDataRefresh(isPremium&&userId===accountId?userId:null,async()=>{
+  useStyleDataRefresh(isPremium?accountId:null,async()=>{
     if(!userId||!mounted.current)return;
     if(writeBusy.current){pendingPlanRefresh.current=true;return;}
     await loadWeek(userId,weekStart,()=>mounted.current);
