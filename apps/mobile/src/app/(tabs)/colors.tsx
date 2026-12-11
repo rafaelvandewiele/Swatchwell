@@ -14,7 +14,8 @@ import {
   analyzeSeasonalProfile,
   getSubSeasonalPalette,
   COLOUR_CLARITY_SWATCHES,
-  SEASONAL_QUESTIONS,
+  GUIDED_SEASONAL_QUESTIONS as SEASONAL_QUESTIONS,
+  guidedProfile, guidedAnswer, withGuidedAnswer, GUIDED_COMPARISON_INSTRUCTIONS, GUIDED_SCREEN_NOTE, getSubSeasonLabel,
   type SeasonalProfile,
   type SeasonalAnalysisResult,
 } from '@swatchwell/color-engine';
@@ -36,6 +37,7 @@ const INITIAL_PROFILE: SeasonalProfile = {
   value: 'uncertain',
   chroma: 'uncertain',
   contrast: 'uncertain',
+  comparisons: {},
 };
 
 function createStoredProfile(
@@ -199,10 +201,7 @@ export default function ColorsScreen() {
   function updateAnswer(value: string) {
     if(saveBusy.current||loading||!ready||!baseline.current)return;
     setDraftDirty(true);
-    setProfile((current) => ({
-      ...current,
-      [currentQuestion.key]: value,
-    }) as SeasonalProfile);
+    setProfile(current=>withGuidedAnswer(current,currentQuestion.key,value));
 
     setStoredProfile(null);
     setError('');
@@ -309,12 +308,18 @@ export default function ColorsScreen() {
                 : 'Your answers have been matched with the closest seasonal profile.'}
             </Text>
 
+            {result.evidence ? <>
+              <Text style={shared.body}>{"Answers with usable evidence:"} {result.evidence.answered}/{result.evidence.total}</Text>
+              {result.evidence.conflicting&&<Text style={shared.body}>{"Some of your answers contradict one another. Repeat the comparisons in consistent lighting."}</Text>}
+              {result.evidence.alternative&&<Text style={shared.body}>{"Also compare:"} {getSubSeasonLabel(result.evidence.alternative)}</Text>}
+            </> : <Text style={shared.body}>{"This profile uses the earlier four-question analysis. Edit your profile to try the expanded assessment."}</Text>}
             <Pressable
               style={styles.secondaryButton}
               disabled={saving||!ready}
               onPress={() => {
                 if(saveBusy.current||!baseline.current)return;
                 setDraftDirty(true);
+                setProfile(guidedProfile);
                 setStoredProfile(null);
                 setStep(0);
               }}
@@ -367,6 +372,16 @@ export default function ColorsScreen() {
               {currentQuestion.description}
             </Text>
 
+            {step===0&&<Text style={shared.body}>{GUIDED_COMPARISON_INSTRUCTIONS}</Text>}
+            {currentQuestion.comparison&&<>
+              <View style={styles.clarityComparison}>
+                {[currentQuestion.comparison.first,currentQuestion.comparison.second].map((group,index)=><View key={group.label} style={styles.clarityGroup}>
+                  <View style={styles.claritySwatches}>{group.colours.map(colour=><View key={colour} style={[styles.claritySwatch,{backgroundColor:colour,height:72}]}/>)}</View>
+                  <Text style={styles.clarityLabel}>{index+1}. {group.label}</Text>
+                </View>)}
+              </View>
+              <Text style={shared.body}>{GUIDED_SCREEN_NOTE}</Text>
+            </>}
             {currentQuestion.key === 'chroma' ? (
               <View style={styles.clarityComparison}>
                 {[
@@ -402,11 +417,13 @@ export default function ColorsScreen() {
 
             {currentQuestion.options.map((option) => {
               const selected =
-                profile[currentQuestion.key] === option.value;
+                guidedAnswer(profile,currentQuestion.key) === option.value;
 
               return (
                 <Pressable
                   key={option.value}
+                  accessibilityRole="radio"
+                  accessibilityState={{checked:selected}}
                   onPress={() => updateAnswer(option.value)}
                   disabled={saving||loading||!ready}
                   style={[
@@ -432,9 +449,7 @@ export default function ColorsScreen() {
                       {selected ? <View style={styles.radioDot} /> : null}
                     </View>
                   </View>
-                  <Text style={styles.optionDetail}>
-                    {option.detail}
-                  </Text>
+                  {option.detail?<Text style={styles.optionDetail}>{option.detail}</Text>:null}
                 </Pressable>
               );
             })}

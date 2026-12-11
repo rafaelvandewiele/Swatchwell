@@ -10,7 +10,7 @@ import {
   getSubSeasonalPalette,
   getSubSeasonLabel,
 } from "@swatchwell/color-engine";
-import { COLOUR_CLARITY_SWATCHES, SEASONAL_QUESTIONS as QUESTIONS } from "@swatchwell/color-engine";
+import { COLOUR_CLARITY_SWATCHES, GUIDED_SEASONAL_QUESTIONS as QUESTIONS, guidedProfile, guidedAnswer, withGuidedAnswer, GUIDED_COMPARISON_INSTRUCTIONS, GUIDED_SCREEN_NOTE } from "@swatchwell/color-engine";
 
 import { createColorProfile } from "./color-profile";
 import { supabase } from "../../lib/supabase";
@@ -27,6 +27,7 @@ const INITIAL_PROFILE: SeasonalProfile = {
   value: "uncertain",
   chroma: "uncertain",
   contrast: "uncertain",
+  comparisons: {},
 };
 
 
@@ -153,6 +154,7 @@ export default function ColorProfile({accountId}: {accountId?:string|null} = {})
 
   const currentQuestion = QUESTIONS[step];
   const result = saved ? storedProfile?.analysis ?? null : null;
+  const characteristics = result?.evidence?.characteristics ?? profile;
 
   useEffect(()=>{
     const client=supabase;
@@ -241,10 +243,7 @@ export default function ColorProfile({accountId}: {accountId?:string|null} = {})
   function updateAnswer(value: string) {
     if(saveBusy.current||loading||loadFailed)return;
     setDraftDirty(true);
-    setProfile((current) => ({
-      ...current,
-      [currentQuestion.key]: value,
-    }) as SeasonalProfile);
+    setProfile(current => withGuidedAnswer(current,currentQuestion.key,value));
     setSaved(false);
     setStoredProfile(null);
     setError("");
@@ -322,7 +321,7 @@ export default function ColorProfile({accountId}: {accountId?:string|null} = {})
                 <h2>{t(getSubSeasonLabel(result.subSeason))}</h2>
                 <p>{t(SEASON_DETAILS[result.season].subtitle)}</p>
                 <p>{t(SEASON_DETAILS[result.season].description)}</p>
-                <p>{t("Result confidence:")} {result.confidence}</p>
+                <p>{t("Result confidence:")} {t(result.confidence)}</p>
               </>
             ) : (
               <>
@@ -331,22 +330,28 @@ export default function ColorProfile({accountId}: {accountId?:string|null} = {})
               </>
             )}
 
+            {result.evidence ? <div className="guided-result-note">
+              <p>{t("Answers with usable evidence:")} {result.evidence.answered}/{result.evidence.total}</p>
+              {result.status==="needs_review"&&<p>{t("This is a provisional recommendation. Compare the palettes in daylight before relying on it.")}</p>}
+              {result.evidence.conflicting&&<p>{t("Some of your answers contradict one another. Repeat the comparisons in consistent lighting.")}</p>}
+              {result.evidence.alternative&&<p>{t("Also compare:")} <strong>{t(getSubSeasonLabel(result.evidence.alternative))}</strong></p>}
+            </div> : <p>{t("This profile uses the earlier four-question analysis. Edit your profile to try the expanded assessment.")}</p>}
             <div className="profile-characteristics">
               <div>
                 <span>{t("Undertone")}</span>
-                <strong>{t(profile.undertone)}</strong>
+                <strong>{t(characteristics.undertone)}</strong>
               </div>
               <div>
                 <span>{t("Depth")}</span>
-                <strong>{t(profile.value)}</strong>
+                <strong>{t(characteristics.value)}</strong>
               </div>
               <div>
                 <span>{t("Clarity")}</span>
-                <strong>{t(profile.chroma)}</strong>
+                <strong>{t(characteristics.chroma)}</strong>
               </div>
               <div>
                 <span>{t("Contrast")}</span>
-                <strong>{t(profile.contrast)}</strong>
+                <strong>{t(characteristics.contrast)}</strong>
               </div>
             </div>
 
@@ -354,7 +359,7 @@ export default function ColorProfile({accountId}: {accountId?:string|null} = {})
               <button
                 className="primary-button"
                 type="button"
-                onClick={() => {setDraftDirty(true);setSaved(false);setStep(0);}}
+                onClick={() => {setDraftDirty(true);setProfile(guidedProfile);setSaved(false);setStep(0);}}
                 disabled={saving||!ready}
               >
                 {t("Edit profile")}
@@ -393,6 +398,14 @@ export default function ColorProfile({accountId}: {accountId?:string|null} = {})
           <h2>{t(currentQuestion.title)}</h2>
           <p>{t(currentQuestion.description)}</p>
 
+          {step===0&&<p className="guided-instructions">{t(GUIDED_COMPARISON_INSTRUCTIONS)}</p>}
+          {currentQuestion.comparison&&<div className="guided-comparison">
+            {[currentQuestion.comparison.first,currentQuestion.comparison.second].map((group,index)=><div className="guided-comparison-group" key={group.label}>
+              <div className="guided-comparison-colours" aria-hidden="true">{group.colours.map(colour=><span key={colour} style={{backgroundColor:colour}}/>)}</div>
+              <strong>{index+1}. {t(group.label)}</strong>
+            </div>)}
+            <p>{t(GUIDED_SCREEN_NOTE)}</p>
+          </div>}
           {currentQuestion.key === "chroma" && (
             <div className="clarity-comparison" aria-label={t("Your colour clarity")}>
               <div className="clarity-group">
@@ -420,17 +433,18 @@ export default function ColorProfile({accountId}: {accountId?:string|null} = {})
                 key={option.value}
                 type="button"
                 className={
-                  profile[currentQuestion.key] === option.value
+                  guidedAnswer(profile,currentQuestion.key) === option.value
                     ? "profile-option selected"
                     : "profile-option"
                 }
+                aria-pressed={guidedAnswer(profile,currentQuestion.key)===option.value}
                 onClick={() => updateAnswer(option.value)}
                 disabled={saving||loadFailed}
               >
                 <span className="profile-option-radio" />
                 <span>
                   <strong>{t(option.label)}</strong>
-                  <small>{t(option.detail)}</small>
+                  {option.detail&&<small>{t(option.detail)}</small>}
                 </span>
               </button>
             ))}

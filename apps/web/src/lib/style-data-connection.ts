@@ -38,11 +38,13 @@ function retain(accountId:string):{connection:Connection;release:()=>void}|null{
     connections.set(accountId,connection);
     for(const table of tables){
       // Never subscribe to unfiltered deletion payloads from other users.
-      // Foreground, reconnect and explicit refresh cover removals as before.
+      // Explicit refresh and feature entry cover missed changes/removals.
       channel.on('postgres_changes',{event:'INSERT',schema:'public',table,filter:'user_id=eq.'+accountId},()=>notify(table))
         .on('postgres_changes',{event:'UPDATE',schema:'public',table,filter:'user_id=eq.'+accountId},()=>notify(table));
     }
-    channel.subscribe(status=>{if(active&&status==='SUBSCRIBED'&&gate.subscribed())notify();});
+    // Safari can rejoin when its tab becomes active. This does not mean a
+    // row changed and must never trigger a full workspace reload.
+    channel.subscribe(status=>{if(active&&status==='SUBSCRIBED')gate.subscribed();});
   }
   const retained=connection;
   retained.references++;

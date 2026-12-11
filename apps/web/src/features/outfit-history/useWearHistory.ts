@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
-import {createRealtimeReadGate,createForegroundRefreshGate} from "../../lib/realtime-read-gate";
+import {createRealtimeReadGate} from "../../lib/realtime-read-gate";
 import {beginWearRead,invalidateWear,beginWearMutation,finishWearMutation,acceptWearRead,type WearScopeState} from "./wear-snapshot.mjs";
 import type { OutfitWearRecord } from "./rotation";
 import type { GarmentWearEvent } from "../wardrobe-insights/insights";
@@ -77,7 +77,6 @@ export function useWearHistory<T extends Entry>(account:string|null,enabled:bool
   const client=supabase;
   let active=true,initialReadStarted=false,timer:ReturnType<typeof setTimeout>|undefined;
   const gate=createRealtimeReadGate();
-  const foreground=createForegroundRefreshGate(document.visibilityState==="hidden");
   const scope:Scope<T>={snapshot:null,busy:false,pending:false,generation:0,refresh:async()=>{},schedule:()=>{}};
   scopeRef.current=scope;
   scope.refresh=async()=>{
@@ -114,27 +113,15 @@ export function useWearHistory<T extends Entry>(account:string|null,enabled:bool
   const channel=client.channel("atomic-wear-"+kind+"-"+account+"-"+crypto.randomUUID())
    .on("postgres_changes",{event:"*",schema:"public",table:"user_outfit_wear_events",filter:"user_id=eq."+account},schedule)
    .on("postgres_changes",{event:"*",schema:"public",table:"user_garment_wear_events",filter:"user_id=eq."+account},schedule)
-   .subscribe(status=>{if(status==="SUBSCRIBED"&&gate.subscribed())schedule();});
-  const focus=()=>{if(document.visibilityState!=="hidden"&&foreground.enter())schedule();};
-  const blur=()=>foreground.leave();
-  const visibility=()=>{if(document.visibilityState==="hidden")foreground.leave();else focus();};
-  const online=()=>schedule();
-  window.addEventListener("focus",focus);
-  window.addEventListener("blur",blur);
-  window.addEventListener("online",online);
-  document.addEventListener("visibilitychange",visibility);
-  // A normal first join starts one read. A slow/offline join falls back to
-  // a bounded initial read, followed by catch-up only when it reconnects.
+   .subscribe(status=>{if(status==="SUBSCRIBED")gate.subscribed();});
+  // A socket join or browser return is not a wear-history mutation.
+  // Normal feature entry, manual refresh and actual row updates still load.
   void gate.wait().then(()=>{if(active&&scopeRef.current===scope&&!initialReadStarted)void scope.refresh();});
   return()=>{
    active=false;scope.generation++;scope.snapshot=null;
    if(scopeRef.current===scope)scopeRef.current=null;
    if(timer!==undefined)clearTimeout(timer);
    gate.dispose();
-   window.removeEventListener("focus",focus);
-   window.removeEventListener("blur",blur);
-   window.removeEventListener("online",online);
-   document.removeEventListener("visibilitychange",visibility);
    auth.subscription.unsubscribe();void client.removeChannel(channel);
   };
  },[account,enabled,kind]);

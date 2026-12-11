@@ -81,7 +81,7 @@ function button(text: string): HTMLButtonElement {
 async function click(text: string) { await act(async () => { button(text).click(); }); }
 async function mount() { await act(async () => { root.render(createElement(ColorProfile)); }); }
 async function completeWizard() {
-  for (let i = 0; i < 10 && !container.textContent?.includes('Save colour profile'); i++) await click('Continue');
+  for (let i = 0; i < 20 && !container.textContent?.includes('Save colour profile'); i++) await click('Continue');
 }
 function emit(event: string) { for (const listener of fake.listeners) listener(event,fake.user?{user:fake.user}:null); }
 

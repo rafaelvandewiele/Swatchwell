@@ -218,7 +218,7 @@ function App() {
 
 
   // Auth session metadata can be cached across reloads. Read the canonical
-  // profile once on account entry and on focus, with strict owner/version checks.
+  // profile once on account entry, with strict owner/version checks.
   useEffect(()=>{
     const client=supabase,id=authenticatedUserId;
     if(!client||!id)return;
@@ -234,8 +234,7 @@ function App() {
       }catch{/* retain the last verified initial */}
     }
     void refresh();
-    window.addEventListener("focus",refresh);
-    return ()=>{active=false;window.removeEventListener("focus",refresh);};
+    return ()=>{active=false;};
   },[authenticatedUserId,accountViewVersion]);
 
   function handleProfileSaved(id:string,firstName:string,email:string){

@@ -1,3 +1,4 @@
+import {analyzeGuidedProfile, type ComparisonAnswers, type GuidedEvidence} from "./guided-seasonal-analysis";
 export type Undertone = "warm" | "cool" | "neutral" | "uncertain";
 export type ColorValue = "light" | "deep" | "balanced" | "uncertain";
 export type Chroma = "soft" | "clear" | "balanced" | "uncertain";
@@ -26,6 +27,8 @@ export interface SeasonalProfile {
   value: ColorValue;
   chroma: Chroma;
   contrast: Contrast;
+  /** Optional, versioned guided comparison evidence. Absent in older profiles. */
+  comparisons?: ComparisonAnswers;
 }
 
 export interface SeasonalAnalysisResult {
@@ -35,6 +38,7 @@ export interface SeasonalAnalysisResult {
   confidence: AnalysisConfidence;
   profile: SeasonalProfile;
   reasons: string[];
+  evidence?: GuidedEvidence;
 }
 
 interface ProfileDefinition {
@@ -77,7 +81,7 @@ function validateProfile(profile: SeasonalProfile): void {
     throw new TypeError("A valid seasonal profile is required.");
   }
 
-  for (const key of Object.keys(VALID_VALUES) as (keyof SeasonalProfile)[]) {
+  for (const key of Object.keys(VALID_VALUES) as (keyof typeof VALID_VALUES)[]) {
     if (!VALID_VALUES[key].includes(profile[key] as never)) {
       throw new RangeError(`Invalid seasonal profile value: ${key}`);
     }
@@ -117,6 +121,7 @@ export function analyzeSeasonalProfile(
   profile: SeasonalProfile,
 ): SeasonalAnalysisResult {
   validateProfile(profile);
+  if(profile.comparisons!==undefined)return analyzeGuidedProfile(profile);
 
   const answers = getNumericAnswers(profile);
   const weights = {
