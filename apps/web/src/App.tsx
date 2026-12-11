@@ -4,6 +4,7 @@ import "./App.css";
 import { PRIMARY_SITE_ORIGIN } from "./lib/site-origins";
 import "./responsive-polish.css";
 import { Icon, type IconName } from "./components/Icon";
+import { BrandLockup } from "./components/BrandLockup";
 import { NavigationDisclosure } from "./components/NavigationDisclosure";
 import { GarmentSilhouette } from "./components/GarmentSilhouette";
 
@@ -416,12 +417,7 @@ function App() {
             navigate("Overview");
           }}
         >
-          <img
-            className="brand-logo"
-            src="/logo-full.svg"
-            alt="Swatchwell — Tomorrow's outfit starts today."
-            width="190" height="60"
-          />
+          <BrandLockup className="brand-logo" language={language}/>
         </a>
 
         <div className="sidebar-label">{t("MENU")}</div>
@@ -469,7 +465,7 @@ function App() {
             if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
             event.preventDefault();
             navigate("Overview");
-          }}><img src="/logo.png" alt="Swatchwell"/></a>
+          }}><BrandLockup language={language} compactOnMobile/></a>
           <div className="topbar-right">
             <div className="desktop-workspace-tools">
               {languageControl}

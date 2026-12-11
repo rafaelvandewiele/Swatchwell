@@ -10,7 +10,9 @@
 .nav-lock .ui-icon { width:14px; height:14px; }
 .settings-shortcut .ui-icon { width:20px; height:20px; }
 .sidebar .nav-item { min-height:42px; }
-.sidebar .sidebar-label { margin-top:44px; }
+@media (min-width:821px) and (max-height:740px) {
+  .sidebar .nav-item { min-height:38px; }
+}
 .primary-button { display:inline-flex; align-items:center; justify-content:center; gap:10px; min-height:44px; font-size:12px; border-radius:5px; }
 .primary-button span { display:inline-flex; align-items:center; padding-left:3px; }
 .primary-button .ui-icon { width:16px; height:16px; }
@@ -39,7 +41,7 @@
   .app-shell .main-content { margin:0; padding-bottom:env(safe-area-inset-bottom,0px); min-width:0; }
   .app-shell .topbar { position:sticky; top:0; z-index:10; justify-content:space-between; min-height:68px; height:auto; padding:10px max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px)); gap:10px; background:#fbfaf7; }
   .mobile-workspace-brand { display:flex; min-width:0; align-items:center; }
-  .mobile-workspace-brand img { width:clamp(120px,38vw,180px); max-width:100%; height:auto; display:block; }
+  .mobile-workspace-brand .brand-lockup { width:clamp(120px,38vw,180px); max-width:100%; }
   .desktop-workspace-tools,.site-header .site-desktop-navigation { display:none; }
   .topbar-right { gap:9px; flex-shrink:0; }
   .app-shell .top-avatar,.app-shell .dashboard-sign-in { min-height:44px; }
@@ -74,7 +76,7 @@
   .app-shell button,.app-shell a,.site-shell button,.site-shell a { -webkit-tap-highlight-color:transparent; }
   .app-shell input:not([type="checkbox"]):not([type="radio"]),.app-shell textarea,.app-shell select,.site-shell input,.site-shell select { font-size:16px; }
   .site-shell .site-header .site-header-inner { min-height:68px; flex-wrap:nowrap; padding-block:10px; justify-content:space-between; gap:12px; }
-  .site-shell .site-header .site-brand img { width:clamp(132px,39vw,184px); }
+  .site-shell .site-header .site-brand .brand-lockup { width:clamp(132px,39vw,184px); }
   .site-mobile-disclosure .site-nav { display:grid; gap:2px; overflow:visible; padding:0; }
   .site-mobile-disclosure .site-nav a,.site-mobile-disclosure .site-login { display:flex; align-items:center; min-height:44px; padding:10px 12px; border-radius:6px; font-size:14px; }
   .site-mobile-disclosure .site-nav a[aria-current="page"] { background:#ebe7de; text-decoration:none; }
