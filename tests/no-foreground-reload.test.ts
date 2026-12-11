@@ -1,7 +1,7 @@
 import {readFileSync} from "node:fs";
 import {describe,expect,it} from "vitest";
 
-const root=new URL("../",import.meta.url);
+const root=new URL("../apps/web/src/",import.meta.url);
 const files=["App.tsx","lib/use-style-data-refresh.ts","features/outfit-history/useWearHistory.ts","features/premium/usePremiumAccess.ts"];
 describe("browser return does not reload the workspace",()=>{
   it.each(files)("%s does not register synthetic foreground refresh handlers",path=>{
