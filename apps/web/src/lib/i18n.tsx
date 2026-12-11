@@ -15,6 +15,9 @@ type Dictionary = Record<string, string>
 
 const translations: Record<Language, Dictionary> = {
   en: {
+    "Travel capsule": "Travel capsule",
+    "Settings": "Settings",
+    "Premium subscription required": "Premium subscription required",
     "About link import": "About link import",
     "Import failed": "Import failed",
     "Imported with missing details": "Imported with missing details",
@@ -220,6 +223,9 @@ const translations: Record<Language, Dictionary> = {
     "Trips can be planned for up to 31 days.": "Trips can be planned for up to 31 days.",
   },
   nl: {
+    "Travel capsule": "Reisgarderobe",
+    "Settings": "Instellingen",
+    "Premium subscription required": "Premium-abonnement vereist",
     "About link import": "Over importeren via links",
     "Import failed": "Importeren mislukt",
     "Imported with missing details": "Geïmporteerd met ontbrekende gegevens",
@@ -1037,6 +1043,9 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Wordt alleen gebruikt voor je persoonlijke inzichten over kostprijs per draagbeurt.",
   },
   fr: {
+    "Travel capsule": "Garde-robe de voyage",
+    "Settings": "Paramètres",
+    "Premium subscription required": "Abonnement Premium requis",
     "About link import": "À propos de l’importation par lien",
     "Import failed": "Échec de l’importation",
     "Imported with missing details": "Importation avec informations manquantes",
@@ -1853,6 +1862,9 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Utilisé uniquement pour vos analyses privées du coût par port.",
   },
   de: {
+    "Travel capsule": "Reisegarderobe",
+    "Settings": "Einstellungen",
+    "Premium subscription required": "Premium-Abo erforderlich",
     "About link import": "Über den Linkimport",
     "Import failed": "Import fehlgeschlagen",
     "Imported with missing details": "Import mit fehlenden Angaben",

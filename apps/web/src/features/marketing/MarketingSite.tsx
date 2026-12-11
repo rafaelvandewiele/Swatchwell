@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Icon } from "../../components/Icon";
+import { BrandLockup } from "../../components/BrandLockup";
 import { NavigationDisclosure } from "../../components/NavigationDisclosure";
 import { LanguageMenu } from "../../components/LanguageMenu";
 import { useI18n, type Language } from "../../lib/i18n";
@@ -36,7 +37,8 @@ export function useMarketingText(){
   return (key:MarketingKey)=>marketingText(language,key);
 }
 export function BrandLink({compactOnMobile=true}:{compactOnMobile?:boolean}={}){
-  return <a className="site-brand site-brand--full" href="/"><picture>{compactOnMobile&&<source media="(max-width: 600px)" srcSet="/logo.png"/>}<img src="/logo-full.svg" alt="Swatchwell — Tomorrow's outfit starts today." width="210" height="67"/></picture></a>;
+  const {language}=useI18n();
+  return <a className="site-brand site-brand--full" href="/"><BrandLockup language={language} compactOnMobile={compactOnMobile}/></a>;
 }
 export function SiteFooter({onLanguage}:{onLanguage:(language:Language)=>void}){
   const m=useMarketingText();

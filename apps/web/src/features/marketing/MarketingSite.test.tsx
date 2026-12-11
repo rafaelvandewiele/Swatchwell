@@ -14,12 +14,13 @@ describe("public marketing site",()=>{
   it("shows a real product homepage instead of the private app shell",()=>{
     const html=render("Home");
     expect(html).toContain("<h1>A full wardrobe. <em>Nothing to wear?</em></h1>");
-    expect(html).toContain('src="/logo-full.svg"');
+    expect(html).toContain('src="/logo.png"');
+    expect(html).not.toContain('src="/logo-full.svg"');
     expect(html).toContain("Swatchwell — Tomorrow&#x27;s outfit starts today.");
-    expect(html).not.toContain('class="site-brand-tagline"');
+    expect(html).toContain('class="brand-lockup-slogan"');
     expect(html.match(/<h1[^>]*>.*?<\/h1>/)?.[0]).not.toContain("starts today.");
-    expect(html.match(/<footer[\s\S]*?<\/footer>/)?.[0]).toContain('src="/logo-full.svg"');
-    expect(html).toContain('srcSet="/logo.png"');
+    expect(html.match(/<footer[\s\S]*?<\/footer>/)?.[0]).toContain('class="brand-lockup-slogan"');
+    expect(html).toContain('brand-lockup--compact-mobile');
     expect(html).toContain("ILLUSTRATIVE WARDROBE");
     expect(html).toContain('src="/style-editorial.jpg"');
     expect(html).toContain("See your colours come together.");
