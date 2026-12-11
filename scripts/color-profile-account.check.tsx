@@ -12,6 +12,7 @@ const { JSDOM } = createRequire(resolve(runtime, 'package.json'))('jsdom');
 const fake = vi.hoisted(() => ({
   user: { id: 'account-a', email_confirmed_at: '2026-01-01' } as { id: string; email_confirmed_at: string } | null,
   listeners: new Set<(event: string, session: {user: {id:string;email_confirmed_at:string}}|null) => void>(),
+  emitInitial: false,
   getUser: vi.fn(),
   writes: [] as { userId: string; patch: any }[],
   profiles: new Map<string, any>(),
@@ -26,6 +27,7 @@ vi.mock('../apps/web/src/lib/supabase.ts', () => ({
       getSession: async()=>({data:{session:fake.user?{user:fake.user,access_token:'synthetic'}:null},error:null}),
       onAuthStateChange: (listener: (event: string, session: {user: {id:string;email_confirmed_at:string}}|null) => void) => {
         fake.listeners.add(listener);
+        if(fake.emitInitial)listener('INITIAL_SESSION',fake.user?{user:fake.user}:null);
         return { data: { subscription: { unsubscribe: () => fake.listeners.delete(listener) } } };
       },
     },
@@ -91,6 +93,7 @@ beforeEach(() => {
   root = createRoot(container);
   fake.user = { id: 'account-a', email_confirmed_at: '2026-01-01' };
   fake.listeners.clear();
+  fake.emitInitial=false;
   fake.writes.length = 0;
   fake.pendingWrite = null;
   fake.profiles.clear();
@@ -105,6 +108,17 @@ afterEach(async () => {
 });
 
 describe('colour profile account isolation using the actual component and storage helper', () => {
+  it('only performs one initial load when the auth callback and getSession both resolve',async()=>{
+    fake.emitInitial=true;
+    await mount();
+    await act(async()=>{await tick();});
+    expect(button('Continue').disabled).toBe(false);
+    // One getUser in the style read and one explicit verification in the
+    // colour loader, not a second invocation of the complete loader.
+    expect(fake.getUser).toHaveBeenCalledTimes(2);
+    await act(async()=>{emit('INITIAL_SESSION');emit('SIGNED_IN');emit('TOKEN_REFRESHED');await tick();});
+    expect(fake.getUser).toHaveBeenCalledTimes(2);
+  });
   it('saves and resets only the account whose profile was loaded', async () => {
     await mount();
     await completeWizard();

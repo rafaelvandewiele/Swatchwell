@@ -78,7 +78,7 @@ const emptyDraft: Draft = {
 }
 
 
-export default function Wardrobe() {
+export default function Wardrobe({accountId}: {accountId?:string|null} = {}) {
   const { t } = useI18n()
   const [items, setItems] = useState<ClothingItem[]>([])
   const [photos, setPhotos] = useState<Record<string, string>>({})
@@ -224,7 +224,7 @@ export default function Wardrobe() {
     }
   }, [])
 
-  useStyleDataRefresh(userId, () => reloadRef.current(), loading || refreshing || modalOpen || saving || importing)
+  useStyleDataRefresh(accountId===undefined?userId:accountId, () => reloadRef.current(), loading || refreshing || modalOpen || saving || importing)
 
   const visibleItems = useMemo(() => {
     const query = search.trim().toLowerCase()

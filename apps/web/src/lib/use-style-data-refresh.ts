@@ -1,12 +1,19 @@
 import { useEffect, useRef } from 'react';
-import { supabase } from './supabase';
+import {supabase} from './supabase';
+import {retainStyleDataConnection,observeStyleData,styleRefreshTables} from './style-data-connection';
+import {createForegroundRefreshGate} from './realtime-read-gate';
 
-let watchSequence=0;
+/** Keep the socket across feature navigation instead of rejoining for
+ * each view. Leaving the verified workspace releases the owner scope. */
+export function useStyleDataConnection(accountId:string|null){
+  useEffect(()=>accountId?retainStyleDataConnection(accountId):undefined,[accountId]);
+}
 
-/** Re-read account-owned cloud data rather than treating Realtime payloads as state.
- * Coalesce bursts, catch up on foreground/reconnect, and never interrupt a draft. */
+/** Re-read account-owned cloud data only for an actual change, a resumed
+ * connection, foreground return, or manual refresh. Coalesce bursts and
+ * never interrupt drafts. The first join is coordinated with the initial read. */
 export function useStyleDataRefresh(accountId:string|null,refresh:()=>void|Promise<void>,paused=false,extraTables:readonly string[]=[]) {
-  const tableKey=[...new Set(extraTables.filter(table=>table==='user_travel_plans'||table==='user_shopping_shortlist'||table==='user_style_profiles'))].sort().join(',');
+  const tableKey=styleRefreshTables(extraTables).join(',');
   const latest=useRef(refresh);
   const pauseRef=useRef(paused);
   const flushRef=useRef<()=>void>(()=>{});
@@ -16,10 +23,10 @@ export function useStyleDataRefresh(accountId:string|null,refresh:()=>void|Promi
     if(!paused)flushRef.current();
   },[refresh,paused]);
   useEffect(()=>{
-    const client=supabase;
-    if(!client||!accountId)return;
+    if(!supabase||!accountId)return;
     let active=true,pending=false,running=false;
     let timer:number|undefined;
+    const foreground=createForegroundRefreshGate(document.visibilityState==='hidden');
     function flush(){
       if(!active||!pending||running||pauseRef.current||document.visibilityState==='hidden'||timer!==undefined)return;
       timer=window.setTimeout(()=>{
@@ -31,31 +38,28 @@ export function useStyleDataRefresh(accountId:string|null,refresh:()=>void|Promi
           .finally(()=>{running=false;flush();});
       },160);
     }
-    function request(){pending=true;flush();}
+    function request(){if(active){pending=true;flush();}}
     flushRef.current=flush;
-    const channel=client.channel('style-data-'+accountId+'-'+(++watchSequence));
-    for(const table of ['user_style_data',...tableKey.split(',').filter(Boolean)]){
-      // Postgres Changes cannot reliably filter DELETE events by owner. Do
-      // not subscribe to unfiltered deletion payloads from other accounts.
-      // Foreground, reconnect and explicit refresh cover removals.
-      channel.on('postgres_changes',{event:'INSERT',schema:'public',table,filter:'user_id=eq.'+accountId},request)
-        .on('postgres_changes',{event:'UPDATE',schema:'public',table,filter:'user_id=eq.'+accountId},request);
-    }
-    channel.subscribe(status=>{if(status==='SUBSCRIBED')request();});
-    function onVisibility(){if(document.visibilityState==='visible')request();}
-    window.addEventListener('focus',request);
-    window.addEventListener('pageshow',request);
+    const release=observeStyleData(accountId,tableKey.split(','),request);
+    function onReturn(){if(document.visibilityState!=='hidden'&&foreground.enter())request();else flush();}
+    function onVisibility(){if(document.visibilityState==='hidden')foreground.leave();else onReturn();}
+    function onPageShow(event:PageTransitionEvent){if(event.persisted){foreground.enter();request();}}
+    const onBlur=()=>foreground.leave();
+    window.addEventListener('blur',onBlur);
+    window.addEventListener('focus',onReturn);
+    window.addEventListener('pageshow',onPageShow);
     window.addEventListener('online',request);
     document.addEventListener('visibilitychange',onVisibility);
     return ()=>{
       active=false;
       if(timer!==undefined)window.clearTimeout(timer);
       flushRef.current=()=>{};
-      window.removeEventListener('focus',request);
-      window.removeEventListener('pageshow',request);
+      window.removeEventListener('blur',onBlur);
+      window.removeEventListener('focus',onReturn);
+      window.removeEventListener('pageshow',onPageShow);
       window.removeEventListener('online',request);
       document.removeEventListener('visibilitychange',onVisibility);
-      void client.removeChannel(channel);
+      release();
     };
   },[accountId,tableKey]);
 }

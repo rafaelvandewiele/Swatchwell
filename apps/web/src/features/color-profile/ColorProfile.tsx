@@ -131,7 +131,7 @@ function SeasonalPaletteDisplay({ subSeason }: { subSeason: import('@swatchwell/
   );
 }
 
-export default function ColorProfile() {
+export default function ColorProfile({accountId}: {accountId?:string|null} = {}) {
   const { t } = useI18n();
   const [profile, setProfile] = useState<SeasonalProfile>(INITIAL_PROFILE);
   const [storedProfile, setStoredProfile] = useState<ReturnType<typeof createColorProfile> | null>(null);
@@ -199,9 +199,8 @@ export default function ColorProfile() {
       finally{if(current())setLoading(false);}
     }
     reloadRef.current=loadProfile;
-    const {data:listener}=client.auth.onAuthStateChange((event,session)=>{
+    function acceptSession(id:string|null,event:string,defer:boolean){
       if(!active)return;
-      const id=session?.user.email_confirmed_at?session.user.id:null;
       if(id===requestedAccount){
         if(event==="USER_UPDATED"&&!dirtyRef.current&&!saveBusy.current){
           if(timer!==undefined)clearTimeout(timer);
@@ -212,14 +211,31 @@ export default function ColorProfile() {
       requestedAccount=id;loadVersion.current++;baseline.current=null;ownerId.current=null;saveBusy.current=false;setDraftDirty(false);
       setAccount(null);setReady(false);setLoadFailed(false);setStoredProfile(null);setProfile(INITIAL_PROFILE);setSaved(false);setSaving(false);setStep(0);setError("");setLoading(Boolean(id));
       if(timer!==undefined)clearTimeout(timer);
-      if(id)timer=setTimeout(()=>{if(active)void loadProfile();},0);
-      else setError(t("Sign in to create and save your personal colour profile."));
+      if(id){
+        if(defer)timer=setTimeout(()=>{if(active)void loadProfile();},0);
+        else void loadProfile();
+      }else setError(t("Sign in to create and save your personal colour profile."));
+    }
+    const {data:listener}=client.auth.onAuthStateChange((event,session)=>{
+      acceptSession(session?.user.email_confirmed_at?session.user.id:null,event,true);
     });
-    void loadProfile();
+    // INITIAL_SESSION and getSession are two ways to establish the same
+    // owner, not two independent load triggers. The fallback covers missing
+    // initial callbacks; whichever resolves first owns the initial read.
+    void client.auth.getSession().then(({data,error})=>{
+      if(!active||requestedAccount!==undefined)return;
+      if(error)throw error;
+      acceptSession(data.session?.user.email_confirmed_at?data.session.user.id:null,"INITIAL_SESSION",false);
+    }).catch(()=>{
+      if(active&&requestedAccount===undefined){
+        setLoadFailed(true);setLoading(false);
+        setError(t("Your colour profile could not be loaded. Please try again."));
+      }
+    });
     return()=>{active=false;loadVersion.current++;baseline.current=null;ownerId.current=null;reloadRef.current=async()=>{};if(timer!==undefined)clearTimeout(timer);listener.subscription.unsubscribe();};
   },[]);
 
-  useStyleDataRefresh(account,()=>reloadRef.current(),loading||saving||dirty);
+  useStyleDataRefresh(accountId===undefined?account:accountId,()=>reloadRef.current(),loading||saving||dirty);
 
 
   function updateAnswer(value: string) {

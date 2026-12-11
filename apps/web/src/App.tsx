@@ -35,7 +35,7 @@ import { supabase, initialAuthLink, accountDataClient } from "./lib/supabase";
 import { profileInitialFrom } from "./features/settings/profile-settings";
 import { loadUserStyleData } from "./lib/user-style-data";
 import { reconcileSavedOutfits } from "./features/outfits/saved-outfits";
-import { useStyleDataRefresh } from "./lib/use-style-data-refresh";
+import { useStyleDataConnection, useStyleDataRefresh } from "./lib/use-style-data-refresh";
 import type { StoredColorProfile } from "./features/color-profile/color-profile";
 import { getWardrobePhotoUrl } from "./lib/wardrobe-photos";
 
@@ -98,6 +98,7 @@ function App() {
   const accountViewVersionRef = useRef(0);
   const { access: premiumAccess, refresh: refreshPremiumAccess } = usePremiumAccess(authReady, isDashboardPage(page) ? authenticatedUserId : null, accountViewVersion, page);
   const isPremium = premiumAccess === "allowed";
+  useStyleDataConnection(authReady&&!recoveryMode&&isDashboardPage(page)?authenticatedUserId:null);
 
   const [dashboardItems, setDashboardItems] = useState<
     DashboardWardrobeItem[]
@@ -728,7 +729,7 @@ function App() {
           </div>
         )}
 
-        {page === "My wardrobe" && <Wardrobe />}
+        {page === "My wardrobe" && <Wardrobe accountId={authenticatedUserId} />}
         {page === "Outfits" && <OutfitGenerator isPremium={isPremium} accountId={authenticatedUserId} />}
         {isPremiumFeature(page) && (
           <PremiumFeatureGate key={page + ":" + premiumAccess + ":" + accountViewVersion} feature={page} access={premiumAccess} accountId={authenticatedUserId} onSignIn={openAccount} onRetry={refreshPremiumAccess}>
@@ -741,7 +742,7 @@ function App() {
             {page === "Colour combinations" && <ColorCombinations />}
           </PremiumFeatureGate>
         )}
-        {page === "Color analysis" && <ColorProfile />}
+        {page === "Color analysis" && <ColorProfile accountId={authenticatedUserId} />}
         {page === "Settings" && <SettingsPage accountId={authenticatedUserId} onProfileSaved={handleProfileSaved} /> }
         {page === "Confirm account deletion" && <SettingsPage confirmDeletion /> }
 

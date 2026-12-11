@@ -267,7 +267,7 @@ export default function OutfitGenerator({ isPremium = false, accountId }: { isPr
     };
   },[accountId]);
 
-  useStyleDataRefresh(userId===accountId?userId:null,()=>reloadRef.current(),loading||saving);
+  useStyleDataRefresh(accountId,()=>reloadRef.current(),loading||saving);
 
   // Load photos belonging to the signed-in wardrobe.
   useEffect(() => {
