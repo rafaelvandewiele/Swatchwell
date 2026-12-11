@@ -234,3 +234,51 @@ describe("explicit Shopify selectors and original product photos",()=>{
     expect(fetcher.mock.calls.map(call=>call[0])).toEqual([base+".js",original,original+"&width=1600"]);
   });
 });
+
+describe("reported Bellerose Flake Mountain gallery",()=>{
+  const page=new URL("https://bellerose.com/products/men-sweatshirts-flake-mountain");
+  // Synthetic image URLs: the public source confirms eight gallery entries,
+  // but the exact published image filenames and bytes remain unverified.
+  const urls=Array.from({length:8},(_,i)=>"https://bellerose.com/cdn/shop/files/flake-mountain-"+(i+1)+".jpg?v=1790000000");
+  const product={
+    id:262304,handle:"men-sweatshirts-flake-mountain",title:"Flake crewneck sweatshirt",
+    type:"Sweatshirt",vendor:"Bellerose",
+    options:[{name:"Size",values:["S","M"]}],
+    variants:[{id:1,options:["S"],sku:"BM262304 T1509-715-S"},{id:2,options:["M"],sku:"BM262304 T1509-715-M"}],
+    featured_image:urls[0],images:urls,
+  };
+  it("tries the reported eighth photo first instead of the earlier opaque images",()=>{
+    expect(parseShopifyProduct(product,page)?.imageUrls[0]).toBe(urls[7]);
+    expect(parseShopifyProduct(product,new URL("https://bellerose.com/en-be/products/men-sweatshirts-flake-mountain"))?.imageUrls[0]).toBe(urls[7]);
+  });
+  it("prioritises the original of the same selected asset without changing it",()=>{
+    expect(parseShopifyProduct({...product,images:[...urls.slice(0,7),urls[7]+"&width=1600"]},page)?.imageUrls.slice(0,2)).toEqual([urls[7],urls[7]+"&width=1600"]);
+  });
+  it("does not generalise the report to another article, colour, incomplete gallery or changed order",()=>{
+    expect(parseShopifyProduct({...product,handle:"men-sweatshirts-flake-calcaire"},new URL("https://bellerose.com/products/men-sweatshirts-flake-calcaire"))?.imageUrls[0]).toBe(urls[0]);
+    expect(parseShopifyProduct({...product,images:urls.slice(0,7)},page)?.imageUrls[0]).toBe(urls[0]);
+    expect(parseShopifyProduct({...product,images:[...urls.slice(0,7),urls[1]]},page)?.imageUrls[0]).toBe(urls[0]);
+    expect(parseShopifyProduct({...product,media:[...urls].reverse().map(src=>({media_type:"image",src}))},page)?.imageUrls[0]).toBe(urls[0]);
+    expect(parseShopifyProduct({...product,options:[{name:"Color",values:["Calcaire"],position:1}],variants:[{id:1,options:["Calcaire"]}]},page)?.imageUrls[0]).toBe(urls[0]);
+    expect(parseShopifyProduct(product,new URL(page.href+"?variant=999"))?.imageUrls).toEqual([]);
+  });
+  it("does not override explicit packshot labels, model labels or detail exclusions",()=>{
+    const media=urls.map((src,i)=>({media_type:"image",src,alt:i===3?"Product only, front view":i===7?"On model, front view":"Flake crewneck sweatshirt"}));
+    expect(parseShopifyProduct({...product,media},page)?.imageUrls[0]).toBe(urls[3]);
+    expect(parseShopifyProduct({...product,media:media.map((entry,i)=>({...entry,alt:i===7?"Detail photo":"Flake crewneck sweatshirt"}))},page)?.imageUrls).not.toContain(urls[7]);
+  });
+  it("applies the same preference to an exact structured HTML gallery",async()=>{
+    const {parseProduct}=await import("./product");
+    const html='<meta property="og:type" content="product"><meta property="og:title" content="Flake crewneck sweatshirt"><meta property="og:url" content="'+page.href+'"><meta property="og:image" content="'+urls[0]+'"><script type="application/ld+json">'+JSON.stringify({"@type":"Product",url:page.href,name:product.title,brand:"Bellerose",color:"Mountain",image:urls})+'</script>';
+    expect(parseProduct(html,page)?.imageUrls[0]).toBe(urls[7]);
+  });
+  it("keeps the existing fetch budget and imports the preferred full-size response",async()=>{
+    const request=vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(JSON.stringify(product),{headers:{"content-type":"application/json"}}))
+      .mockResolvedValueOnce(new Response(jpegFixture(),{headers:{"content-type":"image/jpeg"}}));
+    expect(await importWithRights(retailerUrl(page.href)!,request,()=>true)).toMatchObject({name:product.title,photoStatus:"imported"});
+    expect(request.mock.calls[0][0]).toBe(page.href+".js");
+    expect(request.mock.calls[1][0]).toBe(urls[7]);
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+});

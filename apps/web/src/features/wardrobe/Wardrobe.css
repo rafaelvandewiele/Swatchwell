@@ -88,9 +88,9 @@
   font-size: 11px;
 }
 
-.wardrobe-toolbar select,
+.wardrobe-toolbar .swatch-select,
 .wardrobe-field input,
-.wardrobe-field select,
+.wardrobe-field .swatch-select,
 .wardrobe-field textarea {
   border: 1px solid #ded9cf;
   background: #fbfaf7;
@@ -101,7 +101,7 @@
   border-radius: 0;
 }
 
-.wardrobe-toolbar select {
+.wardrobe-toolbar .swatch-select {
   min-width: 145px;
 }
 
@@ -356,7 +356,7 @@
 }
 
 .wardrobe-field input,
-.wardrobe-field select,
+.wardrobe-field .swatch-select,
 .wardrobe-field textarea {
   width: 100%;
 }
@@ -454,7 +454,7 @@
     max-width: none;
   }
 
-  .wardrobe-toolbar select {
+  .wardrobe-toolbar .swatch-select {
     width: 100%;
   }
 
