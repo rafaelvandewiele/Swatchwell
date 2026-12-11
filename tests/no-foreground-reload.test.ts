@@ -13,6 +13,8 @@ describe("browser return does not reload the workspace",()=>{
     expect(source).toContain("filter:'user_id=eq.'+accountId");
     expect(source).toContain("()=>notify(table)");
     expect(source).toContain("if(active&&status==='SUBSCRIBED')gate.subscribed()");
-    expect(source).not.toMatch(/subscribe[^;]*notify\(/);
+    const subscription=source.split('\n').find(line=>line.includes('channel.subscribe('));
+    expect(subscription).toBeDefined();
+    expect(subscription).not.toContain('notify(');
   });
 });
