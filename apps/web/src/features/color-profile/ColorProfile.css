@@ -356,3 +356,17 @@
   .clarity-comparison { gap: 12px; }
   .clarity-swatches { gap: 5px; }
 }
+
+/* Guided colour comparisons: original fabric-like swatches, not skin-tone predictions. */
+.guided-instructions,.guided-result-note{background:#f0ede6;border:1px solid var(--line);border-radius:8px;padding:14px;line-height:1.65;}
+.guided-result-note{margin-top:20px;font-size:12px;color:var(--navy);}
+.guided-result-note p{margin:0 0 7px;}
+.guided-result-note p:last-child{margin-bottom:0;}
+.guided-comparison{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:22px 0 8px;}
+.guided-comparison-group{display:grid;gap:10px;min-width:0;}
+.guided-comparison-colours{display:flex;height:110px;border:1px solid var(--line);border-radius:7px;overflow:hidden;}
+.guided-comparison-colours span{flex:1;}
+.guided-comparison-group strong{font-size:12px;color:var(--navy);font-weight:600;overflow-wrap:anywhere;}
+.guided-comparison>p{grid-column:1/-1;font-size:11px;color:var(--muted);margin:0;line-height:1.55;}
+.profile-option:focus-visible{outline:2px solid #9b8061;outline-offset:3px;}
+@media(max-width:480px){.guided-comparison-colours{height:80px;}.guided-comparison{gap:10px;}}

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
-import {createForegroundRefreshGate} from "../../lib/realtime-read-gate";
 import { accessFromProfile, resolvePremiumAccess, type PremiumSnapshot } from "./premium-access";
 
 export function usePremiumAccess(authReady: boolean, accountId: string | null, accountVersion: number, route: string) {
@@ -25,24 +24,12 @@ export function usePremiumAccess(authReady: boolean, accountId: string | null, a
       }
     }
     void readProfile();
-    // Keep permission checks on navigation and actual foreground returns,
-    // but do not mistake the browser's initial focus/pageshow for a return.
-    const foreground=createForegroundRefreshGate(document.visibilityState==="hidden");
-    const onFocus=()=>{if(document.visibilityState!=="hidden"&&foreground.enter())void readProfile();};
-    const onBlur=()=>foreground.leave();
-    const onVisibility=()=>{if(document.visibilityState==="hidden")foreground.leave();else onFocus();};
-    const onPageShow=(event:PageTransitionEvent)=>{if(event.persisted){foreground.enter();void readProfile();}};
-    window.addEventListener("focus",onFocus);
-    window.addEventListener("blur",onBlur);
-    window.addEventListener("pageshow",onPageShow);
-    document.addEventListener("visibilitychange",onVisibility);
+    // Check access on feature entry, account changes and explicit retry.
+    // Keep the last confirmed UI on browser return. Server-side checks on
+    // paid reads and writes remain authoritative.
     return () => {
       active = false;
       request++;
-      window.removeEventListener("focus",onFocus);
-      window.removeEventListener("blur",onBlur);
-      window.removeEventListener("pageshow",onPageShow);
-      document.removeEventListener("visibilitychange",onVisibility);
     };
   }, [authReady, accountId, accountVersion, route, retryVersion]);
   const access = accountId && !supabase ? "error" : resolvePremiumAccess(authReady, accountId, accountVersion, snapshot);

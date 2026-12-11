@@ -1,5 +1,5 @@
 import {afterEach,describe,expect,it,vi} from 'vitest';
-import {createRealtimeReadGate,createForegroundRefreshGate} from './realtime-read-gate';
+import {createRealtimeReadGate} from './realtime-read-gate';
 afterEach(()=>vi.useRealTimers());
 
 describe('initial realtime read coordination',()=>{
@@ -9,17 +9,18 @@ describe('initial realtime read coordination',()=>{
     const read=vi.fn();
     const first=gate.wait().then(read);
     expect(read).not.toHaveBeenCalled();
-    expect(gate.subscribed()).toBe(false);
+    gate.subscribed();
     await first;
     expect(read).toHaveBeenCalledTimes(1);
     await gate.wait();
     expect(vi.getTimerCount()).toBe(0);
-    expect(gate.subscribed()).toBe(true); // actual rejoin catches up
+    gate.subscribed(); // reconnect does not produce a reload command
+    expect(read).toHaveBeenCalledTimes(1);
   });
   it('does not delay already connected views or wait indefinitely',async()=>{
     vi.useFakeTimers();
     const connected=createRealtimeReadGate();
-    expect(connected.subscribed()).toBe(false);
+    connected.subscribed();
     await connected.wait();
     expect(vi.getTimerCount()).toBe(0);
     const slow=createRealtimeReadGate(700);
@@ -30,7 +31,8 @@ describe('initial realtime read coordination',()=>{
     await vi.advanceTimersByTimeAsync(1);
     await pending;
     expect(read).toHaveBeenCalledTimes(1);
-    expect(slow.subscribed()).toBe(true);
+    slow.subscribed();
+    expect(read).toHaveBeenCalledTimes(1);
     await slow.wait();
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -43,17 +45,8 @@ describe('initial realtime read coordination',()=>{
     gate.dispose();
     await Promise.all([a,b]);
     expect(vi.getTimerCount()).toBe(0);
-    expect(gate.subscribed()).toBe(false);
+    gate.subscribed();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 
-describe('foreground refresh',()=>{
-  it('ignores initial focus and coalesces visibility/focus on actual return',()=>{
-    const gate=createForegroundRefreshGate();
-    expect(gate.enter()).toBe(false);
-    gate.leave();gate.leave();
-    expect(gate.enter()).toBe(true);
-    expect(gate.enter()).toBe(false);
-    expect(createForegroundRefreshGate(true).enter()).toBe(true);
-  });
-});

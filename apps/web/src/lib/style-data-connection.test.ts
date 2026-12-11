@@ -45,12 +45,13 @@ describe('workspace realtime connection',()=>{
     await waitForStyleDataConnection('owner-a');
     expect(fake.channel).toHaveBeenCalledTimes(1);
     expect(shopping).not.toHaveBeenCalled();
-    fake.channels[0].status?.('SUBSCRIBED'); // reconnect
-    expect(shopping).toHaveBeenCalledTimes(1);
+    fake.channels[0].status?.('SUBSCRIBED'); // Safari/tab reconnect
+    expect(shopping).not.toHaveBeenCalled();
+    event('user_shopping_shortlist');expect(shopping).toHaveBeenCalledTimes(1);
     expect(travel).toHaveBeenCalledTimes(2);
     expect(overview).not.toHaveBeenCalled();
   });
-  it('catches up after a slow initial connection without starting multiple timers',async()=>{
+  it('bounds a slow initial connection without a second read on late join',async()=>{
     vi.useFakeTimers();
     keep(retainStyleDataConnection('owner-a'));
     const refresh=vi.fn();
@@ -63,7 +64,8 @@ describe('workspace realtime connection',()=>{
     await Promise.all([first,second]);
     expect(refresh).not.toHaveBeenCalled();
     fake.channels[0].status?.('SUBSCRIBED');
-    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
+    event('user_style_data');expect(refresh).toHaveBeenCalledTimes(1);
   });
   it('isolates accounts and removes the last owner subscription',()=>{
     const a=vi.fn(),b=vi.fn();

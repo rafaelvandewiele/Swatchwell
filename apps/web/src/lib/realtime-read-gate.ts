@@ -1,8 +1,9 @@
 /**
  * Coordinate the initial authoritative read with the first realtime join.
- * A join acknowledgement is not a data change. A late initial connection
- * or a later rejoin DOES require catch-up because a change may have been
- * missed while offline. Never wait indefinitely for an optional socket.
+ * A join acknowledgement is not a data change. Initial reads use a short
+ * deadline; joining/rejoining never implicitly invalidates a loaded view.
+ * Missed updates during a disconnect are recovered on explicit refresh or
+ * feature entry. Never wait indefinitely for an optional socket.
  */
 export function createRealtimeReadGate(timeoutMs=700){
   let joined=false, fallback=false, disposed=false;
@@ -22,21 +23,11 @@ export function createRealtimeReadGate(timeoutMs=700){
       });
       return waiting;
     },
-    subscribed():boolean{
-      if(disposed)return false;
-      const needsCatchUp=joined||fallback;
+    subscribed():void{
+      if(disposed)return;
       joined=true;settle();
-      return needsCatchUp;
     },
     dispose(){disposed=true;settle();},
   };
 }
 
-/** Initial browser focus is not a return from another tab/window. */
-export function createForegroundRefreshGate(initiallyAway=false){
-  let away=initiallyAway;
-  return {
-    leave(){away=true;},
-    enter(){if(!away)return false;away=false;return true;},
-  };
-}

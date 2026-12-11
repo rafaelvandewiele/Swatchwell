@@ -1,4 +1,5 @@
 import type { SeasonalProfile } from "./seasonal-analysis";
+import {COMPARISON_CHOICES,isComparisonKey,type AnalysisAxis,type ComparisonKey,type ComparisonChoice} from "./guided-seasonal-analysis";
 
 export const SEASONAL_QUESTIONS = [
   {
@@ -114,7 +115,7 @@ export const SEASONAL_QUESTIONS = [
     ],
   },
 ] as const satisfies readonly {
-  key: keyof SeasonalProfile;
+  key: AnalysisAxis;
   title: string;
   description: string;
   options: readonly {
@@ -129,3 +130,40 @@ export const COLOUR_CLARITY_SWATCHES = {
   soft: ["#B8878C", "#9AA58A", "#778A9C"],
   clear: ["#E83E8C", "#16865B", "#2455D6"],
 } as const;
+
+export interface GuidedQuestion {
+  key: AnalysisAxis|ComparisonKey;
+  title: string;
+  description: string;
+  options: readonly {value:string;label:string;detail:string}[];
+  comparison?: { first:{label:string;colours:readonly string[]};second:{label:string;colours:readonly string[]} };
+}
+export const GUIDED_COMPARISON_INSTRUCTIONS="Compare the colours near your face in indirect daylight. Use real fabrics when possible, without filters or tinted lighting. Choose the option that makes your features look more balanced, not simply your favourite colour.";
+export const GUIDED_SCREEN_NOTE="Screen colours are examples only. If you cannot compare reliably, choose Not sure.";
+const comparisonOptions:GuidedQuestion["options"]=[{"value":"first","label":"First comparison is clearly better","detail":""},{"value":"slightly-first","label":"First comparison is slightly better","detail":""},{"value":"equal","label":"Both work equally well","detail":""},{"value":"slightly-second","label":"Second comparison is slightly better","detail":""},{"value":"second","label":"Second comparison is clearly better","detail":""},{"value":"uncertain","label":"Not sure","detail":""}];
+export const GUIDED_SEASONAL_QUESTIONS:readonly GuidedQuestion[]=[
+  ...SEASONAL_QUESTIONS,
+  {...{"key":"redTemperature","title":"Compare warm and cool reds","description":"Look at the overall balance of your face. If neither looks good or you cannot tell, choose Not sure.","comparison":{"first":{"label":"Warm tomato red","colours":["#C95542"]},"second":{"label":"Cool raspberry red","colours":["#BF4A70"]}}},options:comparisonOptions},
+  {...{"key":"greenTemperature","title":"Compare two greens","description":"Look at the overall balance of your face. If neither looks good or you cannot tell, choose Not sure.","comparison":{"first":{"label":"Cool blue-green","colours":["#377E7B"]},"second":{"label":"Warm olive green","colours":["#78844A"]}}},options:comparisonOptions},
+  {...{"key":"neutralTemperature","title":"Compare light neutrals","description":"Look at the overall balance of your face. If neither looks good or you cannot tell, choose Not sure.","comparison":{"first":{"label":"Warm ivory","colours":["#F3E4C9"]},"second":{"label":"Cool soft white","colours":["#E8EAF2"]}}},options:comparisonOptions},
+  {...{"key":"blueDepth","title":"Compare lighter and deeper blues","description":"Look at the overall balance of your face. If neither looks good or you cannot tell, choose Not sure.","comparison":{"first":{"label":"Light blue","colours":["#A8C4E4"]},"second":{"label":"Deep navy","colours":["#294565"]}}},options:comparisonOptions},
+  {...{"key":"purpleDepth","title":"Compare two depths of purple","description":"Look at the overall balance of your face. If neither looks good or you cannot tell, choose Not sure.","comparison":{"first":{"label":"Deep plum","colours":["#5B416D"]},"second":{"label":"Light lavender","colours":["#C0A8D0"]}}},options:comparisonOptions},
+  {...{"key":"tealClarity","title":"Compare muted and vivid teal","description":"Look at the overall balance of your face. If neither looks good or you cannot tell, choose Not sure.","comparison":{"first":{"label":"Muted teal","colours":["#628A87"]},"second":{"label":"Vivid teal","colours":["#008D86"]}}},options:comparisonOptions},
+  {...{"key":"roseClarity","title":"Compare two rose colours","description":"Look at the overall balance of your face. If neither looks good or you cannot tell, choose Not sure.","comparison":{"first":{"label":"Vivid rose","colours":["#CE527E"]},"second":{"label":"Muted rose","colours":["#A77A88"]}}},options:comparisonOptions},
+  {...{"key":"outfitContrast","title":"Compare colour combinations","description":"Look at the overall balance of your face. If neither looks good or you cannot tell, choose Not sure.","comparison":{"first":{"label":"Gentle contrast","colours":["#8498AE","#A7B7C7"]},"second":{"label":"Strong contrast","colours":["#E7EDF5","#24364B"]}}},options:comparisonOptions}
+];
+export function guidedProfile(profile:SeasonalProfile):SeasonalProfile{
+  return {...profile,comparisons:{...profile.comparisons}};
+}
+export function guidedAnswer(profile:SeasonalProfile,key:GuidedQuestion["key"]):string{
+  return isComparisonKey(key)?profile.comparisons?.[key]??"uncertain":profile[key];
+}
+export function withGuidedAnswer(profile:SeasonalProfile,key:GuidedQuestion["key"],value:string):SeasonalProfile{
+  const question=GUIDED_SEASONAL_QUESTIONS.find(item=>item.key===key);
+  if(!question||!question.options.some(option=>option.value===value))throw new RangeError("Invalid guided answer");
+  if(isComparisonKey(key)){
+    if(!COMPARISON_CHOICES.includes(value as ComparisonChoice))throw new RangeError("Invalid comparison");
+    return {...profile,comparisons:{...profile.comparisons,[key]:value as ComparisonChoice}};
+  }
+  return {...guidedProfile(profile),[key]:value} as SeasonalProfile;
+}

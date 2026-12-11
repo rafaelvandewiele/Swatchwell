@@ -65,12 +65,14 @@ beforeEach(()=>{
 });
 afterEach(async()=>{await act(async()=>{root.unmount();});dom.window.close();});
 describe("actual React wear snapshot hook",()=>{
- it("reads once on mount and ignores the browser's initial focus",async()=>{
+ it("reads once on mount and ignores every browser focus return",async()=>{
   await mount();
   expect(latest.ready).toBe(true);
   await act(async()=>{window.dispatchEvent(new dom.window.Event("focus"));await waitRealtime();});
   expect(fake.calls.filter(c=>c.body.action==="page")).toHaveLength(1);
-  await act(async()=>{window.dispatchEvent(new dom.window.Event("blur"));window.dispatchEvent(new dom.window.Event("focus"));await waitRealtime();});
+  await act(async()=>{window.dispatchEvent(new dom.window.Event("blur"));window.dispatchEvent(new dom.window.Event("focus"));window.dispatchEvent(new dom.window.Event("online"));document.dispatchEvent(new dom.window.Event("visibilitychange"));await waitRealtime();});
+  expect(fake.calls.filter(c=>c.body.action==="page")).toHaveLength(1);
+  await act(async()=>{realtime();await waitRealtime();});
   expect(fake.calls.filter(c=>c.body.action==="page")).toHaveLength(2);
  });
  it("binds every request to the expected account token and blocks duplicate mutations",async()=>{
