@@ -1,3 +1,4 @@
+import { SwatchSelect } from "../../components/SwatchSelect";
 import { Icon } from "../../components/Icon";
 import { useI18n } from "../../lib/i18n";
 import { profileText } from "./profile-copy";
@@ -11,12 +12,12 @@ export default function ProfileSelector({state,disabled=false}:{state:ReturnType
  const {language}=useI18n(),m=(key:Parameters<typeof profileText>[1])=>profileText(language,key);
  if(state.loading)return <p className="style-selector" role="status">{m("loading")}</p>;
  return <section className="style-selector">
-  {state.error?<p role="alert">{m("loadError")} <button type="button" onClick={state.reload}>{m("retry")} ↻</button></p>:<label>{m("active")}<select disabled={disabled} value={state.selection===null?"default":state.selection} onChange={event=>state.select(event.target.value==="default"?null:event.target.value)}>
+  {state.error?<p role="alert">{m("loadError")} <button type="button" onClick={state.reload}>{m("retry")} ↻</button></p>:<label>{m("active")}<SwatchSelect disabled={disabled} value={state.selection===null?"default":state.selection} onValueChange={event=>state.select(event==="default"?null:event)}>
     <option value="default">{m("savedDefault")}{state.profiles.find(p=>p.is_default)?" · "+state.profiles.find(p=>p.is_default)?.name:""}</option>
     <option value="">{m("noProfile")}</option>
     {state.profiles.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
     {state.selection&& !state.profiles.some(p=>p.id===state.selection)&&<option value={state.selection}>{m("missing")}</option>}
-  </select></label>}
+  </SwatchSelect></label>}
   {!state.error&&state.selection&&!state.profile&&<p role="alert">{m("missing")}</p>}
   <p>{m("temporary")} {state.error?m("fallback"):m("note")}</p><a href="/style-profiles">{m("manage")} <Icon name="arrow-up-right"/></a>
  </section>;

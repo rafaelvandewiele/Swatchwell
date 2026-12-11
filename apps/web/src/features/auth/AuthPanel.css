@@ -13,8 +13,8 @@
 .auth-panel form,.auth-account { display:grid; gap:18px; }
 .auth-name-row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
 .auth-panel label { min-width:0; display:grid; gap:8px; color:#55574f; font-size:12px; font-weight:600; }
-.auth-panel input,.auth-panel select { width:100%; min-width:0; padding:13px 12px; border:1px solid #ded9ce; border-radius:0; background:#fff; color:var(--navy); font:inherit; font-size:14px; }
-.auth-panel input:focus,.auth-panel select:focus { outline:2px solid #a48a6b; outline-offset:1px; }
+.auth-panel input,.auth-panel .swatch-select { width:100%; min-width:0; padding:13px 12px; border:1px solid #ded9ce; border-radius:0; background:#fff; color:var(--navy); font:inherit; font-size:14px; }
+.auth-panel input:focus,.auth-panel .swatch-select:focus { outline:2px solid #a48a6b; outline-offset:1px; }
 .auth-primary,.auth-secondary { width:100%; min-height:45px; padding:13px 15px; border:1px solid var(--navy); background:var(--navy); color:#fff; font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
 .auth-primary:hover { background:#3a4a5d; }
 .auth-secondary { background:transparent; color:var(--navy); }

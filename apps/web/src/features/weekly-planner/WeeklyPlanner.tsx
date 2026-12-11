@@ -1,3 +1,4 @@
+import { SwatchSelect } from "../../components/SwatchSelect";
 import { Icon } from "../../components/Icon";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ColorSeason } from "@swatchwell/color-engine";
@@ -456,7 +457,7 @@ export default function WeeklyPlanner({ isPremium, onSignIn, onOpenWardrobe, acc
           <button type="button" onClick={() => setWeekStart(getWeekStartKey(new Date()))} disabled={loading || saving || generating}>{t("This week")}</button>
         </div>
         <div className="weekly-planner-actions">
-          <label className="weekly-planner-repeat">{t("Avoid recent repeats")}<select value={String(repeatAvoidanceWeeks)} onChange={(event) => void changeRepeatAvoidance(event.target.value)} disabled={editDisabled}><option value="0">{t("Off")}</option><option value="2">{t("2 weeks")}</option><option value="4">{t("4 weeks")}</option></select></label>
+          <label className="weekly-planner-repeat">{t("Avoid recent repeats")}<SwatchSelect value={String(repeatAvoidanceWeeks)} onValueChange={(event) => void changeRepeatAvoidance(event)} disabled={editDisabled}><option value="0">{t("Off")}</option><option value="2">{t("2 weeks")}</option><option value="4">{t("4 weeks")}</option></SwatchSelect></label>
           <span className="weekly-planner-status">{loading ? t("Loading your week...") : saving ? t("Saving...") : hasSavedPlan ? t("Synced to your account") : t("Not saved yet")}</span>
           <button className="primary-button" type="button" onClick={() => void generateWeek()} disabled={editDisabled || styleState.loading || styleBlocked || !hasPlannerTop || !hasPlannerTrousers || !hasPlannerSweater || !hasPlannerShoes}>
             {generating ? t("Creating your week...") : t("Generate my week")}
@@ -494,23 +495,23 @@ export default function WeeklyPlanner({ isPremium, onSignIn, onOpenWardrobe, acc
                 </button>
               </div>
 
-              <select value={day.occasion} onChange={(event) => void changeDay(index, { occasion: event.target.value as PlannedDay["occasion"] })} disabled={editDisabled || styleState.loading || styleBlocked} aria-label={t("Day context")}>
+              <SwatchSelect value={day.occasion} onValueChange={(event) => void changeDay(index, { occasion: event as PlannedDay["occasion"] })} disabled={editDisabled || styleState.loading || styleBlocked} aria-label={t("Day context")}>
                 {PLANNER_OCCASIONS.map((occasion) => <option key={occasion} value={occasion}>{t(occasion)}</option>)}
-              </select>
-              <select value={day.weather} onChange={(event) => void changeDay(index, { weather: event.target.value as PlannedDay["weather"] })} disabled={editDisabled || styleState.loading || styleBlocked} aria-label={t("Weather preference")}>
+              </SwatchSelect>
+              <SwatchSelect value={day.weather} onValueChange={(event) => void changeDay(index, { weather: event as PlannedDay["weather"] })} disabled={editDisabled || styleState.loading || styleBlocked} aria-label={t("Weather preference")}>
                 {PLANNER_WEATHER.map((weather) => <option key={weather} value={weather}>{t(weather)}</option>)}
-              </select>
+              </SwatchSelect>
 
-              <select
+              <SwatchSelect
                 className="weekly-planner-outfit-picker"
                 value={outfitOptions.find((outfit) => outfit.items.length === day.itemIds?.length && outfit.items.every((item) => day.itemIds?.includes(item.id)))?.id ?? ""}
-                onChange={(event) => void assignOutfit(index, event.target.value)}
+                onValueChange={(event) => void assignOutfit(index, event)}
                 disabled={editDisabled || Boolean(day.wornAt) || outfitOptions.length === 0}
                 aria-label={t("Choose an outfit for this day")}
               >
                 <option value="">{t("Choose an outfit")}</option>
                 {outfitOptions.map((outfit) => <option key={outfit.id} value={outfit.id}>{outfit.items.map((item) => item.name).join(" + ")}</option>)}
-              </select>
+              </SwatchSelect>
 
               {outfitItems.length > 0 ? (
                 <div className="weekly-planner-outfit">
@@ -533,11 +534,11 @@ export default function WeeklyPlanner({ isPremium, onSignIn, onOpenWardrobe, acc
                 <div className="weekly-planner-empty">{t("No outfit assigned yet. Generate your week to fill this day.")}</div>
               )}
 
-              {!day.pinned && !day.wornAt && !styleState.loading && !styleState.error && (styleState.profiles.length>0 || dayOverrides[day.date]!==undefined) && <label className="style-override">{m("override")}<select value={dayOverrides[day.date]??"inherit"} disabled={loading||saving||generating} onChange={event=>setDayOverrides(current=>({...current,[day.date]:event.target.value}))}>
+              {!day.pinned && !day.wornAt && !styleState.loading && !styleState.error && (styleState.profiles.length>0 || dayOverrides[day.date]!==undefined) && <label className="style-override">{m("override")}<SwatchSelect value={dayOverrides[day.date]??"inherit"} disabled={loading||saving||generating} onValueChange={event=>setDayOverrides(current=>({...current,[day.date]:event}))}>
                 <option value="inherit">{m("inherit")}</option><option value="">{m("noProfile")}</option>
                 {styleState.profiles.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
                 {dayOverrides[day.date]&&dayOverrides[day.date]!=="inherit"&&!styleState.profiles.some(p=>p.id===dayOverrides[day.date])&&<option value={dayOverrides[day.date]}>{m("missing")}</option>}
-              </select></label>}
+              </SwatchSelect></label>}
               <div className="weekly-planner-day-actions">
                 {(outfitItems.length > 0 || day.wornAt) && <button type="button" onClick={() => void markWorn(index)} disabled={editDisabled || !wear.ready || !planStamp || (!day.wornAt&&day.date>localWearDate())}>{day.wornAt ? t("Undo worn") : t("Mark as worn")}</button>}
                 {outfitItems.length > 0 && <button type="button" onClick={() => void clearDay(index)} disabled={editDisabled||Boolean(day.wornAt)}>{t("Clear day")}</button>}

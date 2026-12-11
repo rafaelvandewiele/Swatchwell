@@ -1,3 +1,4 @@
+import { SwatchSelect } from "../../components/SwatchSelect";
 import { Icon } from "../../components/Icon";
 import { ImportHelp, ImportStatus, RetailerDirectory } from './ProductImportHelp'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -559,16 +560,16 @@ export default function Wardrobe() {
           />
         </label>
 
-        <select
+        <SwatchSelect
           value={filter}
-          onChange={(event) => setFilter(event.target.value)}
+          onValueChange={(event) => setFilter(event)}
           aria-label={t("Filter by category")}
         >
           <option value="All pieces">{t('All pieces')}</option>
           {categories.map((category) => (
             <option key={category} value={category}>{translateCategory(category, t)}</option>
           ))}
-        </select>
+        </SwatchSelect>
       </div>
 
       {error && !modalOpen && <p className="wardrobe-error">{error}</p>}
@@ -768,12 +769,12 @@ export default function Wardrobe() {
             <div className="wardrobe-form-row">
               <label className="wardrobe-field">
                 <span>{t('CATEGORY')}</span>
-                <select
+                <SwatchSelect
                   value={draft.category}
-                  onChange={(event) => setDraft({ ...draft, category: event.target.value as Category })}
+                  onValueChange={(event) => setDraft({ ...draft, category: event as Category })}
                 >
                   {categories.map((category) => <option key={category} value={category}>{translateCategory(category, t)}</option>)}
-                </select>
+                </SwatchSelect>
               </label>
               <label className="wardrobe-field">
                 <span>{t('BRAND')}</span>
@@ -788,10 +789,10 @@ export default function Wardrobe() {
 
             <label className="wardrobe-field">
               <span>{t('PATTERN')}</span>
-              <select value={draft.pattern} onChange={(event) => setDraft({ ...draft, pattern: normalizeGarmentPattern(event.target.value) ?? '' })}>
+              <SwatchSelect value={draft.pattern} onValueChange={(event) => setDraft({ ...draft, pattern: normalizeGarmentPattern(event) ?? '' })}>
                 <option value="">{t('Not specified')}</option>
                 {GARMENT_PATTERNS.map((pattern) => <option key={pattern} value={pattern}>{t(PATTERN_LABELS[pattern])}</option>)}
-              </select>
+              </SwatchSelect>
             </label>
 
             <label className="wardrobe-field">
