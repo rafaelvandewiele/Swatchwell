@@ -153,7 +153,9 @@ export const GUIDED_SEASONAL_QUESTIONS:readonly GuidedQuestion[]=[
   {...{"key":"outfitContrast","title":"Compare colour combinations","description":"Look at the overall balance of your face. If neither looks good or you cannot tell, choose Not sure.","comparison":{"first":{"label":"Gentle contrast","colours":["#8498AE","#A7B7C7"]},"second":{"label":"Strong contrast","colours":["#E7EDF5","#24364B"]}}},options:comparisonOptions}
 ];
 export function guidedProfile(profile:SeasonalProfile):SeasonalProfile{
-  return {...profile,comparisons:{...profile.comparisons}};
+  const next:SeasonalProfile={...profile,assessmentVersion:3,comparisons:{...profile.comparisons}};
+  delete next.preferredSubSeason;
+  return next;
 }
 export function guidedAnswer(profile:SeasonalProfile,key:GuidedQuestion["key"]):string{
   return isComparisonKey(key)?profile.comparisons?.[key]??"uncertain":profile[key];
@@ -163,7 +165,7 @@ export function withGuidedAnswer(profile:SeasonalProfile,key:GuidedQuestion["key
   if(!question||!question.options.some(option=>option.value===value))throw new RangeError("Invalid guided answer");
   if(isComparisonKey(key)){
     if(!COMPARISON_CHOICES.includes(value as ComparisonChoice))throw new RangeError("Invalid comparison");
-    return {...profile,comparisons:{...profile.comparisons,[key]:value as ComparisonChoice}};
+    return {...guidedProfile(profile),comparisons:{...profile.comparisons,[key]:value as ComparisonChoice}};
   }
   return {...guidedProfile(profile),[key]:value} as SeasonalProfile;
 }

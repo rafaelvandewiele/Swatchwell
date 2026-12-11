@@ -1,5 +1,6 @@
 import {describe,expect,it} from "vitest";
-import {analyzeSeasonalProfile,type SeasonalProfile,type SubSeason} from "./seasonal-analysis";
+import {analyzeSeasonalProfile,withPreferredPalette,type SeasonalProfile,type SubSeason} from "./seasonal-analysis";
+import {getPaletteReviewOptions} from "./seasonal-palettes";
 import {COMPARISON_AXES,type ComparisonChoice} from "./guided-seasonal-analysis";
 import {GUIDED_SEASONAL_QUESTIONS,guidedProfile,guidedAnswer,withGuidedAnswer} from "./seasonal-questionnaire";
 
@@ -65,7 +66,7 @@ describe("guided colour assessment",()=>{
     expect(analyzeSeasonalProfile(legacy).subSeason).toBe("deep-winter");
     expect(analyzeSeasonalProfile(legacy).evidence).toBeUndefined();
     const upgraded=guidedProfile(legacy);
-    expect(upgraded).toEqual({...legacy,comparisons:{}});
+    expect(upgraded).toEqual({...legacy,assessmentVersion:3,comparisons:{}});
     expect(analyzeSeasonalProfile(upgraded).confidence).toBe("low");
     expect(legacy.comparisons).toBeUndefined();
   });
@@ -86,5 +87,59 @@ describe("guided colour assessment",()=>{
     expect(()=>withGuidedAnswer(p,"redTemperature","invalid")).toThrow(RangeError);
     expect(()=>analyzeSeasonalProfile({...p,comparisons:{redTemperature:"bad"} as never})).toThrow(RangeError);
     expect(()=>analyzeSeasonalProfile({...p,comparisons:[] as never})).toThrow(RangeError);
+  });
+});
+
+describe("reviewed assessment and palette confirmation",()=>{
+  it("does not interpret strong contrast or moderately clear colours as Bright Spring/Winter",()=>{
+    for(const hue of [-.5,0,.5]){
+      const result=analyzeSeasonalProfile(comparisons(hue,0,.5,1));
+      expect(result.subSeason).not.toMatch(/^bright-/);
+      expect(result.evidence?.brightSupported).toBe(false);
+    }
+    const result=analyzeSeasonalProfile(guidedProfile({undertone:"warm",value:"balanced",chroma:"clear",contrast:"high"}));
+    expect(result.subSeason).not.toBe("bright-spring");
+    expect(result.confidence).toBe("low");
+  });
+  it("does not claim a warm bright profile is certain when temperature evidence is neutral",()=>{
+    const result=analyzeSeasonalProfile(comparisons(0,0,1,.5));
+    expect(result.evidence?.version).toBe(3);
+    expect(result.evidence?.temperatureAmbiguous).toBe(true);
+    expect(result.status).toBe("needs_review");
+    expect(result.confidence).toBe("low");
+    expect([result.subSeason,result.evidence?.alternative].sort()).toEqual(["bright-spring","bright-winter"]);
+    expect(result.evidence?.candidates).toContain("bright-winter");
+  });
+  it("keeps all v2 scores available until a user explicitly retakes the assessment",()=>{
+    const old={...comparisons(0,0,1,.5)};
+    delete old.assessmentVersion;
+    const result=analyzeSeasonalProfile(old);
+    expect(result.subSeason).toBe("bright-spring");
+    expect(result.evidence?.version).toBe(2);
+    expect(result.evidence?.temperatureAmbiguous).toBeUndefined();
+  });
+  it("can keep a user-selected Winter palette without rewriting the automatic Spring result",()=>{
+    const original=comparisons(.5,0,1,.5);
+    expect(analyzeSeasonalProfile(original).subSeason).toBe("bright-spring");
+    const chosen=withPreferredPalette(original,"deep-winter");
+    const restored=analyzeSeasonalProfile(JSON.parse(JSON.stringify(chosen)));
+    expect(restored.season).toBe("winter");
+    expect(restored.subSeason).toBe("deep-winter");
+    expect(restored.selection).toEqual({source:"user",recommendedSubSeason:"bright-spring"});
+    expect(restored.profile.comparisons).toEqual(original.comparisons);
+    expect(original.preferredSubSeason).toBeUndefined();
+    expect(analyzeSeasonalProfile(withPreferredPalette(chosen,null))).toEqual(analyzeSeasonalProfile(original));
+    expect(guidedProfile(chosen).preferredSubSeason).toBeUndefined();
+    expect(()=>analyzeSeasonalProfile({...chosen,preferredSubSeason:"fake" as never})).toThrow(RangeError);
+  });
+  it("makes every palette reviewable, without automatically storing or selecting a different profile",()=>{
+    const profile=withPreferredPalette(comparisons(0,0,1,.5),"deep-winter");
+    const review=getPaletteReviewOptions(profile);
+    expect(review.automatic.selection).toBeUndefined();
+    expect(review.palettes[0].subSeason).toBe(review.automatic.subSeason);
+    expect(new Set(review.palettes.map(p=>p.subSeason)).size).toBe(12);
+    expect(review.palettes).toHaveLength(12);
+    expect(review.palettes.every(p=>p.colors.length===12)).toBe(true);
+    expect(profile.preferredSubSeason).toBe("deep-winter");
   });
 });

@@ -4,11 +4,13 @@ import type {
   SeasonalProfile,
   ColorSeason,
   PaletteColorCategory,
+  SubSeason,
 } from "@swatchwell/color-engine";
 
 import {
   getSubSeasonalPalette,
   getSubSeasonLabel,
+  withPreferredPalette,
 } from "@swatchwell/color-engine";
 import { COLOUR_CLARITY_SWATCHES, GUIDED_SEASONAL_QUESTIONS as QUESTIONS, guidedProfile, guidedAnswer, withGuidedAnswer, GUIDED_COMPARISON_INSTRUCTIONS, GUIDED_SCREEN_NOTE } from "@swatchwell/color-engine";
 
@@ -21,6 +23,7 @@ import { useStyleDataRefresh } from "../../lib/use-style-data-refresh";
 
 import { useI18n } from "../../lib/i18n";
 import "./ColorProfile.css";
+import {PaletteReview} from "./PaletteReview";
 
 const INITIAL_PROFILE: SeasonalProfile = {
   undertone: "uncertain",
@@ -28,6 +31,7 @@ const INITIAL_PROFILE: SeasonalProfile = {
   chroma: "uncertain",
   contrast: "uncertain",
   comparisons: {},
+  assessmentVersion: 3,
 };
 
 
@@ -140,6 +144,7 @@ export default function ColorProfile({accountId}: {accountId?:string|null} = {})
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [step, setStep] = useState(0);
+  const [reviewOpen,setReviewOpen]=useState(false);
   const [error, setError] = useState("");
   const loadVersion = useRef(0);
   const baseline = useRef<ColourSnapshot | null>(null);
@@ -152,7 +157,7 @@ export default function ColorProfile({accountId}: {accountId?:string|null} = {})
   const reloadRef=useRef<()=>Promise<void>>(async()=>{});
   function setDraftDirty(value:boolean){dirtyRef.current=value;setDirty(value);}
 
-  const currentQuestion = QUESTIONS[step];
+  const currentQuestion = QUESTIONS[Math.min(step,QUESTIONS.length-1)];
   const result = saved ? storedProfile?.analysis ?? null : null;
   const characteristics = result?.evidence?.characteristics ?? profile;
 
@@ -167,7 +172,7 @@ export default function ColorProfile({accountId}: {accountId?:string|null} = {})
       const version=++loadVersion.current;
       baseline.current=null;
       const current=()=>active&&version===loadVersion.current;
-      setLoading(true);setReady(false);setLoadFailed(false);
+      setLoading(true);setReady(false);setLoadFailed(false);setReviewOpen(false);
       try{
         const data=await loadUserStyleData();
         const {data:authData,error:authError}=await client.auth.getUser();
@@ -211,7 +216,7 @@ export default function ColorProfile({accountId}: {accountId?:string|null} = {})
         return;
       }
       requestedAccount=id;loadVersion.current++;baseline.current=null;ownerId.current=null;saveBusy.current=false;setDraftDirty(false);
-      setAccount(null);setReady(false);setLoadFailed(false);setStoredProfile(null);setProfile(INITIAL_PROFILE);setSaved(false);setSaving(false);setStep(0);setError("");setLoading(Boolean(id));
+      setAccount(null);setReady(false);setLoadFailed(false);setStoredProfile(null);setProfile(INITIAL_PROFILE);setSaved(false);setSaving(false);setStep(0);setReviewOpen(false);setError("");setLoading(Boolean(id));
       if(timer!==undefined)clearTimeout(timer);
       if(id){
         if(defer)timer=setTimeout(()=>{if(active)void loadProfile();},0);
@@ -258,8 +263,8 @@ export default function ColorProfile({accountId}: {accountId?:string|null} = {})
       const confirmed=await saveWebColourChange(userId,expected,next,current);
       if(!current())return;
       baseline.current=confirmed;
-      setStoredProfile(next);setSaved(next!==null);setDraftDirty(false);
-      if(next===null){setProfile(INITIAL_PROFILE);setStep(0);}
+      setStoredProfile(next);setSaved(next!==null);setDraftDirty(false);setReviewOpen(false);
+      setProfile(next?.profile??INITIAL_PROFILE);setStep(0);
     }catch(error){
       if(current())setError(t(error instanceof ColourSyncConflict
         ?"Your colour profile changed on another device. Reload the latest profile before trying again."
@@ -270,13 +275,13 @@ export default function ColorProfile({accountId}: {accountId?:string|null} = {})
     }
   }
 
-  async function saveProfile(){
+  async function saveProfile(choice:SubSeason|null){
     const expected=baseline.current;
     if(!expected||expected.owner!==ownerId.current||!ready||loading||saveBusy.current){
       if(!loading&&!saveBusy.current)setError(t("Sign in to create and save your personal colour profile."));
       return;
     }
-    await changeProfile(createColorProfile(profile),expected,loadVersion.current);
+    await changeProfile(createColorProfile(withPreferredPalette(profile,choice)),expected,loadVersion.current);
   }
 
   function confirmReset(){
@@ -311,6 +316,14 @@ export default function ColorProfile({accountId}: {accountId?:string|null} = {})
         <section className="profile-wizard">
           <p>{t("Loading your account colour profile…")}</p>
         </section>
+      ) : (saved&&result&&reviewOpen)||(!saved&&step===QUESTIONS.length) ? (
+        <>
+          <PaletteReview profile={profile} saving={saving} disabled={!ready||loadFailed}
+            backLabel={saved?"Cancel":"Previous"}
+            onBack={()=>{if(saved){setReviewOpen(false);setDraftDirty(false);}else setStep(QUESTIONS.length-1);}}
+            onSave={choice=>void saveProfile(choice)}/>
+          {dirty&&account&&<button className="profile-reset-button" type="button" disabled={saving} onClick={discardAnswers}>{t("Discard unsaved changes")}</button>}
+        </>
       ) : saved && result ? (
         <>
           <section className="profile-result">
@@ -321,7 +334,9 @@ export default function ColorProfile({accountId}: {accountId?:string|null} = {})
                 <h2>{t(getSubSeasonLabel(result.subSeason))}</h2>
                 <p>{t(SEASON_DETAILS[result.season].subtitle)}</p>
                 <p>{t(SEASON_DETAILS[result.season].description)}</p>
-                <p>{t("Result confidence:")} {t(result.confidence)}</p>
+                {result.selection?
+                  <p>{t("Your selected styling palette")} · {t("Automatic recommendation:")} {t(getSubSeasonLabel(result.selection.recommendedSubSeason))}</p>
+                  : <p>{t("Result confidence:")} {t(result.confidence)}</p>}
               </>
             ) : (
               <>
@@ -334,7 +349,8 @@ export default function ColorProfile({accountId}: {accountId?:string|null} = {})
               <p>{t("Answers with usable evidence:")} {result.evidence.answered}/{result.evidence.total}</p>
               {result.status==="needs_review"&&<p>{t("This is a provisional recommendation. Compare the palettes in daylight before relying on it.")}</p>}
               {result.evidence.conflicting&&<p>{t("Some of your answers contradict one another. Repeat the comparisons in consistent lighting.")}</p>}
-              {result.evidence.alternative&&<p>{t("Also compare:")} <strong>{t(getSubSeasonLabel(result.evidence.alternative))}</strong></p>}
+              {!result.selection&&result.evidence.temperatureAmbiguous&&<p>{t("Your answers do not clearly distinguish warm from cool colours. Compare both temperature families before choosing a palette.")}</p>}
+              {!result.selection&&result.evidence.alternative&&<p>{t("Also compare:")} <strong>{t(getSubSeasonLabel(result.evidence.alternative))}</strong></p>}
             </div> : <p>{t("This profile uses the earlier four-question analysis. Edit your profile to try the expanded assessment.")}</p>}
             <div className="profile-characteristics">
               <div>
@@ -356,6 +372,8 @@ export default function ColorProfile({accountId}: {accountId?:string|null} = {})
             </div>
 
             <div className="profile-actions">
+              <button className="profile-reset-button" type="button" disabled={saving||!ready}
+                onClick={()=>{setDraftDirty(true);setReviewOpen(true);}}>{t("This palette does not suit me")}</button>
               <button
                 className="primary-button"
                 type="button"
@@ -460,25 +478,9 @@ export default function ColorProfile({accountId}: {accountId?:string|null} = {})
               {t("Previous")}
             </button>
 
-            {step < QUESTIONS.length - 1 ? (
-              <button
-                type="button"
-                className="primary-button"
-                onClick={() => {if(!loadFailed){setDraftDirty(true);setStep((current) => current + 1);}}}
-                disabled={saving||loadFailed}
-              >
-                {t("Continue")}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="primary-button"
-                onClick={() => void saveProfile()}
-                disabled={saving||!ready}
-              >
-                {saving ? t("Saving…") : t("Save colour profile")}
-              </button>
-            )}
+            <button type="button" className="primary-button"
+              onClick={()=>{if(!loadFailed){setDraftDirty(true);setStep(current=>Math.min(current+1,QUESTIONS.length));}}}
+              disabled={saving||loadFailed}>{t("Continue")}</button>
           </div>
           {dirty&&account&&<button className="profile-reset-button" type="button" disabled={saving} onClick={discardAnswers}>{t("Discard unsaved changes")}</button>}
         </section>
