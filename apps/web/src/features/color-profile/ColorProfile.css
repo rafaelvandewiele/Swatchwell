@@ -370,3 +370,19 @@
 .guided-comparison>p{grid-column:1/-1;font-size:11px;color:var(--muted);margin:0;line-height:1.55;}
 .profile-option:focus-visible{outline:2px solid #9b8061;outline-offset:3px;}
 @media(max-width:480px){.guided-comparison-colours{height:80px;}.guided-comparison{gap:10px;}}
+
+/* Explicit palette confirmation with all twelve styling options. */
+.palette-review{max-width:900px;}
+.palette-review-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0;}
+.palette-review-card,.palette-review-auto{display:grid;gap:8px;align-content:start;text-align:left;background:#fbfaf7;border:1px solid var(--line);border-radius:8px;color:var(--navy);padding:12px;min-width:0;cursor:pointer;font:inherit;}
+.palette-review-card.selected,.palette-review-auto.selected{background:#f0ede6;border-color:#a48a6b;box-shadow:0 0 0 1px #a48a6b;}
+.palette-review-card strong{font-size:13px;font-weight:600;overflow-wrap:anywhere;}
+.palette-review-card small{font-size:10px;color:var(--muted);}
+.palette-review-auto{font-size:12px;font-weight:600;margin-top:18px;}
+.palette-review-swatches{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));overflow:hidden;border:1px solid var(--line);border-radius:4px;}
+.palette-review-swatches span{display:block;height:24px;}
+.palette-review-card:focus-visible,.palette-review-auto:focus-visible{outline:2px solid #9b8061;outline-offset:3px;}
+.palette-review-card:disabled,.palette-review-auto:disabled{opacity:.6;cursor:not-allowed;}
+.profile-actions{flex-wrap:wrap;}
+@media(max-width:700px){.palette-review-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:390px){.palette-review-grid{gap:8px;}.palette-review-card{padding:9px;}}

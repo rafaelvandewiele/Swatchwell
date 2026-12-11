@@ -17,7 +17,7 @@ export type ComparisonChoice = typeof COMPARISON_CHOICES[number];
 export type ComparisonAnswers = Partial<Record<ComparisonKey, ComparisonChoice>>;
 type Characteristics = Pick<SeasonalProfile, AnalysisAxis>;
 export interface GuidedEvidence {
-  version: 2;
+  version: 2 | 3;
   answered: number;
   comparisonsAnswered: number;
   total: number;
@@ -25,6 +25,10 @@ export interface GuidedEvidence {
   characteristics: Characteristics;
   conflicting: boolean;
   alternative: SubSeason | null;
+  /** Version 3 exposes uncertainty rather than using a silent warm/cool tie-break. */
+  temperatureAmbiguous?: boolean;
+  brightSupported?: boolean;
+  candidates?: SubSeason[];
 }
 
 type Point = readonly [SubSeason, ColorSeason, number, number, number, number];
@@ -79,6 +83,7 @@ export function analyzeGuidedProfile(profile:SeasonalProfile):SeasonalAnalysisRe
     const [axis,direction]=COMPARISON_AXES[key];
     if(value!==null)responses[axis].push({value:value*direction,weight:2,comparison:true});
   }
+  const reviewed=profile.assessmentVersion===3;
   const axes:GuidedEvidence["axes"]={undertone:null,value:null,chroma:null,contrast:null};
   let answered=0,comparisonsAnswered=0,conflicting=false;
   for(const axis of AXES){
@@ -98,6 +103,10 @@ export function analyzeGuidedProfile(profile:SeasonalProfile):SeasonalAnalysisRe
     contrast:classify(axes.contrast,"low","medium","high","uncertain"),
   };
   const informative=AXES.slice(0,3).some(axis=>Math.abs(axes[axis]??0)>.12);
+  // A strong natural contrast is not, by itself, evidence of high chroma.
+  // Reserve automatic bright profiles for positive, direct chroma evidence.
+  const brightSupported=axes.chroma!==null&&axes.chroma>=.65&&responses.chroma.some(entry=>entry.comparison&&entry.value>=.5);
+  const temperatureAmbiguous=axes.undertone===null||Math.abs(axes.undertone)<.25;
   const ranked=POINTS.map(point=>{
     let distance=0,totalWeight=0;
     AXES.forEach((axis,index)=>{
@@ -107,13 +116,19 @@ export function analyzeGuidedProfile(profile:SeasonalProfile):SeasonalAnalysisRe
       // that dimension dominate all others. A single answer is weaker.
       const support=responses[axis].some(e=>e.comparison)?1:.65;
       const weight=WEIGHTS[axis]*support;
-      const target=point[index+2] as number;
+      // Match the contrast target of the bright sister profiles. Otherwise
+      // contrast alone can break a temperature tie in favour of Spring.
+      const target=reviewed&&axis==="contrast"&&point[0].startsWith("bright-")?.65:point[index+2] as number;
       distance+=weight*(value-target)**2;totalWeight+=weight;
     });
     return {point,distance:totalWeight?distance/totalWeight:0};
   }).sort((a,b)=>a.distance-b.distance);
-  const best=informative?ranked[0]:ranked.find(item=>item.point[0]==="soft-summer")!;
-  const second=informative?ranked[1]:null;
+  const eligible=reviewed&&!brightSupported?ranked.filter(item=>!item.point[0].startsWith("bright-")):ranked;
+  const best=informative?eligible[0]:ranked.find(item=>item.point[0]==="soft-summer")!;
+  const second=informative?eligible[1]:null;
+  // With missing/neutral temperature evidence, show the nearest other
+  // temperature family even when the deterministic starting point is first.
+  const opposite=informative&&reviewed&&temperatureAmbiguous?eligible.find(item=>Math.sign(item.point[2])!==Math.sign(best.point[2])):undefined;
   const margin=second?second.distance-best.distance:0;
   const primary=AXES.slice(0,3);
   const allPrimary=primary.every(axis=>axes[axis]!==null);
@@ -123,7 +138,11 @@ export function analyzeGuidedProfile(profile:SeasonalProfile):SeasonalAnalysisRe
     if(eachCompared&&comparisonsAnswered>=6&&answered>=8&&margin>=.065)confidence="high";
     else if(comparisonsAnswered>=3&&answered>=5&&margin>=.025)confidence="medium";
   }
-  const evidence:GuidedEvidence={version:2,answered,comparisonsAnswered,total:4+Object.keys(COMPARISON_AXES).length,axes,characteristics,conflicting,alternative:second&&(confidence!=="high"||margin<.13)?second.point[0]:null};
+  if(reviewed&&temperatureAmbiguous)confidence="low";
+  const alternative=opposite?.point[0]??(second&&(confidence!=="high"||margin<.13)?second.point[0]:null);
+  const candidates=informative?[...new Set([best.point[0],...(alternative?[alternative]:[]),...eligible.slice(0,3).map(item=>item.point[0])])]:[best.point[0]];
+  const evidence:GuidedEvidence={version:reviewed?3:2,answered,comparisonsAnswered,total:4+Object.keys(COMPARISON_AXES).length,axes,characteristics,conflicting,alternative,
+    ...(reviewed?{temperatureAmbiguous,brightSupported,candidates}:{})};
   return {
     season:best.point[1],subSeason:best.point[0],confidence,status:confidence==="low"?"needs_review":"classified",profile,evidence,
     reasons:[informative?"Based on your combined characteristics and colour comparisons.":"Not enough directional evidence; a provisional starting palette is shown.",

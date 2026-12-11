@@ -119,6 +119,33 @@ describe('colour profile account isolation using the actual component and storag
     await act(async()=>{emit('INITIAL_SESSION');emit('SIGNED_IN');emit('TOKEN_REFRESHED');await tick();});
     expect(fake.getUser).toHaveBeenCalledTimes(2);
   });
+  it('reviews a disagreeable automatic profile and explicitly saves a different styling palette',async()=>{
+    fake.profiles.get('account-a').color_profile=createColorProfile({undertone:'neutral',value:'light',chroma:'clear',contrast:'high'});
+    await mount();
+    expect(container.textContent).toContain('Bright Spring');
+    await click('This palette does not suit me');
+    expect(container.querySelectorAll('.palette-review-card')).toHaveLength(12);
+    expect(fake.writes).toEqual([]);
+    const winter=[...container.querySelectorAll<HTMLButtonElement>('.palette-review-card')].find(item=>item.textContent?.includes('Deep Winter'))!;
+    await act(async()=>{winter.click();});
+    expect(fake.writes).toEqual([]);
+    await click('Cancel');
+    expect(container.textContent).toContain('Bright Spring');
+    await click('This palette does not suit me');
+    await act(async()=>{[...container.querySelectorAll<HTMLButtonElement>('.palette-review-card')].find(item=>item.textContent?.includes('Deep Winter'))!.click();});
+    await click('Save colour profile');
+    expect(fake.writes).toHaveLength(1);
+    expect(fake.profiles.get('account-a').color_profile.profile.preferredSubSeason).toBe('deep-winter');
+    expect(fake.profiles.get('account-a').color_profile.analysis.selection.recommendedSubSeason).toBe('bright-spring');
+    expect(container.textContent).toContain('Your selected styling palette');
+    expect(container.textContent).toContain('Deep Winter');
+    await click('This palette does not suit me');
+    await click('Use automatic recommendation');
+    await click('Save colour profile');
+    expect(fake.profiles.get('account-a').color_profile.profile.preferredSubSeason).toBeUndefined();
+    expect(fake.profiles.get('account-a').color_profile.analysis.subSeason).toBe('bright-spring');
+  });
+
   it('saves and resets only the account whose profile was loaded', async () => {
     await mount();
     await completeWizard();
