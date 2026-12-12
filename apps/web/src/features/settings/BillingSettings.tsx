@@ -4,6 +4,7 @@ import { supabase, accountDataClient } from '../../lib/supabase'
 import { useI18n } from '../../lib/i18n'
 import WithdrawalReviewPanel,{withdrawalReviewEnabled} from './WithdrawalReviewPanel'
 import ContractReviewPanel,{contractReviewEnabled} from './ContractReviewPanel'
+import ContractRecoveryPanel,{contractRecoveryEnabled} from './ContractRecoveryPanel'
 import {WithdrawalLink} from '../legal/WithdrawalPage'
 
 type Subscription = {
@@ -187,6 +188,7 @@ export default function BillingSettings({accountId}:{accountId:string}) {
     {role === 'admin' && <div className="billing-admin">
       {withdrawalReviewEnabled&&<WithdrawalReviewPanel key={accountId} accountId={accountId}/>}
       {contractReviewEnabled&&<ContractReviewPanel key={"contract-"+accountId} accountId={accountId}/>}
+      {contractRecoveryEnabled&&<ContractRecoveryPanel key={"contract-recovery-"+accountId} accountId={accountId}/>}
       <h3>{c.users}</h3>
       {users.filter(user => user.role !== 'admin').map(user => <div className="billing-user" key={user.id}>
         <div><strong>{user.email}</strong><small>{c.source}: {user.premium_source}</small></div>

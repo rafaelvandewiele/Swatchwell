@@ -134,7 +134,9 @@ begin
      then return 'conflict';end if;
  else
    if not (n.delivery='delivered' or n.attempts=0)
-     or (n.recipient=p_recipient and n.language=p_language and n.packet_sha256=p_digest)
+     or ((n.recipient=p_recipient and n.language=p_language and n.packet_sha256=p_digest) and not
+       (r.generation is not null and not exists(select 1 from contract_ops.notices x where x.livemode=p_livemode and x.attempt=r.attempt)
+        and (r.recipient,r.language,r.packet_sha256) is distinct from (p_recipient,p_language,p_digest)))
      then return 'conflict';end if;
  end if;
  if not public.is_admin() then raise exception 'administrator access required' using errcode='42501';end if;
@@ -259,7 +261,10 @@ begin
  if n.provider_id is null and n.claim_at>clock_timestamp()-interval '60 seconds' then return 'waiting';end if;
  if n.delivery='failed' or (n.delivery<>'delivered' and (n.first_attempt_at<clock_timestamp()-interval '23 hours'
     or (n.provider_id is null and n.attempts=5 and n.claim_at<=clock_timestamp()-interval '60 seconds'))) then why:='delivery_repaired';
- elsif (n.delivery='delivered' or n.attempts=0) and (n.recipient<>p_recipient or n.language<>p_language or n.packet_sha256<>p_digest) then why:='packet_changed';
+ elsif (n.delivery='delivered' or n.attempts=0) and ((n.recipient,n.language,n.packet_sha256) is distinct from (p_recipient,p_language,p_digest)
+    or (r.generation is not null and n.id=r.previous_notice_id and not exists(
+      select 1 from contract_ops.notices x where x.livemode=p_livemode and x.attempt=r.attempt)
+      and (r.recipient,r.language,r.packet_sha256) is distinct from (p_recipient,p_language,p_digest))) then why:='packet_changed';
  else return 'waiting';end if;
  insert into contract_ops.checkout_recovery_requests as q(livemode,root_attempt,previous_notice_id,previous_version,user_id,customer_id,recipient,language,packet_sha256,reason)
  values(p_livemode,p_root,n.id,n.case_version,p_user,p_customer,p_recipient,p_language,p_digest,why)
