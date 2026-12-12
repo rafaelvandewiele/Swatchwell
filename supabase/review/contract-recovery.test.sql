@@ -118,4 +118,73 @@ begin
  if public.admin_approve_checkout_recovery_request('73b05ab6-bfc2-492f-8571-12c98a459dfb',current_setting('test.root'),false,current_setting('test.proposal')::uuid,'CASE-002',true)<>'conflict' then raise exception 'recovery after Stripe binding';end if;
 end;$fence$;
 reset role;
+-- Separate undelivered packet-change case, including superseding an unused
+-- approval, the two-generation cap, and active/stale lease protection.
+set local role service_role;
+do $second_root$
+declare uid uuid:='955c5eb3-9bc5-4296-a8f7-281656d6ac8b'; lease uuid:='955c5eb3-9bc5-4296-a8f7-281656d6ac8c';
+ root text:=repeat('d',64); addr text:='other-fixture@example.invalid'; digest text:=current_setting('test.digest'); proposal uuid;
+begin
+ if public.claim_billing_operation(uid,'checkout',lease,null)<>'acquired' then raise exception 'second lease';end if;
+ if public.stage_contract_notice(root,false,'precontract',uid,'cus_other',null,addr,'nl','2026-12-08',digest,'Old packet','Old packet')->>'status'<>'staged' then raise exception 'second stage';end if;
+ if public.request_contract_checkout_recovery(root,false,uid,'cus_other','955c5eb3-9bc5-4296-a8f7-281656d6ac8d',addr,'fr',current_setting('test.newdigest'))<>'unverified' then raise exception 'stale lease allowed';end if;
+ if public.request_contract_checkout_recovery(root,false,uid,'cus_other',lease,addr,'fr',current_setting('test.newdigest'))<>'recorded' then raise exception 'packet change request';end if;
+ select version into proposal from contract_ops.checkout_recovery_requests where root_attempt=root and not livemode;
+ perform set_config('test.secondproposal',proposal::text,true);
+end;$second_root$;
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','73b05ab6-bfc2-492f-8571-12c98a459dfb',true);
+do $busy$
+begin
+ if public.admin_approve_checkout_recovery_request('73b05ab6-bfc2-492f-8571-12c98a459dfb',repeat('d',64),false,current_setting('test.secondproposal')::uuid,'CASE-003',true)<>'conflict' then raise exception 'approval while billing lease active';end if;
+end;$busy$;
+reset role;
+set local role service_role;
+select public.release_billing_operation('955c5eb3-9bc5-4296-a8f7-281656d6ac8b','955c5eb3-9bc5-4296-a8f7-281656d6ac8c');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','73b05ab6-bfc2-492f-8571-12c98a459dfb',true);
+do $unused_approval$
+begin
+ if public.admin_approve_checkout_recovery_request('73b05ab6-bfc2-492f-8571-12c98a459dfb',repeat('d',64),false,current_setting('test.secondproposal')::uuid,'CASE-003',true)<>'approved' then raise exception 'packet change not approved';end if;
+end;$unused_approval$;
+reset role;
+set local role service_role;
+do $revert$
+declare uid uuid:='955c5eb3-9bc5-4296-a8f7-281656d6ac8b'; lease uuid:='955c5eb3-9bc5-4296-a8f7-281656d6ac8e';
+ root text:=repeat('d',64); addr text:='other-fixture@example.invalid'; digest text:=current_setting('test.digest'); proposal uuid; active text;
+begin
+ if public.claim_billing_operation(uid,'checkout',lease,null)<>'acquired' then raise exception 'revert lease';end if;
+ active:=public.select_contract_checkout_attempt(root,false,uid,'cus_other',lease,addr,'fr',current_setting('test.newdigest'))->>'attempt';
+ if active is null or active=root then raise exception 'first authorization missing';end if;
+ if public.select_contract_checkout_attempt(root,false,uid,'cus_other',lease,addr,'nl',digest)->>'status'<>'recovery_required' then raise exception 'unapproved revert selected';end if;
+ if public.request_contract_checkout_recovery(root,false,uid,'cus_other',lease,addr,'nl',digest)<>'recorded' then raise exception 'unused approval cannot be superseded';end if;
+ select version into proposal from contract_ops.checkout_recovery_requests where root_attempt=root and not livemode;
+ if proposal=current_setting('test.secondproposal')::uuid then raise exception 'revert version not changed';end if;
+ perform set_config('test.revertproposal',proposal::text,true);perform set_config('test.unusedattempt',active,true);
+ if not public.release_billing_operation(uid,lease) then raise exception 'revert release';end if;
+end;$revert$;
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','73b05ab6-bfc2-492f-8571-12c98a459dfb',true);
+do $revert_approval$
+begin
+ if public.admin_approve_checkout_recovery_request('73b05ab6-bfc2-492f-8571-12c98a459dfb',repeat('d',64),false,current_setting('test.revertproposal')::uuid,'CASE-004',true)<>'approved' then raise exception 'revert authorization failed';end if;
+end;$revert_approval$;
+reset role;
+set local role service_role;
+do $cap$
+declare uid uuid:='955c5eb3-9bc5-4296-a8f7-281656d6ac8b'; lease uuid:='955c5eb3-9bc5-4296-a8f7-281656d6ac8f';
+ root text:=repeat('d',64); addr text:='other-fixture@example.invalid'; digest text:=current_setting('test.digest'); active text;
+begin
+ if public.claim_billing_operation(uid,'checkout',lease,null)<>'acquired' then raise exception 'cap lease';end if;
+ active:=public.select_contract_checkout_attempt(root,false,uid,'cus_other',lease,addr,'nl',digest)->>'attempt';
+ if active is null or active=root or active=current_setting('test.unusedattempt') then raise exception 'second distinct authorization missing';end if;
+ if public.request_contract_checkout_recovery(root,false,uid,'cus_other',lease,addr,'fr',current_setting('test.newdigest'))<>'locked' then raise exception 'generation cap bypass';end if;
+ if (select count(*) from contract_ops.checkout_recoveries where root_attempt=root and not livemode)<>2 then raise exception 'unexpected generation count';end if;
+ if exists(select 1 from contract_ops.notices where attempt=active or attempt=current_setting('test.unusedattempt')) then raise exception 'operator approval sent or staged mail';end if;
+ if not public.release_billing_operation(uid,lease) then raise exception 'cap release';end if;
+end;$cap$;
+reset role;
 rollback;
