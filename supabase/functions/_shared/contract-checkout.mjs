@@ -4,6 +4,7 @@ import {buildContractPacket,validateContractProfile} from "./contract-packet.mjs
 import {contractAttemptDigest,dispatchContractNotice} from "./contract-outbox.mjs";
 import {attachContractBinding,reusableContractCheckout,buildPaidContractNotice} from "./contract-order.mjs";
 import {precontractSubjects as subject} from "./contract-notice-subjects.mjs";
+import {recoveryArgs,selectRecoveryAttempt,precheckoutDeliveryState} from "./contract-recovery.mjs";
 const hex=/^[a-f0-9]{64}$/;
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const validId=(x,prefix)=>typeof x==="string"&&x.length<=150&&x.startsWith(prefix)&&/^[A-Za-z0-9_]+$/.test(x);
@@ -19,22 +20,33 @@ async function readPacket(admin,owner,attempt){
  if(error||!data||data.attempt!==attempt||data.livemode!==owner.livemode||data.user_id!==owner.user_id||data.customer_id!==owner.customer_id)return null;
  return {...data,priceId:owner.priceId};
 }
-export async function prepareContractCheckout(admin,owner,checkoutKey,profile,language,verifiedEmail,stripeEmail,resendKey,request=fetch,now=Date.now()){
+export async function prepareContractCheckout(admin,owner,checkoutKey,profile,language,verifiedEmail,stripeEmail,resendKey,request=fetch,now=Date.now(),leaseId){
  if(!validOwner(owner)||!emailMatches(verifiedEmail,stripeEmail)||!validateContractProfile(profile,now)||!Object.hasOwn(subject,language)||!resendKey)return {status:"unverified"};
  try{
-   const attempt=await contractAttemptDigest(checkoutKey),packet=await buildContractPacket(profile,language,now);
+   const root=await contractAttemptDigest(checkoutKey),packet=await buildContractPacket(profile,language,now);
+   const args=recoveryArgs(root,owner,leaseId,verifiedEmail,language,packet.sha256);
+   const selected=await selectRecoveryAttempt(admin,args);
+   if(selected.status!=="selected")return {status:selected.status};
+   const attempt=selected.attempt;
    const {data,error}=await admin.rpc("stage_contract_notice",{p_attempt:attempt,p_livemode:owner.livemode,p_kind:"precontract",p_user:owner.user_id,p_customer:owner.customer_id,
      p_session:null,p_recipient:verifiedEmail,p_language:language,p_revision:packet.revision,p_packet_sha256:packet.sha256,p_subject:subject[language],p_text:packet.text});
+   if(!error&&data?.status==="conflict")return {status:"recovery_required"};
    if(error||data?.status!=="staged"||typeof data.id!=="string"||!hex.test(data.id))return {status:"unverified"};
    if(data.delivery==="failed")return {status:"delivery_failed"};
    if(data.delivery!=="delivered"){
      const sent=await dispatchContractNotice(admin,data.id,resendKey,request);
      if(sent==="failed")return {status:"delivery_failed"};
-     if(sent!=="delivered")return {status:"awaiting_delivery"};
+     if(sent!=="delivered"){
+       const state=await precheckoutDeliveryState(admin,args,attempt);
+       if(state==="failed")return {status:"delivery_failed"};
+       if(state==="exhausted")return {status:"recovery_required"};
+       if(state==="unverified")return {status:"unverified"};
+       if(state!=="delivered")return {status:"awaiting_delivery"};
+     }
    }
    const expected=await readPacket(admin,owner,attempt);
    if(!expected||expected.delivery!=="delivered"||expected.packet_sha256!==packet.sha256||expected.text!==packet.text||expected.language!==language||!emailMatches(expected.recipient,verifiedEmail))return {status:"unverified"};
-   return {status:"ready",expected};
+   return {status:"ready",expected,recovery:args};
  }catch{return {status:"unverified"};}
 }
 export async function verifyReusedContractCheckout(admin,owner,session,verifiedEmail){

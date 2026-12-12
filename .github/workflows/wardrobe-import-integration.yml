@@ -95,8 +95,15 @@ jobs:
             docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/supabase/review/withdrawal-delivery.test.sql"
             docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/supabase/review/withdrawal-monitor.test.sql"
             docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/supabase/review/contract-notices.test.sql"
+            if [ "$SWATCHWELL_WITHDRAWAL_ONLY" != "true" ]; then
+              # Apply review SQL only inside this disposable database; never linked production.
+              docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -1 < "$GITHUB_WORKSPACE/supabase/review/contract-recovery.sql"
+              docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/supabase/review/contract-recovery.test.sql"
+              docker exec "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c "NOTIFY pgrst, 'reload schema';"
+            fi
           )
           cd "$GITHUB_WORKSPACE"
+          node --test supabase/functions/_shared/contract-recovery.check.mjs
           export SWATCHWELL_LOCAL_INTEGRATION=1 SWATCHWELL_LOCAL_URL="$API_URL" SWATCHWELL_LOCAL_ANON_KEY="$ANON_KEY" SWATCHWELL_LOCAL_SERVICE_KEY="$SERVICE_ROLE_KEY"
           if [ "$SWATCHWELL_WITHDRAWAL_ONLY" = "true" ]; then
             # The scheduler fixture starts with an empty withdrawal queue.

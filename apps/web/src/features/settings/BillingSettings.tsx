@@ -29,10 +29,10 @@ const copy = {
 } as const
 const retryText={en:'Try again',nl:'Opnieuw proberen',fr:'Réessayer',de:'Erneut versuchen'} as const
 const contractCopy={
-  en:{pending:"Check your email for the contract information. Once it has been delivered, select Subscribe again. No payment has been made.",failed:"The contract information could not be delivered. Contact support before subscribing."},
-  nl:{pending:"Controleer je e-mail voor de contractinformatie. Klik opnieuw op Abonneren zodra die is bezorgd. Er is nog geen betaling uitgevoerd.",failed:"De contractinformatie kon niet worden bezorgd. Contacteer support voordat je abonneert."},
-  fr:{pending:"Consultez votre e-mail pour les informations contractuelles. Après leur livraison, cliquez à nouveau sur S’abonner. Aucun paiement n’a été effectué.",failed:"Les informations contractuelles n’ont pas pu être livrées. Contactez l’assistance avant de vous abonner."},
-  de:{pending:"Prüfe deine E-Mails auf die Vertragsinformationen. Wähle nach der Zustellung erneut Abonnieren. Es wurde noch keine Zahlung ausgeführt.",failed:"Die Vertragsinformationen konnten nicht zugestellt werden. Kontaktiere vor dem Abonnieren den Support."}
+  en:{pending:"Check your email for the contract information. Once it has been delivered, select Subscribe again. No payment has been made.",failed:"The contract information could not be delivered. Contact support before subscribing.",recovery:"Contact support to review your previous contract information before trying to subscribe again."},
+  nl:{pending:"Controleer je e-mail voor de contractinformatie. Klik opnieuw op Abonneren zodra die is bezorgd. Er is nog geen betaling uitgevoerd.",failed:"De contractinformatie kon niet worden bezorgd. Contacteer support voordat je abonneert.",recovery:"Contacteer support om je eerdere contractinformatie te controleren voordat je opnieuw probeert te abonneren."},
+  fr:{pending:"Consultez votre e-mail pour les informations contractuelles. Après leur livraison, cliquez à nouveau sur S’abonner. Aucun paiement n’a été effectué.",failed:"Les informations contractuelles n’ont pas pu être livrées. Contactez l’assistance avant de vous abonner.",recovery:"Contactez l’assistance pour vérifier vos informations contractuelles précédentes avant de réessayer."},
+  de:{pending:"Prüfe deine E-Mails auf die Vertragsinformationen. Wähle nach der Zustellung erneut Abonnieren. Es wurde noch keine Zahlung ausgeführt.",failed:"Die Vertragsinformationen konnten nicht zugestellt werden. Kontaktiere vor dem Abonnieren den Support.",recovery:"Kontaktiere den Support, um die bisherigen Vertragsinformationen vor einem erneuten Abonnementversuch zu prüfen."}
 } as const
 
 export default function BillingSettings({accountId}:{accountId:string}) {
@@ -110,11 +110,11 @@ export default function BillingSettings({accountId}:{accountId:string}) {
       const actionToken=await verifiedAccountToken(client.auth,accountId,current)
       const name=destination==='checkout'?'create-checkout-session':'create-billing-portal'
       const {data,error:invokeError}=await client.functions.invoke(name,{body:{expectedUserId:accountId},headers:{Authorization:'Bearer '+actionToken}})
-      if(!invokeError&&destination==='checkout'&&(data?.status==='awaiting_contract_delivery'||data?.status==='contract_delivery_failed')){
+      if(!invokeError&&destination==='checkout'&&(data?.status==='awaiting_contract_delivery'||data?.status==='contract_delivery_failed'||data?.status==='contract_recovery_required')){
         await verifiedAccountToken(client.auth,accountId,current)
         if(current()){
           if(data.status==='awaiting_contract_delivery')setNotice(contractCopy[language].pending)
-          else setError(contractCopy[language].failed)
+          else setError(data.status==='contract_recovery_required'?contractCopy[language].recovery:contractCopy[language].failed)
         }
         return
       }
