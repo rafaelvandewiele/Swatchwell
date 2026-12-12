@@ -10,3 +10,13 @@ export const newSubscriptionCopy:Record<Language,{paused:string;existing:string;
   fr:{paused:"Les nouveaux abonnements Premium sont temporairement indisponibles. Utilisez gratuitement la garde-robe, l’analyse couleur et la création de tenues.",existing:"Les membres Premium actuels conservent leurs fonctionnalités et peuvent gérer leur abonnement.",short:"Nouveaux abonnements suspendus"},
   de:{paused:"Neue Premium-Abonnements sind vorübergehend nicht verfügbar. Garderobe, Farbanalyse und Outfitvorschläge kannst du kostenlos nutzen.",existing:"Bestehende Premium-Mitglieder behalten ihre Funktionen und können ihr Abonnement verwalten.",short:"Neue Abonnements pausiert"}
 };
+
+/** Preserve the existing member portal independently of new sales. The
+ * supplied role and entitlements are presentation only; authorization
+ * remains at the existing verified account and server boundaries. */
+export function subscriptionActions(role:string,premium:boolean,manageExisting:boolean,newSales=NEW_SUBSCRIPTIONS_AVAILABLE){
+  return {
+    subscribe:newSales&&role!=="admin"&&!premium&&!manageExisting,
+    manage:role!=="admin"&&(premium||manageExisting),
+  };
+}
