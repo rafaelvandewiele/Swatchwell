@@ -3,7 +3,7 @@ import {importWardrobeProduct} from "./product-import";
 
 const {invoke}=vi.hoisted(()=>({invoke:vi.fn()}));
 vi.mock("../../lib/supabase",()=>({supabase:{functions:{invoke}}}));
-const product={name:"Blue shirt",brand:"Sample",category:"Shirts",colors:["#AABBCC"],sourceUrl:"https://example.com/shirt",image:{contentType:"image/jpeg",base64:"/9j/AQI="},photoStatus:"imported",photoDimensions:{width:1200,height:1800}};
+const product={name:"Blue shirt",brand:"Sample",category:"Shirts",colors:["#AABBCC"],sourceUrl:"https://www.brooklyn.be/products/fixture-shirt",image:{contentType:"image/jpeg",base64:"/9j/AQI="},photoStatus:"imported",photoDimensions:{width:1200,height:1800}};
 
 function fakeImage(width:number,height:number,failed=false){
   return class {
@@ -15,6 +15,10 @@ function fakeImage(width:number,height:number,failed=false){
 }
 afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks();invoke.mockReset();});
 describe("web import photo decoding",()=>{
+  it("refuses a paused shop before calling the backend",async()=>{
+    await expect(importWardrobeProduct("https://www.zalando.be/example.html")).rejects.toThrow("unsupported_retailer");
+    expect(invoke).not.toHaveBeenCalled();
+  });
   it("keeps the original validated file and reports decoded dimensions",async()=>{
     invoke.mockResolvedValue({data:product,error:null});
     vi.stubGlobal("Image",fakeImage(1200,1800));

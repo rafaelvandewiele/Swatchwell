@@ -10,7 +10,8 @@ create function public.fixture_issue_withdrawal_scheduler_ticket(p_expired boole
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare t record;stamp timestamptz;
 begin
-  delete from withdrawal_ops.scheduler_runs;
+  -- Only old rows in this disposable fixture stack; keep safeupdate enabled.
+  delete from withdrawal_ops.scheduler_runs where issued_at<=clock_timestamp();
   select * into t from withdrawal_ops.issue_ticket();
   if not found then raise exception 'fixture ticket unavailable';end if;
   if p_expired then

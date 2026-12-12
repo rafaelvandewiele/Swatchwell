@@ -1,10 +1,13 @@
-import { normalizeImportedProduct, readProductImportError, type ImportedProduct } from '@swatchwell/shared'
+import { normalizeImportedProduct, readProductImportError, normalizePrivateImportRequestUrl, isActiveImportUrl, type ImportedProduct } from '@swatchwell/shared'
 import { supabase } from '../../lib/supabase'
 import { photoPalette } from './photo-colours'
 
 export async function importWardrobeProduct(url: string): Promise<Omit<ImportedProduct, 'image'> & { image: File | null }> {
+  const requestUrl=normalizePrivateImportRequestUrl(url)
+  if(!requestUrl)throw new Error('invalid_url')
+  if(!isActiveImportUrl(requestUrl))throw new Error('unsupported_retailer')
   if (!supabase) throw new Error('not_configured')
-  const { data: raw, error } = await supabase.functions.invoke<unknown>('import-wardrobe-product', { body: { url, purpose: "private-wardrobe-v1", privateUse: true, includePhoto: true, allowIndependentSource: true } })
+  const { data: raw, error } = await supabase.functions.invoke<unknown>('import-wardrobe-product', { body: { url:requestUrl, purpose: "private-wardrobe-v1", privateUse: true, includePhoto: true, allowIndependentSource: true } })
   if (error) throw new Error(await readProductImportError(error))
   const data = normalizeImportedProduct(raw)
   if (!data) throw new Error('import_failed')
