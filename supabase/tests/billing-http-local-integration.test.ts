@@ -1,0 +1,265 @@
+import {describe,it,expect} from "vitest";
+import {createClient} from "@supabase/supabase-js";
+import {createHmac} from "node:crypto";
+import {createCheckoutHandler} from "../functions/create-checkout-session/handler";
+import {createPortalHandler} from "../functions/create-billing-portal/handler";
+import {createWebhookHandler} from "../functions/stripe-webhook/handler";
+import {createAdminSubscriptionHandler} from "../functions/admin-update-subscription/handler";
+import {createAccountDeletionHandler} from "../functions/account-deletion/handler";
+import {createDunningHandler} from "../functions/billing-dunning/handler";
+
+const testPrice="price_test_swatchwell",testStripe="sk_test_swatchwell_local_fixture",testResend="re_test_swatchwell_local_fixture",webhookSecret="whsec_swatchwell_local_fixture",cronSecret="local-only-cron-fixture-not-a-production-secret";
+type Row=Record<string,any>;
+const reply=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json"}});
+const list=(data:unknown[])=>reply({object:"list",has_more:false,data});
+const missing=()=>reply({error:{code:"resource_missing"}},404);
+const epoch=()=>Math.floor(Date.now()/1000);
+const bytes=new Uint8Array([137,80,78,71,13,10,26,10]);
+const image=()=>new Blob([bytes],{type:"image/png"});
+
+// Deliberately no network fallback: this stateful provider fixture accepts
+// only its synthetic credentials and exact Stripe/Resend API routes.
+function providerFixture(){
+  const customers=new Map<string,Row>(),sessions=new Map<string,Row>(),subscriptions=new Map<string,Row>(),idem=new Map<string,Row>();
+  const emails:Row[]=[],mutations:string[]=[];
+  let next=0,lostCheckout=false,failExpire=false;
+  let entered:(()=>void)|null=null,release:Promise<void>|null=null;
+  const price={object:"price",id:testPrice,livemode:false,active:true,currency:"eur",unit_amount:299,type:"recurring",billing_scheme:"per_unit",custom_unit_amount:null,transform_quantity:null,recurring:{interval:"month",interval_count:1,usage_type:"licensed",meter:null},product:{object:"product",id:"prod_test_swatchwell",name:"Swatchwell Premium",active:true,livemode:false}};
+  const open=(customerId:string,owner:string)=>{
+    const id="cs_test_"+(++next);
+    const row={object:"checkout.session",id,customer:customerId,livemode:false,metadata:{user_id:owner,terms_revision:"2026-12-08"},consent_collection:{terms_of_service:"required"},consent:null,client_reference_id:owner,mode:"subscription",status:"open",created:epoch()+next,expires_at:epoch()+3600,url:"https://checkout.stripe.com/c/pay/"+id,subscription:null};
+    sessions.set(id,row);return row;
+  };
+  const complete=(sessionId:string)=>{
+    const session=sessions.get(sessionId)!;
+    if(session.status!=="open")throw Error("fixture checkout not open");
+    const id="sub_test_"+(++next),start=epoch()-60;
+    const sub={object:"subscription",id,customer:session.customer,livemode:false,metadata:{user_id:session.metadata.user_id},created:epoch()+next,status:"active",cancel_at_period_end:false,items:{object:"list",has_more:false,data:[{quantity:1,price:{...price,product:price.product.id},current_period_start:start,current_period_end:start+30*86400}]}};
+    subscriptions.set(id,sub);session.status="complete";session.subscription=id;session.url=null;session.consent={terms_of_service:"accepted"};
+    return sub;
+  };
+  const request:typeof fetch=async(input,init)=>{
+    const url=new URL(String(input)),method=init?.method??"GET",headers=new Headers(init?.headers);
+    if(url.origin==="https://api.resend.com"&&url.pathname==="/emails"&&method==="POST"){
+      if(headers.get("authorization")!=="Bearer "+testResend||init?.redirect!=="error")throw Error("invalid mail fixture request");
+      const body=JSON.parse(String(init?.body));emails.push(body);return reply({id:"email_fixture_"+emails.length});
+    }
+    if(url.origin!=="https://api.stripe.com"||!url.pathname.startsWith("/v1/")||headers.get("authorization")!=="Bearer "+testStripe||init?.redirect!=="error")throw Error("unapproved provider request");
+    const path=url.pathname.slice(4),form=new URLSearchParams(String(init?.body??""));
+    const key=headers.get("idempotency-key");
+    if(path==="customers"&&method==="POST"){
+      if(key&&idem.has(key))return reply(idem.get(key));
+      const owner=form.get("metadata[user_id]");
+      if(!owner)throw Error("fixture customer missing owner");
+      const id="cus_test_"+(++next),row={object:"customer",id,livemode:false,metadata:{user_id:owner},email:form.get("email")};
+      customers.set(id,row);mutations.push("create_customer");if(key)idem.set(key,row);return reply(row);
+    }
+    if(path.startsWith("customers/")){
+      const id=path.slice(10),row=customers.get(id);
+      if(!row)return missing();
+      if(method==="GET")return reply(row);
+      if(method==="DELETE"&&!row.deleted){
+        if([...sessions.values()].some(s=>s.customer===id&&s.status==="open"))return reply({error:{code:"open_checkout"}},409);
+        for(const sub of subscriptions.values())if(sub.customer===id)sub.status="canceled";
+        const deleted={object:"customer",id,deleted:true};customers.set(id,deleted);mutations.push("delete_customer");return reply(deleted);
+      }
+    }
+    if(path==="prices/"+testPrice&&method==="GET")return reply(price);
+    if(path==="checkout/sessions"&&method==="GET")return list([...sessions.values()].filter(s=>s.customer===url.searchParams.get("customer")));
+    if(path==="checkout/sessions"&&method==="POST"){
+      if(key&&idem.has(key))return reply(idem.get(key));
+      const customer=form.get("customer")??"",owner=form.get("metadata[user_id]")??"";
+      if(customers.get(customer)?.metadata?.user_id!==owner||form.get("client_reference_id")!==owner||form.get("subscription_data[metadata][user_id]")!==owner||form.get("line_items[0][price]")!==testPrice||form.get("line_items[0][quantity]")!=="1")throw Error("invalid checkout parameters");
+      if(form.get("consent_collection[terms_of_service]")!=="required"||form.get("metadata[terms_revision]")!=="2026-12-08"||form.get("subscription_data[metadata][terms_revision]")!=="2026-12-08"||!["en","nl","fr","de"].includes(form.get("locale")??""))throw Error("checkout terms configuration missing");
+      const row=open(customer,owner);mutations.push("create_checkout");if(key)idem.set(key,row);
+      if(entered&&release){entered();await release;entered=null;release=null;}
+      if(lostCheckout){lostCheckout=false;throw Error("simulated lost provider response");}
+      return reply(row);
+    }
+    const expire=path.match(/^checkout\/sessions\/([^/]+)\/expire$/);
+    if(expire&&method==="POST"){
+      const row=sessions.get(expire[1]);if(!row)return missing();
+      if(failExpire){failExpire=false;return reply({error:{code:"temporary_failure"}},503);}
+      if(row.status!=="open")return reply({error:{code:"not_open"}},400);
+      row.status="expired";row.url=null;mutations.push("expire_checkout");return reply(row);
+    }
+    if(path==="subscriptions"&&method==="GET")return list([...subscriptions.values()].filter(s=>s.customer===url.searchParams.get("customer")));
+    if(path.startsWith("subscriptions/")){
+      const row=subscriptions.get(path.slice(14));if(!row)return missing();
+      if(method==="GET")return reply(row);
+      if(method==="POST"){row.cancel_at_period_end=form.get("cancel_at_period_end")==="true";mutations.push("update_subscription");return reply(row);}
+      if(method==="DELETE"){row.status="canceled";row.cancel_at_period_end=false;mutations.push("cancel_subscription");return reply(row);}
+    }
+    if(path==="billing_portal/sessions"&&method==="POST"){
+      const customer=form.get("customer");
+      if(!customer||!customers.has(customer))return missing();
+      return reply({object:"billing_portal.session",id:"bps_test_fixture",customer,livemode:false,url:"https://billing.stripe.com/p/session/local_fixture"});
+    }
+    throw Error("unexpected local provider route");
+  };
+  return {request,customers,sessions,subscriptions,emails,mutations,open,complete,
+    loseNextCheckout:()=>{lostCheckout=true;},failNextExpiry:()=>{failExpire=true;},
+    holdNextCheckout:()=>{let resume!:()=>void;const reached=new Promise<void>(resolve=>{entered=resolve;});release=new Promise<void>(resolve=>{resume=resolve;});return {reached,resume};}};
+}
+
+describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION!=="1")("authenticated billing handler integration (real local Supabase, synthetic provider)",()=>{
+  it("serializes checkout, reconciles signed events, handles retries, preserves entitlements and safely deletes only the intended account",async()=>{
+    const url=process.env.SWATCHWELL_LOCAL_URL!,anon=process.env.SWATCHWELL_LOCAL_ANON_KEY!,service=process.env.SWATCHWELL_LOCAL_SERVICE_KEY!;
+    expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(url).hostname);
+    expect(anon).toBeTruthy();expect(service).toBeTruthy();
+    const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
+    const admin=createClient(url,service,options),ids:string[]=[];
+    const provider=providerFixture();
+    const values:Record<string,string>={SUPABASE_URL:url,SUPABASE_ANON_KEY:anon,SUPABASE_SERVICE_ROLE_KEY:service,STRIPE_SECRET_KEY:testStripe,STRIPE_CHECKOUT_PRICE_ID:testPrice,STRIPE_PREMIUM_PRICE_ID:testPrice,STRIPE_CHECKOUT_TERMS_REVISION:"2026-12-08",STRIPE_WEBHOOK_SECRET:webhookSecret,RESEND_API_KEY:testResend,BILLING_CRON_SECRET:cronSecret};
+    const env=(name:string)=>values[name];
+    const checkout=createCheckoutHandler(createClient,env,provider.request),portal=createPortalHandler(createClient,env,provider.request),webhook=createWebhookHandler(createClient,env,provider.request),manage=createAdminSubscriptionHandler(createClient,env,provider.request),remove=createAccountDeletionHandler(createClient,env,provider.request),dunning=createDunningHandler(createClient,env,provider.request);
+    const post=(body:unknown,token?:string)=>new Request("https://swatchwell.app/fixture",{method:"POST",headers:{"Content-Type":"application/json",Origin:"https://swatchwell.app",...(token?{Authorization:"Bearer "+token}:{})},body:JSON.stringify(body)});
+    const user=async(email:string)=>{
+      const password="OnlyLocal-"+crypto.randomUUID()+"!";
+      const result=await admin.auth.admin.createUser({email,password,email_confirm:true});
+      expect(result.error).toBeNull();const id=result.data.user!.id;ids.push(id);
+      const client=createClient(url,anon,options);
+      const signed=await client.auth.signInWithPassword({email,password});
+      expect(signed.error).toBeNull();return {id,email,client,token:signed.data.session!.access_token};
+    };
+    const paid=async(id:string)=>{
+      const r=await admin.from("profiles").select("premium_source,is_premium").eq("id",id).maybeSingle();
+      expect(r.error).toBeNull();return r.data;
+    };
+    const billing=async(id:string)=>{
+      const r=await admin.from("billing_subscriptions").select("*").eq("user_id",id).maybeSingle();
+      expect(r.error).toBeNull();return r.data;
+    };
+    const sendEvent=async(type:string,object:Row,valid=true)=>{
+      const payload=JSON.stringify({id:"evt_fixture_"+crypto.randomUUID(),type,livemode:false,data:{object}});
+      const timestamp=epoch(),signature=createHmac("sha256",valid?webhookSecret:"incorrect-local-secret").update(timestamp+"."+payload).digest("hex");
+      return webhook(new Request("https://fixture.test/webhook",{method:"POST",body:payload,headers:{"Stripe-Signature":"t="+timestamp+",v1="+signature}}));
+    };
+    const expireLease=async(id:string)=>{
+      const r=await admin.from("billing_operation_leases").update({lease_until:new Date(Date.now()-1000).toISOString()}).eq("user_id",id);
+      expect(r.error).toBeNull();
+    };
+    const requestCheckout=(u:{id:string,token:string})=>checkout(post({expectedUserId:u.id},u.token));
+    const status=async(response:Response,expected:number)=>{
+      const body=await response.json();expect(response.status,JSON.stringify(body)).toBe(expected);return body;
+    };
+    try{
+      const a=await user("billing-a-"+crypto.randomUUID()+"@example.test"),b=await user("billing-b-"+crypto.randomUUID()+"@example.test");
+      // This allowlisted identity exists only in the disposable local stack;
+      // createUser does not send an email, and every provider request is mocked.
+      const operator=await user("hello@veyca.dev");
+      expect((await operator.client.rpc("is_admin")).data).toBe(true);
+      expect((await a.client.rpc("is_admin")).data).toBe(false);
+      expect((await checkout(post({expectedUserId:a.id}))).status).toBe(401);
+      expect((await checkout(post({expectedUserId:b.id},a.token))).status).toBe(409);
+      expect(provider.mutations).toEqual([]);
+
+      const pause=provider.holdNextCheckout(),first=requestCheckout(a);
+      let gate:ReturnType<typeof setTimeout>|undefined;
+      try{
+        await Promise.race([pause.reached,new Promise<never>((_,reject)=>{gate=setTimeout(()=>reject(Error("checkout never reached provider")),10000);})]);
+        expect((await requestCheckout(a)).status).toBe(409);
+      }finally{if(gate)clearTimeout(gate);pause.resume();}
+      const initial=await status(await first,200);
+      const reused=await status(await requestCheckout(a),200);
+      expect(reused.url).toBe(initial.url);
+      expect(provider.mutations.filter(x=>x==="create_checkout")).toHaveLength(1);
+      const sessionA=[...provider.sessions.values()][0];
+      const customerA=sessionA.customer;
+      expect((await paid(a.id))?.is_premium).toBe(false);
+      const subA=provider.complete(sessionA.id);
+      expect((await sendEvent("customer.subscription.created",subA,false)).status).toBe(400);
+      expect(await billing(a.id)).toBeNull();
+      expect((await sendEvent("checkout.session.completed",sessionA)).status).toBe(200);
+      expect((await paid(a.id))?.premium_source).toBe("subscription");
+      expect((await billing(a.id))?.stripe_subscription_id).toBe(subA.id);
+      expect(Date.parse((await billing(a.id))?.current_period_end)).toBe(subA.items.data[0].current_period_end*1000);
+      expect((await requestCheckout(a)).status).toBe(409);
+      expect((await status(await portal(post({expectedUserId:a.id},a.token)),200)).url).toBe("https://billing.stripe.com/p/session/local_fixture");
+      expect((await portal(post({expectedUserId:a.id},b.token))).status).toBe(409);
+      const mutation={userId:a.id,expectedActorId:operator.id,expectedSubscriptionId:subA.id,action:"cancel_at_period_end"};
+      expect((await manage(post({...mutation,expectedActorId:a.id},a.token))).status).toBe(403);
+      await status(await manage(post(mutation,operator.token)),200);
+      expect((await billing(a.id))?.cancel_at_period_end).toBe(true);
+      await status(await manage(post({...mutation,action:"resume"},operator.token)),200);
+      expect((await billing(a.id))?.cancel_at_period_end).toBe(false);
+
+      subA.status="past_due";
+      expect((await sendEvent("invoice.payment_failed",{object:"invoice",customer:customerA,parent:{subscription_details:{subscription:subA.id}}})).status).toBe(200);
+      expect((await paid(a.id))?.is_premium).toBe(true);
+      expect((await billing(a.id))?.failed_at).toBeTruthy();
+      const reminder=await status(await dunning(post({},cronSecret)),200);
+      expect(reminder.reminders).toBe(1);
+      expect(provider.emails).toHaveLength(1);
+      expect(provider.emails[0].to).toEqual([a.email]);
+      expect((await billing(a.id))?.last_dunning_email_at).toBeTruthy();
+      await status(await dunning(post({},cronSecret)),200);
+      expect(provider.emails).toHaveLength(1);
+      subA.status="active";expect((await sendEvent("customer.subscription.updated",subA)).status).toBe(200);
+      expect((await billing(a.id))?.failed_at).toBeNull();
+      await status(await manage(post({...mutation,action:"cancel_now"},operator.token)),200);
+      expect((await paid(a.id))?.is_premium).toBe(false);
+      const newCheckout=await status(await requestCheckout(a),200);
+      expect(newCheckout.url).not.toBe(initial.url);
+      const nextSession=[...provider.sessions.values()].find(s=>s.customer===customerA&&s.status==="open")!;
+      const subNew=provider.complete(nextSession.id);
+      expect((await sendEvent("customer.subscription.created",subNew)).status).toBe(200);
+      expect((await sendEvent("customer.subscription.deleted",subA)).status).toBe(200);
+      expect((await billing(a.id))?.stripe_subscription_id).toBe(subNew.id);
+      expect((await paid(a.id))?.is_premium).toBe(true);
+      expect((await manage(post({...mutation,action:"cancel_now"},operator.token))).status).toBe(409);
+      expect(subNew.status).toBe("active");
+
+      provider.loseNextCheckout();
+      expect((await requestCheckout(b)).status).toBe(502);
+      expect((await requestCheckout(b)).status).toBe(409);
+      await expireLease(b.id);
+      const count=provider.mutations.filter(x=>x==="create_checkout").length;
+      await status(await requestCheckout(b),200);
+      expect(provider.mutations.filter(x=>x==="create_checkout")).toHaveLength(count);
+      const customerB=[...provider.customers.values()].find(c=>c.metadata?.user_id===b.id)!;
+      expect(customerB.id).not.toBe(customerA);
+
+      const photoA=a.id+"/fixture.png",photoB=b.id+"/fixture.png";
+      expect((await a.client.storage.from("wardrobe-photos").upload(photoA,image())).error).toBeNull();
+      expect((await b.client.storage.from("wardrobe-photos").upload(photoB,image())).error).toBeNull();
+      // A previously issued checkout URL can still be open even when there
+      // is a paid subscription (e.g. historical race). It must be expired.
+      const abandoned=provider.open(customerA,a.id);
+      await status(await remove(post({action:"request",expectedUserId:a.id},a.token)),200);
+      expect((await remove(post({action:"request",expectedUserId:a.id},a.token))).status).toBe(429);
+      const email=provider.emails.at(-1)!;
+      expect(email.to).toEqual([a.email]);
+      const token=email.html.match(/token=([a-f0-9]{64})/)[1];
+      provider.failNextExpiry();
+      expect((await remove(post({action:"confirm",token}))).status).toBe(502);
+      expect((await paid(a.id))?.is_premium).toBe(true);
+      expect(provider.customers.get(customerA)?.deleted).not.toBe(true);
+      expect((await a.client.storage.from("wardrobe-photos").download(photoA)).error).toBeNull();
+      expect((await requestCheckout(a)).status).toBe(409);
+      expect((await a.client.storage.from("wardrobe-photos").upload(a.id+"/blocked.png",image())).error).not.toBeNull();
+      await expireLease(a.id);
+      const result=await status(await remove(post({action:"confirm",token})),200);
+      expect(result).toEqual({success:true,userId:a.id});
+      expect(abandoned.status).toBe("expired");
+      expect(provider.customers.get(customerA)?.deleted).toBe(true);
+      expect(subNew.status).toBe("canceled");
+      expect(provider.mutations.indexOf("expire_checkout")).toBeLessThan(provider.mutations.indexOf("delete_customer"));
+      expect(await paid(a.id)).toBeNull();expect(await billing(a.id)).toBeNull();
+      expect((await admin.from("billing_customers").select("user_id").eq("user_id",a.id)).data).toEqual([]);
+      expect((await admin.storage.from("wardrobe-photos").list(a.id)).data).toEqual([]);
+      expect((await a.client.storage.from("wardrobe-photos").upload(a.id+"/after-delete.png",image())).error).not.toBeNull();
+      expect((await sendEvent("customer.subscription.deleted",subNew)).status).toBe(200);
+      expect(await paid(a.id)).toBeNull();
+      expect((await paid(b.id))?.is_premium).toBe(false);
+      expect(provider.customers.get(customerB.id)?.deleted).not.toBe(true);
+      expect((await b.client.storage.from("wardrobe-photos").download(photoB)).error).toBeNull();
+      expect((await paid(operator.id))?.premium_source).toBe("admin");
+    }finally{
+      for(const id of ids){
+        await admin.storage.from("wardrobe-photos").remove([id+"/fixture.png",id+"/blocked.png",id+"/after-delete.png"]);
+        await admin.auth.admin.deleteUser(id);
+      }
+    }
+  },120000);
+});
