@@ -26,8 +26,10 @@ return async(req:Request)=>{
   if(!cors)return new Response(JSON.stringify({error:"origin_not_allowed"}),{status:403,headers:{"Content-Type":"application/json","Cache-Control":"no-store","Vary":"Origin"}});
   const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json"}});
   if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors});
-  if(req.method!=="POST")return reply({error:"method_not_allowed"},405);
   const url=env("SUPABASE_URL"),key=env("SUPABASE_SERVICE_ROLE_KEY"),resend=env("RESEND_API_KEY");
+  // Public read-only availability: never expose secrets, queue contents or provider configuration.
+  if(req.method==="GET")return reply({available:env("WITHDRAWAL_ENABLED")==="true"&&!!url&&!!key&&!!env("WITHDRAWAL_TURNSTILE_SECRET")});
+  if(req.method!=="POST")return reply({error:"method_not_allowed"},405);
   if(env("WITHDRAWAL_ENABLED")!=="true"||!url||!key)return reply({error:"unavailable"},503);
   if(!/^application\/json(?:;|$)/i.test(req.headers.get("content-type")??""))return reply({error:"invalid_content_type"},415);
   const secret=env("WITHDRAWAL_TURNSTILE_SECRET");

@@ -62,7 +62,11 @@ describe.skipIf(!enabled)("local withdrawal intake and receipt concurrency",()=>
     const submit=createWithdrawalHandler(createClient,name=>env[name],external),worker=createWithdrawalWorker(createClient,name=>env[name],external);
     const send=(challenge:string,declaration:unknown=payload,origin:string|null="https://swatchwell.app",contentType="application/json")=>submit(new Request("https://fixture.invalid/submit",{method:"POST",headers:{...(origin?{Origin:origin}:{}),"Content-Type":contentType},body:JSON.stringify({declaration,challenge})}));
     const count=async()=>{const r=await admin.from("withdrawal_requests").select("id",{count:"exact",head:true}).eq("id",payload.id);expect(r.error).toBeNull();return r.count;};
-    env.WITHDRAWAL_ENABLED="false";expect((await send(proof())).status).toBe(503);env.WITHDRAWAL_ENABLED="true";
+    const availability=async()=>await (await submit(new Request("https://fixture.invalid/functions/v1/submit-withdrawal",{method:"GET"}))).json();
+    env.WITHDRAWAL_ENABLED="false";expect(await availability()).toEqual({available:false});expect((await send(proof())).status).toBe(503);env.WITHDRAWAL_ENABLED="true";
+    expect(await availability()).toEqual({available:true});
+    const savedChallengeSecret=env.WITHDRAWAL_TURNSTILE_SECRET;delete env.WITHDRAWAL_TURNSTILE_SECRET;
+    expect(await availability()).toEqual({available:false});env.WITHDRAWAL_TURNSTILE_SECRET=savedChallengeSecret;
     expect((await send(proof(),payload,"https://swatchwell.app.attacker.invalid")).status).toBe(403);
     expect((await send(proof(),payload,null)).status).toBe(403);
     expect((await send(proof(),payload,"https://swatchwell.app","text/plain")).status).toBe(415);

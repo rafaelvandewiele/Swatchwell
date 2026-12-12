@@ -33,6 +33,7 @@ import WithdrawalPage,{WithdrawalLink} from "./features/legal/WithdrawalPage";
 import {withdrawalCopy} from "../../../supabase/functions/_shared/withdrawal.mjs";
 import { LEGAL_LINKS, getLegalDocument, legalKindForPage } from "./features/legal/legal-copy";
 import { legalReady } from "./features/legal/operator-details";
+import {PrivacySettingsLink} from "./components/DevicePrivacy";
 import { supabase, initialAuthLink, accountDataClient } from "./lib/supabase";
 import { profileInitialFrom } from "./features/settings/profile-settings";
 import { loadUserStyleData } from "./lib/user-style-data";
@@ -757,6 +758,7 @@ function App() {
 
           <nav className="footer-links" aria-label="Legal">
             <WithdrawalLink/>
+            <PrivacySettingsLink/>
             {LEGAL_LINKS.map(link=><button type="button" key={link.kind} onClick={()=>navigate(link.page)}>{getLegalDocument(link.kind,language).title}</button>)}
           </nav>
           <span>© {new Date().getFullYear()} SWATCHWELL</span>

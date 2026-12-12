@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useI18n } from "../../lib/i18n";
 import { supabase, accountDataClient, isSupabaseConfigured } from "../../lib/supabase";
 import { verifiedAccountToken } from "@swatchwell/shared";
-import { submitPublicWithdrawal } from "../../../../../supabase/functions/_shared/withdrawal-transport.mjs";
+import { submitPublicWithdrawal, fetchWithdrawalAvailability } from "../../../../../supabase/functions/_shared/withdrawal-transport.mjs";
 import { withdrawalCopy, validateWithdrawal, receiptText, type WithdrawalPayload } from "../../../../../supabase/functions/_shared/withdrawal.mjs";
 import WithdrawalChallenge from "./WithdrawalChallenge";
 import { LEGAL_DETAILS } from "./operator-details";
@@ -10,6 +10,12 @@ import "./WithdrawalPage.css";
 
 const challengeSiteKey=String(import.meta.env.VITE_WITHDRAWAL_TURNSTILE_SITE_KEY??"").trim();
 export const withdrawalEnabled=import.meta.env.VITE_WITHDRAWAL_ENABLED==="true"&&!!challengeSiteKey;
+const availabilityCopy={
+  en:{checking:"Checking availability…",unavailable:"Online submission is temporarily unavailable. You can still withdraw by email below.",retry:"Check again"},
+  nl:{checking:"Beschikbaarheid controleren…",unavailable:"Online indienen is tijdelijk niet beschikbaar. Je kunt je overeenkomst nog steeds via e-mail herroepen.",retry:"Opnieuw controleren"},
+  fr:{checking:"Vérification de la disponibilité…",unavailable:"L’envoi en ligne est temporairement indisponible. Vous pouvez toujours vous rétracter par e-mail.",retry:"Vérifier à nouveau"},
+  de:{checking:"Verfügbarkeit wird geprüft…",unavailable:"Die Online-Übermittlung ist vorübergehend nicht verfügbar. Du kannst weiterhin per E-Mail widerrufen.",retry:"Erneut prüfen"}
+} as const;
 const fallbackCopy={
   en:"If you cannot submit this form, send your withdrawal declaration by email. Include your name and contract reference. Your right to withdraw does not depend on this form.",
   nl:"Lukt het verzenden niet? Stuur je herroepingsverklaring per e-mail met je naam en contractreferentie. Je herroepingsrecht hangt niet af van dit formulier.",
@@ -18,7 +24,7 @@ const fallbackCopy={
 } as const;
 export function WithdrawalLink({className}:{className?:string}){
   const {language}=useI18n();
-  return withdrawalEnabled?<a className={className} href="/withdraw">{withdrawalCopy[language].link}</a>:null;
+  return <a className={className} href="/withdraw">{withdrawalCopy[language].link}</a>;
 }
 type Receipt={id:string;submittedAt:string;acknowledgement:"accepted"|"pending"};
 function verifiedReceipt(value:unknown,expected:string):Receipt|null{
@@ -29,6 +35,15 @@ function verifiedReceipt(value:unknown,expected:string):Receipt|null{
 }
 export default function WithdrawalPage({accountId}:{accountId:string|null}){
   const {language}=useI18n(),c=withdrawalCopy[language];
+  const [availability,setAvailability]=useState<"checking"|"ready"|"unavailable">("checking");
+  const [availabilityAttempt,setAvailabilityAttempt]=useState(0);
+  useEffect(()=>{
+    let active=true;
+    if(!withdrawalEnabled||!isSupabaseConfigured){setAvailability("unavailable");return;}
+    setAvailability("checking");
+    void fetchWithdrawalAvailability(import.meta.env.VITE_SUPABASE_URL,import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY).then(ready=>{if(active)setAvailability(ready?"ready":"unavailable");}).catch(()=>{if(active)setAvailability("unavailable");});
+    return()=>{active=false;};
+  },[availabilityAttempt]);
   const [name,setName]=useState(""),[contract,setContract]=useState(""),[email,setEmail]=useState("");
   const [payload,setPayload]=useState<WithdrawalPayload|null>(null),[receipt,setReceipt]=useState<Receipt|null>(null);
   const [challenge,setChallenge]=useState<string|null>(null);
@@ -80,14 +95,14 @@ export default function WithdrawalPage({accountId}:{accountId:string|null}){
   }
   function review(event:FormEvent){
     event.preventDefault();
-    if(!withdrawalEnabled||!isSupabaseConfigured||ownerChanged)return;
+    if(availability!=="ready"||ownerChanged)return;
     bindManualEntry();setError("");
     const value=validateWithdrawal({id:crypto.randomUUID(),language,name,contract,email,confirmed:true});
     if(!value){setError(c.invalid);return;}
     setChallenge(null);setPayload(value);
   }
   async function submit(){
-    if(!payload||!challenge||!isSupabaseConfigured||!withdrawalEnabled||busyRef.current||ownerChanged)return;
+    if(!payload||!challenge||availability!=="ready"||busyRef.current||ownerChanged)return;
     const version=++submissionVersion.current;
     const current=()=>mounted.current&&version===submissionVersion.current;
     submitStarted.current=true;busyRef.current=true;setBusy(true);setError("");setChallenge(null);
@@ -112,7 +127,7 @@ export default function WithdrawalPage({accountId}:{accountId:string|null}){
   const notice=accountNotice==="after-submit"?c.accountChangedAfterSubmit:accountNotice==="account-changed"?c.accountChanged:accountNotice==="unavailable"?c.accountUnavailable:"";
   return <section className="site-container withdrawal-page">
     <span className="site-kicker">SWATCHWELL / PREMIUM</span><h1>{c.title}</h1><p>{c.intro}</p>
-    {!withdrawalEnabled||!isSupabaseConfigured?<div className="withdrawal-panel" role="note">{c.draft}</div>:ownerChanged?<div className="withdrawal-panel" role="status">{c.accountChanged}</div>:<>
+    {availability!=="ready"?<div className="withdrawal-panel" role="status"><p>{availabilityCopy[language][availability==="checking"?"checking":"unavailable"]}</p>{availability==="unavailable"&&withdrawalEnabled&&isSupabaseConfigured&&<button type="button" className="site-button site-button-secondary" onClick={()=>setAvailabilityAttempt(n=>n+1)}>{availabilityCopy[language].retry}</button>}</div>:ownerChanged?<div className="withdrawal-panel" role="status">{c.accountChanged}</div>:<>
       {receipt&&payload?<div className="withdrawal-panel" aria-live="polite">
         <h2 tabIndex={-1} ref={heading}>{declaration.received}</h2><p>{receipt.acknowledgement==="accepted"?declaration.sent:declaration.pending}</p>
         <dl><dt>{declaration.ref}</dt><dd>{receipt.id}</dd><dt>{declaration.time}</dt><dd>{new Date(receipt.submittedAt).toISOString()}</dd></dl>

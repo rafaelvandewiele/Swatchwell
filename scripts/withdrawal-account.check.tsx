@@ -30,7 +30,7 @@ vi.mock("../apps/web/src/lib/supabase.ts",()=>({
     return builder;
   }}),
 }));
-vi.mock("../supabase/functions/_shared/withdrawal-transport.mjs",()=>({submitPublicWithdrawal:fake.submit}));
+vi.mock("../supabase/functions/_shared/withdrawal-transport.mjs",()=>({submitPublicWithdrawal:fake.submit,fetchWithdrawalAvailability:async()=>true}));
 
 vi.mock("../apps/web/src/features/legal/WithdrawalChallenge",async()=>{
   const {useEffect}=await import("react");

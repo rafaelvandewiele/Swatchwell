@@ -3,6 +3,7 @@ import { Icon } from "../../components/Icon";
 import { LEGAL_LINKS, getLegalDocument, type LegalKind } from "./legal-copy";
 import { LEGAL_DETAILS, LEGAL_TEXT_REVISION, legalFieldLabel, legalReady, operatorFields, visibleLegalFields, type LegalField } from "./operator-details";
 import {WithdrawalLink} from "./WithdrawalPage";
+import {PrivacySettingsLink} from "../../components/DevicePrivacy";
 import "./LegalPage.css";
 
 const ui={
@@ -69,7 +70,7 @@ const extraFields:Record<LegalKind,readonly LegalField[]>={
 };
 export function LegalLinks(){
   const {language}=useI18n();
-  return <>{LEGAL_LINKS.map(link=><a key={link.kind} href={link.href}>{getLegalDocument(link.kind,language).title}</a>)}<WithdrawalLink/></>;
+  return <>{LEGAL_LINKS.map(link=><a key={link.kind} href={link.href}>{getLegalDocument(link.kind,language).title}</a>)}<WithdrawalLink/><PrivacySettingsLink/></>;
 }
 export default function LegalPage({kind}:{kind:LegalKind}){
   const {language}=useI18n();
@@ -85,7 +86,7 @@ export default function LegalPage({kind}:{kind:LegalKind}){
         <section id="operator-details"><h2>{c.details}</h2><dl className="legal-details">{fields.map(key=><div key={key}><dt>{legalFieldLabel(key,language)}</dt><dd>{key==="email"?<a href={"mailto:"+LEGAL_DETAILS.email}>{LEGAL_DETAILS.email}</a>:LEGAL_DETAILS[key]}</dd></div>)}</dl></section>
         <div className="legal-reference-links">
           {kind==="privacy"&&<><a href="https://www.gegevensbeschermingsautoriteit.be/">{c.authority}</a><a href="https://eur-lex.europa.eu/eli/reg/2016/679/oj">{c.gdpr}</a></>}
-          {kind==="cookies"&&<a href="https://www.gegevensbeschermingsautoriteit.be/professioneel/thema-s/internet/cookies">{c.cookieGuide}</a>}
+          {kind==="cookies"&&<><PrivacySettingsLink/><a href="https://www.gegevensbeschermingsautoriteit.be/professioneel/thema-s/internet/cookies">{c.cookieGuide}</a></>}
           {(kind==="privacy"||kind==="cookies")&&<><a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a><a href="https://supabase.com/privacy">Supabase</a><a href="https://stripe.com/privacy">Stripe</a><a href="https://resend.com/legal/privacy-policy">Resend</a></>}
           {(kind==="terms"||kind==="subscription"||kind==="notice")&&<><a href="https://consumentenombudsdienst.be/">{c.mediation}</a><a href="https://economie.fgov.be/nl/themas/verkoop/reglementering/herroepingstermijnen/herroepingsrecht-bij-aankoop">{c.consumer}</a></>}
         </div>

@@ -1,5 +1,5 @@
 import { describe,it,expect,vi } from "vitest";
-import { withdrawalCorsHeaders,submitPublicWithdrawal } from "./withdrawal-transport.mjs";
+import { withdrawalCorsHeaders,submitPublicWithdrawal,fetchWithdrawalAvailability } from "./withdrawal-transport.mjs";
 describe("withdrawal transport",()=>{
   it("allows both exact production origins and only an explicit loopback test origin",()=>{
     for(const origin of ["https://swatchwell.app","https://swatchwell.veyca.dev"])expect(withdrawalCorsHeaders(origin)?.["Access-Control-Allow-Origin"]).toBe(origin);
@@ -7,6 +7,19 @@ describe("withdrawal transport",()=>{
     expect(withdrawalCorsHeaders("http://localhost:5173","http://localhost:5173")?.["Access-Control-Allow-Origin"]).toBe("http://localhost:5173");
     expect(withdrawalCorsHeaders("https://other.invalid","https://other.invalid")).toBeNull();
     expect(withdrawalCorsHeaders("")?.["Access-Control-Allow-Origin"]).toBeUndefined();
+  });
+  it("checks availability anonymously without accepting a malformed or failed response",async()=>{
+    const request=vi.fn<typeof fetch>();
+    request.mockResolvedValueOnce(new Response(JSON.stringify({available:true})));
+    expect(await fetchWithdrawalAvailability("https://project.supabase.co","sb_publishable_fixture",request)).toBe(true);
+    expect(request.mock.calls[0][1]).toMatchObject({method:"GET",credentials:"omit",cache:"no-store",redirect:"error"});
+    for(const response of [new Response(JSON.stringify({available:"true"})),new Response("unavailable",{status:503}),new Response("not JSON")]){
+      request.mockResolvedValueOnce(response);
+      expect(await fetchWithdrawalAvailability("https://project.supabase.co","sb_publishable_fixture",request)).toBe(false);
+    }
+    request.mockClear();
+    expect(await fetchWithdrawalAvailability("https://attacker.invalid","sb_publishable_fixture",request)).toBe(false);
+    expect(request).not.toHaveBeenCalled();
   });
   it("submits without an account token, cookies or redirects",async()=>{
     const payload={id:"synthetic"};
