@@ -18,3 +18,7 @@ The public intake must remain disabled until independent alert delivery and real
 6. Only after actual monitoring, signed delivery events, genuine Turnstile/browser acceptance, staffed manual handling and retention are verified may public intake be enabled. Existing billing and subscription remain untouched.
 
 References: https://developers.cloudflare.com/workers/runtime-apis/handlers/scheduled/ ; https://developers.cloudflare.com/kv/platform/limits/ ; https://developers.cloudflare.com/kv/concepts/how-kv-works/ ; https://developers.cloudflare.com/changelog/post/2026-11-24-email-sending-workers-free/ .
+
+## Live prerequisites verified — 12 December
+
+Owner configured the Resend signing secret and confirmed the independent Cloudflare recipient. Hosted unsigned delivery POST now returns 401 rather than 503. The dedicated webhook is enabled; two synthetic declarations through the genuine worker to Resend's delivered and bounced test addresses were both accepted on the first attempt. Actual signed provider events updated their independent delivery states to `delivered/email.delivered` and `failed/email.bounced` respectively. Both exact synthetic records were removed; no live contract or subscription changed. Cloudflare read-back confirmed verified support destination and ready sending DNS with no errors. An independent one-off Cloudflare API mail was accepted into the provider queue, with actual mailbox receipt still to be confirmed. No recurring scheduler or monitor has been activated.
