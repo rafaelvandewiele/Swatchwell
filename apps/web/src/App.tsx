@@ -29,8 +29,11 @@ import DashboardStart from "./features/dashboard/DashboardStart";
 import { ROUTES, authHref, isPublicPage, isAuthPage, isDashboardPage, pageFromPath, postAuthDestination, readAuthLink, returnPathFromSearch, type Page } from "./lib/routes";
 import SettingsPage from "./features/settings/SettingsPage";
 import LegalPage from "./features/legal/LegalPage";
+import WithdrawalPage,{WithdrawalLink} from "./features/legal/WithdrawalPage";
+import {withdrawalCopy} from "../../../supabase/functions/_shared/withdrawal.mjs";
 import { LEGAL_LINKS, getLegalDocument, legalKindForPage } from "./features/legal/legal-copy";
 import { legalReady } from "./features/legal/operator-details";
+import {PrivacySettingsLink} from "./components/DevicePrivacy";
 import { supabase, initialAuthLink, accountDataClient } from "./lib/supabase";
 import { profileInitialFrom } from "./features/settings/profile-settings";
 import { loadUserStyleData } from "./lib/user-style-data";
@@ -283,12 +286,12 @@ function App() {
     const publicPage = isPublicPage(page);
     const policy = legalKindForPage(page);
     const title = page === "Home" ? "Swatchwell — Personal style, considered."
-      : (policy ? getLegalDocument(policy,language).title : page === "Overview" ? marketingText(language,"dashboard") : t(page)) + " — Swatchwell";
+      : (page==="Withdraw contract" ? withdrawalCopy[language].title : policy ? getLegalDocument(policy,language).title : page === "Overview" ? marketingText(language,"dashboard") : t(page)) + " — Swatchwell";
     document.title = title;
     document.documentElement.lang = language;
     let robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
     if (!robots) { robots = document.createElement("meta"); robots.name = "robots"; document.head.appendChild(robots); }
-    robots.content = publicPage && (!policy || legalReady()) ? "index,follow" : "noindex,nofollow";
+    robots.content = publicPage && page!=="Withdraw contract" && (!policy || legalReady()) ? "index,follow" : "noindex,nofollow";
     let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (publicPage) {
       if (!canonical) { canonical = document.createElement("link"); canonical.rel = "canonical"; document.head.appendChild(canonical); }
@@ -353,6 +356,8 @@ function App() {
             all.findIndex((item) => item.hex === color.hex) === index,
         )
         .slice(0, 6);
+
+  if(page==="Withdraw contract")return <MarketingSite page={page} signedIn={Boolean(authenticatedUserId)} onLanguage={next=>void changeLanguage(next)}><WithdrawalPage accountId={authenticatedUserId}/></MarketingSite>;
 
   if (!authReady || (page === "Auth callback" && !callbackReady) || destination) {
     return (
@@ -752,6 +757,8 @@ function App() {
           </span>
 
           <nav className="footer-links" aria-label="Legal">
+            <WithdrawalLink/>
+            <PrivacySettingsLink/>
             {LEGAL_LINKS.map(link=><button type="button" key={link.kind} onClick={()=>navigate(link.page)}>{getLegalDocument(link.kind,language).title}</button>)}
           </nav>
           <span>© {new Date().getFullYear()} SWATCHWELL</span>

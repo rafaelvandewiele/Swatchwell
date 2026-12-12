@@ -86,6 +86,14 @@ jobs:
           trap 'rm -rf -- "$runtime"' EXIT
           npm install --prefix "$runtime" --ignore-scripts --no-audit --no-fund --package-lock=false jsdom@31.0.1
           SWATCHWELL_SESSION_TEST_RUNTIME="$runtime" npm exec --offline -- vitest run --config scripts/premium-sync.vitest.config.mts
+      - name: Verify withdrawal account isolation (explicit opt-in)
+        if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'verify-withdrawal-dom')
+        shell: bash
+        run: |
+          runtime="$(mktemp -d "$RUNNER_TEMP/swatchwell-withdrawal-dom.XXXXXX")"
+          trap 'rm -rf -- "$runtime"' EXIT
+          npm install --prefix "$runtime" --ignore-scripts --no-audit --no-fund --package-lock=false jsdom@31.0.1
+          SWATCHWELL_SESSION_TEST_RUNTIME="$runtime" npm exec --offline -- vitest run --config scripts/withdrawal-account.vitest.config.mts
       - name: Diagnose the reported ASICS product (explicit opt-in)
         if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'diagnose-asics')
         run: node --experimental-transform-types scripts/asics-incident.check.mts
