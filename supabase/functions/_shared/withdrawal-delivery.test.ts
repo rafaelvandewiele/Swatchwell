@@ -30,6 +30,16 @@ describe("withdrawal delivery signature and minimisation",()=>{
    expect((await handler(signed(JSON.stringify({...payload,type:"email.received"})))).status).toBe(200);
    expect(create).not.toHaveBeenCalled();expect(rpc).not.toHaveBeenCalled();
  });
+ it("routes only valid signed contract delivery events to the separate contract ledger",async()=>{
+   const rpc=vi.fn().mockResolvedValueOnce({data:"retry",error:null}).mockResolvedValueOnce({data:"recorded",error:null});
+   const handler=createWithdrawalDeliveryHandler(()=>({rpc}),()=>secret,()=>now);
+   const contract={...payload,data:{...payload.data,subject:"Swatchwell Premium — contractbevestiging"}};
+   expect((await handler(signed(JSON.stringify(contract),stamp,"v1,invalid"))).status).toBe(401);
+   expect(rpc).not.toHaveBeenCalled();
+   expect((await handler(signed(JSON.stringify(contract)))).status).toBe(503);
+   expect((await handler(signed(JSON.stringify(contract)))).status).toBe(200);
+   expect(rpc.mock.calls[0]).toEqual(["record_contract_delivery",withdrawalDeliveryArgs(contract)]);
+ });
  it("fails closed on missing configuration, retry races and database failures",async()=>{
    const rpc=vi.fn().mockResolvedValueOnce({data:"retry",error:null}).mockResolvedValueOnce({data:"recorded",error:null}).mockResolvedValueOnce({data:"ignored",error:null}).mockResolvedValueOnce({data:"recorded",error:{}}).mockRejectedValueOnce(Error("offline"));
    const handler=createWithdrawalDeliveryHandler(()=>({rpc}),()=>secret,()=>now);
