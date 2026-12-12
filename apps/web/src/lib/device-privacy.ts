@@ -33,7 +33,11 @@ export function readDeviceLanguagePreference(local:StorageAccess|null,session:St
   // Retain the requested interface language for the current tab.
   try{const value=session?.getItem(DEVICE_LANGUAGE_KEY);if(language(value))return value;}catch{/* fallback */}
   if(readPrivacyChoice(local,now)!=="preferences")return null;
-  try{const value=local?.getItem(DEVICE_LANGUAGE_KEY);return language(value)?value:null;}catch{return null;}
+  try{
+    const value=local?.getItem(DEVICE_LANGUAGE_KEY);
+    if(readPrivacyChoice(local,now)!=="preferences"){purgeOptionalPreferences(local,now);return null;}
+    return language(value)?value:null;
+  }catch{return null;}
 }
 export function writeDeviceLanguagePreference(local:StorageAccess|null,session:StorageAccess|null,value:unknown,now=Date.now()){
   if(!language(value))return;
@@ -57,9 +61,19 @@ export function savePrivacyChoice(local:StorageAccess|null,choice:DevicePrivacyC
     purgeOptionalPreferences(local,now);
     return readPrivacyChoice(local,now)??"essential";
   }catch{
-    try{local?.removeItem(DEVICE_LANGUAGE_KEY);local?.removeItem(DEVICE_PRIVACY_KEY);}catch{/* Storage is blocked. */}
+    try{local?.removeItem(DEVICE_LANGUAGE_KEY);}catch{/* Storage is blocked. */}
+    try{local?.removeItem(DEVICE_PRIVACY_KEY);}catch{/* Storage is blocked. */}
     return "essential";
   }
+}
+// If saving a refusal fails, retain an in-memory denial in the current
+// tab. A stale stored affirmative choice must not override that refusal.
+export function reconcileDevicePrivacy(local:StorageAccess|null,localDenial:boolean,now=Date.now()){
+  if(localDenial)savePrivacyChoice(local,"essential",null,now);
+  purgeOptionalPreferences(local,now);
+  const choice=readPrivacyChoice(local,now);
+  if(localDenial&&choice!=="essential")return {choice:"essential" as const,localDenial:true,delay:null};
+  return {choice,localDenial:false,delay:nextPrivacyCheckDelay(local,now)};
 }
 export function browserStorage(kind:"localStorage"|"sessionStorage"):Storage|null{
   try{return typeof window==="undefined"?null:window[kind];}catch{return null;}

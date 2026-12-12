@@ -1,4 +1,4 @@
-import {browserStorage,readPrivacyChoice,readDeviceLanguagePreference,writeDeviceLanguagePreference,purgeOptionalPreferences,savePrivacyChoice,nextPrivacyCheckDelay,DEVICE_PRIVACY_KEY,DEVICE_LANGUAGE_KEY,type DevicePrivacyChoice} from "./device-privacy";
+import {browserStorage,readPrivacyChoice,readDeviceLanguagePreference,writeDeviceLanguagePreference,savePrivacyChoice,reconcileDevicePrivacy,DEVICE_PRIVACY_KEY,DEVICE_LANGUAGE_KEY,type DevicePrivacyChoice} from "./device-privacy";
 import {
   createContext,
   useCallback,
@@ -2905,10 +2905,13 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const [privacyChoice,setPrivacyChoice]=useState<DevicePrivacyChoice|null>(()=>readPrivacyChoice(browserStorage("localStorage")))
   const [privacySettingsOpen,setPrivacySettingsOpen]=useState(false)
   const [privacyRevision,setPrivacyRevision]=useState(0)
+  const localPrivacyDenial=useRef(false)
   const openPrivacySettings=useCallback(()=>setPrivacySettingsOpen(true),[])
   const closePrivacySettings=useCallback(()=>setPrivacySettingsOpen(false),[])
   const choosePrivacy=useCallback((choice:DevicePrivacyChoice)=>{
-    const saved=savePrivacyChoice(browserStorage("localStorage"),choice,deviceLanguage.current)
+    const local=browserStorage("localStorage")
+    const saved=savePrivacyChoice(local,choice,deviceLanguage.current)
+    localPrivacyDenial.current=saved==="essential"&&readPrivacyChoice(local)!=="essential"
     setPrivacyChoice(saved);setPrivacySettingsOpen(false);setPrivacyRevision(revision=>revision+1)
   },[])
   useEffect(()=>{
@@ -2916,11 +2919,10 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     const refresh=()=>{
       if(timer!==undefined)window.clearTimeout(timer)
       const local=browserStorage("localStorage")
-      const now=Date.now()
-      purgeOptionalPreferences(local,now)
-      setPrivacyChoice(readPrivacyChoice(local,now))
-      const delay=nextPrivacyCheckDelay(local,now)
-      timer=delay===null?undefined:window.setTimeout(refresh,delay)
+      const state=reconcileDevicePrivacy(local,localPrivacyDenial.current)
+      localPrivacyDenial.current=state.localDenial
+      setPrivacyChoice(state.choice)
+      timer=state.delay===null?undefined:window.setTimeout(refresh,state.delay)
     }
     const update=(event:StorageEvent)=>{
       if(event.key===DEVICE_PRIVACY_KEY||event.key===DEVICE_LANGUAGE_KEY||event.key===null)refresh()
@@ -2972,7 +2974,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const setLanguage = useCallback((next: Language) => {
     deviceLanguage.current=next
     setLanguageState(next)
-    writeDeviceLanguagePreference(browserStorage("localStorage"),browserStorage("sessionStorage"),next)
+    writeDeviceLanguagePreference(localPrivacyDenial.current?null:browserStorage("localStorage"),browserStorage("sessionStorage"),next)
   }, [])
 
   const t = useCallback((key: string) => {

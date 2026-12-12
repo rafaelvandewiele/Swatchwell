@@ -1,5 +1,5 @@
 import {describe,expect,it,vi} from "vitest";
-import {DEVICE_PRIVACY_KEY,DEVICE_LANGUAGE_KEY,DEVICE_PRIVACY_LIFETIME,readPrivacyChoice,purgeOptionalPreferences,readDeviceLanguagePreference,writeDeviceLanguagePreference,savePrivacyChoice,nextPrivacyCheckDelay,MAX_PRIVACY_TIMER_DELAY} from "./device-privacy";
+import {DEVICE_PRIVACY_KEY,DEVICE_LANGUAGE_KEY,DEVICE_PRIVACY_LIFETIME,readPrivacyChoice,purgeOptionalPreferences,readDeviceLanguagePreference,writeDeviceLanguagePreference,savePrivacyChoice,nextPrivacyCheckDelay,MAX_PRIVACY_TIMER_DELAY,reconcileDevicePrivacy} from "./device-privacy";
 const now=1000000000;
 function storage(initial:Record<string,string>={}){
  const values=new Map(Object.entries(initial));
@@ -73,6 +73,29 @@ describe("device privacy consent",()=>{
    local.setItem.mockClear();local.removeItem.mockClear();
    savePrivacyChoice(local,"essential","nl",now+1);
    expect(local.setItem.mock.invocationCallOrder[0]).toBeLessThan(local.removeItem.mock.invocationCallOrder[0]);
+   expect(local.values.has(DEVICE_LANGUAGE_KEY)).toBe(false);
+ });
+ it("does not read a stored language when another tab revokes during the read",()=>{
+   const local=storage();savePrivacyChoice(local,"preferences","nl",now);
+   const get=local.getItem.getMockImplementation()!;
+   local.getItem.mockImplementation(key=>{
+     const value=get(key);
+     if(key===DEVICE_LANGUAGE_KEY)local.values.set(DEVICE_PRIVACY_KEY,JSON.stringify({version:1,choice:"essential",expiresAt:now+DEVICE_PRIVACY_LIFETIME}));
+     return value;
+   });
+   expect(readDeviceLanguagePreference(local,null,now)).toBeNull();
+   expect(local.values.has(DEVICE_LANGUAGE_KEY)).toBe(false);
+ });
+ it("keeps an in-memory refusal if storage cannot persist it, and retries when storage is available",()=>{
+   const local=storage();savePrivacyChoice(local,"preferences","nl",now);
+   const put=local.setItem.getMockImplementation()!,remove=local.removeItem.getMockImplementation()!;
+   local.setItem.mockImplementation(()=>{throw Error("blocked");});
+   local.removeItem.mockImplementation(()=>{throw Error("blocked");});
+   expect(savePrivacyChoice(local,"essential","nl",now)).toBe("essential");
+   expect(reconcileDevicePrivacy(local,true,now)).toEqual({choice:"essential",localDenial:true,delay:null});
+   expect(reconcileDevicePrivacy(null,true,now)).toEqual({choice:"essential",localDenial:true,delay:null});
+   local.setItem.mockImplementation(put);local.removeItem.mockImplementation(remove);
+   expect(reconcileDevicePrivacy(local,true,now)).toMatchObject({choice:"essential",localDenial:false});
    expect(local.values.has(DEVICE_LANGUAGE_KEY)).toBe(false);
  });
  it("fails closed when the browser denies storage",()=>{
