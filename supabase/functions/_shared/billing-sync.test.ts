@@ -1,4 +1,5 @@
 import { describe,it,expect,vi } from "vitest";
+import { hostedBillingUrl } from "../../../packages/shared/src/billing-url";
 import { applyBillingSnapshot,isStripePortalUrl,reminderDue,reminderKey,readBillingSnapshot,reconcileBilling } from "./billing-sync.mjs";
 
 const now=1800000000000;
@@ -50,7 +51,13 @@ describe("atomic billing boundary",()=>{
     await expect(reconcileBilling(admin,"sk_test_fixture","u_a","cus_a","sub_old","price_a",request())).rejects.toThrow("projection_conflict_retry");
   });
   it("accepts only real Stripe portal URL shapes",()=>{
-    expect(isStripePortalUrl("https://billing.stripe.com/p/session/test_example")).toBe(true);
+    for(const url of ["https://billing.stripe.com/p/session/test_example","https://billing.stripe.com/p/session?secret=test_fixture","https://billing.stripe.com/p/session/flow?secret=test_fixture"]){
+      expect(isStripePortalUrl(url)).toBe(true);
+      expect(hostedBillingUrl(url,"portal")).toBe(url);
+    }
+    for(const url of ["https://billing.stripe.com/p/session","https://billing.stripe.com/p/session?secret=","https://billing.stripe.com/p/session/flow","https://billing.stripe.com/p/session?secret=test_fixture&secret=other","https://billing.stripe.com/p/session?secret=test_fixture&return_url=https%3A%2F%2Fexample.invalid","https://billing.stripe.com/p/session?secret=test%20fixture","https://billing.stripe.com/p/session?secret=test_fixture#unexpected"]){
+      expect(isStripePortalUrl(url)).toBe(false);expect(hostedBillingUrl(url,"portal")).toBeNull();
+    }
     for(const url of ["https://billing.stripe.com.evil.example/p/session/x","https://billing.stripe.com@evil.example/p/session/x","http://billing.stripe.com/p/session/x","https://billing.stripe.com:444/p/session/x","https://billing.stripe.com/p/session/","https://billing.stripe.com/other","javascript:alert(1)",null]){
       expect(isStripePortalUrl(url)).toBe(false);
     }

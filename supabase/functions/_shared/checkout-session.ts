@@ -46,7 +46,8 @@ export function findReusableSubscriptionCheckoutUrl(
 
     try {
       const url = new URL(session.url);
-      if (url.origin === "https://checkout.stripe.com" && !url.username && !url.password) {
+      if (url.origin === "https://checkout.stripe.com" && !url.username && !url.password &&
+          !/[\u0000-\u0020\u007f\\]/.test(session.url) && /^\/(?:[cg]\/pay|pay)\/[^/]+(?:\/.*)?$/.test(url.pathname)) {
         return session.url;
       }
     } catch {

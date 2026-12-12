@@ -59,10 +59,20 @@ export async function reconcileBilling(admin,stripeKey,userId,customerId,eventSu
 
 export function isStripePortalUrl(value) {
   try {
-    if(typeof value!=="string"||/[\u0000-\u0020\u007f]/.test(value))return false;
+    if(typeof value!=="string"||/[\u0000-\u0020\u007f\\]/.test(value))return false;
     const url=new URL(value);
-    return url.protocol==="https:"&&url.hostname==="billing.stripe.com"&&url.port===""&&
-      url.username===""&&url.password===""&&url.pathname.startsWith("/p/session/")&&url.pathname.length>11;
+    if(url.protocol!=="https:"||url.port||url.username||url.password)return false;
+    // Stripe's current hosted portal uses a query token on /p/session
+    // (or /p/session/flow for a deep link). Retain the legacy path token.
+    // Never accept another host, an arbitrary redirect parameter or a
+    // token-less flow path. Keep the opaque provider token unchanged.
+    if(url.hostname!=="billing.stripe.com"||url.hash)return false;
+    if(url.pathname==="/p/session"||url.pathname==="/p/session/flow"){
+      const secrets=url.searchParams.getAll("secret");
+      return secrets.length===1&&/^[A-Za-z0-9_+/-]+={0,2}$/.test(secrets[0])&&secrets[0].length<=4096&&
+        Array.from(url.searchParams.keys()).every(key=>key==="secret");
+    }
+    return !url.search&&/^\/p\/session\/[A-Za-z0-9_-]+$/.test(url.pathname);
   }catch{return false;}
 }
 

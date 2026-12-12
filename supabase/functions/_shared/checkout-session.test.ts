@@ -18,6 +18,11 @@ describe("reusable subscription checkout session", () => {
     expect(findReusableSubscriptionCheckoutUrl([valid], "user-123", "cus_123", now)).toBe(valid.url);
   });
 
+  it("accepts the verified modern sandbox Checkout path and preserves its fragment",()=>{
+    const url="https://checkout.stripe.com/g/pay/cs_test_123#fidfixture";
+    expect(findReusableSubscriptionCheckoutUrl([{...valid,url}],"user-123","cus_123",now)).toBe(url);
+    expect(findReusableSubscriptionCheckoutUrl([{...valid,url:"https://checkout.stripe.com/other"}],"user-123","cus_123",now)).toBeNull();
+  });
   it("ignores sessions belonging to another user", () => {
     expect(findReusableSubscriptionCheckoutUrl([valid], "user-456", "cus_123", now)).toBeNull();
   });

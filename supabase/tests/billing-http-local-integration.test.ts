@@ -27,7 +27,7 @@ function providerFixture(){
   const price={object:"price",id:testPrice,livemode:false,active:true,currency:"eur",unit_amount:299,type:"recurring",billing_scheme:"per_unit",custom_unit_amount:null,transform_quantity:null,recurring:{interval:"month",interval_count:1,usage_type:"licensed",meter:null},product:{object:"product",id:"prod_test_swatchwell",name:"Swatchwell Premium",active:true,livemode:false}};
   const open=(customerId:string,owner:string)=>{
     const id="cs_test_"+(++next);
-    const row={object:"checkout.session",id,customer:customerId,livemode:false,metadata:{user_id:owner,terms_revision:"2026-12-08"},consent_collection:{terms_of_service:"required"},consent:null,client_reference_id:owner,mode:"subscription",status:"open",created:epoch()+next,expires_at:epoch()+3600,url:"https://checkout.stripe.com/c/pay/"+id,subscription:null};
+    const row={object:"checkout.session",id,customer:customerId,livemode:false,metadata:{user_id:owner,terms_revision:"2026-12-08"},consent_collection:{terms_of_service:"required"},consent:null,client_reference_id:owner,mode:"subscription",status:"open",created:epoch()+next,expires_at:epoch()+3600,url:"https://checkout.stripe.com/g/pay/"+id+"#fidfixture",subscription:null};
     sessions.set(id,row);return row;
   };
   const complete=(sessionId:string)=>{
@@ -98,7 +98,7 @@ function providerFixture(){
     if(path==="billing_portal/sessions"&&method==="POST"){
       const customer=form.get("customer");
       if(!customer||!customers.has(customer))return missing();
-      return reply({object:"billing_portal.session",id:"bps_test_fixture",customer,livemode:false,url:"https://billing.stripe.com/p/session/local_fixture"});
+      return reply({object:"billing_portal.session",id:"bps_test_fixture",customer,livemode:false,url:"https://billing.stripe.com/p/session?secret=test_fixture"});
     }
     throw Error("unexpected local provider route");
   };
@@ -180,7 +180,7 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION!=="1")("authenticated b
       expect((await billing(a.id))?.stripe_subscription_id).toBe(subA.id);
       expect(Date.parse((await billing(a.id))?.current_period_end)).toBe(subA.items.data[0].current_period_end*1000);
       expect((await requestCheckout(a)).status).toBe(409);
-      expect((await status(await portal(post({expectedUserId:a.id},a.token)),200)).url).toBe("https://billing.stripe.com/p/session/local_fixture");
+      expect((await status(await portal(post({expectedUserId:a.id},a.token)),200)).url).toBe("https://billing.stripe.com/p/session?secret=test_fixture");
       expect((await portal(post({expectedUserId:a.id},b.token))).status).toBe(409);
       // Real sandbox portal uses the flexible shape: cancel_at is populated,
       // but cancel_at_period_end remains false. The application projection
