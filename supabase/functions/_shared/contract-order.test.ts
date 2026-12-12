@@ -6,7 +6,7 @@ const expected={livemode:false,user_id:"d551e4e6-17e4-4cc7-9376-75546e17a731",cu
   attempt:"a".repeat(64),packet_sha256:createHash("sha256").update(text).digest("hex"),revision:"2026-12-08",language:"nl",
   text,priceId:"price_fixture",delivery:"delivered"};
 const session={object:"checkout.session",id:"cs_test_fixture",livemode:false,mode:"subscription",customer:expected.customer_id,
-  client_reference_id:expected.user_id,metadata:{user_id:expected.user_id,terms_revision:expected.revision,contract_attempt:expected.attempt,contract_sha256:expected.packet_sha256},
+  client_reference_id:expected.user_id,metadata:{user_id:expected.user_id,terms_revision:expected.revision,contract_attempt:expected.attempt,contract_sha256:expected.packet_sha256,contract_price:expected.priceId},
   consent_collection:{terms_of_service:"required"},consent:{terms_of_service:"accepted"},status:"complete",payment_status:"paid",
   currency:"eur",amount_subtotal:299,amount_total:299,total_details:{amount_discount:0,amount_tax:0,amount_shipping:0},
   customer_details:{email:expected.recipient},created:1797079851,invoice:"in_fixture",subscription:"sub_fixture"};

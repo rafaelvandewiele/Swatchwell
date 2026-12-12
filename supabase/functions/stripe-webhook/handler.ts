@@ -5,6 +5,8 @@ import { checkoutTermsIncident } from "../_shared/checkout-terms.ts";
 import { verifyStripeSignature } from "../_shared/stripe-signature.ts";
 import { eventTarget, stripeKeyMode, record } from "../_shared/billing-reconcile.mjs";
 import { reconcileBilling, stripeJson } from "../_shared/billing-sync.mjs";
+import { processContractPayment } from "../_shared/contract-payment.mjs";
+import { selectedCheckoutPrice } from "../_shared/checkout-price.mjs";
 
 const reply=(body:string,status=200)=>new Response(body,{status,headers:{"Cache-Control":"no-store","Content-Type":"text/plain; charset=utf-8"}});
 const MAX_PAYLOAD=2_000_000;
@@ -54,7 +56,19 @@ return async (req:Request)=>{
     if(target.checkoutAccount!==null&&target.checkoutAccount!==userId)throw new Error("checkout_owner_mismatch");
     const lease=await acquireBillingOperation((name,args)=>admin.rpc(name,args),userId,"checkout");
     if(!lease.ok) return reply("Billing operation pending; retry",503);
-    try{await reconcileBilling(admin,stripeKey,userId,target.customerId,target.subscriptionId,configuredPrice,request);}finally{await lease.finish();}
+    try{
+      const mode=stripeKeyMode(stripeKey),priceId=selectedCheckoutPrice(mode,env("STRIPE_CHECKOUT_PRICE_ID"));
+      // Historical events must reconcile even without new-sale settings.
+      // Confirmation is attempted first, but a paid consumer must not lose
+      // their purchased access due to an internal mail or evidence failure.
+      const contract=await processContractPayment(admin,stripeKey,{user_id:userId,customer_id:target.customerId,livemode:mode,priceId},event,target,env("RESEND_API_KEY"),request);
+      await reconcileBilling(admin,stripeKey,userId,target.customerId,target.subscriptionId,configuredPrice,request);
+      if(contract.status==="incident"||contract.status==="pending"){
+        console.error("Billing contract confirmation requires retry");
+        return reply("Contract confirmation pending; retry",503);
+      }
+      if(contract.status==="delivery_failed")console.error("Billing contract delivery requires manual follow-up");
+    }finally{await lease.finish();}
     return reply("Received");
   }catch(error){
     // No Stripe payload, token, personal information or provider response body

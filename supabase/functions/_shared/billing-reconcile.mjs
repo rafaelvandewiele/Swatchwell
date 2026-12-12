@@ -9,7 +9,7 @@ export function eventTarget(event){
   const o=record(event?.data?.object);
   if(!o||typeof event?.type!=="string")throw new Error("invalid_event");
   let subscription;
-  if(event.type==="checkout.session.completed"){
+  if(["checkout.session.completed","checkout.session.async_payment_succeeded"].includes(event.type)){
     if(o.mode!=="subscription")return null;
     subscription=stripeId(o.subscription,"sub_");
   }else if(["invoice.paid","invoice.payment_succeeded","invoice.payment_failed"].includes(event.type)){
@@ -24,7 +24,7 @@ export function eventTarget(event){
   const customerId=stripeId(o.customer,"cus_");
   if(!subscription||!customerId)throw new Error("missing_billing_identity");
   let checkoutAccount=null;
-  if(event.type==="checkout.session.completed"){
+  if(["checkout.session.completed","checkout.session.async_payment_succeeded"].includes(event.type)){
     const reference=o.client_reference_id??null,owner=record(o.metadata)?.user_id??null;
     if((reference!==null&&(typeof reference!=="string"||!reference))||(owner!==null&&(typeof owner!=="string"||!owner))||(reference!==null&&owner!==null&&reference!==owner))throw new Error("conflicting_checkout_owner");
     checkoutAccount=reference??owner;

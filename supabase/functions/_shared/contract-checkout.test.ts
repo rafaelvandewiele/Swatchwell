@@ -13,7 +13,7 @@ async function fixture(){
  const p=await buildContractPacket(profile,"nl",now);
  const expected={...owner,attempt:await contractAttemptDigest(key),packet_sha256:p.sha256,text:p.text,revision:p.revision,language:p.language,recipient:email,delivery:"delivered"};
  const session={object:"checkout.session",id:"cs_test_fixture",livemode:false,mode:"subscription",customer:owner.customer_id,client_reference_id:owner.user_id,
-   metadata:{user_id:owner.user_id,terms_revision:p.revision,contract_attempt:expected.attempt,contract_sha256:p.sha256},
+   metadata:{user_id:owner.user_id,terms_revision:p.revision,contract_attempt:expected.attempt,contract_sha256:p.sha256,contract_price:owner.priceId},
    consent_collection:{terms_of_service:"required"},consent:{terms_of_service:"accepted"},status:"complete",payment_status:"paid",
    currency:"eur",amount_subtotal:299,amount_total:299,total_details:{amount_discount:0,amount_tax:0,amount_shipping:0},customer_details:{email},
    created:1797079851,invoice:"in_fixture",subscription:"sub_fixture"};

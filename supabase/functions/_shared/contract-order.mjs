@@ -20,15 +20,17 @@ function sessionMatches(s,e){
  return expectedValid(e)&&record(s)&&s.object==="checkout.session"&&s.livemode===e.livemode&&s.mode==="subscription"&&
    sessionId(s.id,e.livemode)&&s.customer===e.customer_id&&s.client_reference_id===e.user_id&&
    s.metadata?.user_id===e.user_id&&s.metadata?.terms_revision===e.revision&&
-   s.metadata?.contract_attempt===e.attempt&&s.metadata?.contract_sha256===e.packet_sha256&&
+   s.metadata?.contract_attempt===e.attempt&&s.metadata?.contract_sha256===e.packet_sha256&&s.metadata?.contract_price===e.priceId&&
    s.consent_collection?.terms_of_service==="required";
 }
 export function attachContractBinding(form,expected){
  if(!(form instanceof URLSearchParams)||!expectedValid(expected)||expected.delivery!=="delivered")throw Error("contract_information_unverified");
  form.set("metadata[contract_attempt]",expected.attempt);
  form.set("metadata[contract_sha256]",expected.packet_sha256);
+ form.set("metadata[contract_price]",expected.priceId);
  form.set("subscription_data[metadata][contract_attempt]",expected.attempt);
  form.set("subscription_data[metadata][contract_sha256]",expected.packet_sha256);
+ form.set("subscription_data[metadata][contract_price]",expected.priceId);
 }
 export function reusableContractCheckout(session,expected){
  return expected?.delivery==="delivered"&&sessionMatches(session,expected)&&session.status==="open"&&
