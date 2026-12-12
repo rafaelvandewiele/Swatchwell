@@ -127,7 +127,7 @@ begin
  -- Changing language or packet alone must not bypass a bounce or pending send.
  if p_reason='delivery_repaired' then
    if not (n.delivery='failed' or (n.delivery<>'delivered' and
-      (n.attempts=5 or (n.first_attempt_at is not null and n.first_attempt_at<=clock_timestamp()-interval '23 hours'))))
+      ((n.provider_id is null and n.attempts=5 and n.claim_at<=clock_timestamp()-interval '60 seconds') or (n.first_attempt_at is not null and n.first_attempt_at<=clock_timestamp()-interval '23 hours'))))
      then return 'conflict';end if;
  else
    if not (n.delivery='delivered' or n.attempts=0)
