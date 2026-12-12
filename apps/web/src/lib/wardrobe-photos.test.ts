@@ -1,14 +1,15 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest'
 import {REMOVED_WARDROBE_PHOTO_KEY} from '@swatchwell/shared'
-import {deleteWardrobePhoto,getWardrobePhotoUrl,wardrobePhotoPath} from './wardrobe-photos'
+import {deleteWardrobePhoto,getWardrobePhotoUrl,uploadWardrobePhoto,wardrobePhotoPath} from './wardrobe-photos'
 
 const mock=vi.hoisted(()=>{
-  const sign=vi.fn(),upload=vi.fn(),remove=vi.fn(),row=vi.fn()
+  const sign=vi.fn(),upload=vi.fn(),remove=vi.fn(),row=vi.fn(),optimize=vi.fn()
   const bucket=vi.fn(()=>({createSignedUrl:sign,upload,remove}))
   const from=vi.fn(()=>({select:()=>({eq:()=>({maybeSingle:row})})}))
-  return {sign,upload,remove,row,bucket,from}
+  return {sign,upload,remove,row,bucket,from,optimize}
 })
 vi.mock('./supabase',()=>({supabase:{storage:{from:mock.bucket},from:mock.from}}))
+vi.mock('./image-compression',()=>({optimizeWardrobePhoto:mock.optimize}))
 
 function localDatabase(files:Map<string,Blob>,fail=false){
   const removed:string[]=[]
@@ -49,10 +50,27 @@ beforeEach(()=>{
   mock.row.mockReset().mockResolvedValue({data:{wardrobe:[]},error:null})
   mock.remove.mockReset().mockResolvedValue({data:[],error:null})
   mock.upload.mockReset().mockResolvedValue({data:{},error:null})
+  mock.optimize.mockReset().mockImplementation(async (blob:Blob)=>blob)
 })
 afterEach(()=>vi.unstubAllGlobals())
 
 describe('private wardrobe photo storage',()=>{
+  it('uploads only the optimized raster at the existing private object path',async()=>{
+    const original=new Blob(['original'],{type:'image/png'})
+    const optimized=new Blob(['tiny'],{type:'image/webp'})
+    const guard=vi.fn(async()=>{expect(mock.optimize).toHaveBeenCalledWith(original);expect(mock.upload).not.toHaveBeenCalled()})
+    mock.optimize.mockResolvedValueOnce(optimized)
+    await expect(uploadWardrobePhoto('owner','piece',original,guard)).resolves.toBe('owner/piece')
+    expect(guard).toHaveBeenCalledTimes(1)
+    expect(mock.upload).toHaveBeenCalledWith('owner/piece',optimized,{upsert:true,contentType:'image/webp'})
+  })
+  it('never sends the original after a new photo optimization failure or stale edit',async()=>{
+    const photo=new Blob(['original'],{type:'image/png'})
+    mock.optimize.mockRejectedValueOnce(new Error('Invalid photo'))
+    await expect(uploadWardrobePhoto('owner','piece',photo)).rejects.toThrow('Invalid photo')
+    await expect(uploadWardrobePhoto('owner','piece',photo,async()=>{throw new Error('Stale edit')})).rejects.toThrow('Stale edit')
+    expect(mock.upload).not.toHaveBeenCalled()
+  })
   it('does not contact cloud or browser storage for a removal marker',async()=>{
     const db=localDatabase(new Map())
     expect(await getWardrobePhotoUrl('owner','piece',REMOVED_WARDROBE_PHOTO_KEY)).toBeNull()

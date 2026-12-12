@@ -15,6 +15,7 @@ import { useStyleDataRefresh } from '../../lib/use-style-data-refresh'
 import { WardrobeSyncConflict, type WardrobeMutation } from '@swatchwell/shared'
 import { authHref } from '../../lib/routes'
 import { getWardrobePhotoUrl, uploadWardrobePhoto, deleteWardrobePhoto } from '../../lib/wardrobe-photos'
+import { WardrobePhotoOptimizationError } from '../../lib/image-compression'
 
 type Category =
   | 'Shirts'
@@ -98,6 +99,8 @@ export default function Wardrobe({accountId}: {accountId?:string|null} = {}) {
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  // A retry of the same new draft replaces one photo instead of creating duplicates.
+  const pendingNewId = useRef<string | null>(null)
   const ownerRef = useRef<string | null>(null)
   const importGeneration = useRef(0)
   const [productLink, setProductLink] = useState('')
@@ -184,6 +187,7 @@ export default function Wardrobe({accountId}: {accountId?:string|null} = {}) {
       initialized = true
       const current = ++generation
       ownerRef.current = id
+      pendingNewId.current = null
       readyRef.current = false
       importGeneration.current++
       setWardrobeReady(false)
@@ -264,6 +268,7 @@ export default function Wardrobe({accountId}: {accountId?:string|null} = {}) {
   }
 
   function closeModal() {
+    pendingNewId.current = null
     resetImport()
     setModalOpen(false)
     setDraft(emptyDraft)
@@ -361,6 +366,7 @@ export default function Wardrobe({accountId}: {accountId?:string|null} = {}) {
 
   function openNew() {
     if (!wardrobeReady || !readyRef.current || loading || saving) return
+    pendingNewId.current = null
     resetImport()
     setEditing(null)
     setDraft(emptyDraft)
@@ -401,12 +407,14 @@ export default function Wardrobe({accountId}: {accountId?:string|null} = {}) {
 
     try {
       const existing = items.find((item) => item.id === editing)
-      const id = existing?.id ?? crypto.randomUUID()
+      const id = existing?.id ?? (pendingNewId.current ??= crypto.randomUUID())
       if (!userId) throw new Error(t('Sign in before saving wardrobe items.'))
       const imageKey = wardrobePhotoKeyAfterEdit(userId, id, existing?.imageKey, Boolean(draft.image))
       if (draft.image) {
-        if (existing) await assertWardrobeItemCurrent(userId,id,existing)
-        await uploadWardrobePhoto(userId, id, draft.image)
+        await uploadWardrobePhoto(userId, id, draft.image, async () => {
+          if (ownerRef.current !== userId || !readyRef.current) throw new Error(t('Sign in before saving wardrobe items.'))
+          if (existing) await assertWardrobeItemCurrent(userId,id,existing)
+        })
       }
 
       const updated: ClothingItem = {
@@ -434,7 +442,8 @@ export default function Wardrobe({accountId}: {accountId?:string|null} = {}) {
       if (draft.image) {
 
 
-        const photoUrl = await getWardrobePhotoUrl(userId, id)
+        // A temporary signing error does not mean the committed save failed.
+        const photoUrl = await getWardrobePhotoUrl(userId, id).catch(() => null)
         if (photoUrl && ownerRef.current === userId) {
           setPhotos((current) => ({ ...current, [id]: photoUrl }))
         }
@@ -442,7 +451,9 @@ export default function Wardrobe({accountId}: {accountId?:string|null} = {}) {
 
       if (ownerRef.current === userId) closeModal()
     } catch (error) {
-      if (ownerRef.current === userId) setError(syncError(error,'Could not save this piece. Please try again.'))
+      if (ownerRef.current === userId) setError(error instanceof WardrobePhotoOptimizationError
+        ? t('This photo could not be optimized. Choose a valid JPG, PNG or WebP under 10 MB.')
+        : syncError(error,'Could not save this piece. Please try again.'))
     } finally {
       if (ownerRef.current === userId) setSaving(false)
     }
@@ -594,7 +605,7 @@ export default function Wardrobe({accountId}: {accountId?:string|null} = {}) {
             <article className="wardrobe-live-card" key={item.id}>
               <div className="wardrobe-live-image">
                 {photos[item.id] ? (
-                  <img src={photos[item.id]} alt={item.name} />
+                  <img src={photos[item.id]} alt={item.name} loading="lazy" decoding="async" />
                 ) : (
                   <div className="wardrobe-no-photo">
                     <span>SWATCHWELL</span>
@@ -602,10 +613,10 @@ export default function Wardrobe({accountId}: {accountId?:string|null} = {}) {
                     <small>{t('NO IMAGE')}</small>
                   </div>
                 )}
-                <div className="wardrobe-card-actions">
-                  <button onClick={() => openEdit(item)} aria-label={`Edit ${item.name}`}>{t('Edit')}</button>
-                  <button onClick={() => handleDelete(item)} aria-label={`${t("Delete")} ${item.name}`}>×</button>
-                </div>
+              </div>
+              <div className="wardrobe-card-actions">
+                <button onClick={() => openEdit(item)} aria-label={`${t('Edit')} ${item.name}`}>{t('Edit')}</button>
+                <button onClick={() => handleDelete(item)} aria-label={`${t("Delete")} ${item.name}`}>×</button>
               </div>
               <div className="wardrobe-live-details">
                 <div>
@@ -640,7 +651,7 @@ export default function Wardrobe({accountId}: {accountId?:string|null} = {}) {
                 <div className="eyebrow">{editing ? t('REFINE YOUR COLLECTION') : t('ADD TO YOUR COLLECTION')}</div>
                 <h2>{editing ? t('Edit your piece.') : t('A new favourite.')}</h2>
               </div>
-              <button type="button" className="modal-close" disabled={saving} onClick={closeModal}>×</button>
+              <button type="button" className="modal-close" aria-label={t("Close")} disabled={saving} onClick={closeModal}>×</button>
             </div>
 
             {!editing && (
@@ -683,8 +694,8 @@ export default function Wardrobe({accountId}: {accountId?:string|null} = {}) {
 
             <p className="wardrobe-field-hint">{t('Only add photos you are legally allowed to copy and keep in your private wardrobe, such as your own photos or a permitted private copy. Avoid identifiable people unless you have the appropriate rights.')}</p>
             {editingItem && !draft.image && !isRemovedWardrobePhoto(editingItem.imageKey) && (editingItem.imageKey || photos[editingItem.id]) && (
-              <div>
-                {photos[editingItem.id] && <img className="wardrobe-import-preview" src={photos[editingItem.id]} alt={t('Garment photo preview')} />}
+              <div className="wardrobe-stored-photo">
+                {photos[editingItem.id] && <img className="wardrobe-import-preview" src={photos[editingItem.id]} alt={t('Garment photo preview')} decoding="async" />}
                 <button type="button" className="wardrobe-import-secondary" disabled={importing || saving || loading}
                   onClick={() => void handleRemoveStoredPhoto(editingItem)}>
                   {t('Remove stored photo')}
@@ -694,7 +705,7 @@ export default function Wardrobe({accountId}: {accountId?:string|null} = {}) {
             <label className="photo-upload" data-disabled={importing || saving}>
               {draft.image ? (
                 <>
-                  {imagePreview?.file === draft.image && <img ref={previewRef} className="wardrobe-import-preview" src={imagePreview.url} alt={t('Garment photo preview')} />}
+                  {imagePreview?.file === draft.image && <img ref={previewRef} className="wardrobe-import-preview" src={imagePreview.url} alt={t('Garment photo preview')} decoding="async" />}
                   <span>{draft.image.name}</span>
                 </>
               ) : (
@@ -868,7 +879,7 @@ export default function Wardrobe({accountId}: {accountId?:string|null} = {}) {
               />
             </label>
 
-            {error && <p className="wardrobe-error">{error}</p>}
+            {error && <p className="wardrobe-error" role="alert">{error}</p>}
 
             <div className="wardrobe-modal-footer">
               <button type="button" className="cancel-button" disabled={saving} onClick={closeModal}>{t('Cancel')}</button>

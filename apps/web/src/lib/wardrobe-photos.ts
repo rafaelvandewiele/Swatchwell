@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { optimizeWardrobePhoto } from './image-compression'
 import { isRemovedWardrobePhoto, scopedLegacyPhotoKeys, hasScopedLegacyPhoto } from '@swatchwell/shared'
 
 const BUCKET = 'wardrobe-photos'
@@ -69,16 +70,20 @@ export async function uploadWardrobePhoto(
   userId: string,
   itemId: string,
   photo: Blob,
+  beforeUpload?: () => Promise<void>,
 ): Promise<string> {
   if (!supabase) throw new Error('Supabase is not configured.')
 
   const path = wardrobePhotoPath(userId, itemId)
+  const optimized = await optimizeWardrobePhoto(photo)
+  // Recheck the edit after the potentially slow local decode/encode.
+  await beforeUpload?.()
 
   const { error } = await supabase.storage
     .from(BUCKET)
-    .upload(path, photo, {
+    .upload(path, optimized, {
       upsert: true,
-      contentType: photo.type || 'image/jpeg',
+      contentType: optimized.type,
     })
 
   if (error) throw error
@@ -114,8 +119,11 @@ export async function getWardrobePhotoUrl(
   if(!legacyPhoto)return null
 
   // Migration is insert-only: do not overwrite a newer photo.
-  const {error:uploadError}=await supabase.storage.from(BUCKET).upload(path,legacyPhoto,{
-    upsert:false,contentType:legacyPhoto.type||'image/jpeg'
+  // Never discard the only recoverable legacy copy if a browser cannot
+  // encode it. A new user-selected photo follows the strict upload policy.
+  const migratedPhoto=await optimizeWardrobePhoto(legacyPhoto).catch(()=>legacyPhoto)
+  const {error:uploadError}=await supabase.storage.from(BUCKET).upload(path,migratedPhoto,{
+    upsert:false,contentType:migratedPhoto.type||'image/jpeg'
   })
   if(uploadError)throw uploadError
   await clearLegacyPhotos(userId,itemId,legacyKey)
