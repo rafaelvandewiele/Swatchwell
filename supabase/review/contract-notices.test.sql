@@ -10,6 +10,9 @@ begin
  or has_function_privilege('authenticated','public.claim_contract_notice(text)','execute')
  or has_function_privilege('authenticated','public.finish_contract_notice(text,timestamptz,text)','execute')
  or has_function_privilege('authenticated','public.record_contract_delivery(text,text,text,text,text)','execute')
+ or has_function_privilege('authenticated','public.read_contract_packet(text,boolean,uuid,text)','execute')
+ or has_function_privilege('anon','public.list_contract_notice_candidates()','execute')
+ or has_function_privilege('authenticated','public.contract_notice_health()','execute')
  or not has_function_privilege('service_role','public.stage_contract_notice(text,boolean,text,uuid,text,text,text,text,text,text,text,text)','execute')
  or not (select relrowsecurity from pg_class where oid='contract_ops.notices'::regclass) then raise exception 'contract permission regression';end if;
 end;$permissions$;
@@ -35,6 +38,8 @@ begin
  first_id:=staged->>'id';
  if staged->>'status'<>'staged' or length(first_id)<>64 then raise exception 'packet stage failed';end if;
  if public.stage_contract_notice(attempt,false,'precontract',actor,'cus_fixture',null,addr,'nl','2026-12-08',digest,subject,packet) is distinct from staged then raise exception 'idempotent stage changed';end if;
+ if public.read_contract_packet(attempt,false,other,'cus_fixture') is not null or public.read_contract_packet(attempt,true,actor,'cus_fixture') is not null then raise exception 'cross-owner or mode packet read';end if;
+ if public.read_contract_packet(attempt,false,actor,'cus_fixture')->>'text' is distinct from packet then raise exception 'frozen packet read failed';end if;
  if public.stage_contract_notice(attempt,false,'precontract',actor,'cus_fixture',null,'changed@example.invalid','nl','2026-12-08',digest,subject,packet)->>'status'<>'conflict' then raise exception 'recipient overwritten';end if;
  claimed:=public.claim_contract_notice(first_id);
  if claimed->>'status'<>'claimed' or (claimed->>'body')::jsonb->>'text' is distinct from packet then raise exception 'frozen lease missing';end if;
@@ -53,11 +58,14 @@ begin
  staged:=public.stage_contract_notice(attempt,false,'confirmation',actor,'cus_fixture','cs_test_fixture',addr,'nl','2026-12-08',digest,subject,'Order '||packet);
  order_id:=staged->>'id';
  if staged->>'status'<>'staged' or order_id=first_id then raise exception 'confirmation stage failed';end if;
+ if (select count(*) from public.list_contract_notice_candidates() c where c.id=order_id)<>1 then raise exception 'pending confirmation not queued';end if;
  claimed:=public.claim_contract_notice(order_id);
  if claimed->>'status'<>'claimed' or not public.finish_contract_notice(order_id,(claimed->>'claim')::timestamptz,provider2) then raise exception 'confirmation send failed';end if;
  perform public.record_contract_delivery(provider2,addr,sender,subject,'email.bounced');
  perform public.record_contract_delivery(provider2,addr,sender,subject,'email.delivered');
  if public.claim_contract_notice(order_id)->>'delivery'<>'failed' then raise exception 'bounce cleared by delayed delivery';end if;
+ if public.contract_notice_health() then raise exception 'failed confirmation not flagged';end if;
+ if exists(select 1 from public.list_contract_notice_candidates()) then raise exception 'failed confirmation automatically queued again';end if;
  if (select count(*) from contract_ops.notices)<>2 then raise exception 'duplicate rows';end if;
 end;$checks$;
 reset role;

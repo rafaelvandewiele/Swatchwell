@@ -60,7 +60,7 @@ begin
     or p_subject is null or length(p_subject) not between 1 and 200 or p_subject ~ '[[:cntrl:]]'
     or p_text is null or octet_length(p_text) not between 1 and 120000 then return jsonb_build_object('status','invalid');end if;
  -- Shared server caller must hold a verified account/checkout operation lease.
- if not exists(select 1 from public.billing_customers c where c.user_id=p_user and c.stripe_customer_id=p_customer) then
+ if p_kind='precontract' and not exists(select 1 from public.billing_customers c where c.user_id=p_user and c.stripe_customer_id=p_customer) then
     return jsonb_build_object('status','conflict');end if;
  if p_kind='precontract' then
    if p_session is not null or encode(sha256(convert_to(p_text,'UTF8')),'hex') is distinct from p_packet_sha256 then
@@ -155,3 +155,36 @@ grant execute on function public.stage_contract_notice(text,boolean,text,uuid,te
 grant execute on function public.claim_contract_notice(text) to service_role;
 grant execute on function public.finish_contract_notice(text,timestamptz,text) to service_role;
 grant execute on function public.record_contract_delivery(text,text,text,text,text) to service_role;
+
+-- Read only the exact frozen attempt from trusted server code. A completed
+-- payment may arrive after an account has been deleted, so the existing frozen
+-- tuple remains authoritative for confirmation evidence.
+create function public.read_contract_packet(p_attempt text,p_livemode boolean,p_user uuid,p_customer text)
+returns jsonb language sql security invoker set search_path='' as $$
+ select jsonb_build_object('attempt',n.attempt,'livemode',n.livemode,'user_id',n.user_id,'customer_id',n.customer_id,
+   'recipient',n.recipient,'language',n.language,'revision',n.revision,'packet_sha256',n.packet_sha256,
+   'text',n.message_body::jsonb->>'text','delivery',n.delivery)
+ from contract_ops.notices n where current_user='service_role' and n.kind='precontract'
+   and n.attempt=p_attempt and n.livemode=p_livemode and n.user_id=p_user and n.customer_id=p_customer;
+$$;
+revoke all on function public.read_contract_packet(text,boolean,uuid,text) from public,anon,authenticated;
+grant execute on function public.read_contract_packet(text,boolean,uuid,text) to service_role;
+-- Candidate retry/health APIs. No scheduler is installed by this review SQL.
+-- Confirmation work takes priority over abandoned pre-purchase attempts.
+create function public.list_contract_notice_candidates()
+returns table(id text) language sql security invoker set search_path='' as $$
+ select n.id from contract_ops.notices n where current_user='service_role' and n.kind='confirmation'
+   and n.provider_id is null and n.attempts<5 and (n.claim_at is null or n.claim_at<=clock_timestamp()-interval '60 seconds')
+   and (n.first_attempt_at is null or n.first_attempt_at>=clock_timestamp()-interval '23 hours')
+   and not exists(select 1 from contract_ops.notices f where f.attempt=n.attempt and f.livemode=n.livemode and f.delivery='failed')
+ order by n.claim_at nulls first,n.created_at,n.id limit 10;
+$$;
+revoke all on function public.list_contract_notice_candidates() from public,anon,authenticated;
+grant execute on function public.list_contract_notice_candidates() to service_role;
+create function public.contract_notice_health() returns boolean language sql security invoker set search_path='' as $$
+ select current_user='service_role' and not exists(select 1 from contract_ops.notices n
+   where n.kind='confirmation' and (n.delivery='failed' or
+     (n.delivery<>'delivered' and n.created_at<clock_timestamp()-interval '5 minutes')));
+$$;
+revoke all on function public.contract_notice_health() from public,anon,authenticated;
+grant execute on function public.contract_notice_health() to service_role;
