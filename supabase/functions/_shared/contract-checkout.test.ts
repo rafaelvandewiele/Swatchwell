@@ -62,7 +62,9 @@ describe("contract checkout orchestration",()=>{
    expect(await prepareContractCheckout({rpc:exhausted},owner,key,profile,"nl",email,email,"test-key",request,now,lease)).toEqual({status:"recovery_required"});
    const refused=vi.fn().mockResolvedValue({data:{status:"recovery_required"},error:null});
    expect(await prepareContractCheckout({rpc:refused},owner,key,profile,"nl",email,email,"test-key",request,now,lease)).toEqual({status:"recovery_required"});
-   expect(refused).toHaveBeenCalledTimes(1);expect(request).not.toHaveBeenCalled();
+   expect(refused.mock.calls.map(x=>x[0])).toEqual(["select_contract_checkout_attempt","request_contract_checkout_recovery"]);
+   expect(changed.mock.calls.at(-1)?.[0]).toBe("request_contract_checkout_recovery");
+   expect(exhausted.mock.calls.at(-1)?.[0]).toBe("request_contract_checkout_recovery");expect(request).not.toHaveBeenCalled();
  });
  it("requires the same delivered notice on reuse",async()=>{
    const {expected,session}=await fixture(),rpc=vi.fn().mockResolvedValue({data:expected,error:null});

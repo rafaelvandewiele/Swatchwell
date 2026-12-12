@@ -9,6 +9,7 @@ create table contract_ops.checkout_recoveries (
  generation integer not null check(generation between 1 and 2),
  previous_notice_id text not null references contract_ops.notices(id),
  previous_version timestamptz not null,
+ proposal_version uuid not null unique,
  attempt text not null check(attempt ~ '^[0-9a-f]{64}$' and attempt<>root_attempt),
  user_id uuid not null,
  customer_id text not null check(customer_id ~ '^cus_[A-Za-z0-9_]+$' and length(customer_id)<=150),
@@ -20,7 +21,7 @@ create table contract_ops.checkout_recoveries (
  evidence_reference text not null check(evidence_reference ~ '^[A-Za-z0-9_./:-]{3,120}$'),
  created_at timestamptz not null default clock_timestamp(),
  primary key(livemode,root_attempt,generation),
- unique(livemode,attempt), unique(previous_notice_id,previous_version)
+ unique(livemode,attempt)
 );
 alter table contract_ops.checkout_recoveries enable row level security;
 revoke all on contract_ops.checkout_recoveries from public,anon,authenticated,service_role;
@@ -85,14 +86,14 @@ grant execute on function public.select_contract_checkout_attempt(text,boolean,u
 -- and a valid account lease. No browser assertion of provider state is trusted.
 create function contract_ops.approve_checkout_recovery(
  p_actor uuid,p_root text,p_livemode boolean,p_previous_notice text,p_previous_version timestamptz,
- p_recipient text,p_language text,p_digest text,p_reason text,p_evidence text,p_confirmed boolean
+ p_recipient text,p_language text,p_digest text,p_reason text,p_evidence text,p_confirmed boolean,p_proposal uuid
 ) returns text language plpgsql security definer set search_path='' as $$
 declare n contract_ops.notices%rowtype; r contract_ops.checkout_recoveries%rowtype;
  gen integer; next_attempt text;
 begin
  if auth.uid() is null or auth.uid() is distinct from p_actor or not public.is_admin()
    then raise exception 'administrator access required' using errcode='42501';end if;
- if p_confirmed is distinct from true or p_root is null or p_root !~ '^[0-9a-f]{64}$' or p_livemode is null
+ if p_confirmed is distinct from true or p_proposal is null or p_root is null or p_root !~ '^[0-9a-f]{64}$' or p_livemode is null
    or p_previous_notice is null or p_previous_notice !~ '^[0-9a-f]{64}$' or p_previous_version is null
    or p_recipient is null or length(p_recipient) not between 3 and 254 or p_recipient ~ '[[:space:][:cntrl:]]'
    or p_recipient !~ '^[^@]+@[^@]+$' or p_language is null or p_language not in ('en','nl','fr','de')
@@ -116,8 +117,10 @@ begin
    order by generation desc limit 1;
  gen:=coalesce(r.generation,0)+1;
  -- A stale approval cannot supersede a later notice. Two replacements maximum.
- if gen>2 or n.attempt is distinct from coalesce(r.attempt,p_root)
-   or (r.generation is not null and (r.user_id is distinct from n.user_id or r.customer_id is distinct from n.customer_id))
+ if gen>2 or (r.generation is not null and (r.user_id is distinct from n.user_id or r.customer_id is distinct from n.customer_id))
+   or (n.attempt is distinct from coalesce(r.attempt,p_root) and not
+     (r.generation is not null and n.id=r.previous_notice_id and not exists(
+       select 1 from contract_ops.notices x where x.livemode=p_livemode and x.attempt=r.attempt)))
    then return 'conflict';end if;
  select * into n from contract_ops.notices where id=p_previous_notice for update;
  if not found or n.case_version is distinct from p_previous_version
@@ -136,24 +139,14 @@ begin
  end if;
  if not public.is_admin() then raise exception 'administrator access required' using errcode='42501';end if;
  next_attempt:=encode(sha256(convert_to('swatchwell-contract-recovery-v1:'||p_livemode::text||':'||p_root||':'||gen::text,'UTF8')),'hex');
- insert into contract_ops.checkout_recoveries(livemode,root_attempt,generation,previous_notice_id,previous_version,attempt,
+ insert into contract_ops.checkout_recoveries(livemode,root_attempt,generation,previous_notice_id,previous_version,proposal_version,attempt,
    user_id,customer_id,recipient,language,packet_sha256,reason,actor_id,evidence_reference)
- values(p_livemode,p_root,gen,p_previous_notice,p_previous_version,next_attempt,n.user_id,n.customer_id,p_recipient,p_language,p_digest,p_reason,p_actor,p_evidence)
+ values(p_livemode,p_root,gen,p_previous_notice,p_previous_version,p_proposal,next_attempt,n.user_id,n.customer_id,p_recipient,p_language,p_digest,p_reason,p_actor,p_evidence)
  on conflict do nothing;
  if not found then return 'conflict';end if;
  return 'approved';
 end;$$;
-revoke all on function contract_ops.approve_checkout_recovery(uuid,text,boolean,text,timestamptz,text,text,text,text,text,boolean) from public,anon,authenticated,service_role;
-grant execute on function contract_ops.approve_checkout_recovery(uuid,text,boolean,text,timestamptz,text,text,text,text,text,boolean) to authenticated;
-create function public.approve_checkout_recovery(
- p_actor uuid,p_root text,p_livemode boolean,p_previous_notice text,p_previous_version timestamptz,
- p_recipient text,p_language text,p_digest text,p_reason text,p_evidence text,p_confirmed boolean
-) returns text language sql security invoker set search_path='' as $$
- select contract_ops.approve_checkout_recovery(p_actor,p_root,p_livemode,p_previous_notice,p_previous_version,
-   p_recipient,p_language,p_digest,p_reason,p_evidence,p_confirmed);
-$$;
-revoke all on function public.approve_checkout_recovery(uuid,text,boolean,text,timestamptz,text,text,text,text,text,boolean) from public,anon,authenticated,service_role;
-grant execute on function public.approve_checkout_recovery(uuid,text,boolean,text,timestamptz,text,text,text,text,text,boolean) to authenticated;
+revoke all on function contract_ops.approve_checkout_recovery(uuid,text,boolean,text,timestamptz,text,text,text,text,text,boolean,uuid) from public,anon,authenticated,service_role;
 
 -- The trusted checkout handler must hash the exact final URLSearchParams
 -- serialization and call this immediately before POST using the original root
@@ -256,6 +249,11 @@ begin
  select * into r from contract_ops.checkout_recoveries x where x.livemode=p_livemode and x.root_attempt=p_root order by generation desc limit 1;
  if found and (r.generation>=2 or r.user_id is distinct from p_user or r.customer_id is distinct from p_customer) then return 'locked';end if;
  select * into n from contract_ops.notices x where x.livemode=p_livemode and x.attempt=coalesce(r.attempt,p_root) and x.kind='precontract' for update;
+ -- An approved but not yet staged generation may be superseded only by
+ -- another explicit approval; the unused authorization still consumes its cap.
+ if not found and r.generation is not null then
+   select * into n from contract_ops.notices x where x.id=r.previous_notice_id and x.livemode=p_livemode and x.kind='precontract' for update;
+ end if;
  if not found or n.user_id is distinct from p_user or n.customer_id is distinct from p_customer
    or exists(select 1 from contract_ops.notices x where x.livemode=p_livemode and x.attempt=n.attempt and x.kind='confirmation') then return 'unverified';end if;
  if n.provider_id is null and n.claim_at>clock_timestamp()-interval '60 seconds' then return 'waiting';end if;
@@ -297,7 +295,7 @@ begin
  from contract_ops.checkout_recovery_requests q join contract_ops.notices n on n.id=q.previous_notice_id and n.case_version=q.previous_version
  join public.billing_customers c on c.user_id=q.user_id and c.stripe_customer_id=q.customer_id
  where not exists(select 1 from contract_ops.checkout_bindings b where b.livemode=q.livemode and b.root_attempt=q.root_attempt)
-   and not exists(select 1 from contract_ops.checkout_recoveries r where r.previous_notice_id=q.previous_notice_id and r.previous_version=q.previous_version)
+   and not exists(select 1 from contract_ops.checkout_recoveries r where r.proposal_version=q.version)
    and not exists(select 1 from public.billing_operation_leases l where l.user_id=q.user_id and l.kind='deletion')
    and (p_after_at is null or (q.requested_at,q.livemode,q.root_attempt)>(p_after_at,p_after_mode,p_after_root))
  order by q.requested_at,q.livemode,q.root_attempt limit 51;
@@ -331,7 +329,7 @@ begin
  select * into q from contract_ops.checkout_recovery_requests x where x.livemode=p_livemode and x.root_attempt=p_root and x.version=p_version;
  if not found then return 'conflict';end if;
  return contract_ops.approve_checkout_recovery(p_actor,p_root,p_livemode,q.previous_notice_id,q.previous_version,
-   q.recipient,q.language,q.packet_sha256,q.reason,p_evidence,p_confirmed);
+   q.recipient,q.language,q.packet_sha256,q.reason,p_evidence,p_confirmed,p_version);
 end;$$;
 revoke all on function contract_ops.admin_approve_checkout_recovery_request(uuid,text,boolean,uuid,text,boolean) from public,anon,authenticated,service_role;
 grant execute on function contract_ops.admin_approve_checkout_recovery_request(uuid,text,boolean,uuid,text,boolean) to authenticated;
@@ -341,6 +339,5 @@ returns text language sql security invoker set search_path='' as $$
 $$;
 revoke all on function public.admin_approve_checkout_recovery_request(uuid,text,boolean,uuid,text,boolean) from public,anon,authenticated,service_role;
 grant execute on function public.admin_approve_checkout_recovery_request(uuid,text,boolean,uuid,text,boolean) to authenticated;
--- The browser cannot supply arbitrary notice, packet or recipient fields.
-revoke execute on function contract_ops.approve_checkout_recovery(uuid,text,boolean,text,timestamptz,text,text,text,text,text,boolean) from authenticated;
-revoke execute on function public.approve_checkout_recovery(uuid,text,boolean,text,timestamptz,text,text,text,text,text,boolean) from authenticated;
+-- The raw approval is private and not executable by authenticated/service roles.
+-- Only the version-pinned privileged wrapper above may invoke it.

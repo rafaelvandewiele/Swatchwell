@@ -5,6 +5,11 @@ import {contractAttemptDigest,dispatchContractNotice} from "./contract-outbox.mj
 import {attachContractBinding,reusableContractCheckout,buildPaidContractNotice} from "./contract-order.mjs";
 import {precontractSubjects as subject} from "./contract-notice-subjects.mjs";
 import {recoveryArgs,selectRecoveryAttempt,precheckoutDeliveryState} from "./contract-recovery.mjs";
+// Recording a support proposal does not send mail or authorize any payment.
+async function requestRecovery(admin,args,status){
+ if(args){try{await admin.rpc("request_contract_checkout_recovery",args);}catch{/* keep checkout closed */}}
+ return {status};
+}
 const hex=/^[a-f0-9]{64}$/;
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const validId=(x,prefix)=>typeof x==="string"&&x.length<=150&&x.startsWith(prefix)&&/^[A-Za-z0-9_]+$/.test(x);
@@ -26,20 +31,21 @@ export async function prepareContractCheckout(admin,owner,checkoutKey,profile,la
    const root=await contractAttemptDigest(checkoutKey),packet=await buildContractPacket(profile,language,now);
    const args=recoveryArgs(root,owner,leaseId,verifiedEmail,language,packet.sha256);
    const selected=await selectRecoveryAttempt(admin,args);
-   if(selected.status!=="selected")return {status:selected.status};
+   if(selected.status==="recovery_required")return await requestRecovery(admin,args,"recovery_required");
+   if(selected.status!=="selected")return {status:"unverified"};
    const attempt=selected.attempt;
    const {data,error}=await admin.rpc("stage_contract_notice",{p_attempt:attempt,p_livemode:owner.livemode,p_kind:"precontract",p_user:owner.user_id,p_customer:owner.customer_id,
      p_session:null,p_recipient:verifiedEmail,p_language:language,p_revision:packet.revision,p_packet_sha256:packet.sha256,p_subject:subject[language],p_text:packet.text});
-   if(!error&&data?.status==="conflict")return {status:"recovery_required"};
+   if(!error&&data?.status==="conflict")return await requestRecovery(admin,args,"recovery_required");
    if(error||data?.status!=="staged"||typeof data.id!=="string"||!hex.test(data.id))return {status:"unverified"};
-   if(data.delivery==="failed")return {status:"delivery_failed"};
+   if(data.delivery==="failed")return await requestRecovery(admin,args,"delivery_failed");
    if(data.delivery!=="delivered"){
      const sent=await dispatchContractNotice(admin,data.id,resendKey,request);
-     if(sent==="failed")return {status:"delivery_failed"};
+     if(sent==="failed")return await requestRecovery(admin,args,"delivery_failed");
      if(sent!=="delivered"){
        const state=await precheckoutDeliveryState(admin,args,attempt);
-       if(state==="failed")return {status:"delivery_failed"};
-       if(state==="exhausted")return {status:"recovery_required"};
+       if(state==="failed")return await requestRecovery(admin,args,"delivery_failed");
+       if(state==="exhausted")return await requestRecovery(admin,args,"recovery_required");
        if(state==="unverified")return {status:"unverified"};
        if(state!=="delivered")return {status:"awaiting_delivery"};
      }
