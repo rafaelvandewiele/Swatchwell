@@ -1,4 +1,5 @@
 import { isActiveImportRetailer } from "./retailer-release.ts";
+import { isKnownRetailerNavigation } from "./retailer-navigation.ts";
 import { retailerUrl } from "./product.ts";
 import { normalizePrivateImportRequestUrl } from "./product-evidence.ts";
 import { fetchWardrobeProduct, ProductImportError, RetailerHttpError, readBounded } from "./fetch-product.ts";
@@ -84,6 +85,7 @@ export function createImportHandler(config: ImportConfig, fetcher: typeof fetch 
   if(!normalized)return json(origin,{error:"invalid_url"},400);
   const target=retailerUrl(normalized);
   if (!target || !available(target.retailer)) return json(origin, { error: "unsupported_retailer" }, 400);
+  if (isKnownRetailerNavigation(target.url)) return json(origin, { error: "not_a_product" }, 400);
   // Enforce the selected server-side access policy before reserving quota or contacting the shop.
   if(!access(target.retailer,target.url,"product-metadata"))return json(origin,{error:"rights_not_verified"},403);
   // Require explicit user intent before any external product request.
