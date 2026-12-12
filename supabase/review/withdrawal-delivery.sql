@@ -93,7 +93,7 @@ grant execute on function public.admin_withdrawal_delivery_queue(uuid,timestampt
 -- contract resolution. A checked box is not a new provider send.
 -- Persist the exact actor and time once, never change the original declaration.
 create function public.admin_withdrawal_delivery_followup(p_actor uuid,p_id uuid,p_expected_changed_at timestamptz,p_confirmed boolean)
-returns text language plpgsql security definer set search_path='' as $
+returns text language plpgsql security definer set search_path='' as $$
 declare r public.withdrawal_requests%rowtype;
 begin
   if auth.uid() is null or auth.uid() is distinct from p_actor or not public.is_admin() then
@@ -109,7 +109,7 @@ begin
   update public.withdrawal_requests set receipt_delivery_followup_at=greatest(clock_timestamp(),r.receipt_delivery_changed_at),
     receipt_delivery_followup_actor=p_actor where id=p_id;
   return 'updated';
-end;$;
+end;$$;
 revoke all on function public.admin_withdrawal_delivery_followup(uuid,uuid,timestamptz,boolean) from public,anon,authenticated,service_role;
 grant execute on function public.admin_withdrawal_delivery_followup(uuid,uuid,timestamptz,boolean) to authenticated;
 
