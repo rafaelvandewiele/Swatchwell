@@ -1,4 +1,4 @@
-import { IMPORT_RETAILER_NAMES } from "./retailer-directory";
+import type { CATALOG_RETAILER_NAMES } from "./retailer-directory";
 
 /** Presentation only: historical QA observations, not live shop status or permission to fetch. */
 export type ImportFeedbackTone = "error" | "warning" | "success" | "info";
@@ -8,7 +8,7 @@ export function importedDetailsTone(hasPhoto: boolean, hasColour: boolean, hasCa
   return hasPhoto && hasColour && hasCategory ? "success" : "warning";
 }
 
-type Retailer = (typeof IMPORT_RETAILER_NAMES)[number];
+type Retailer = (typeof CATALOG_RETAILER_NAMES)[number];
 const observations = {
   "blocked": [
     "adidas",
