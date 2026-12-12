@@ -3,9 +3,7 @@
 import {buildContractPacket,validateContractProfile} from "./contract-packet.mjs";
 import {contractAttemptDigest,dispatchContractNotice} from "./contract-outbox.mjs";
 import {attachContractBinding,reusableContractCheckout,buildPaidContractNotice} from "./contract-order.mjs";
-const subject={en:"Swatchwell Premium — pre-contract information",nl:"Swatchwell Premium — precontractuele informatie",fr:"Swatchwell Premium — informations précontractuelles",de:"Swatchwell Premium — vorvertragliche Informationen"};
-const confirmationSubjects=["Swatchwell Premium — contract confirmation","Swatchwell Premium — contractbevestiging","Swatchwell Premium — confirmation du contrat","Swatchwell Premium — Vertragsbestätigung"];
-export const isContractNoticeSubject=value=>typeof value==="string"&&(Object.values(subject).includes(value)||confirmationSubjects.includes(value));
+import {precontractSubjects as subject} from "./contract-notice-subjects.mjs";
 const hex=/^[a-f0-9]{64}$/;
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const validId=(x,prefix)=>typeof x==="string"&&x.length<=150&&x.startsWith(prefix)&&/^[A-Za-z0-9_]+$/.test(x);
