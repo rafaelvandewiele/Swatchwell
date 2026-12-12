@@ -54,6 +54,11 @@ jobs:
             done
             printf "%s\n" "insert into private.admin_allowlist(email) values ('withdrawal-admin-fixture@example.invalid');" > supabase/migrations/20261208000000_withdrawal_test_admin.sql
             cmp "$GITHUB_WORKSPACE/supabase/review/withdrawal-intake.sql" "$GITHUB_WORKSPACE/supabase/migrations/20261208131552_protected_withdrawal_intake_and_review.sql"
+            # Scheduler SQL and fixture RPCs are review-only. Never copy them
+            # into the linked production project or run a real cron/HTTP job.
+            printf "%s\n" "create extension if not exists pg_net with schema extensions;" > supabase/migrations/20261209000000_scheduler_test_pg_net.sql
+            cp "$GITHUB_WORKSPACE/supabase/review/withdrawal-scheduler.sql" supabase/migrations/20261209000001_scheduler_review.sql
+            cp "$GITHUB_WORKSPACE/supabase/review/withdrawal-scheduler.fixtures.sql" supabase/migrations/20261209000002_scheduler_test_fixtures.sql
           fi
           supabase start
       - name: Test local Auth, storage, shortlist and style profile ownership
@@ -64,9 +69,19 @@ jobs:
           set -a
           source "$RUNNER_TEMP/swatchwell-local.env"
           set +a
+          if [ "$SWATCHWELL_WITHDRAWAL_ONLY" = "true" ]; then
+            # SQL assertions run only inside the disposable local Docker DB.
+            project_id="$(sed -nE 's/^project_id = "([^"]+)"$/\1/p' supabase/config.toml)"
+            test "$project_id" = "swatchwell-import"
+            db_container="supabase_db_$project_id"
+            docker ps --format '{{.Names}}' | grep -Fx "$db_container" >/dev/null
+            docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/supabase/review/withdrawal-scheduler.test.sql"
+          fi
           cd "$GITHUB_WORKSPACE"
           export SWATCHWELL_LOCAL_INTEGRATION=1 SWATCHWELL_LOCAL_URL="$API_URL" SWATCHWELL_LOCAL_ANON_KEY="$ANON_KEY" SWATCHWELL_LOCAL_SERVICE_KEY="$SERVICE_ROLE_KEY"
           if [ "$SWATCHWELL_WITHDRAWAL_ONLY" = "true" ]; then
+            # The scheduler fixture starts with an empty withdrawal queue.
+            SWATCHWELL_LOCAL_WITHDRAWAL=1 npm test -- supabase/tests/withdrawal-scheduler-local-integration.test.ts
             SWATCHWELL_LOCAL_WITHDRAWAL=1 npm test -- supabase/tests/withdrawal-local-integration.test.ts
           else
             npm test -- supabase/functions/import-wardrobe-product/local-integration.test.ts supabase/tests/shopping-local-integration.test.ts supabase/tests/style-profiles-local-integration.test.ts supabase/tests/colour-sync-local-integration.test.ts supabase/tests/travel-shopping-sync-local-integration.test.ts

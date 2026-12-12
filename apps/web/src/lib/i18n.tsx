@@ -1,4 +1,4 @@
-import {browserStorage,readPrivacyChoice,readDeviceLanguagePreference,writeDeviceLanguagePreference,purgeOptionalPreferences,savePrivacyChoice,DEVICE_PRIVACY_KEY,type DevicePrivacyChoice} from "./device-privacy";
+import {browserStorage,readPrivacyChoice,readDeviceLanguagePreference,writeDeviceLanguagePreference,savePrivacyChoice,reconcileDevicePrivacy,DEVICE_PRIVACY_KEY,DEVICE_LANGUAGE_KEY,type DevicePrivacyChoice} from "./device-privacy";
 import {
   createContext,
   useCallback,
@@ -2904,21 +2904,41 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<Language>(initialDeviceLanguage??'en')
   const [privacyChoice,setPrivacyChoice]=useState<DevicePrivacyChoice|null>(()=>readPrivacyChoice(browserStorage("localStorage")))
   const [privacySettingsOpen,setPrivacySettingsOpen]=useState(false)
+  const [privacyRevision,setPrivacyRevision]=useState(0)
+  const localPrivacyDenial=useRef(false)
   const openPrivacySettings=useCallback(()=>setPrivacySettingsOpen(true),[])
   const closePrivacySettings=useCallback(()=>setPrivacySettingsOpen(false),[])
   const choosePrivacy=useCallback((choice:DevicePrivacyChoice)=>{
-    const saved=savePrivacyChoice(browserStorage("localStorage"),choice,deviceLanguage.current)
-    setPrivacyChoice(saved);setPrivacySettingsOpen(false)
+    const local=browserStorage("localStorage")
+    const saved=savePrivacyChoice(local,choice,deviceLanguage.current)
+    localPrivacyDenial.current=saved==="essential"&&readPrivacyChoice(local)!=="essential"
+    setPrivacyChoice(saved);setPrivacySettingsOpen(false);setPrivacyRevision(revision=>revision+1)
   },[])
   useEffect(()=>{
-    purgeOptionalPreferences(browserStorage("localStorage"))
+    let timer:number|undefined
+    const refresh=()=>{
+      if(timer!==undefined)window.clearTimeout(timer)
+      const local=browserStorage("localStorage")
+      const state=reconcileDevicePrivacy(local,localPrivacyDenial.current)
+      localPrivacyDenial.current=state.localDenial
+      setPrivacyChoice(state.choice)
+      timer=state.delay===null?undefined:window.setTimeout(refresh,state.delay)
+    }
     const update=(event:StorageEvent)=>{
-      if(event.key!==DEVICE_PRIVACY_KEY&&event.key!==null)return;
-      const local=browserStorage("localStorage");purgeOptionalPreferences(local);setPrivacyChoice(readPrivacyChoice(local));
-    };
-    window.addEventListener("storage",update);
-    return()=>window.removeEventListener("storage",update);
-  },[])
+      if(event.key===DEVICE_PRIVACY_KEY||event.key===DEVICE_LANGUAGE_KEY||event.key===null)refresh()
+    }
+    const visible=()=>{if(document.visibilityState==="visible")refresh()}
+    refresh()
+    window.addEventListener("storage",update)
+    window.addEventListener("focus",refresh)
+    document.addEventListener("visibilitychange",visible)
+    return()=>{
+      if(timer!==undefined)window.clearTimeout(timer)
+      window.removeEventListener("storage",update)
+      window.removeEventListener("focus",refresh)
+      document.removeEventListener("visibilitychange",visible)
+    }
+  },[privacyRevision])
 
   useEffect(() => {
     if (!supabase) return
@@ -2954,7 +2974,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const setLanguage = useCallback((next: Language) => {
     deviceLanguage.current=next
     setLanguageState(next)
-    writeDeviceLanguagePreference(browserStorage("localStorage"),browserStorage("sessionStorage"),next)
+    writeDeviceLanguagePreference(localPrivacyDenial.current?null:browserStorage("localStorage"),browserStorage("sessionStorage"),next)
   }, [])
 
   const t = useCallback((key: string) => {
