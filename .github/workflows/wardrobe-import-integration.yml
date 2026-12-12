@@ -74,7 +74,8 @@ jobs:
               cp "$GITHUB_WORKSPACE/supabase/review/$name.sql" "supabase/migrations/202612090000${suffix}_review.sql"
             done
           fi
-          cp "$GITHUB_WORKSPACE/supabase/review/contract-notices.sql" supabase/migrations/20261209000005_contract_review.sql
+          cmp "$GITHUB_WORKSPACE/supabase/review/contract-notices.sql" "$GITHUB_WORKSPACE/supabase/migrations/20261212145824_private_durable_contract_evidence.sql"
+          cp "$GITHUB_WORKSPACE/supabase/migrations/20261212145824_private_durable_contract_evidence.sql" supabase/migrations/
           supabase start
       - name: Test local Auth, storage, billing, travel and withdrawal
         shell: bash
