@@ -1,5 +1,6 @@
 import type { createClient as SupabaseCreateClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { declarationFromRow, sendWithdrawalAcknowledgement } from "../_shared/withdrawal-outbox.mjs";
+import { retryContractNotices } from "../_shared/contract-retry.mjs";
 import { parseWithdrawalSchedulerTicket, withdrawalWorkerConfigured, parseWithdrawalQueueHealth, claimWithdrawalSchedulerTicket, finishWithdrawalSchedulerTicket, type SchedulerOutcome, type WithdrawalQueueHealth } from "../_shared/withdrawal-scheduler.mjs";
 
 const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
@@ -53,7 +54,11 @@ return async(req:Request)=>{
     const {data:health,error:healthError}=await admin.rpc("withdrawal_queue_health");
     const counts=parseWithdrawalQueueHealth(health);
     if(healthError||!counts)return await complete({error:"queue_health_unavailable",accepted,pending,invalid,deferred},503,"failed");
-    const outcome=invalid?"failed":counts.overdue_receipts>0?"overdue":"ok";
+    // Reuse the already authenticated and independently monitored scheduler.
+    // Withdrawal intake remains first; never spend its budget on contract mail.
+    // The contract health endpoint checks overdue confirmations independently.
+    const contracts=await retryContractNotices(admin,resend,request,started+60000);
+    const outcome=invalid||!contracts.ok?"failed":counts.overdue_receipts>0?"overdue":"ok";
     return await complete({accepted,pending,invalid,deferred,queue:health},outcome==="ok"?200:503,outcome,counts);
   }catch{return await complete({error:"worker_failed"},503,"failed");}
 };

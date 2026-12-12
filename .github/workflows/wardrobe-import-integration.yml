@@ -61,6 +61,8 @@ jobs:
             cp "$GITHUB_WORKSPACE/supabase/review/withdrawal-scheduler.fixtures.sql" supabase/migrations/20261209000002_scheduler_test_fixtures.sql
             cp "$GITHUB_WORKSPACE/supabase/review/withdrawal-delivery.sql" supabase/migrations/20261209000003_delivery_review.sql
             cp "$GITHUB_WORKSPACE/supabase/review/withdrawal-monitor.sql" supabase/migrations/20261209000004_monitor_review.sql
+            cmp "$GITHUB_WORKSPACE/supabase/review/contract-notices.sql" "$GITHUB_WORKSPACE/supabase/migrations/20261212145824_private_durable_contract_evidence.sql"
+            cp "$GITHUB_WORKSPACE/supabase/migrations/20261212145824_private_durable_contract_evidence.sql" supabase/migrations/
           fi
           supabase start
       - name: Test local Auth, storage, shortlist and style profile ownership
@@ -80,6 +82,7 @@ jobs:
             docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/supabase/review/withdrawal-scheduler.test.sql"
             docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/supabase/review/withdrawal-delivery.test.sql"
             docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/supabase/review/withdrawal-monitor.test.sql"
+            docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/supabase/review/contract-notices.test.sql"
           fi
           cd "$GITHUB_WORKSPACE"
           export SWATCHWELL_LOCAL_INTEGRATION=1 SWATCHWELL_LOCAL_URL="$API_URL" SWATCHWELL_LOCAL_ANON_KEY="$ANON_KEY" SWATCHWELL_LOCAL_SERVICE_KEY="$SERVICE_ROLE_KEY"

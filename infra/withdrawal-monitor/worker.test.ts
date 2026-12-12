@@ -20,8 +20,10 @@ describe("independent withdrawal health endpoint",()=>{
    expect(admin).not.toHaveBeenCalled();
  });
  it("returns only a noncacheable boolean and fails closed on uncertain DB results",async()=>{
-   const rpc=vi.fn().mockResolvedValueOnce({data:true,error:null}).mockResolvedValueOnce({data:false,error:null})
-     .mockResolvedValueOnce({data:true,error:{private:"not returned"}}).mockRejectedValueOnce(Error("private"));
+   const rpc=vi.fn().mockResolvedValueOnce({data:true,error:null}).mockResolvedValueOnce({data:true,error:null})
+     .mockResolvedValueOnce({data:true,error:null}).mockResolvedValueOnce({data:false,error:null})
+     .mockResolvedValueOnce({data:true,error:null}).mockResolvedValueOnce({data:true,error:{private:"not returned"}})
+     .mockResolvedValueOnce({data:true,error:null}).mockRejectedValueOnce(Error("private"));
    const handler=createWithdrawalMonitorHealthHandler(()=>({rpc}),()=>token);
    for(const expected of [200,503,503,503]){
      const r=await handler(request());
@@ -29,6 +31,7 @@ describe("independent withdrawal health endpoint",()=>{
      expect(r.headers.get("cache-control")).toBe("no-store");
    }
    expect(rpc).toHaveBeenCalledWith("withdrawal_monitor_health");
+   expect(rpc).toHaveBeenCalledWith("contract_notice_health");
  });
 });
 describe("independent Cloudflare withdrawal monitor",()=>{

@@ -1,0 +1,7 @@
+# Contract infrastructure rollout — 12 December 2026
+
+This intentionally narrow change records the applied production migration `20261212145824_private_durable_contract_evidence` using the exact reviewed SQL blob `e2cf5375c3e61b400a19353c48b6779681f60e97`. The production read-back found 0 notices, 0 incidents, 0 resolutions, all 3 tables protected by RLS, no anonymous schema access, no authenticated direct read access, no service-role delete access, contract health true, 1 active subscription and 5 recent healthy withdrawal runs.
+
+The retry and delivery infrastructure is copied without modification from tested PR #135 commit `b6ee4842d249cfda6de13d346169d234a2045f8b`. CI run 48988008930 and disposable integration run 48988023525 passed. The latter uses simulated providers, not a live payment or real Stripe sandbox webhook. This change does not activate new checkout, change prices, alter subscription entitlements, publish legal terms or certify legal readiness. Keep the existing live Stripe endpoints and legal gates unchanged until the remaining release gates are satisfied.
+
+Deployment order: database (already applied), receipt worker, delivery webhook, health endpoint; verify deployed bundles, healthy ticket execution and rejected unauthenticated requests. Update independent monitor alert text only through its existing deployment mechanism, preserving bindings and schedule. No new cron or paid provider is required.
