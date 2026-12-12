@@ -35,7 +35,9 @@ return async(req:Request)=>{
     const marked=await finishWithdrawalSchedulerTicket(admin,ticket,outcome,configured,health);
     return reply({ok:marked&&status===200},marked?status:503);
   };
-  if(!enabled||!resend||(ticket&&!configured))return await complete({error:"unavailable"},503,env("WITHDRAWAL_WORKER_ENABLED")==="false"&&configured?"disabled":"unavailable");
+  // Intake configuration is diagnostic only. Never stop retrying accepted
+  // declarations merely because intake is paused or its challenge key is absent.
+  if(!enabled||!resend)return await complete({error:"unavailable"},503,env("WITHDRAWAL_WORKER_ENABLED")==="false"&&configured?"disabled":"unavailable");
   try{
     const {data:rows,error}=await admin.rpc("list_withdrawal_receipt_candidates");
     if(error||!Array.isArray(rows)||rows.length>10)return await complete({error:"queue_unavailable"},503,"failed");

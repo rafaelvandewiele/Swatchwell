@@ -34,8 +34,9 @@ begin
   if not public.claim_withdrawal_scheduler_ticket(ident,ticket) then raise exception 'valid proof rejected';end if;
   if public.claim_withdrawal_scheduler_ticket(ident,ticket) then raise exception 'replayed proof accepted';end if;
   if public.finish_withdrawal_scheduler_ticket(ident,ticket,'ok',true,0,1,0) then raise exception 'invalid counts accepted';end if;
-  if public.finish_withdrawal_scheduler_ticket(ident,ticket,'ok',false,0,0,0) then raise exception 'missing configuration accepted';end if;
-  if not public.finish_withdrawal_scheduler_ticket(ident,ticket,'overdue',true,2,1,3) then raise exception 'completion failed';end if;
+  -- Intake-specific configuration may be paused or missing while the worker
+  -- must still finish outstanding acknowledgement processing.
+  if not public.finish_withdrawal_scheduler_ticket(ident,ticket,'overdue',false,2,1,3) then raise exception 'completion failed';end if;
   if public.finish_withdrawal_scheduler_ticket(ident,ticket,'ok',true,0,0,0) then raise exception 'completed run overwritten';end if;
 end;$claim$;
 reset role;

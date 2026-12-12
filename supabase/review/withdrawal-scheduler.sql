@@ -64,10 +64,15 @@ declare stamp timestamptz;
 begin
   if current_user<>'service_role' then raise exception 'service role required' using errcode='42501';end if;
   if p_id is null or p_proof is null or p_proof !~ '^[0-9a-f]{64}$' then return false;end if;
+  -- Lock the matching unclaimed row before sampling the expiry clock.
+  perform 1 from withdrawal_ops.scheduler_runs r
+    where r.id=p_id and r.proof_hash=extensions.digest(p_proof,'sha256')
+      and r.claimed_at is null and r.finished_at is null for update;
+  if not found then return false;end if;
   stamp:=clock_timestamp();
   update withdrawal_ops.scheduler_runs r set claimed_at=stamp
-  where r.id=p_id and r.proof_hash=extensions.digest(p_proof,'sha256')
-    and r.issued_at<=stamp and r.expires_at>stamp and r.claimed_at is null and r.finished_at is null;
+  where r.id=p_id and r.issued_at<=stamp and r.expires_at>stamp
+    and r.claimed_at is null and r.finished_at is null;
   return found;
 end;$$;
 revoke all on function public.claim_withdrawal_scheduler_ticket(uuid,text) from public,anon,authenticated;
@@ -84,7 +89,7 @@ begin
   if not ((p_pending is null and p_overdue is null and p_review is null)
     or (p_pending is not null and p_overdue is not null and p_review is not null
       and p_pending>=0 and p_overdue>=0 and p_overdue<=p_pending and p_review>=0)) then return false;end if;
-  if p_outcome in ('ok','overdue') and (not p_configured or p_pending is null
+  if p_outcome in ('ok','overdue') and (p_pending is null
     or (p_outcome='ok' and p_overdue<>0) or (p_outcome='overdue' and p_overdue=0)) then return false;end if;
   update withdrawal_ops.scheduler_runs r set finished_at=clock_timestamp(),outcome=p_outcome,
     configured=p_configured,pending_receipts=p_pending,overdue_receipts=p_overdue,pending_review=p_review
@@ -138,7 +143,6 @@ begin
   select * into latest from withdrawal_ops.scheduler_runs order by issued_at desc limit 1;
   if not found or latest.issued_at<clock_timestamp()-interval '3 minutes'
     or (latest.finished_at is not null and latest.outcome<>'ok')
-    or (latest.finished_at is null and latest.issued_at<clock_timestamp()-interval '3 minutes')
     or not exists(select 1 from withdrawal_ops.scheduler_runs where outcome='ok'
        and finished_at>=clock_timestamp()-interval '3 minutes') then
     raise exception 'Withdrawal receipt watchdog: worker unavailable or unhealthy';
