@@ -24,7 +24,8 @@ begin
 end;$permissions$;
 insert into auth.users(id,email,email_confirmed_at) values
  ('d551e4e6-17e4-4cc7-9376-75546e17a731','contract-fixture@example.invalid',clock_timestamp()),
- ('955c5eb3-9bc5-4296-a8f7-281656d6ac8b','other-fixture@example.invalid',clock_timestamp());
+ ('955c5eb3-9bc5-4296-a8f7-281656d6ac8b','other-fixture@example.invalid',clock_timestamp()),
+ ('73b05ab6-bfc2-492f-8571-12c98a459dfb','hello@veyca.dev',clock_timestamp());
 insert into public.billing_customers(user_id,stripe_customer_id) values
  ('d551e4e6-17e4-4cc7-9376-75546e17a731','cus_fixture'),
  ('955c5eb3-9bc5-4296-a8f7-281656d6ac8b','cus_other');
@@ -78,6 +79,38 @@ begin
  if exists(select 1 from public.list_contract_notice_candidates()) then raise exception 'failed confirmation automatically queued again';end if;
  if (select count(*) from contract_ops.notices)<>2 then raise exception 'duplicate rows';end if;
 end;$checks$;
+reset role;
+-- Check actual authenticated guard and append-only manual resolution.
+set local role authenticated;
+select set_config('request.jwt.claim.sub','955c5eb3-9bc5-4296-a8f7-281656d6ac8b',true);
+do $denied$
+begin
+ begin perform public.admin_contract_cases('955c5eb3-9bc5-4296-a8f7-281656d6ac8b');
+   raise exception 'non-admin queue access'; exception when insufficient_privilege then null;end;
+ begin perform public.admin_resolve_contract_case('955c5eb3-9bc5-4296-a8f7-281656d6ac8b','notice',repeat('a',64),clock_timestamp(),'CASE-001',true);
+   raise exception 'non-admin resolution access';exception when insufficient_privilege then null;end;
+end;$denied$;
+select set_config('request.jwt.claim.sub','73b05ab6-bfc2-492f-8571-12c98a459dfb',true);
+do $admin$
+declare r record; actor uuid:='73b05ab6-bfc2-492f-8571-12c98a459dfb';
+begin
+ if not public.is_admin() then raise exception 'fixture admin unverified';end if;
+ select * into r from public.admin_contract_cases(actor);
+ if not found or r.kind<>'notice' or r.state<>'failed' or r.recipient<>'contract-fixture@example.invalid' or r.livemode then raise exception 'wrong queue case';end if;
+ if public.admin_resolve_contract_case(actor,r.kind,r.id,r.version-interval '1 second','CASE-001',true)<>'conflict' then raise exception 'stale manual resolution allowed';end if;
+ begin perform public.admin_resolve_contract_case(actor,r.kind,r.id,r.version,'CASE-001',false);raise exception 'unconfirmed manual resolution';exception when invalid_parameter_value then null;end;
+ if public.admin_resolve_contract_case(actor,r.kind,r.id,r.version,'CASE-001',true)<>'updated' then raise exception 'manual resolution failed';end if;
+ if public.admin_resolve_contract_case(actor,r.kind,r.id,r.version,'CASE-001',true)<>'conflict' then raise exception 'duplicate manual resolution';end if;
+ if exists(select 1 from public.admin_contract_cases(actor)) then raise exception 'resolved case still open';end if;
+end;$admin$;
+reset role;
+set local role service_role;
+do $followup$
+begin
+ if not public.contract_notice_health() then raise exception 'audited follow-up did not recover health';end if;
+ if not exists(select 1 from contract_ops.notices where kind='confirmation' and delivery='failed') or
+   (select count(*) from contract_ops.resolutions where evidence_reference='CASE-001' and actor_id='73b05ab6-bfc2-492f-8571-12c98a459dfb')<>1 then raise exception 'manual follow-up overwrote evidence';end if;
+end;$followup$;
 reset role;
 delete from auth.users where id='d551e4e6-17e4-4cc7-9376-75546e17a731';
 do $retention$

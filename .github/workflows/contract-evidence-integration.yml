@@ -27,7 +27,7 @@ jobs:
           cd "$RUNNER_TEMP/swatchwell-contract"
           supabase init
           mkdir -p supabase/migrations
-          for migration in 20261104000100_user_profiles_and_admin.sql 20261111000100_stripe_subscriptions.sql; do
+          for migration in 20261104000100_user_profiles_and_admin.sql 20261106000300_profile_names.sql 20261107000100_profile_language_and_settings.sql 20261111000100_stripe_subscriptions.sql 20261206091351_require_verified_email_for_admin_privileges.sql; do
             cp "$GITHUB_WORKSPACE/supabase/migrations/$migration" supabase/migrations/
           done
           cp "$GITHUB_WORKSPACE/supabase/review/contract-notices.sql" supabase/migrations/20261209000000_contract_review.sql
