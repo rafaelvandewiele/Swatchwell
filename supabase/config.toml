@@ -18,3 +18,6 @@ verify_jwt = false
 
 [functions.withdrawal-receipt-worker]
 verify_jwt = false
+
+[functions.withdrawal-delivery-webhook]
+verify_jwt = false
