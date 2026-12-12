@@ -33,7 +33,7 @@ function fixture(premium=true){
     if(table==='user_style_profiles')return profiles;
     throw new Error('Unexpected table');
   })};
-  const verified={client,plan:{role:'user',premium},token:'test-token'} as unknown as Awaited<ReturnType<typeof verifyNativePremium>>;
+  const verified={client,accountId,plan:{role:'user',premium},token:'test-token'} as unknown as Awaited<ReturnType<typeof verifyNativePremium>>;
   verify.mockResolvedValue(verified);
   rotation.mockResolvedValue({accountId,statuses:[
     {id:'shirt-status',userId:accountId,itemId:'shirt',status:'laundry',updatedAt:'2026-12-07T12:00:00Z'},
@@ -48,7 +48,7 @@ describe('native outfit preference loading',()=>{
   it('does not request Premium data for a verified Free account',async()=>{
     const source=fixture(false);
     expect(await loadNativeOutfitPreferences(accountId,()=>true)).toEqual({status:'free'});
-    expect(verify).toHaveBeenCalledExactlyOnceWith(accountId);
+    expect(verify).toHaveBeenCalledExactlyOnceWith(accountId,expect.any(Function));
     expect(source.client.from).not.toHaveBeenCalled();
     expect(rotation).not.toHaveBeenCalled();
     expect(wear).not.toHaveBeenCalled();
@@ -60,7 +60,7 @@ describe('native outfit preference loading',()=>{
     expect(source.profiles.select).toHaveBeenCalledWith(expect.stringContaining('user_id'),{count:'exact'});
     expect(rotation).toHaveBeenCalledExactlyOnceWith(source.verified,accountId,expect.any(Function));
     expect(wear).toHaveBeenCalledExactlyOnceWith(source.verified,accountId,expect.any(Function));
-    expect(verify.mock.calls).toEqual([[accountId],[accountId]]);
+    expect(verify.mock.calls).toEqual([[accountId,expect.any(Function)],[accountId,expect.any(Function)]]);
   });
   it('drops all previously read Premium data if access was revoked during the request',async()=>{
     const source=fixture();

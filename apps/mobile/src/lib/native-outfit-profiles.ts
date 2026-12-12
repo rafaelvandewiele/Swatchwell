@@ -34,7 +34,7 @@ function completeRows(value:unknown,count:number|null):unknown[]{
  * preferences are accepted only while the same account still has access. */
 export async function loadNativeOutfitPreferences(accountId:string,current:()=>boolean):Promise<NativeOutfitPreferences>{
   ensureCurrent(accountId,current);
-  const verified=await verifyNativePremium(accountId);
+  const verified=await verifyNativePremium(accountId,current);
   ensureCurrent(accountId,current);
   if(!verified.plan.premium)return {status:'free'};
   const {client}=verified;
@@ -44,7 +44,7 @@ export async function loadNativeOutfitPreferences(accountId:string,current:()=>b
     loadNativeOutfitWear(verified,accountId,current),
   ]);
   ensureCurrent(accountId,current);
-  const latest=await verifyNativePremium(accountId);
+  const latest=await verifyNativePremium(accountId,current);
   ensureCurrent(accountId,current);
   if(!latest.plan.premium)return {status:'free'};
   if(profilesRead.status==='rejected')throw profilesRead.reason;

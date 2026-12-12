@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { SwatchSelect } from "../../components/SwatchSelect";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import type { RealtimeChannel } from "@supabase/supabase-js";
+import {useStyleDataRefresh} from "../../lib/use-style-data-refresh";
 import { loadUserStyleData } from "../../lib/user-style-data";
 import { useI18n } from "../../lib/i18n";
 import type { GarmentStatus, GarmentStatusRecord, OutfitWearRecord } from "./rotation";
@@ -19,14 +21,82 @@ export default function OutfitHistory({isPremium,onSignIn,accountId}:{isPremium:
  const {language}=useI18n(); const tr=(key:string)=>translations[language]?.[key]??translations.en[key]??key;
  const [userId,setUserId]=useState<string|null>(null),[wardrobe,setWardrobe]=useState<Garment[]>([]),[statuses,setStatuses]=useState<GarmentStatusRecord[]>([]),[repeatDays,setRepeatDays]=useState("7"),[loading,setLoading]=useState(true),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const wear=useWearHistory<OutfitWearRecord>(accountId,isPremium,"outfit"),history=wear.rows;
- const refresh=useCallback(async(id:string)=>{if(!supabase)return;const [s,p]=await Promise.all([supabase.from("user_garment_statuses").select("item_id,status,updated_at").eq("user_id",id),supabase.from("user_outfit_rotation_settings").select("repeat_days").eq("user_id",id).maybeSingle()]);if(s.error)throw s.error;if(p.error)throw p.error;setStatuses((s.data??[]) as GarmentStatusRecord[]);if([0,7,14,30].includes(Number(p.data?.repeat_days)))setRepeatDays(String(p.data?.repeat_days));},[]);
- useEffect(()=>{if(!isPremium||!supabase){setLoading(false);return;}let active=true;let channel:RealtimeChannel|null=null;const load=async()=>{setLoading(true);try{const {data,error}=await supabase!.auth.getUser();if(error||!data.user?.email_confirmed_at){if(active){setUserId(null);setWardrobe([]);setStatuses([]);}return;}const id=data.user.id;const style=await loadUserStyleData();if(!active||style?.userId!==id)return;setUserId(id);setWardrobe(style.wardrobe.filter((x:any)=>x&&typeof x.id==="string"&&typeof x.name==="string") as Garment[]);await refresh(id);if(active&&!channel){channel=supabase!.channel("outfit-rotation-"+id).on("postgres_changes",{event:"*",schema:"public",table:"user_garment_statuses",filter:"user_id=eq."+id},()=>{void refresh(id);}).on("postgres_changes",{event:"*",schema:"public",table:"user_outfit_rotation_settings",filter:"user_id=eq."+id},()=>{void refresh(id);}).subscribe();}}catch(e){if(active)setError(e instanceof Error?e.message:tr("error"));}finally{if(active)setLoading(false);}};void load();const {data:listener}=supabase.auth.onAuthStateChange(()=>queueMicrotask(()=>{if(active)void load();}));return()=>{active=false;listener.subscription.unsubscribe();if(channel&&supabase)void supabase.removeChannel(channel);};},[isPremium,refresh]);
+ // The workspace already has a verified owner. INITIAL_SESSION, SIGNED_IN
+ // and TOKEN_REFRESHED for that same owner must not restart this view.
+ const ownerRef=useRef<string|null>(null);
+ const reloadRef=useRef<()=>Promise<void>>(async()=>{});
+ const languageRef=useRef(language);
+ useEffect(()=>{languageRef.current=language;},[language]);
+ const refresh=useCallback(async(id:string,current:()=>boolean=()=>ownerRef.current===id)=>{
+   const client=supabase;
+   if(!client||!current())return;
+   const [s,p]=await Promise.all([
+     client.from("user_garment_statuses").select("item_id,status,updated_at").eq("user_id",id),
+     client.from("user_outfit_rotation_settings").select("repeat_days").eq("user_id",id).maybeSingle(),
+   ]);
+   if(!current())return;
+   if(s.error)throw s.error;if(p.error)throw p.error;
+   setStatuses((s.data??[]) as GarmentStatusRecord[]);
+   if([0,7,14,30].includes(Number(p.data?.repeat_days)))setRepeatDays(String(p.data?.repeat_days));
+ },[]);
+ useEffect(()=>{
+   const client=supabase;
+   ownerRef.current=isPremium&&client?accountId:null;
+   setUserId(null);setWardrobe([]);setStatuses([]);setRepeatDays("7");setError("");setNotice("");
+   if(!isPremium||!client||!accountId){setLoading(false);return;}
+   let active=true,reading=false,pending=false;
+   let channel:RealtimeChannel|null=null;
+   const id=accountId;
+   const current=()=>active&&ownerRef.current===id;
+   const report=(e:unknown)=>{if(current())setError(e instanceof Error?e.message:translations[languageRef.current]?.error??translations.en.error);};
+   async function load(){
+     if(!current())return;
+     if(reading){pending=true;return;}
+     reading=true;pending=false;setLoading(true);setError("");
+     try{
+       const style=await loadUserStyleData();
+       if(!current())return;
+       if(style?.userId!==id)throw new Error(translations[languageRef.current]?.error??translations.en.error);
+       setWardrobe(style.wardrobe.filter((x):x is Garment=>!!x&&typeof x==="object"&&"id" in x&&typeof x.id==="string"&&"name" in x&&typeof x.name==="string"&&"category" in x&&typeof x.category==="string"));
+       await refresh(id,current);
+       if(!current())return;
+       setUserId(id);
+       if(!channel){
+         const rotationChanged=()=>{if(current())void refresh(id,current).catch(report);};
+         channel=client!.channel("outfit-rotation-"+id)
+           .on("postgres_changes",{event:"*",schema:"public",table:"user_garment_statuses",filter:"user_id=eq."+id},rotationChanged)
+           .on("postgres_changes",{event:"*",schema:"public",table:"user_outfit_rotation_settings",filter:"user_id=eq."+id},rotationChanged)
+           .subscribe();
+       }
+     }catch(e){report(e);}
+     finally{
+       reading=false;
+       if(current()){
+         if(pending){pending=false;void load();}
+         else setLoading(false);
+       }
+     }
+   }
+   reloadRef.current=load;
+   const {data:listener}=client.auth.onAuthStateChange((_event,session)=>{
+     if(!current())return;
+     if(session?.user.id===id&&session.user.email_confirmed_at)return;
+     // Clear the previous account before a new owner can render.
+     ownerRef.current=null;setUserId(null);setWardrobe([]);setStatuses([]);setLoading(false);
+   });
+   void load();
+   return()=>{
+     active=false;ownerRef.current=null;reloadRef.current=async()=>{};
+     listener.subscription.unsubscribe();if(channel)void client.removeChannel(channel);
+   };
+ },[isPremium,accountId,refresh]);
+ useStyleDataRefresh(isPremium?accountId:null,()=>reloadRef.current(),loading||wear.busy);
  const names=useMemo(()=>new Map(wardrobe.map(g=>[g.id,g.name])),[wardrobe]);
  const ordered=useMemo(()=>sortWearHistory(history),[history]);
- const setStatus=async(itemId:string,status:GarmentStatus)=>{if(!supabase||!userId)return;setError("");try{if(status==="available"){const {error}=await supabase.from("user_garment_statuses").delete().eq("user_id",userId).eq("item_id",itemId);if(error)throw error;}else{const {error}=await supabase.from("user_garment_statuses").upsert({user_id:userId,item_id:itemId,status,updated_at:new Date().toISOString()},{onConflict:"user_id,item_id"});if(error)throw error;}await refresh(userId);setNotice(tr("saved"));}catch(e){setError(e instanceof Error?e.message:tr("error"));}};
+ const setStatus=async(itemId:string,status:GarmentStatus)=>{if(!supabase||!userId||userId!==accountId||ownerRef.current!==userId)return;setError("");try{if(status==="available"){const {error}=await supabase.from("user_garment_statuses").delete().eq("user_id",userId).eq("item_id",itemId);if(error)throw error;}else{const {error}=await supabase.from("user_garment_statuses").upsert({user_id:userId,item_id:itemId,status,updated_at:new Date().toISOString()},{onConflict:"user_id,item_id"});if(error)throw error;}await refresh(userId);setNotice(tr("saved"));}catch(e){setError(e instanceof Error?e.message:tr("error"));}};
  const changeDate=async(entry:OutfitWearRecord,date:string)=>{if(!wear.ready||!date||userId!==accountId)return;setNotice("");if(await wear.mutate({action:"outfit_move",entryId:entry.id,wornOn:date}))setNotice(tr("saved"));};
  const remove=async(entry:OutfitWearRecord)=>{if(!wear.ready||userId!==accountId||!window.confirm(tr("confirm")))return;setNotice("");if(await wear.mutate({action:"outfit_remove",entryId:entry.id}))setNotice(tr("saved"));};
- const saveRepeat=async()=>{if(!supabase||!userId)return;const {error}=await supabase.from("user_outfit_rotation_settings").upsert({user_id:userId,repeat_days:Number(repeatDays),updated_at:new Date().toISOString()},{onConflict:"user_id"});if(error)setError(error.message);else setNotice(tr("saved"));};
+ const saveRepeat=async()=>{if(!supabase||!userId||userId!==accountId||ownerRef.current!==userId)return;const {error}=await supabase.from("user_outfit_rotation_settings").upsert({user_id:userId,repeat_days:Number(repeatDays),updated_at:new Date().toISOString()},{onConflict:"user_id"});if(error)setError(error.message);else setNotice(tr("saved"));};
  if(!userId&&!loading)return <main className="page-content outfit-history-page"><section className="outfit-history-gate"><h1>{tr("title")}</h1><p>{tr("signin")}</p><button className="primary-button" onClick={onSignIn}>{tr("Sign in")}</button></section></main>;
- return <main className="page-content subpage outfit-history-page"><header className="outfit-history-intro"><span className="eyebrow">SWATCHWELL PREMIUM · YOUR ROTATION</span><h1>{tr("title")}</h1><p>{tr("subtitle")}</p></header>{error&&<p className="outfit-history-message is-error" role="alert">{error}</p>}{notice&&<p className="outfit-history-message" role="status">{notice}</p>}{wear.problem&&<p role="alert">{wearMessage(language,wear.problem)} <button type="button" disabled={wear.busy} onClick={wear.reload}>{wearMessage(language,"reload")}</button></p>}{wear.legacy&&<p role="status">{wearMessage(language,"legacy")}</p>}{(loading||wear.loading||wear.busy)?<p>{tr("loading")}</p>:!wear.hasSnapshot?null:<><section className="outfit-history-panel"><div className="outfit-history-heading"><span className="eyebrow">{tr("history")}</span><strong>{history.length}</strong></div>{ordered.length===0?<p>{tr("empty")}</p>:<div className="outfit-history-list">{ordered.map(entry=><article key={entry.id}><div><strong>{entry.outfit_name||tr("title")}</strong><small>{entry.item_ids.map(id=>names.get(id)||id).join(" · ")}</small></div><label>{tr("date")}<input type="date" value={entry.worn_on} max={localWearDate()} disabled={!wear.ready} onChange={e=>void changeDate(entry,e.target.value)}/></label><button type="button" disabled={!wear.ready} onClick={()=>void remove(entry)}>{tr("delete")}</button></article>)}</div>}</section><section className="outfit-history-panel"><div className="outfit-history-heading"><span className="eyebrow">{tr("garments")}</span><strong>{wardrobe.length}</strong></div><div className="outfit-status-list">{wardrobe.map(item=>{const status=statuses.find(s=>s.item_id===item.id)?.status??"available";return <label key={item.id}><span><strong>{item.name}</strong><small>{tr("status")}</small></span><select value={status} onChange={e=>void setStatus(item.id,e.target.value as GarmentStatus)}>{(["available","laundry","unavailable","repair"] as GarmentStatus[]).map(value=><option key={value} value={value}>{tr(value)}</option>)}</select></label>;})}</div></section><section className="outfit-history-panel"><span className="eyebrow">SMART ROTATION</span><h2>{tr("repeat")}</h2><div className="outfit-repeat-control"><select value={repeatDays} onChange={e=>setRepeatDays(e.target.value)}><option value="0">{tr("off")}</option><option value="7">{tr("seven")}</option><option value="14">{tr("fourteen")}</option><option value="30">{tr("thirty")}</option></select><button className="primary-button" onClick={()=>void saveRepeat()}>{tr("saveSettings")}</button></div><p>{tr("include")}</p></section></>}</main>;
+ return <main className="page-content subpage outfit-history-page"><header className="outfit-history-intro"><span className="eyebrow">SWATCHWELL PREMIUM · YOUR ROTATION</span><h1>{tr("title")}</h1><p>{tr("subtitle")}</p></header>{error&&<p className="outfit-history-message is-error" role="alert">{error}</p>}{notice&&<p className="outfit-history-message" role="status">{notice}</p>}{wear.problem&&<p role="alert">{wearMessage(language,wear.problem)} <button type="button" disabled={wear.busy} onClick={wear.reload}>{wearMessage(language,"reload")}</button></p>}{wear.legacy&&<p role="status">{wearMessage(language,"legacy")}</p>}{(loading||wear.loading||wear.busy)?<p>{tr("loading")}</p>:!wear.hasSnapshot?null:<><section className="outfit-history-panel"><div className="outfit-history-heading"><span className="eyebrow">{tr("history")}</span><strong>{history.length}</strong></div>{ordered.length===0?<p>{tr("empty")}</p>:<div className="outfit-history-list">{ordered.map(entry=><article key={entry.id}><div><strong>{entry.outfit_name||tr("title")}</strong><small>{entry.item_ids.map(id=>names.get(id)||id).join(" · ")}</small></div><label>{tr("date")}<input type="date" value={entry.worn_on} max={localWearDate()} disabled={!wear.ready} onChange={e=>void changeDate(entry,e.target.value)}/></label><button type="button" disabled={!wear.ready} onClick={()=>void remove(entry)}>{tr("delete")}</button></article>)}</div>}</section><section className="outfit-history-panel"><div className="outfit-history-heading"><span className="eyebrow">{tr("garments")}</span><strong>{wardrobe.length}</strong></div><div className="outfit-status-list">{wardrobe.map(item=>{const status=statuses.find(s=>s.item_id===item.id)?.status??"available";return <label key={item.id}><span><strong>{item.name}</strong><small>{tr("status")}</small></span><SwatchSelect aria-label={item.name+" — "+tr("status")} value={status} onValueChange={e=>void setStatus(item.id,e as GarmentStatus)}>{(["available","laundry","unavailable","repair"] as GarmentStatus[]).map(value=><option key={value} value={value}>{tr(value)}</option>)}</SwatchSelect></label>;})}</div></section><section className="outfit-history-panel"><span className="eyebrow">SMART ROTATION</span><h2>{tr("repeat")}</h2><div className="outfit-repeat-control"><SwatchSelect aria-label={tr("repeat")} value={repeatDays} onValueChange={e=>setRepeatDays(e)}><option value="0">{tr("off")}</option><option value="7">{tr("seven")}</option><option value="14">{tr("fourteen")}</option><option value="30">{tr("thirty")}</option></SwatchSelect><button className="primary-button" onClick={()=>void saveRepeat()}>{tr("saveSettings")}</button></div><p>{tr("include")}</p></section></>}</main>;
 }

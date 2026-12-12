@@ -94,3 +94,39 @@ Official legal references: [EU InfoSoc Directive 2001/29/EC, arts. 2 and 5](http
 
 ### Local photo composition prototype
 The dependency-free photo composition module inspects a bounded downsampled RGBA raster locally: uniform background confidence, occupied area, centeredness and edge contact. It can identify empty/edge-cropped compositions for review. It does NOT identify a human, mannequin, garment, logo or front view, and it does not promote an image as a verified packshot. A centered silhouette can still be a person, a logo or a rear view. Tests generate all pixels in code; no third-party image, trained weights, identity inference, external processing or persistence is involved. The prototype is not wired to the live importer. Any later visual model requires a separate licence/provenance and processing review, an authorised evaluation dataset, explicit permissions for visual analysis and a conservative uncertainty/fallback policy.
+
+
+## Partial results, redirect identity and draft preservation (8 December)
+The next release candidate records a bounded photo outcome and, when available, the structurally checked encoded raster dimensions. The web client additionally checks that the original file can be decoded in the browser without analysing pixels. A failed photo does not discard verified metadata. Preserve manually selected images and missing brand, pattern and colour fields, and retain edits made while an import request is running. Canonical www/trailing-slash redirects no longer prevent a retry of the same article; colour and variant selectors remain significant. A general opaque photo redirect must keep the same asset identity or an existing exact-source retailer-specific transformation. Explicit access or rights denial from an optional gallery stops photo retrieval. The three-candidate, 14-second and 2 MB limits remain in place. Offline fixtures do not establish live retailer availability, model-free visual classification, user-device behavior, or permission to copy images.
+
+Documented Google Merchant Center and Ads tags (srsltid, gbraid, gad_source, gad_campaignid) are stripped before import and ignored during exact canonical identity comparison. Unknown query keys and ambiguous selectors remain rejected. References: https://support.google.com/merchants/answer/15191080 and https://support.google.com/analytics/answer/16479993. Success/partial diagnostics now log only retailer ID, bounded outcome and whether a separately verified exact article match was used; no product URLs, names, photos, user IDs or tracking values.
+
+
+### JBC, ASOS and published same-view fallbacks (8 December)
+Recover the same published article/colour original for the exact JBC ImageKit SEO and ASOS extensionless image routes documented in [retailer-qa-ledger.md](retailer-qa-ledger.md). Reject JBC default-image wrappers on final response, wrong article/colour, unknown transforms and unrelated ASOS image IDs. Preserve actual selector identity in both clients and Edge Function; only scoped navigation tags and a proven redundant JBC colour selector are ignored for canonical equality. Add conservative, exact-canonical product-path recognition for CKS, Veritas, C&A and A.S.Adventure, plus sock terminology as Accessories. Retain one smaller explicitly published same-asset rendition after the largest eligible version, without relaxing the binary dimension or byte limits. Synthetic tests only; no new bulk live test or access-denial bypass.
+
+### SELECTED and legacy Bestseller URLs
+
+Support the observed SELECTED `/p/<slug>/<article>_<colour>_<variant>` route and restrict its `checkout.selected.com` image host to the public product-image DIS path, numeric size and observed fit/strip parameters. Never accept checkout/account paths, unknown transforms, other colours or other views on redirect. Only exact published gallery URLs are eligible; numbered views are not assumed to be studio photos. VILA and PIECES legacy exact `.html` paths require matching `og:url` for metadata fallback. See the [retailer QA ledger](retailer-qa-ledger.md) for source evidence and limitations.
+
+### State of Art, OLYMP and Seidensticker
+
+Support the current State of Art Shopify-shaped product links with the bounded existing Product Ajax adapter and its image-source checks. OLYMP's same-locale article number may match alternate breadcrumb paths without merging different identifiers or variants. Seidensticker recommendation parameters are removed only on observed article-route shapes. No broad access-policy or resource-budget change. See [retailer QA ledger](retailer-qa-ledger.md) for source evidence and limitations.
+
+
+### Additional storefront routes
+
+Recognise the observed State of Art Belgian Shopify product paths and the OLYMP locale/article path aliases. Normalise ETERNA's redundant article/colour/collar-size parameter only when the article matches, and the scoped Seidensticker navigation context. Require exact canonical product evidence for unstructured fallback on the seven newly reviewed retailers. Recover Les Deux's exact original from its observed Shopify centre-crop URL; do not infer alternate photos, relax raster/byte limits or retry access denials. See QA ledger for source observations and unverified live results.
+
+
+### GANT / BOSS
+
+Prefer published GANT PhotoStudio flat-fv for the exact article and colour over model-fv. Do not equate different cache files on redirects or import detail images. BOSS product-page recognition accepts the observed hbeu article/colour URL with a scoped removal of the Tradedoubler tracking identifier. See the [retailer QA ledger](retailer-qa-ledger.md) for limitations.
+
+### Zara / Massimo Dutti
+
+Preserve Zara v1 on the observed product route, require exact selected-variant evidence and recognize same-locale same-article slug redirects. Massimo Dutti's visually observed white shirt has a scoped standalone-front preference only for its exact published variant. See retailer QA ledger. Actual authenticated production imports still require separate testing.
+
+## Reported Bellerose Flake Mountain gallery (11 December 2026)
+
+The reported garment is the Bellerose Flake crewneck sweatshirt, Mountain, ref. BM262304 T1509-715. The public indexed product page lists eight gallery images with the same product description. The owner reported that the eighth image is the standalone garment. Direct retrieval of the ordered gallery asset filenames/bytes was unavailable in the research environment. The importer already ranks candidates by image metadata and attempts at most three images; an unlabelled later view can therefore be omitted. Add a narrow preference for this exact eight-image, single-colour, same-source gallery after existing product/variant checks. Explicit packshot evidence still outranks this preference, while on-model/detail labels are never promoted. A changed gallery size, conflicting media order, unverified variant or another article disables it. Tests use synthetic URLs and images: they are not a successful live import of the Bellerose garment. No new retailer endpoint, image URL, access permission, request allowance, photo size limit or external service is introduced.

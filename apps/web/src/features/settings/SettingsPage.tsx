@@ -1,3 +1,4 @@
+import { SwatchSelect } from "../../components/SwatchSelect";
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { verifiedAccountToken, confirmedDeletionOwner } from '@swatchwell/shared'
 import { supabase, accountDataClient } from '../../lib/supabase'
@@ -5,6 +6,7 @@ import { clearScopedWardrobePhotoCache } from '../../lib/wardrobe-photos'
 import { useI18n, type Language } from '../../lib/i18n'
 import './SettingsPage.css'
 import BillingSettings from './BillingSettings'
+import {profilePatch,profileSettings,type ProfileSettings} from './profile-settings'
 
 const copy = {
   en: { title:'Settings', intro:'Manage your personal details and account.', profile:'Personal details', first:'First name', last:'Surname', language:'Preferred language', save:'Save changes', saving:'Saving…', saved:'Your settings have been saved.', deleteTitle:'Delete account', deleteText:'Request a confirmation email to permanently delete your account and associated personal data. This cannot be undone.', deleteButton:'Send confirmation email', sent:'If your account is eligible, a confirmation email has been sent to your account address.', confirmTitle:'Confirm account deletion', confirmText:'This will permanently delete your account and its associated data.', confirmButton:'Permanently delete my account', done:'Your account has been deleted.', error:'Something went wrong. Please try again.', signIn:'Sign in to manage your settings.' },
@@ -28,11 +30,13 @@ const signOutHint:Record<Language,string>={
   de:'Falls du noch beim gelöschten Konto angemeldet bist, melde dich manuell ab.',
 }
 
-export default function SettingsPage({ confirmDeletion = false, accountId = null }: { confirmDeletion?: boolean; accountId?: string|null }) {
-  const { language, setLanguage } = useI18n()
+export default function SettingsPage({ confirmDeletion = false, accountId = null, onProfileSaved }: { confirmDeletion?: boolean; accountId?: string|null; onProfileSaved?:(id:string,firstName:string,email:string)=>void }) {
+  const { language, setLanguage,t } = useI18n()
   const c = copy[language]
   const [firstName,setFirstName] = useState('')
   const [lastName,setLastName] = useState('')
+  const [preferredLanguage,setPreferredLanguage]=useState<Language>('en')
+  const [savedProfile,setSavedProfile]=useState<ProfileSettings|null>(null)
   const [email,setEmail] = useState('')
   const [busy,setBusy] = useState(false)
   const [message,setMessage] = useState('')
@@ -69,27 +73,38 @@ export default function SettingsPage({ confirmDeletion = false, accountId = null
         await verifiedAccountToken(client.auth,accountId,()=>active)
         if(!active)return
         setEmail(user.email??'')
-        setFirstName(profile.first_name??'');setLastName(profile.last_name??'')
-        if(['nl','en','fr','de'].includes(profile.language))setLanguage(profile.language as Language)
+        const saved=profileSettings(profile)
+        setSavedProfile(saved);setFirstName(saved.firstName);setLastName(saved.lastName);setPreferredLanguage(saved.preferredLanguage)
         setSignedIn(true)
       }catch{if(active)setLoadFailed(true)}
       finally{if(active)setProfileLoading(false)}
     })()
     return ()=>{active=false}
-  },[accountId,confirmDeletion,setLanguage,loadVersion])
+  },[accountId,confirmDeletion,loadVersion])
 
   async function save(event:FormEvent){
     event.preventDefault()
     const client=supabase
-    if(!client||!accountId||!signedIn||operation.current)return
+    if(!client||!accountId||!signedIn||!savedProfile||operation.current)return
+    if(!firstName.trim()||!lastName.trim()){setError(t("Please enter both your first name and surname."));setMessage('');return}
+    const patch=profilePatch(savedProfile,{firstName,lastName,preferredLanguage})
+    if(Object.values(patch).every(value=>value===null)){setError('');setMessage(c.saved);return}
     operation.current=true;setBusy(true);setError('');setMessage('')
     const current=()=>mounted.current
     try{
       const token=await verifiedAccountToken(client.auth,accountId,current)
-      const {error:saveError}=await accountDataClient(token).rpc('update_my_profile',{p_first_name:firstName.trim(),p_last_name:lastName.trim(),p_language:language})
+      const {error:saveError}=await accountDataClient(token).rpc('update_my_profile',patch)
       if(saveError)throw saveError
-      await verifiedAccountToken(client.auth,accountId,current)
-      if(current())setMessage(c.saved)
+      const freshToken=await verifiedAccountToken(client.auth,accountId,current)
+      const {data:profile,error:profileError}=await accountDataClient(freshToken).from('profiles').select('first_name,last_name,language,email').eq('id',accountId).maybeSingle()
+      if(profileError||!profile)throw new Error('Profile unavailable after save')
+      if(current()){
+        const saved=profileSettings(profile)
+        setSavedProfile(saved);setFirstName(saved.firstName);setLastName(saved.lastName);setPreferredLanguage(saved.preferredLanguage)
+        onProfileSaved?.(accountId,saved.firstName,typeof profile.email==='string'?profile.email:email)
+        if(patch.p_language!==null)setLanguage(saved.preferredLanguage)
+        setMessage(copy[patch.p_language!==null?saved.preferredLanguage:language].saved)
+      }
     }catch{if(current())setError(c.error)}
     finally{operation.current=false;if(current())setBusy(false)}
   }
@@ -140,9 +155,9 @@ export default function SettingsPage({ confirmDeletion = false, accountId = null
     {!signedIn&&!confirmDeletion ? profileLoading?<p role="status">{profileLoadingText[language]}</p>:loadFailed?<section className="settings-card"><p role="alert">{c.error}</p><button type="button" className="settings-secondary" onClick={()=>setLoadVersion(value=>value+1)}>{retryText[language]}</button></section>:<p>{c.signIn}</p> : confirmDeletion ? <section className="settings-card settings-danger">{deleted ? <a href="/" className="settings-secondary">Swatchwell</a> : <button className="settings-danger-button" disabled={busy} onClick={confirm}>{busy ? '…' : c.confirmButton}</button>}</section> : <>
       <form className="settings-card" onSubmit={save}>
         <h2>{c.profile}</h2>
-        <label>{c.first}<input value={firstName} maxLength={80} required onChange={e=>setFirstName(e.target.value)} /></label>
-        <label>{c.last}<input value={lastName} maxLength={80} required onChange={e=>setLastName(e.target.value)} /></label>
-        <label>{c.language}<select value={language} onChange={e=>setLanguage(e.target.value as Language)}><option value="nl">Nederlands</option><option value="en">English</option><option value="fr">Français</option><option value="de">Deutsch</option></select></label>
+        <label>{c.first}<input value={firstName} maxLength={80} required disabled={busy} autoComplete="given-name" onChange={e=>setFirstName(e.target.value)} /></label>
+        <label>{c.last}<input value={lastName} maxLength={80} required disabled={busy} autoComplete="family-name" onChange={e=>setLastName(e.target.value)} /></label>
+        <label>{c.language}<SwatchSelect value={preferredLanguage} disabled={busy} onValueChange={e=>setPreferredLanguage(e as Language)}><option value="nl">Nederlands</option><option value="en">English</option><option value="fr">Français</option><option value="de">Deutsch</option></SwatchSelect><small className="settings-language-hint">{t("Your preferred language is saved only when you change it here and save. Header and footer language choices affect this device only.")}</small></label>
         <button className="settings-primary" disabled={busy}>{busy ? c.saving : c.save}</button>
       </form>
       {accountId&&<BillingSettings accountId={accountId} />}

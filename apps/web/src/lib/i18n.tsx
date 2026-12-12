@@ -3,10 +3,11 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
-import { supabase } from './supabase'
+import { supabase,accountDataClient } from './supabase'
 
 export type Language = 'nl' | 'en' | 'fr' | 'de'
 
@@ -14,6 +15,80 @@ type Dictionary = Record<string, string>
 
 const translations: Record<Language, Dictionary> = {
   en: {
+    "Clear search": "Clear search",
+    "REVIEW YOUR COLOURS": "REVIEW YOUR COLOURS",
+    "Compare your colour palettes": "Compare your colour palettes",
+    "Automatic recommendation:": "Automatic recommendation:",
+    "Automatic recommendation": "Automatic recommendation",
+    "Your selected styling palette": "Your selected styling palette",
+    "Your answers do not clearly distinguish warm from cool colours. Compare both temperature families before choosing a palette.": "Your answers do not clearly distinguish warm from cool colours. Compare both temperature families before choosing a palette.",
+    "Compare the fabrics or clothes you actually wear near your face. Choose a palette that suits you, or keep the automatic recommendation. Your questionnaire answers are not changed.": "Compare the fabrics or clothes you actually wear near your face. Choose a palette that suits you, or keep the automatic recommendation. Your questionnaire answers are not changed.",
+    "Use automatic recommendation": "Use automatic recommendation",
+    "Alternative match": "Alternative match",
+    "Palette to save:": "Palette to save:",
+    "This palette does not suit me": "This palette does not suit me",
+    "Compare the colours near your face in indirect daylight. Use real fabrics when possible, without filters or tinted lighting. Choose the option that makes your features look more balanced, not simply your favourite colour.": "Compare the colours near your face in indirect daylight. Use real fabrics when possible, without filters or tinted lighting. Choose the option that makes your features look more balanced, not simply your favourite colour.",
+    "Screen colours are examples only. If you cannot compare reliably, choose Not sure.": "Screen colours are examples only. If you cannot compare reliably, choose Not sure.",
+    "Compare warm and cool reds": "Compare warm and cool reds",
+    "Warm tomato red": "Warm tomato red",
+    "Cool raspberry red": "Cool raspberry red",
+    "Compare two greens": "Compare two greens",
+    "Cool blue-green": "Cool blue-green",
+    "Warm olive green": "Warm olive green",
+    "Compare light neutrals": "Compare light neutrals",
+    "Warm ivory": "Warm ivory",
+    "Cool soft white": "Cool soft white",
+    "Compare lighter and deeper blues": "Compare lighter and deeper blues",
+    "Light blue": "Light blue",
+    "Deep navy": "Deep navy",
+    "Compare two depths of purple": "Compare two depths of purple",
+    "Deep plum": "Deep plum",
+    "Light lavender": "Light lavender",
+    "Compare muted and vivid teal": "Compare muted and vivid teal",
+    "Muted teal": "Muted teal",
+    "Vivid teal": "Vivid teal",
+    "Compare two rose colours": "Compare two rose colours",
+    "Vivid rose": "Vivid rose",
+    "Muted rose": "Muted rose",
+    "Compare colour combinations": "Compare colour combinations",
+    "Gentle contrast": "Gentle contrast",
+    "Strong contrast": "Strong contrast",
+    "First comparison is clearly better": "First comparison is clearly better",
+    "First comparison is slightly better": "First comparison is slightly better",
+    "Both work equally well": "Both work equally well",
+    "Second comparison is slightly better": "Second comparison is slightly better",
+    "Second comparison is clearly better": "Second comparison is clearly better",
+    "Look at the overall balance of your face. If neither looks good or you cannot tell, choose Not sure.": "Look at the overall balance of your face. If neither looks good or you cannot tell, choose Not sure.",
+    "Answers with usable evidence:": "Answers with usable evidence:",
+    "Also compare:": "Also compare:",
+    "This is a provisional recommendation. Compare the palettes in daylight before relying on it.": "This is a provisional recommendation. Compare the palettes in daylight before relying on it.",
+    "Some of your answers contradict one another. Repeat the comparisons in consistent lighting.": "Some of your answers contradict one another. Repeat the comparisons in consistent lighting.",
+    "This profile uses the earlier four-question analysis. Edit your profile to try the expanded assessment.": "This profile uses the earlier four-question analysis. Edit your profile to try the expanded assessment.",
+    "Travel capsule": "Travel capsule",
+    "Settings": "Settings",
+    "Premium subscription required": "Premium subscription required",
+    "About link import": "About link import",
+    "Import failed": "Import failed",
+    "Imported with missing details": "Imported with missing details",
+    "Product details imported": "Product details imported",
+    "Link details only": "Link details only",
+    "Retrieving product details and checking the photo. Keep this editor open.": "Retrieving product details and checking the photo. Keep this editor open.",
+    "Shop notes are based on previous checks, not real-time availability. An import can vary by product.": "Shop notes are based on previous checks, not real-time availability. An import can vary by product.",
+    "Find a shop": "Find a shop",
+    "Import information": "Import information",
+    "No matching shops.": "No matching shops.",
+    "Show fewer shops": "Show fewer shops",
+    "Show all shops": "Show all shops",
+    "Previous checks encountered shop access restrictions. Automatic import may fail. You can still add the garment manually.": "Previous checks encountered shop access restrictions. Automatic import may fail. You can still add the garment manually.",
+    "Previous checks returned mixed results. Product details or photos may be missing, depending on the item.": "Previous checks returned mixed results. Product details or photos may be missing, depending on the item.",
+    "Previous checks returned incomplete product details or photos. Review the result and fill in missing information.": "Previous checks returned incomplete product details or photos. Review the result and fill in missing information.",
+    "A previous sample imported successfully. Availability can still vary by product.": "A previous sample imported successfully. Availability can still vary by product.",
+    "Previous checks could not complete an import. Try a direct product link or add the garment manually.": "Previous checks could not complete an import. Try a direct product link or add the garment manually.",
+    "A complete import has not yet been verified. You can try a direct product link or add the garment manually.": "A complete import has not yet been verified. You can try a direct product link or add the garment manually.",
+    "Recent attempts were refused by this shop. Automatic import may fail; use link details or add the garment manually.": "Recent attempts were refused by this shop. Automatic import may fail; use link details or add the garment manually.",
+    "Recent ASICS attempts were refused. Swatchwell may check another shop for the exact same article when available.": "Recent ASICS attempts were refused. Swatchwell may check another shop for the exact same article when available.",
+    "Display language": "Display language",
+    "Your preferred language is saved only when you change it here and save. Header and footer language choices affect this device only.": "Your preferred language is saved only when you change it here and save. Header and footer language choices affect this device only.",
     "Your colour profile changed on another device. Reload the latest profile before trying again.": "Your colour profile changed on another device. Reload the latest profile before trying again.",
     "Reset your saved colour profile?": "Reset your saved colour profile?",
     "Discard unsaved answers and reload the latest profile?": "Discard unsaved answers and reload the latest profile?",
@@ -79,6 +154,14 @@ const translations: Record<Language, Dictionary> = {
     "Automatic shop imports are currently paused while usage rights are being reviewed. Keep the product link and add your own or authorised photo.": "Automatic shop imports are currently paused while usage rights are being reviewed. Keep the product link and add your own or authorised photo.",
     "Review the imported details before adding this piece. Colours and patterns are estimates.": "Review the imported details before adding this piece. Colours and patterns are estimates.",
     "Product details imported, but no photo was available. You can upload one manually.": "Product details imported, but no photo was available. You can upload one manually.",
+    "Photo import was not requested. You can upload your own or authorised photo.": "Photo import was not requested. You can upload your own or authorised photo.",
+    "The retailer restricted photo access. Product details are available; add your own or authorised photo.": "The retailer restricted photo access. Product details are available; add your own or authorised photo.",
+    "No matching product photo was found. Add your own or authorised photo.": "No matching product photo was found. Add your own or authorised photo.",
+    "No matching photo passed the image size and quality checks. Add your own or authorised photo.": "No matching photo passed the image size and quality checks. Add your own or authorised photo.",
+    "The product photo could not be downloaded. Add your own or authorised photo.": "The product photo could not be downloaded. Add your own or authorised photo.",
+    "The photo request timed out. Your imported product details are ready.": "The photo request timed out. Your imported product details are ready.",
+    "Your selected photo was kept.": "Your selected photo was kept.",
+    "Imported photo resolution:": "Imported photo resolution:",
     "This shop is not supported yet. You can still add the piece manually.": "This shop is not supported yet. You can still add the piece manually.",
     "Could not import this product. Check the link or add the piece manually.": "Could not import this product. Check the link or add the piece manually.",
     "Imported from": "Imported from",
@@ -189,6 +272,79 @@ const translations: Record<Language, Dictionary> = {
     "Trips can be planned for up to 31 days.": "Trips can be planned for up to 31 days.",
   },
   nl: {
+    "Clear search": "Zoekopdracht wissen",
+    "REVIEW YOUR COLOURS": "CONTROLEER JE KLEUREN",
+    "Compare your colour palettes": "Vergelijk je kleurenpaletten",
+    "Automatic recommendation:": "Automatische aanbeveling:",
+    "Automatic recommendation": "Automatische aanbeveling",
+    "Your selected styling palette": "Jouw gekozen stijlpalet",
+    "Your answers do not clearly distinguish warm from cool colours. Compare both temperature families before choosing a palette.": "Je antwoorden maken onvoldoende onderscheid tussen warme en koele kleuren. Vergelijk beide kleurfamilies voordat je een palet kiest.",
+    "Compare the fabrics or clothes you actually wear near your face. Choose a palette that suits you, or keep the automatic recommendation. Your questionnaire answers are not changed.": "Vergelijk echte stoffen of kleding die je draagt bij je gezicht. Kies een palet dat bij je past, of behoud de automatische aanbeveling. Je antwoorden worden niet gewijzigd.",
+    "Use automatic recommendation": "Automatische aanbeveling gebruiken",
+    "Alternative match": "Alternatieve overeenkomst",
+    "Palette to save:": "Op te slaan palet:",
+    "This palette does not suit me": "Dit palet past niet bij mij",
+    "Compare the colours near your face in indirect daylight. Use real fabrics when possible, without filters or tinted lighting. Choose the option that makes your features look more balanced, not simply your favourite colour.": "Vergelijk de kleuren bij je gezicht in indirect daglicht. Gebruik indien mogelijk echte stoffen, zonder filters of gekleurd licht. Kies wat je gezicht het meest in balans brengt, niet alleen je lievelingskleur.",
+    "Screen colours are examples only. If you cannot compare reliably, choose Not sure.": "Schermkleuren zijn slechts voorbeelden. Kies Niet zeker als je niet betrouwbaar kunt vergelijken.",
+    "Compare warm and cool reds": "Vergelijk warme en koele roodtinten",
+    "Warm tomato red": "Warm tomatenrood",
+    "Cool raspberry red": "Koel frambozenrood",
+    "Compare two greens": "Vergelijk twee groentinten",
+    "Cool blue-green": "Koel blauwgroen",
+    "Warm olive green": "Warm olijfgroen",
+    "Compare light neutrals": "Vergelijk lichte neutrale kleuren",
+    "Warm ivory": "Warm ivoor",
+    "Cool soft white": "Koel gebroken wit",
+    "Compare lighter and deeper blues": "Vergelijk lichte en diepe blauwtinten",
+    "Deep navy": "Diep marineblauw",
+    "Compare two depths of purple": "Vergelijk twee dieptes van paars",
+    "Deep plum": "Diep pruimpaars",
+    "Light lavender": "Licht lavendel",
+    "Compare muted and vivid teal": "Vergelijk gedempt en levendig petrol",
+    "Muted teal": "Gedempt petrol",
+    "Vivid teal": "Levendig petrol",
+    "Compare two rose colours": "Vergelijk twee rozetinten",
+    "Vivid rose": "Levendig roze",
+    "Muted rose": "Gedempt roze",
+    "Compare colour combinations": "Vergelijk kleurencombinaties",
+    "Gentle contrast": "Zacht contrast",
+    "Strong contrast": "Sterk contrast",
+    "First comparison is clearly better": "De eerste staat duidelijk beter",
+    "First comparison is slightly better": "De eerste staat iets beter",
+    "Both work equally well": "Beide staan even goed",
+    "Second comparison is slightly better": "De tweede staat iets beter",
+    "Second comparison is clearly better": "De tweede staat duidelijk beter",
+    "Look at the overall balance of your face. If neither looks good or you cannot tell, choose Not sure.": "Let op de algemene balans van je gezicht. Kies Niet zeker als geen van beide goed staat of je het verschil niet kunt beoordelen.",
+    "Answers with usable evidence:": "Antwoorden met bruikbare informatie:",
+    "Also compare:": "Vergelijk ook:",
+    "This is a provisional recommendation. Compare the palettes in daylight before relying on it.": "Dit is een voorlopige aanbeveling. Vergelijk de paletten in daglicht voordat je erop vertrouwt.",
+    "Some of your answers contradict one another. Repeat the comparisons in consistent lighting.": "Sommige antwoorden spreken elkaar tegen. Herhaal de vergelijkingen bij gelijkblijvend licht.",
+    "This profile uses the earlier four-question analysis. Edit your profile to try the expanded assessment.": "Dit profiel gebruikt de eerdere analyse met vier vragen. Bewerk je profiel om de uitgebreide analyse te doen.",
+    "Travel capsule": "Reisgarderobe",
+    "Settings": "Instellingen",
+    "Premium subscription required": "Premium-abonnement vereist",
+    "About link import": "Over importeren via links",
+    "Import failed": "Importeren mislukt",
+    "Imported with missing details": "Geïmporteerd met ontbrekende gegevens",
+    "Product details imported": "Productgegevens geïmporteerd",
+    "Link details only": "Alleen gegevens uit de link",
+    "Retrieving product details and checking the photo. Keep this editor open.": "Productgegevens worden opgehaald en de foto wordt gecontroleerd. Laat dit venster open.",
+    "Shop notes are based on previous checks, not real-time availability. An import can vary by product.": "De winkelinformatie is gebaseerd op eerdere controles, niet op actuele beschikbaarheid. Importeren kan per product verschillen.",
+    "Find a shop": "Zoek een winkel",
+    "Import information": "Importinformatie",
+    "No matching shops.": "Geen overeenkomende winkels.",
+    "Show fewer shops": "Toon minder winkels",
+    "Show all shops": "Toon alle winkels",
+    "Previous checks encountered shop access restrictions. Automatic import may fail. You can still add the garment manually.": "Bij eerdere controles beperkte deze winkel automatische toegang. Importeren kan mislukken. Je kunt het kledingstuk nog steeds handmatig toevoegen.",
+    "Previous checks returned mixed results. Product details or photos may be missing, depending on the item.": "Eerdere controles gaven wisselende resultaten. Afhankelijk van het product kunnen gegevens of foto's ontbreken.",
+    "Previous checks returned incomplete product details or photos. Review the result and fill in missing information.": "Bij eerdere controles ontbraken productgegevens of foto's. Controleer het resultaat en vul ontbrekende informatie aan.",
+    "A previous sample imported successfully. Availability can still vary by product.": "Een eerder getest product werd succesvol geïmporteerd. De beschikbaarheid kan nog steeds per product verschillen.",
+    "Previous checks could not complete an import. Try a direct product link or add the garment manually.": "Bij eerdere controles kon een import niet worden voltooid. Probeer een directe productlink of voeg het kledingstuk handmatig toe.",
+    "A complete import has not yet been verified. You can try a direct product link or add the garment manually.": "Een volledige import is nog niet geverifieerd. Probeer een directe productlink of voeg het kledingstuk handmatig toe.",
+    "Recent attempts were refused by this shop. Automatic import may fail; use link details or add the garment manually.": "Recente pogingen werden door deze winkel geweigerd. Automatische import kan mislukken; gebruik gegevens uit de link of voeg het kledingstuk handmatig toe.",
+    "Recent ASICS attempts were refused. Swatchwell may check another shop for the exact same article when available.": "Recente ASICS-pogingen werden geweigerd. Swatchwell kan indien beschikbaar bij een andere winkel naar exact hetzelfde artikel zoeken.",
+    "Display language": "Weergavetaal",
+    "Your preferred language is saved only when you change it here and save. Header and footer language choices affect this device only.": "Je voorkeurstaal wordt alleen opgeslagen wanneer je die hier aanpast en opslaat. Taalkeuzes in de header en footer gelden alleen op dit apparaat.",
     "Your colour profile changed on another device. Reload the latest profile before trying again.": "Je kleurprofiel is gewijzigd op een ander toestel. Laad het nieuwste profiel opnieuw voordat je het nog eens probeert.",
     "Reset your saved colour profile?": "Je opgeslagen kleurprofiel opnieuw instellen?",
     "Discard unsaved answers and reload the latest profile?": "Niet-opgeslagen antwoorden verwijderen en het nieuwste profiel laden?",
@@ -254,6 +410,14 @@ const translations: Record<Language, Dictionary> = {
     "Automatic shop imports are currently paused while usage rights are being reviewed. Keep the product link and add your own or authorised photo.": "Automatische winkelimports zijn momenteel gepauzeerd terwijl de gebruiksrechten worden gecontroleerd. Bewaar de productlink en voeg een eigen of toegestane foto toe.",
     "Review the imported details before adding this piece. Colours and patterns are estimates.": "Controleer de geïmporteerde gegevens. Kleuren en patronen zijn schattingen.",
     "Product details imported, but no photo was available. You can upload one manually.": "Productgegevens geïmporteerd, maar er was geen foto beschikbaar. Je kunt zelf een foto uploaden.",
+    "Photo import was not requested. You can upload your own or authorised photo.": "Foto-import werd niet gevraagd. Upload een eigen of toegestane foto.",
+    "The retailer restricted photo access. Product details are available; add your own or authorised photo.": "De winkel beperkt toegang tot foto's. Productgegevens zijn beschikbaar; voeg een eigen of toegestane foto toe.",
+    "No matching product photo was found. Add your own or authorised photo.": "Geen passende productfoto gevonden. Voeg een eigen of toegestane foto toe.",
+    "No matching photo passed the image size and quality checks. Add your own or authorised photo.": "Geen passende foto voldeed aan de grootte- en kwaliteitscontroles. Voeg een eigen of toegestane foto toe.",
+    "The product photo could not be downloaded. Add your own or authorised photo.": "De productfoto kon niet worden gedownload. Voeg een eigen of toegestane foto toe.",
+    "The photo request timed out. Your imported product details are ready.": "De fotoaanvraag duurde te lang. De geïmporteerde productgegevens zijn klaar.",
+    "Your selected photo was kept.": "Je geselecteerde foto is behouden.",
+    "Imported photo resolution:": "Resolutie geïmporteerde foto:",
     "This shop is not supported yet. You can still add the piece manually.": "Deze winkel wordt nog niet ondersteund. Je kunt het kledingstuk handmatig toevoegen.",
     "Could not import this product. Check the link or add the piece manually.": "Het product kon niet worden geïmporteerd. Controleer de link of voeg het kledingstuk handmatig toe.",
     "Imported from": "Geïmporteerd van",
@@ -976,6 +1140,79 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Wordt alleen gebruikt voor je persoonlijke inzichten over kostprijs per draagbeurt.",
   },
   fr: {
+    "Clear search": "Effacer la recherche",
+    "REVIEW YOUR COLOURS": "VÉRIFIEZ VOS COULEURS",
+    "Compare your colour palettes": "Comparez vos palettes de couleurs",
+    "Automatic recommendation:": "Recommandation automatique :",
+    "Automatic recommendation": "Recommandation automatique",
+    "Your selected styling palette": "Votre palette de style choisie",
+    "Your answers do not clearly distinguish warm from cool colours. Compare both temperature families before choosing a palette.": "Vos réponses ne distinguent pas clairement les couleurs chaudes des couleurs froides. Comparez les deux familles avant de choisir une palette.",
+    "Compare the fabrics or clothes you actually wear near your face. Choose a palette that suits you, or keep the automatic recommendation. Your questionnaire answers are not changed.": "Comparez près de votre visage des tissus ou vêtements que vous portez réellement. Choisissez une palette qui vous convient ou conservez la recommandation automatique. Vos réponses restent inchangées.",
+    "Use automatic recommendation": "Utiliser la recommandation automatique",
+    "Alternative match": "Autre correspondance possible",
+    "Palette to save:": "Palette à enregistrer :",
+    "This palette does not suit me": "Cette palette ne me convient pas",
+    "Compare the colours near your face in indirect daylight. Use real fabrics when possible, without filters or tinted lighting. Choose the option that makes your features look more balanced, not simply your favourite colour.": "Comparez les couleurs près du visage à la lumière du jour indirecte. Utilisez si possible de vrais tissus, sans filtre ni éclairage coloré. Choisissez ce qui harmonise vos traits, pas simplement votre couleur préférée.",
+    "Screen colours are examples only. If you cannot compare reliably, choose Not sure.": "Les couleurs à l’écran sont indicatives. En cas de doute, choisissez Pas sûr.",
+    "Compare warm and cool reds": "Comparez les rouges chauds et froids",
+    "Warm tomato red": "Rouge tomate chaud",
+    "Cool raspberry red": "Rouge framboise froid",
+    "Compare two greens": "Comparez deux verts",
+    "Cool blue-green": "Vert bleuté froid",
+    "Warm olive green": "Vert olive chaud",
+    "Compare light neutrals": "Comparez les neutres clairs",
+    "Warm ivory": "Ivoire chaud",
+    "Cool soft white": "Blanc doux froid",
+    "Compare lighter and deeper blues": "Comparez les bleus clairs et profonds",
+    "Deep navy": "Bleu marine profond",
+    "Compare two depths of purple": "Comparez deux profondeurs de violet",
+    "Deep plum": "Prune profond",
+    "Light lavender": "Lavande clair",
+    "Compare muted and vivid teal": "Comparez le bleu canard grisé et vif",
+    "Muted teal": "Bleu canard grisé",
+    "Vivid teal": "Bleu canard vif",
+    "Compare two rose colours": "Comparez deux roses",
+    "Vivid rose": "Rose vif",
+    "Muted rose": "Rose grisé",
+    "Compare colour combinations": "Comparez des associations de couleurs",
+    "Gentle contrast": "Contraste doux",
+    "Strong contrast": "Contraste fort",
+    "First comparison is clearly better": "La première convient nettement mieux",
+    "First comparison is slightly better": "La première convient un peu mieux",
+    "Both work equally well": "Les deux conviennent aussi bien",
+    "Second comparison is slightly better": "La deuxième convient un peu mieux",
+    "Second comparison is clearly better": "La deuxième convient nettement mieux",
+    "Look at the overall balance of your face. If neither looks good or you cannot tell, choose Not sure.": "Observez l’harmonie globale du visage. Si aucune couleur ne convient ou si vous hésitez, choisissez Pas sûr.",
+    "Answers with usable evidence:": "Réponses apportant des informations utiles :",
+    "Also compare:": "Comparez également :",
+    "This is a provisional recommendation. Compare the palettes in daylight before relying on it.": "Cette recommandation est provisoire. Comparez les palettes à la lumière du jour avant de vous y fier.",
+    "Some of your answers contradict one another. Repeat the comparisons in consistent lighting.": "Certaines réponses se contredisent. Recommencez les comparaisons sous un éclairage constant.",
+    "This profile uses the earlier four-question analysis. Edit your profile to try the expanded assessment.": "Ce profil utilise l’ancienne analyse à quatre questions. Modifiez-le pour essayer l’évaluation approfondie.",
+    "Travel capsule": "Garde-robe de voyage",
+    "Settings": "Paramètres",
+    "Premium subscription required": "Abonnement Premium requis",
+    "About link import": "À propos de l’importation par lien",
+    "Import failed": "Échec de l’importation",
+    "Imported with missing details": "Importation avec informations manquantes",
+    "Product details imported": "Informations produit importées",
+    "Link details only": "Informations du lien uniquement",
+    "Retrieving product details and checking the photo. Keep this editor open.": "Récupération des informations produit et vérification de la photo. Gardez cette fenêtre ouverte.",
+    "Shop notes are based on previous checks, not real-time availability. An import can vary by product.": "Les informations sur les boutiques reposent sur des vérifications antérieures, pas sur leur disponibilité en temps réel. L’importation varie selon le produit.",
+    "Find a shop": "Rechercher une boutique",
+    "Import information": "Informations sur l’importation",
+    "No matching shops.": "Aucune boutique correspondante.",
+    "Show fewer shops": "Afficher moins de boutiques",
+    "Show all shops": "Afficher toutes les boutiques",
+    "Previous checks encountered shop access restrictions. Automatic import may fail. You can still add the garment manually.": "Des contrôles antérieurs ont révélé des restrictions d’accès. L’importation peut échouer. Vous pouvez ajouter le vêtement manuellement.",
+    "Previous checks returned mixed results. Product details or photos may be missing, depending on the item.": "Les contrôles antérieurs ont donné des résultats variables. Selon le produit, certaines informations ou photos peuvent manquer.",
+    "Previous checks returned incomplete product details or photos. Review the result and fill in missing information.": "Des informations produit ou des photos manquaient lors de contrôles antérieurs. Vérifiez le résultat et complétez les informations manquantes.",
+    "A previous sample imported successfully. Availability can still vary by product.": "Un produit testé précédemment a été importé avec succès. La disponibilité peut toutefois varier selon le produit.",
+    "Previous checks could not complete an import. Try a direct product link or add the garment manually.": "Les contrôles antérieurs n’ont pas permis de terminer l’importation. Essayez un lien produit direct ou ajoutez le vêtement manuellement.",
+    "A complete import has not yet been verified. You can try a direct product link or add the garment manually.": "Une importation complète n’a pas encore été vérifiée. Essayez un lien produit direct ou ajoutez le vêtement manuellement.",
+    "Recent attempts were refused by this shop. Automatic import may fail; use link details or add the garment manually.": "Des tentatives récentes ont été refusées par cette boutique. L’importation automatique peut échouer ; utilisez les informations du lien ou ajoutez le vêtement manuellement.",
+    "Recent ASICS attempts were refused. Swatchwell may check another shop for the exact same article when available.": "Des tentatives récentes chez ASICS ont été refusées. Swatchwell peut rechercher exactement le même article dans une autre boutique, si disponible.",
+    "Display language": "Langue d’affichage",
+    "Your preferred language is saved only when you change it here and save. Header and footer language choices affect this device only.": "Votre langue préférée est enregistrée uniquement si vous la modifiez ici et enregistrez. Les choix dans l’en-tête et le pied de page ne concernent que cet appareil.",
     "Your colour profile changed on another device. Reload the latest profile before trying again.": "Votre profil de couleurs a été modifié sur un autre appareil. Rechargez le profil le plus récent avant de réessayer.",
     "Reset your saved colour profile?": "Réinitialiser votre profil de couleurs enregistré ?",
     "Discard unsaved answers and reload the latest profile?": "Abandonner les réponses non enregistrées et recharger le profil le plus récent ?",
@@ -1041,6 +1278,14 @@ const translations: Record<Language, Dictionary> = {
     "Automatic shop imports are currently paused while usage rights are being reviewed. Keep the product link and add your own or authorised photo.": "Les importations automatiques sont actuellement suspendues pendant la vérification des droits. Conservez le lien et ajoutez votre propre photo ou une photo autorisée.",
     "Review the imported details before adding this piece. Colours and patterns are estimates.": "Vérifiez les détails importés. Les couleurs et les motifs sont des estimations.",
     "Product details imported, but no photo was available. You can upload one manually.": "Détails importés, mais aucune photo disponible. Vous pouvez en ajouter une manuellement.",
+    "Photo import was not requested. You can upload your own or authorised photo.": "L’importation de photo n’a pas été demandée. Ajoutez une photo personnelle ou autorisée.",
+    "The retailer restricted photo access. Product details are available; add your own or authorised photo.": "Le marchand limite l’accès aux photos. Les détails sont disponibles ; ajoutez une photo personnelle ou autorisée.",
+    "No matching product photo was found. Add your own or authorised photo.": "Aucune photo correspondant au produit n’a été trouvée. Ajoutez une photo personnelle ou autorisée.",
+    "No matching photo passed the image size and quality checks. Add your own or authorised photo.": "Aucune photo correspondante n’a satisfait aux contrôles de taille et de qualité. Ajoutez une photo personnelle ou autorisée.",
+    "The product photo could not be downloaded. Add your own or authorised photo.": "La photo du produit n’a pas pu être téléchargée. Ajoutez une photo personnelle ou autorisée.",
+    "The photo request timed out. Your imported product details are ready.": "Le délai de récupération de la photo a expiré. Les détails importés sont disponibles.",
+    "Your selected photo was kept.": "Votre photo sélectionnée a été conservée.",
+    "Imported photo resolution:": "Résolution de la photo importée :",
     "This shop is not supported yet. You can still add the piece manually.": "Cette boutique n’est pas encore prise en charge. Vous pouvez ajouter le vêtement manuellement.",
     "Could not import this product. Check the link or add the piece manually.": "Impossible d’importer ce produit. Vérifiez le lien ou ajoutez le vêtement manuellement.",
     "Imported from": "Importé depuis",
@@ -1762,6 +2007,79 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Utilisé uniquement pour vos analyses privées du coût par port.",
   },
   de: {
+    "Clear search": "Suche löschen",
+    "REVIEW YOUR COLOURS": "PRÜFE DEINE FARBEN",
+    "Compare your colour palettes": "Vergleiche deine Farbpaletten",
+    "Automatic recommendation:": "Automatische Empfehlung:",
+    "Automatic recommendation": "Automatische Empfehlung",
+    "Your selected styling palette": "Deine gewählte Stilpalette",
+    "Your answers do not clearly distinguish warm from cool colours. Compare both temperature families before choosing a palette.": "Deine Antworten unterscheiden warme und kühle Farben nicht eindeutig. Vergleiche beide Farbfamilien, bevor du eine Palette auswählst.",
+    "Compare the fabrics or clothes you actually wear near your face. Choose a palette that suits you, or keep the automatic recommendation. Your questionnaire answers are not changed.": "Vergleiche echte Stoffe oder Kleidungsstücke, die du trägst, nahe am Gesicht. Wähle eine passende Palette oder behalte die automatische Empfehlung. Deine Antworten bleiben unverändert.",
+    "Use automatic recommendation": "Automatische Empfehlung verwenden",
+    "Alternative match": "Alternative Zuordnung",
+    "Palette to save:": "Zu speichernde Palette:",
+    "This palette does not suit me": "Diese Palette passt nicht zu mir",
+    "Compare the colours near your face in indirect daylight. Use real fabrics when possible, without filters or tinted lighting. Choose the option that makes your features look more balanced, not simply your favourite colour.": "Vergleiche die Farben nahe am Gesicht bei indirektem Tageslicht. Verwende möglichst echte Stoffe, ohne Filter oder farbiges Licht. Wähle, was deine Gesichtszüge harmonischer wirken lässt, nicht nur deine Lieblingsfarbe.",
+    "Screen colours are examples only. If you cannot compare reliably, choose Not sure.": "Bildschirmfarben sind nur Beispiele. Wähle Nicht sicher, wenn du nicht zuverlässig vergleichen kannst.",
+    "Compare warm and cool reds": "Vergleiche warme und kühle Rottöne",
+    "Warm tomato red": "Warmes Tomatenrot",
+    "Cool raspberry red": "Kühles Himbeerrot",
+    "Compare two greens": "Vergleiche zwei Grüntöne",
+    "Cool blue-green": "Kühles Blaugrün",
+    "Warm olive green": "Warmes Olivgrün",
+    "Compare light neutrals": "Vergleiche helle Neutraltöne",
+    "Warm ivory": "Warmes Elfenbein",
+    "Cool soft white": "Kühles weiches Weiß",
+    "Compare lighter and deeper blues": "Vergleiche hellere und tiefere Blautöne",
+    "Deep navy": "Tiefes Marineblau",
+    "Compare two depths of purple": "Vergleiche zwei Violett-Tiefen",
+    "Deep plum": "Tiefes Pflaumenviolett",
+    "Light lavender": "Heller Lavendel",
+    "Compare muted and vivid teal": "Vergleiche gedämpftes und leuchtendes Petrol",
+    "Muted teal": "Gedämpftes Petrol",
+    "Vivid teal": "Leuchtendes Petrol",
+    "Compare two rose colours": "Vergleiche zwei Rosatöne",
+    "Vivid rose": "Leuchtendes Rosa",
+    "Muted rose": "Gedämpftes Rosa",
+    "Compare colour combinations": "Vergleiche Farbkombinationen",
+    "Gentle contrast": "Sanfter Kontrast",
+    "Strong contrast": "Starker Kontrast",
+    "First comparison is clearly better": "Die erste passt deutlich besser",
+    "First comparison is slightly better": "Die erste passt etwas besser",
+    "Both work equally well": "Beide passen gleich gut",
+    "Second comparison is slightly better": "Die zweite passt etwas besser",
+    "Second comparison is clearly better": "Die zweite passt deutlich besser",
+    "Look at the overall balance of your face. If neither looks good or you cannot tell, choose Not sure.": "Achte auf die Harmonie deines Gesichts. Wenn keine Farbe passt oder du unsicher bist, wähle Nicht sicher.",
+    "Answers with usable evidence:": "Antworten mit verwertbaren Hinweisen:",
+    "Also compare:": "Vergleiche auch:",
+    "This is a provisional recommendation. Compare the palettes in daylight before relying on it.": "Dies ist eine vorläufige Empfehlung. Vergleiche die Paletten im Tageslicht, bevor du dich darauf verlässt.",
+    "Some of your answers contradict one another. Repeat the comparisons in consistent lighting.": "Einige Antworten widersprechen sich. Wiederhole die Vergleiche bei gleichbleibendem Licht.",
+    "This profile uses the earlier four-question analysis. Edit your profile to try the expanded assessment.": "Dieses Profil nutzt die frühere Analyse mit vier Fragen. Bearbeite dein Profil für die erweiterte Bewertung.",
+    "Travel capsule": "Reisegarderobe",
+    "Settings": "Einstellungen",
+    "Premium subscription required": "Premium-Abo erforderlich",
+    "About link import": "Über den Linkimport",
+    "Import failed": "Import fehlgeschlagen",
+    "Imported with missing details": "Import mit fehlenden Angaben",
+    "Product details imported": "Produktdetails importiert",
+    "Link details only": "Nur Angaben aus dem Link",
+    "Retrieving product details and checking the photo. Keep this editor open.": "Produktdetails werden abgerufen und das Foto wird geprüft. Lass dieses Fenster geöffnet.",
+    "Shop notes are based on previous checks, not real-time availability. An import can vary by product.": "Die Shop-Hinweise basieren auf früheren Prüfungen, nicht auf der aktuellen Verfügbarkeit. Der Import kann je nach Produkt variieren.",
+    "Find a shop": "Shop suchen",
+    "Import information": "Importinformationen",
+    "No matching shops.": "Keine passenden Shops.",
+    "Show fewer shops": "Weniger Shops anzeigen",
+    "Show all shops": "Alle Shops anzeigen",
+    "Previous checks encountered shop access restrictions. Automatic import may fail. You can still add the garment manually.": "Bei früheren Prüfungen war der automatische Zugriff eingeschränkt. Der Import kann fehlschlagen. Du kannst das Kleidungsstück weiterhin manuell hinzufügen.",
+    "Previous checks returned mixed results. Product details or photos may be missing, depending on the item.": "Frühere Prüfungen ergaben unterschiedliche Ergebnisse. Je nach Produkt können Angaben oder Fotos fehlen.",
+    "Previous checks returned incomplete product details or photos. Review the result and fill in missing information.": "Bei früheren Prüfungen fehlten Produktdetails oder Fotos. Prüfe das Ergebnis und ergänze fehlende Angaben.",
+    "A previous sample imported successfully. Availability can still vary by product.": "Ein früher getestetes Produkt wurde erfolgreich importiert. Die Verfügbarkeit kann dennoch je nach Produkt variieren.",
+    "Previous checks could not complete an import. Try a direct product link or add the garment manually.": "Bei früheren Prüfungen konnte der Import nicht abgeschlossen werden. Versuche einen direkten Produktlink oder füge das Kleidungsstück manuell hinzu.",
+    "A complete import has not yet been verified. You can try a direct product link or add the garment manually.": "Ein vollständiger Import wurde noch nicht bestätigt. Versuche einen direkten Produktlink oder füge das Kleidungsstück manuell hinzu.",
+    "Recent attempts were refused by this shop. Automatic import may fail; use link details or add the garment manually.": "Kürzliche Versuche wurden vom Shop abgelehnt. Der automatische Import kann fehlschlagen; nutze die Linkangaben oder füge das Kleidungsstück manuell hinzu.",
+    "Recent ASICS attempts were refused. Swatchwell may check another shop for the exact same article when available.": "Kürzliche ASICS-Importversuche wurden abgelehnt. Swatchwell kann, falls verfügbar, bei einem anderen Shop nach exakt demselben Artikel suchen.",
+    "Display language": "Anzeigesprache",
+    "Your preferred language is saved only when you change it here and save. Header and footer language choices affect this device only.": "Deine bevorzugte Sprache wird nur gespeichert, wenn du sie hier änderst und speicherst. Die Sprachauswahl in Kopf- und Fußzeile gilt nur auf diesem Gerät.",
     "Your colour profile changed on another device. Reload the latest profile before trying again.": "Dein Farbprofil wurde auf einem anderen Gerät geändert. Lade das neueste Profil, bevor du es erneut versuchst.",
     "Reset your saved colour profile?": "Dein gespeichertes Farbprofil zurücksetzen?",
     "Discard unsaved answers and reload the latest profile?": "Nicht gespeicherte Antworten verwerfen und das neueste Profil laden?",
@@ -1827,6 +2145,14 @@ const translations: Record<Language, Dictionary> = {
     "Automatic shop imports are currently paused while usage rights are being reviewed. Keep the product link and add your own or authorised photo.": "Automatische Shop-Importe pausieren derzeit, bis die Nutzungsrechte geprüft sind. Behalte den Produktlink und füge ein eigenes oder zulässiges Foto hinzu.",
     "Review the imported details before adding this piece. Colours and patterns are estimates.": "Prüfe die importierten Details. Farben und Muster sind Schätzungen.",
     "Product details imported, but no photo was available. You can upload one manually.": "Produktdetails importiert, aber kein Foto verfügbar. Du kannst eines manuell hochladen.",
+    "Photo import was not requested. You can upload your own or authorised photo.": "Fotoimport wurde nicht angefordert. Lade ein eigenes oder zulässiges Foto hoch.",
+    "The retailer restricted photo access. Product details are available; add your own or authorised photo.": "Der Händler beschränkt den Fotozugriff. Produktdetails sind verfügbar; füge ein eigenes oder zulässiges Foto hinzu.",
+    "No matching product photo was found. Add your own or authorised photo.": "Kein passendes Produktfoto gefunden. Füge ein eigenes oder zulässiges Foto hinzu.",
+    "No matching photo passed the image size and quality checks. Add your own or authorised photo.": "Kein passendes Foto bestand die Größen- und Qualitätsprüfungen. Füge ein eigenes oder zulässiges Foto hinzu.",
+    "The product photo could not be downloaded. Add your own or authorised photo.": "Das Produktfoto konnte nicht geladen werden. Füge ein eigenes oder zulässiges Foto hinzu.",
+    "The photo request timed out. Your imported product details are ready.": "Die Fotoanfrage hat zu lange gedauert. Deine importierten Produktdetails sind verfügbar.",
+    "Your selected photo was kept.": "Dein ausgewähltes Foto wurde beibehalten.",
+    "Imported photo resolution:": "Auflösung des importierten Fotos:",
     "This shop is not supported yet. You can still add the piece manually.": "Dieser Shop wird noch nicht unterstützt. Du kannst das Kleidungsstück manuell hinzufügen.",
     "Could not import this product. Check the link or add the piece manually.": "Das Produkt konnte nicht importiert werden. Prüfe den Link oder füge das Kleidungsstück manuell hinzu.",
     "Imported from": "Importiert von",
@@ -2561,63 +2887,53 @@ function isLanguage(value: unknown): value is Language {
   return value === 'nl' || value === 'en' || value === 'fr' || value === 'de'
 }
 
-// Store only the language explicitly selected on this device. No auth or
-// wardrobe data is put into the public language preference.
+// The interface locale is local to this browser. The saved account
+// preference is only a default when no local choice has been made.
 const LANGUAGE_KEY = 'swatchwell-language-preference';
-function guestLanguage(): Language {
+function readDeviceLanguage(): Language|null {
   try {
     const value = typeof window === 'undefined' ? null : window.localStorage.getItem(LANGUAGE_KEY);
-    return isLanguage(value) ? value : 'en';
-  } catch { return 'en'; }
+    return isLanguage(value) ? value : null;
+  } catch { return null; }
 }
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const [language, setLanguageState] = useState<Language>(guestLanguage)
+  const [initialDeviceLanguage]=useState(readDeviceLanguage)
+  const deviceLanguage=useRef<Language|null>(initialDeviceLanguage)
+  const [language, setLanguageState] = useState<Language>(initialDeviceLanguage??'en')
 
   useEffect(() => {
     if (!supabase) return
-
     let active = true
     let requestId = 0
-
-    async function loadLanguage(userId: string | null) {
-      const currentRequest = ++requestId
-
-      if (!userId) {
-        if (active) setLanguageState(guestLanguage())
-        return
-      }
-
-      try {
-        const { data, error } = await supabase!
-          .from('profiles')
-          .select('language')
-          .eq('id', userId)
-          .maybeSingle()
-
-        if (!active || currentRequest !== requestId) return
-        setLanguageState(error || !data || !isLanguage(data.language) ? guestLanguage() : data.language)
-      } catch {
-        if (active && currentRequest === requestId) setLanguageState(guestLanguage())
-      }
-    }
-
+    let owner: string|null|undefined
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-      // Supabase auth subscribers must not start another auth-dependent
-      // operation while the session lock is held. Defer until the next task.
-      const userId = session?.user.email_confirmed_at ? session.user.id : null
-      window.setTimeout(() => {
-        if (active) void loadLanguage(userId)
-      }, 0)
+      const userId=session?.user.email_confirmed_at?session.user.id:null
+      // Auth events such as token refresh or metadata update must not reset
+      // the currently selected display locale or re-save the account setting.
+      if(owner===userId)return
+      owner=userId
+      const request=++requestId
+      const token=session?.access_token
+      if(deviceLanguage.current!==null){setLanguageState(deviceLanguage.current);return}
+      setLanguageState('en')
+      if(!userId||!token)return
+      // Defer I/O outside the auth lock. Bind reads to the captured account
+      // token and ignore stale results after account or display changes.
+      window.setTimeout(()=>{
+        void (async()=>{
+          if(!active||request!==requestId||deviceLanguage.current!==null)return
+          try{
+            const {data:profile,error}=await accountDataClient(token).from('profiles').select('language').eq('id',userId).maybeSingle()
+            if(active&&request===requestId&&deviceLanguage.current===null&&!error&&profile&&isLanguage(profile.language))setLanguageState(profile.language)
+          }catch{/* keep the local fallback */}
+        })()
+      },0)
     })
-
-    return () => {
-      active = false
-      requestId++
-      data.subscription.unsubscribe()
-    }
+    return () => {active=false;requestId++;data.subscription.unsubscribe()}
   }, [])
 
   const setLanguage = useCallback((next: Language) => {
+    deviceLanguage.current=next
     setLanguageState(next)
     try { window.localStorage.setItem(LANGUAGE_KEY,next) } catch { /* Storage is optional. */ }
   }, [])

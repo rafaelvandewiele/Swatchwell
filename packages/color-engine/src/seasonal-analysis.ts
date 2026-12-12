@@ -1,3 +1,4 @@
+import {analyzeGuidedProfile, type ComparisonAnswers, type GuidedEvidence} from "./guided-seasonal-analysis";
 export type Undertone = "warm" | "cool" | "neutral" | "uncertain";
 export type ColorValue = "light" | "deep" | "balanced" | "uncertain";
 export type Chroma = "soft" | "clear" | "balanced" | "uncertain";
@@ -26,6 +27,12 @@ export interface SeasonalProfile {
   value: ColorValue;
   chroma: Chroma;
   contrast: Contrast;
+  /** Optional, versioned guided comparison evidence. Absent in older profiles. */
+  comparisons?: ComparisonAnswers;
+  /** Explicit opt-in to the reviewed scoring model; older results stay stable. */
+  assessmentVersion?: 3;
+  /** A styling choice, not a measured characteristic or an algorithmic conclusion. */
+  preferredSubSeason?: SubSeason;
 }
 
 export interface SeasonalAnalysisResult {
@@ -35,6 +42,8 @@ export interface SeasonalAnalysisResult {
   confidence: AnalysisConfidence;
   profile: SeasonalProfile;
   reasons: string[];
+  evidence?: GuidedEvidence;
+  selection?: {source: "user"; recommendedSubSeason: SubSeason};
 }
 
 interface ProfileDefinition {
@@ -77,7 +86,10 @@ function validateProfile(profile: SeasonalProfile): void {
     throw new TypeError("A valid seasonal profile is required.");
   }
 
-  for (const key of Object.keys(VALID_VALUES) as (keyof SeasonalProfile)[]) {
+  if(profile.assessmentVersion!==undefined&&(profile.assessmentVersion!==3||profile.comparisons===undefined))throw new RangeError("Invalid colour assessment version");
+  if(profile.preferredSubSeason!==undefined&&!isSubSeason(profile.preferredSubSeason))throw new RangeError("Invalid preferred seasonal palette");
+
+  for (const key of Object.keys(VALID_VALUES) as (keyof typeof VALID_VALUES)[]) {
     if (!VALID_VALUES[key].includes(profile[key] as never)) {
       throw new RangeError(`Invalid seasonal profile value: ${key}`);
     }
@@ -108,6 +120,19 @@ function getNumericAnswers(profile: SeasonalProfile) {
   };
 }
 
+export function isSubSeason(value:unknown):value is SubSeason {
+  return typeof value==="string"&&DEFINITIONS.some(item=>item.id===value);
+}
+
+/** Removing a preference restores the unchanged automatic assessment. */
+export function withPreferredPalette(profile:SeasonalProfile,choice:SubSeason|null):SeasonalProfile{
+  if(choice!==null&&!isSubSeason(choice))throw new RangeError("Invalid preferred seasonal palette");
+  const next={...profile};
+  if(choice===null)delete next.preferredSubSeason;
+  else next.preferredSubSeason=choice;
+  return next;
+}
+
 export function getSubSeasonLabel(subSeason: SubSeason): string {
   const definition = DEFINITIONS.find((item) => item.id === subSeason);
   return definition?.label ?? "Soft Summer";
@@ -117,6 +142,17 @@ export function analyzeSeasonalProfile(
   profile: SeasonalProfile,
 ): SeasonalAnalysisResult {
   validateProfile(profile);
+  const automatic=analyzeAutomaticProfile(profile);
+  const choice=profile.preferredSubSeason;
+  if(choice===undefined)return automatic;
+  const definition=DEFINITIONS.find(item=>item.id===choice)!;
+  return {...automatic,season:definition.season,subSeason:choice,
+    selection:{source:"user",recommendedSubSeason:automatic.subSeason},
+    reasons:["You selected this styling palette; your automatic assessment is unchanged.",...automatic.reasons]};
+}
+
+function analyzeAutomaticProfile(profile:SeasonalProfile):SeasonalAnalysisResult{
+  if(profile.comparisons!==undefined)return analyzeGuidedProfile(profile);
 
   const answers = getNumericAnswers(profile);
   const weights = {

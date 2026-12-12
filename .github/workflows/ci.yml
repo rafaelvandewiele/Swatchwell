@@ -78,6 +78,14 @@ jobs:
           trap 'rm -rf -- "$runtime"' EXIT
           npm install --prefix "$runtime" --ignore-scripts --no-audit --no-fund --package-lock=false jsdom@31.0.1
           SWATCHWELL_SESSION_TEST_RUNTIME="$runtime" npm exec --offline -- vitest run --config scripts/color-profile-account.vitest.config.mts
+      - name: Verify Premium cross-device browser interactions (explicit opt-in)
+        if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'verify-premium-sync-dom')
+        shell: bash
+        run: |
+          runtime="$(mktemp -d "$RUNNER_TEMP/swatchwell-premium-dom.XXXXXX")"
+          trap 'rm -rf -- "$runtime"' EXIT
+          npm install --prefix "$runtime" --ignore-scripts --no-audit --no-fund --package-lock=false jsdom@31.0.1
+          SWATCHWELL_SESSION_TEST_RUNTIME="$runtime" npm exec --offline -- vitest run --config scripts/premium-sync.vitest.config.mts
       - name: Verify withdrawal account isolation (explicit opt-in)
         if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'verify-withdrawal-dom')
         shell: bash

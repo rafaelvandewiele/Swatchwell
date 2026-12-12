@@ -301,3 +301,9 @@ export * from './wardrobe-insights';
 export * from './shopping-check';
 export * from './travel';
 export * from './outfit-rotation';
+
+export * from './travel-persistence';
+export * from './shopping-persistence';
+export * from './stored-wardrobe';
+
+export * from './style-profile-persistence';

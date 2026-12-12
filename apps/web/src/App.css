@@ -8,18 +8,36 @@
   --serif: 'Playfair Display', Georgia, serif;
 }
 
-.app-shell { min-height: 100vh; background: var(--cream); }
+.app-shell { --workspace-sidebar-width: 308px; min-height: 100vh; background: var(--cream); }
 
+/* A natural-height grid column shares the page scroll, never a nested scrollbar.
+   The same width is used in every locale, including after an in-place switch. */
+@media (min-width: 821px) {
+  .app-shell { display: grid; grid-template-columns: var(--workspace-sidebar-width) minmax(0, 1fr); align-items: start; }
+}
 .sidebar {
-  width: 248px;
-  position: fixed;
-  inset: 0 auto 0 0;
+  width: var(--workspace-sidebar-width);
+  position: sticky;
+  top: 0;
+  align-self: start;
+  min-height: 100vh;
+  min-height: 100dvh;
   background: #f9f8f4;
   border-right: 1px solid var(--line);
-  padding: 34px 23px 20px;
+  padding: clamp(16px, 3.5vh, 30px) 18px 18px;
   display: flex;
   flex-direction: column;
   z-index: 5;
+}
+.sidebar > .brand { flex-shrink: 0; }
+.sidebar .navigation { margin-bottom: 12px; }
+@media (min-width: 821px) and (max-height: 740px) {
+  /* On short desktop windows keep every entry and Settings reachable via
+     normal page scrolling, even with text zoom or larger system fonts. */
+  .sidebar { position: static; padding-block: 14px; }
+  .sidebar .sidebar-label { margin-top: 20px; margin-bottom: 8px; }
+  .sidebar .navigation { gap: 2px; margin-bottom: 10px; }
+  .sidebar .nav-item { min-height: 38px; padding-block: 7px; }
 }
 
 .brand {
@@ -36,10 +54,8 @@
 
 .brand-logo {
   display: block;
-  width: 190px;
+  width: 224px;
   max-width: 100%;
-  height: auto;
-  object-fit: contain;
 }
 .brand-period { color: #ad8b66; }
 
@@ -50,21 +66,21 @@
   color: #928d80;
 }
 
-.sidebar-label { margin: 68px 0 15px 11px; }
+.sidebar-label { margin: clamp(22px, 4vh, 36px) 0 12px 10px; }
 
-.navigation { display: grid; gap: 5px; }
+.navigation { display: grid; gap: 4px; }
 
 .nav-item {
   border: 0;
   background: transparent;
   color: #77776e;
   text-align: left;
-  padding: 12px 13px;
+  padding: 9px 10px;
   border-radius: 5px;
   display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) 16px;
+  grid-template-columns: 20px minmax(0, 1fr) 14px;
   align-items: center;
-  column-gap: 13px;
+  column-gap: 10px;
   font-size: 12px;
   transition: .2s ease;
 }
@@ -126,7 +142,7 @@
 }
 .profile-popover p { color: var(--muted); line-height: 1.6; }
 
-.main-content { margin-left: 248px; min-height: 100vh; }
+.main-content { min-width: 0; min-height: 100vh; }
 .topbar {
   height: 72px;
   padding: 0 6.2%;
@@ -254,8 +270,6 @@ h1 em { color: #a48a6b; font-weight: 400; }
 .footer > span:first-child { color: var(--navy); font-family: var(--serif); font-size: 13px; font-weight: 600; }
 
 @media (max-width: 900px) {
-  .sidebar { width: 205px; padding-inline: 17px; }
-  .main-content { margin-left: 205px; }
   .welcome-section { gap: 25px; }
   .hero-art { max-width: 340px; }
   .item-visual { height: 155px; }
@@ -310,7 +324,7 @@ h1 em { color: #a48a6b; font-weight: 400; }
   .footer-links { width:100%; }
 }
 
-.nav-label { grid-column: 2; min-width: 0; }
+.nav-label { grid-column: 2; min-width: 0; line-height: 1.4; overflow-wrap: anywhere; }
 .nav-lock { grid-column: 3; justify-self: center; font-size: 11px; opacity: .72; }
 
 /* Public website link, broader workspace and usable navigation on small screens. */
@@ -318,9 +332,9 @@ h1 em { color: #a48a6b; font-weight: 400; }
 .dashboard-website { color:var(--navy); font-size:11px; text-decoration:none; white-space:nowrap; }
 .dashboard-website:hover { text-decoration:underline; }
 .dashboard-sign-in { background:var(--navy); color:#fff; border:0; padding:9px 13px; font-size:11px; white-space:nowrap; }
-.sidebar { overflow-y:auto; }
 .navigation { flex-shrink:0; }
 @media(max-width:650px) {
   .topbar-right { gap:10px; }
   .dashboard-website { font-size:10px; }
 }
+

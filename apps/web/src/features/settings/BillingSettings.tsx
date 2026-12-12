@@ -3,6 +3,7 @@ import { verifiedAccountToken, hostedBillingUrl, hasNonterminalSubscription, typ
 import { supabase, accountDataClient } from '../../lib/supabase'
 import { useI18n } from '../../lib/i18n'
 import WithdrawalReviewPanel,{withdrawalReviewEnabled} from './WithdrawalReviewPanel'
+import {WithdrawalLink} from '../legal/WithdrawalPage'
 
 type Subscription = {
   status: string
@@ -167,6 +168,7 @@ export default function BillingSettings({accountId}:{accountId:string}) {
     </div>}
     {error && <p className="settings-error" role="alert">{error}</p>}
     {notice && <p className="settings-success" role="status">{notice}</p>}
+    {role !== 'admin' && <WithdrawalLink className="settings-secondary"/>}
     {role === 'admin' && <div className="billing-admin">
       {withdrawalReviewEnabled&&<WithdrawalReviewPanel key={accountId} accountId={accountId}/>}
       <h3>{c.users}</h3>

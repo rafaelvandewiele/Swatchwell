@@ -1,11 +1,19 @@
 import { useEffect, useRef } from 'react';
-import { supabase } from './supabase';
+import {supabase} from './supabase';
+import {retainStyleDataConnection,observeStyleData,styleRefreshTables} from './style-data-connection';
 
-let watchSequence=0;
+/** Keep the socket across feature navigation instead of rejoining for
+ * each view. Leaving the verified workspace releases the owner scope. */
+export function useStyleDataConnection(accountId:string|null){
+  useEffect(()=>accountId?retainStyleDataConnection(accountId):undefined,[accountId]);
+}
 
-/** Re-read account-owned cloud data rather than treating Realtime payloads as state.
- * Coalesce bursts, catch up on foreground/reconnect, and never interrupt a draft. */
-export function useStyleDataRefresh(accountId:string|null,refresh:()=>void|Promise<void>,paused=false) {
+/** Only actual account row changes request a refresh here. Browser focus,
+ * visibility, pageshow and socket reconnect are not reload commands.
+ * Manual reload and normal feature navigation still read from the server.
+ * Coalesce change bursts and never interrupt drafts. */
+export function useStyleDataRefresh(accountId:string|null,refresh:()=>void|Promise<void>,paused=false,extraTables:readonly string[]=[]) {
+  const tableKey=styleRefreshTables(extraTables).join(',');
   const latest=useRef(refresh);
   const pauseRef=useRef(paused);
   const flushRef=useRef<()=>void>(()=>{});
@@ -15,39 +23,28 @@ export function useStyleDataRefresh(accountId:string|null,refresh:()=>void|Promi
     if(!paused)flushRef.current();
   },[refresh,paused]);
   useEffect(()=>{
-    const client=supabase;
-    if(!client||!accountId)return;
+    if(!supabase||!accountId)return;
     let active=true,pending=false,running=false;
     let timer:number|undefined;
     function flush(){
-      if(!active||!pending||running||pauseRef.current||document.visibilityState==='hidden'||timer!==undefined)return;
+      if(!active||!pending||running||pauseRef.current||timer!==undefined)return;
       timer=window.setTimeout(()=>{
         timer=undefined;
-        if(!active||!pending||pauseRef.current||document.visibilityState==='hidden')return;
+        if(!active||!pending||pauseRef.current)return;
         pending=false;running=true;
         void Promise.resolve().then(()=>{if(active)return latest.current();})
           .catch(()=>{/* The consumer retains its last confirmed snapshot and exposes retry. */})
           .finally(()=>{running=false;flush();});
       },160);
     }
-    function request(){pending=true;flush();}
+    function request(){if(active){pending=true;flush();}}
     flushRef.current=flush;
-    const channel=client.channel('style-data-'+accountId+'-'+(++watchSequence))
-      .on('postgres_changes',{event:'INSERT',schema:'public',table:'user_style_data',filter:'user_id=eq.'+accountId},request)
-      .on('postgres_changes',{event:'UPDATE',schema:'public',table:'user_style_data',filter:'user_id=eq.'+accountId},request)
-      .subscribe(status=>{if(status==='SUBSCRIBED')request();});
-    function onVisibility(){if(document.visibilityState==='visible')request();}
-    window.addEventListener('focus',request);
-    window.addEventListener('online',request);
-    document.addEventListener('visibilitychange',onVisibility);
+    const release=observeStyleData(accountId,tableKey.split(','),request);
     return ()=>{
       active=false;
       if(timer!==undefined)window.clearTimeout(timer);
       flushRef.current=()=>{};
-      window.removeEventListener('focus',request);
-      window.removeEventListener('online',request);
-      document.removeEventListener('visibilitychange',onVisibility);
-      void client.removeChannel(channel);
+      release();
     };
-  },[accountId]);
+  },[accountId,tableKey]);
 }

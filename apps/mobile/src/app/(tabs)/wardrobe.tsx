@@ -1,5 +1,5 @@
 import { File } from 'expo-file-system';
-import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, normalizeImportedProduct, readProductImportError, productImportErrorCode, canSuggestProductFromImportError, PRODUCT_IMPORT_MESSAGES, normalizeProductSourceUrl, normalizePrivateImportRequestUrl, suggestProductFromLink, IMPORT_RETAILER_NAMES, photoDimensionQuality, REMOVED_WARDROBE_PHOTO_KEY, isRemovedWardrobePhoto, type GarmentPattern } from '@swatchwell/shared';
+import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, normalizeImportedProduct, readProductImportError, productImportErrorCode, canSuggestProductFromImportError, PRODUCT_IMPORT_MESSAGES, productPhotoMessage, mergeImportedGarmentDetails, sameProductSourceUrl, normalizeProductSourceUrl, normalizePrivateImportRequestUrl, suggestProductFromLink, IMPORT_RETAILER_NAMES, importedDetailsTone, retailerImportHelp, type ImportFeedback, photoDimensionQuality, REMOVED_WARDROBE_PHOTO_KEY, isRemovedWardrobePhoto, type GarmentPattern } from '@swatchwell/shared';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -191,7 +191,11 @@ export default function WardrobeScreen() {
   const [productLink, setProductLink] = useState('');
   const [privateUse, setPrivateUse] = useState(false);
   const [importing, setImporting] = useState(false);
-  const [importNotice, setImportNotice] = useState('');
+  const [importNotice, setImportNotice] = useState<ImportFeedback | null>(null);
+  const [retailerQuery, setRetailerQuery] = useState('');
+  const [retailerHelp, setRetailerHelp] = useState<string | null>(null);
+  const [showAllRetailers, setShowAllRetailers] = useState(false);
+  const matchingRetailers = IMPORT_RETAILER_NAMES.filter(name => name.toLowerCase().includes(retailerQuery.trim().toLowerCase()));
   const [showRetailers, setShowRetailers] = useState(false);
   const manualProductSource = normalizeProductSourceUrl(productLink);
   const originalProductUrl = normalizePrivateImportRequestUrl(productLink);
@@ -208,6 +212,8 @@ export default function WardrobeScreen() {
   const [modalVisible, setModalVisible] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
+  const differentProductSource=Boolean(form.sourceUrl&&!sameProductSourceUrl(form.sourceUrl,manualProductSource));
+  const linkValidation=productLink.trim()?(!manualProductSource?PRODUCT_IMPORT_MESSAGES.invalid_url:differentProductSource?"This link is different from the saved product link. Remove the saved link before importing another garment.":!originalProductUrl?"This link contains an unrecognised product selector. Use local link details or open the original page.":""):"";
   const [formError,setFormError]=useState('');
   const editingItem = items.find(item => item.id === editingId);
   const [localPhotoInfo, setLocalPhotoInfo] = useState<{ uri: string; width: number; height: number; mimeType?:string } | null>(null);
@@ -402,10 +408,13 @@ export default function WardrobeScreen() {
     setFormError('');
     importVersion.current += 1;
     setImporting(false);
-    setImportNotice('');
+    setImportNotice(null);
     setProductLink('');
     setPrivateUse(false);
     setShowRetailers(false);
+    setRetailerQuery('');
+    setRetailerHelp(null);
+    setShowAllRetailers(false);
     setLocalPhotoInfo(null);
   }
 
@@ -433,7 +442,7 @@ export default function WardrobeScreen() {
   function applyLinkHints(source:string) {
     const hints=suggestProductFromLink(productLink);
     setForm(previous=>{
-      if(previous.sourceUrl&&previous.sourceUrl!==source)return previous;
+      if(previous.sourceUrl&&!sameProductSourceUrl(previous.sourceUrl,source))return previous;
       const blank=!previous.name.trim();
       return {...previous,sourceUrl:source,
         name:blank&&hints?hints.name:previous.name,
@@ -451,26 +460,27 @@ export default function WardrobeScreen() {
     if (!currentUserId || ownerRef.current !== currentUserId || !readyRef.current || loading || importing || saving) return;
     const source = normalizeProductSourceUrl(productLink);
     if (!source) return;
-    if(form.sourceUrl&&form.sourceUrl!==source){setImportNotice('This link is different from the saved product link. Remove the saved link before importing another garment.');return;}
-    setImportNotice(applyLinkHints(source));
+    if(form.sourceUrl&&!sameProductSourceUrl(form.sourceUrl,source)){setImportNotice({tone:'error',message:'This link is different from the saved product link. Remove the saved link before importing another garment.'});return;}
+    setImportNotice({tone:'info',message:applyLinkHints(source)});
   }
 
   async function importProduct() {
     if (!supabase || !currentUserId || ownerRef.current !== currentUserId || !readyRef.current || loading || !productLink.trim() || importing || saving) return;
     const source=normalizeProductSourceUrl(productLink);
     if (!source) {
-      setImportNotice(PRODUCT_IMPORT_MESSAGES.invalid_url);
+      setImportNotice({tone:'error',message:PRODUCT_IMPORT_MESSAGES.invalid_url});
       return;
     }
     const requestUrl=normalizePrivateImportRequestUrl(productLink);
-    if(!requestUrl){setImportNotice('This link contains an unrecognised product selector. Use local link details or open the original page.');return;}
-    if(!privateUse){setImportNotice(PRODUCT_IMPORT_MESSAGES.private_use_required);return;}
-    if(form.sourceUrl&&form.sourceUrl!==source){setImportNotice('This link is different from the saved product link. Remove the saved link before importing another garment.');return;}
+    if(!requestUrl){setImportNotice({tone:'error',message:'This link contains an unrecognised product selector. Use local link details or open the original page.'});return;}
+    if(!privateUse){setImportNotice({tone:'error',message:PRODUCT_IMPORT_MESSAGES.private_use_required});return;}
+    if(form.sourceUrl&&!sameProductSourceUrl(form.sourceUrl,source)){setImportNotice({tone:'error',message:'This link is different from the saved product link. Remove the saved link before importing another garment.'});return;}
+    const before=form;
     const owner = currentUserId;
     const generation = ++importVersion.current;
     const current = () => generation === importVersion.current && ownerRef.current === owner;
     setImporting(true);
-    setImportNotice('');
+    setImportNotice(null);
     try {
       const { data: raw, error } = await supabase.functions.invoke<unknown>('import-wardrobe-product', { body: { url: requestUrl,purpose:"private-wardrobe-v1",privateUse:true,includePhoto:true,allowIndependentSource:true } });
       if (error) throw new Error(await readProductImportError(error));
@@ -480,30 +490,23 @@ export default function WardrobeScreen() {
       const colors = data.colors;
       const photo = data.image && ['image/jpeg', 'image/png', 'image/webp'].includes(data.image.contentType) && typeof data.image.base64 === 'string' && data.image.base64.length <= 2700000
         ? 'data:' + data.image.contentType + ';base64,' + data.image.base64 : null;
-      setForm((previous) => ({
-        ...previous,
-        name: data.name,
-        brand: data.brand,
-        category: CATEGORIES.includes(data.category as Category) && data.category !== 'All' ? data.category as Category : previous.category,
-        color: colors[0] ?? previous.color,
-        extraColors: colors.slice(1, 6),
-        pattern: normalizeGarmentPattern(data.pattern) ?? '',
-        sourceUrl: data.sourceUrl,
-        imageUri: photo ?? (previous.sourceUrl === data.sourceUrl ? previous.imageUri : null),
-      }));
-      setImportNotice([
+      setForm(previous=>{
+        const details=mergeImportedGarmentDetails(before,previous,data,CATEGORIES.includes(data.category as Category)&&data.category!=="All"?data.category as Category:undefined);
+        return {...details,imageUri:previous.imageUri&&localPhotoInfo?.uri===previous.imageUri?previous.imageUri:photo??(sameProductSourceUrl(previous.sourceUrl,data.sourceUrl)?previous.imageUri:null)};
+      });
+      setImportNotice({tone:importedDetailsTone(Boolean(photo), colors.length>0, Boolean(data.category)), message:[
         'Review the imported details before saving. Colours and patterns are estimates.',
         data.matchedSourceUrl ? 'The product was matched to the same article at another shop. Review the photo and details.' : '',
         !colors.length ? 'No colour was detected; select it manually.' : '',
         !data.category ? 'Select the correct category.' : '',
-        !photo ? 'No photo was available; you can choose one manually.' : '',
-      ].filter(Boolean).join(' '));
+        !photo ? productPhotoMessage(data.photoStatus) : before.imageUri&&localPhotoInfo?.uri===before.imageUri ? 'Your selected photo was kept.' : data.photoDimensions ? 'Imported photo resolution: '+data.photoDimensions.width+' × '+data.photoDimensions.height+' px.' : '',
+      ].filter(Boolean).join(' ')});
     } catch (error) {
       if (current()) {
         const code = productImportErrorCode(error instanceof Error ? error.message : '');
         if (canSuggestProductFromImportError(code))
-          setImportNotice(PRODUCT_IMPORT_MESSAGES[code]+' '+applyLinkHints(source));
-        else setImportNotice(PRODUCT_IMPORT_MESSAGES[code]);
+          setImportNotice({tone:'error',message:PRODUCT_IMPORT_MESSAGES[code],detail:applyLinkHints(source)});
+        else setImportNotice({tone:'error',message:PRODUCT_IMPORT_MESSAGES[code]});
       }
     } finally {
       if (current()) setImporting(false);
@@ -984,23 +987,29 @@ export default function WardrobeScreen() {
             {!editingId && (
               <>
                 <Text style={styles.fieldLabel}>IMPORT FROM A PRODUCT LINK</Text>
-                <TextInput style={styles.input} value={productLink} onChangeText={(value) => { setProductLink(value); setPrivateUse(false); setImportNotice(''); }}
-                  keyboardType="url" autoCapitalize="none" autoCorrect={false} editable={!importing && !saving} placeholder="https://…" />
+                <TextInput style={[styles.input, Boolean(linkValidation) && styles.importInputError]} value={productLink} onChangeText={(value) => { setProductLink(value); setPrivateUse(false); setImportNotice(null); }}
+                  keyboardType="url" autoCapitalize="none" autoCorrect={false} editable={!importing && !saving} placeholder="https://…" accessibilityLabel="Product link" />
+                {linkValidation ? <View accessibilityLiveRegion="assertive" style={[styles.importFeedback,styles.importFeedbackError]}><Text style={styles.importFeedbackErrorText}>{linkValidation}</Text></View> : null}
+                {importNotice && importNotice.message !== linkValidation ? <View accessibilityLiveRegion={importNotice.tone==='error'?'assertive':'polite'} style={[styles.importFeedback,importNotice.tone==='error'?styles.importFeedbackError:importNotice.tone==='warning'?styles.importFeedbackWarning:importNotice.tone==='success'?styles.importFeedbackSuccess:styles.importFeedbackInfo]}>
+                  <Text style={[styles.importFeedbackTitle,importNotice.tone==='error'?styles.importFeedbackErrorText:importNotice.tone==='warning'?styles.importFeedbackWarningText:importNotice.tone==='success'?styles.importFeedbackSuccessText:styles.importFeedbackInfoText]}>{({error:'Import failed',warning:'Imported with missing details',success:'Product details imported',info:'Link details only'})[importNotice.tone]}</Text>
+                  <Text style={importNotice.tone==='error'?styles.importFeedbackErrorText:importNotice.tone==='warning'?styles.importFeedbackWarningText:importNotice.tone==='success'?styles.importFeedbackSuccessText:styles.importFeedbackInfoText}>{importNotice.message}</Text>
+                  {importNotice.detail ? <Text style={styles.importFeedbackErrorText}>{importNotice.detail}</Text> : null}
+                </View> : null}
                 <Pressable accessibilityRole="checkbox" accessibilityState={{checked:privateUse,disabled:importing||saving}} disabled={importing||saving} onPress={()=>setPrivateUse(value=>!value)} style={{flexDirection:'row',alignItems:'center',gap:8}}>
                   <View style={{width:18,height:18,borderWidth:1,borderColor:'#9A968A',borderRadius:3,alignItems:'center',justifyContent:'center'}}>
                     {privateUse&&<View style={{width:10,height:10,borderRadius:1,backgroundColor:'#404A3D'}} />}
                   </View>
                   <Text style={[styles.helperText,{flex:1}]}>I am importing this garment for my own lawful private use.</Text>
                 </Pressable>
-                <Pressable accessibilityRole="button" style={[styles.addButton,(!normalizePrivateImportRequestUrl(productLink) || !privateUse || importing || saving || loading || !wardrobeReady || (!!form.sourceUrl && form.sourceUrl !== manualProductSource))&&styles.importSecondaryDisabled]} disabled={!normalizePrivateImportRequestUrl(productLink) || !privateUse || importing || saving || loading || !wardrobeReady || (!!form.sourceUrl && form.sourceUrl !== manualProductSource)} onPress={() => void importProduct()}>
+                <Pressable accessibilityRole="button" style={[styles.addButton,(!originalProductUrl || !privateUse || importing || saving || loading || !wardrobeReady || differentProductSource)&&styles.importSecondaryDisabled]} disabled={!originalProductUrl || !privateUse || importing || saving || loading || !wardrobeReady || differentProductSource} onPress={() => void importProduct()}>
                   <Text style={styles.addButtonText}>{importing ? 'Importing product…' : 'Import product'}</Text>
                 </Pressable>
-                <Pressable accessibilityRole="button" disabled={!manualProductSource || importing || saving || loading || !wardrobeReady || (!!form.sourceUrl && form.sourceUrl !== manualProductSource)} onPress={keepProductLink}>
-                  <Text style={[styles.importSecondaryText,(!manualProductSource || importing || saving || loading || !wardrobeReady || (!!form.sourceUrl && form.sourceUrl !== manualProductSource))&&styles.importSecondaryDisabled]}>Use details from link only</Text>
+                <Pressable accessibilityRole="button" disabled={!manualProductSource || importing || saving || loading || !wardrobeReady || differentProductSource} onPress={keepProductLink}>
+                  <Text style={[styles.importSecondaryText,(!manualProductSource || importing || saving || loading || !wardrobeReady || differentProductSource)&&styles.importSecondaryDisabled]}>Use details from link only</Text>
                 </Pressable>
                 <Text style={styles.helperText}>Paste a product link. Where automatic access is allowed, import its details and photo. Otherwise Swatchwell can suggest details from the link itself, without contacting the shop.</Text>
                 <Text style={styles.helperText}>Choose Import product to retrieve details and a product photo when available. Check the result before saving.</Text>
-                <Text style={styles.helperText}>If ASICS is unavailable, Swatchwell may check a separate shop for the exact same article.</Text>
+                {importing && <Text accessibilityLiveRegion="polite" style={styles.helperText}>Retrieving product details and checking the photo. Keep this editor open.</Text>}
                 {originalProductUrl && <Pressable accessibilityRole="link" disabled={importing || saving} accessibilityState={{disabled:importing || saving}} onPress={() => void Linking.openURL(originalProductUrl).catch(() => Alert.alert('Could not open product page', 'Open the link in your browser.'))}>
                   <Text style={[styles.importSecondaryText,(importing || saving)&&styles.importSecondaryDisabled]}>Open original product page</Text>
                 </Pressable>}
@@ -1009,15 +1018,23 @@ export default function WardrobeScreen() {
                   <Text style={styles.importSecondaryText}>Recognised shops ({IMPORT_RETAILER_NAMES.length}) {showRetailers ? '−' : '+'}</Text>
                 </Pressable>
                 {showRetailers && <View style={styles.retailerDirectory}>
-                  <Text style={styles.helperText}>Import availability varies by shop and product. You can always keep the link and add the item manually.</Text>
-                  <Text style={styles.retailerDirectoryText}>{IMPORT_RETAILER_NAMES.join(' · ')}</Text>
+                  <Text style={styles.helperText}>Shop notes are based on previous checks, not real-time availability. An import can vary by product.</Text>
+                  <TextInput style={styles.input} placeholder="Find a shop" accessibilityLabel="Find a shop" value={retailerQuery} onChangeText={value=>{setRetailerQuery(value);setShowAllRetailers(false);setRetailerHelp(null);}} autoCorrect={false} />
+                  {(showAllRetailers?matchingRetailers:matchingRetailers.slice(0,12)).map(name=><View key={name}>
+                    <View style={styles.retailerHelpRow}>
+                      <Text style={styles.retailerDirectoryText}>{name}</Text>
+                      <Pressable accessibilityRole="button" accessibilityLabel={name+': import information'} accessibilityState={{expanded:retailerHelp===name}} hitSlop={8} style={styles.retailerHelpButton} onPress={()=>setRetailerHelp(previous=>previous===name?null:name)}><Text style={styles.retailerDirectoryText}>?</Text></Pressable>
+                    </View>
+                    {retailerHelp===name&&<Text accessibilityLiveRegion="polite" style={styles.retailerHelpText}>{retailerImportHelp(name)}</Text>}
+                  </View>)}
+                  {!matchingRetailers.length&&<Text style={styles.helperText}>No matching shops.</Text>}
+                  {matchingRetailers.length>12&&<Pressable accessibilityRole="button" onPress={()=>{setShowAllRetailers(value=>!value);setRetailerHelp(null);}}><Text style={styles.importSecondaryText}>{showAllRetailers?'Show fewer shops':'Show all shops ('+matchingRetailers.length+')'}</Text></Pressable>}
                 </View>}
-                {importNotice ? <Text accessibilityLiveRegion="polite" style={styles.helperText}>{importNotice}</Text> : null}
               </>
             )}
             {form.sourceUrl ? <View>
               <Text style={styles.helperText}>Product link: {form.sourceUrl}</Text>
-              <Pressable accessibilityRole="button" disabled={importing || saving} onPress={() => { setForm(previous => ({ ...previous, sourceUrl: '' })); setImportNotice(''); }}>
+              <Pressable accessibilityRole="button" disabled={importing || saving} onPress={() => { setForm(previous => ({ ...previous, sourceUrl: '' })); setImportNotice(null); }}>
                 <Text style={[styles.importSecondaryText, (importing || saving) && styles.importSecondaryDisabled]}>Remove product link</Text>
               </Pressable>
             </View> : null}
@@ -1499,7 +1516,21 @@ const styles = StyleSheet.create({
   },
   importSecondaryDisabled: { opacity: 0.45 },
   retailerDirectory: { padding: 12, borderWidth: 1, borderColor: '#dedbd4', borderRadius: 8, gap: 8 },
-  retailerDirectoryText: { color: '#777165', fontSize: 11, lineHeight: 17 },
+  retailerDirectoryText: { color: '#514b3f', fontSize: 12, lineHeight: 18 },
+  retailerHelpRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingVertical: 3 },
+  retailerHelpButton: { width: 30, height: 30, borderRadius: 15, borderWidth: 1, borderColor: '#c9c0af', justifyContent: 'center', alignItems: 'center' },
+  retailerHelpText: { color: '#39372f', backgroundColor: '#fffefa', borderColor: '#c9c0af', borderWidth: 1, borderRadius: 6, padding: 10, fontSize: 12, lineHeight: 18 },
+  importInputError: { borderColor: '#aa3930' },
+  importFeedback: { padding: 12, gap: 5, borderWidth: 1, borderRadius: 8 },
+  importFeedbackTitle: { fontWeight: '700' },
+  importFeedbackError: { backgroundColor:'#fff0ee', borderColor:'#e2a39b' },
+  importFeedbackErrorText: { color:'#922b24', fontSize:12, lineHeight:18 },
+  importFeedbackWarning: { backgroundColor:'#fff6e3', borderColor:'#dfc58e' },
+  importFeedbackWarningText: { color:'#79500e', fontSize:12, lineHeight:18 },
+  importFeedbackSuccess: { backgroundColor:'#eef5eb', borderColor:'#b6cdb1' },
+  importFeedbackSuccessText: { color:'#36573d', fontSize:12, lineHeight:18 },
+  importFeedbackInfo: { backgroundColor:'#f0f3f6', borderColor:'#c5cdd7' },
+  importFeedbackInfoText: { color:'#424e60', fontSize:12, lineHeight:18 },
   helperText: {
     color: '#969184',
     fontSize: 10,

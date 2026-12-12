@@ -397,4 +397,5 @@ export * from "./seasonal-analysis";
 export * from "./seasonal-palettes";
 export * from "./color-compatibility";
 export * from "./seasonal-questionnaire";
+export type {GuidedEvidence,ComparisonKey,ComparisonChoice,ComparisonAnswers,AnalysisAxis} from "./guided-seasonal-analysis";
 export * from './curated-combinations';

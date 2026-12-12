@@ -1,0 +1,350 @@
+
+import {describe,it,expect,vi} from "vitest";
+import {parseProduct,retailerUrl,isProductPhotoResponse,shopifyProductEndpoint,parseShopifyProduct} from "./product";
+import {productLinkRelation,normalizePrivateImportRequestUrl as serverNormalize} from "./product-evidence";
+import {normalizePrivateImportRequestUrl as clientNormalize,sameProductSourceUrl} from "@swatchwell/shared";
+import {fetchRetailerProduct} from "./fetch-product";
+import {userDirectedRetailerAccess} from "./handler";
+import {jpegFixture} from "./image-fixtures";
+const jbcPage="https://www.jbc.be/nl-be/heren/kleding/hemden/blauw-hemd-slim-fit-lichtblauw-iveo/318946BLL.html";
+const jbcLinked="https://www.jbc.be/nl-be/heren/kleding/hemden/blauw-hemd-slim-fit-lichtblauw-iveo/318946BLL.html?dwvar_318946_color=BLL";
+const model="https://media.jbc.be/ik-seo/jbc/products/images/318946BLL_2_l_model/tr%3Adi-%40%40jbc%40%40products%40%40images%40%40404.jpg%2Cw-300/blauw-hemd%2C-slim-fit.jpg";
+const other="https://media.jbc.be/ik-seo/jbc/products/images/318946BLL_50_l/tr%3Adi-%40%40jbc%40%40products%40%40images%40%40404.jpg%2Cw-300/blauw-hemd%2C-slim-fit.jpg";
+const original="https://media.jbc.be/jbc/products/images/318946BLL_50_l.jpg";
+const modelOriginal="https://media.jbc.be/jbc/products/images/318946BLL_2_l_model.jpg";
+const asosPage="https://www.asos.com/nl/asos-design/asos-design-regular-fit-oxford-overhemd-in-blauw/prd/211324690";
+const asosImage="https://images.asos-media.com/products/asos-design-regular-fit-oxford-overhemd-in-blauw/211324690-1-blue";
+const asosSized="https://images.asos-media.com/products/asos-design-regular-fit-oxford-overhemd-in-blauw/211324690-1-blue?%24n_640w%24=&fit=constrain&wid=513";
+const jsonld=(value:unknown)=>'<script type="application/ld+json">'+JSON.stringify(value)+'</script>';
+const markup=(html:string)=>new Response(html,{headers:{"content-type":"text/html"}});
+const image=(width=1200,height=1800)=>new Response(jpegFixture(width,height),{headers:{"content-type":"image/jpeg"}});
+describe("observed retailer-specific link and image routes",()=>{
+  it("strips only scoped navigation parameters and keeps meaningful selections in both clients and server",()=>{
+    for(const [raw,expected] of [
+      [jbcLinked+"&cgid=25074",jbcLinked],
+      [asosPage+"?ctaref=featured+product&featureref1=featured+product",asosPage],
+      [jbcLinked.replace("BLL","BLL")+"&cgid=secret",null],
+      ["https://www.jbc.be/nl-be/account?cgid=25074",null],
+      ["https://www.brooklyn.be/products/shirt?cgid=25074",null],
+      [asosPage+"?ctaref=featured+product&color=red",asosPage+"?color=red"],
+      [asosPage+"?unknown=1",null]
+    ] as const){
+      expect(serverNormalize(raw)).toBe(expected);expect(clientNormalize(raw)).toBe(expected);
+    }
+    expect(productLinkRelation([jbcPage],new URL(jbcLinked))).toBe("exact");
+    expect(sameProductSourceUrl(jbcLinked,jbcPage)).toBe(true);
+    expect(productLinkRelation([jbcPage],new URL(jbcLinked.replace("color=BLL","color=BLM")))).toBe("path");
+    expect(sameProductSourceUrl(jbcLinked.replace("color=BLL","color=BLM"),jbcPage)).toBe(false);
+  });
+  it("recovers only JBC's exact published article, not the default 404 asset or another colour",async()=>{
+    const page=new URL(jbcLinked);
+    const html=jsonld({"@type":"Product",name:"Blauw hemd",url:jbcPage,brand:"Example",color:"Blue",image:model})+
+      '<img src="'+other+'"><img src="'+other.replace("318946BLL","318946BLM")+'"><img src="'+other.replace("318946BLL","318947BLL")+'"><img src="'+other.replace("w-300","w-300%2Cfoo-1")+'">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([original,modelOriginal]);
+    expect(parseProduct(html,new URL(jbcLinked.replace("color=BLL","color=BLM")))?.imageUrls).toEqual([]);
+    expect(isProductPhotoResponse(new URL(other),page,new URL(original))).toBe(false);
+    expect(isProductPhotoResponse(new URL(original.replace("318946BLL","318946BLM")),page,new URL(original))).toBe(false);
+    const get=vi.fn<typeof fetch>().mockResolvedValueOnce(markup(html)).mockResolvedValueOnce(image());
+    const result=await fetchRetailerProduct(retailerUrl(jbcLinked)!,get,userDirectedRetailerAccess);
+    expect(result).toMatchObject({name:"Blauw hemd",category:"Shirts",photoStatus:"imported",photoDimensions:{width:1200,height:1800}});
+    expect(get.mock.calls.map(call=>String(call[0]))).toEqual([jbcLinked,original]);
+  });
+  it("recovers only ASOS's published exact extensionless asset and never guesses a numbered view",async()=>{
+    const page=new URL(asosPage);
+    const html=jsonld({"@type":"Product",name:"Blue shirt",url:page.href,image:asosSized,color:"Blue"})+
+      '<img src="'+asosSized.replace("211324690","211324691")+'"><img src="'+asosSized+'&asset=other"><img src="'+asosSized.replace("211324690-1-blue","211324690-4")+'">';
+    const second=asosImage.replace("211324690-1-blue","211324690-4");
+    expect(parseProduct(html,page)?.imageUrls).toEqual([asosImage,second]);
+    expect(isProductPhotoResponse(new URL(asosSized),page,new URL(asosImage))).toBe(true);
+    expect(isProductPhotoResponse(new URL(second),page,new URL(asosImage))).toBe(false);
+    const get=vi.fn<typeof fetch>().mockResolvedValueOnce(markup(html)).mockResolvedValueOnce(image());
+    expect(await fetchRetailerProduct(retailerUrl(asosPage)!,get,userDirectedRetailerAccess)).toMatchObject({photoStatus:"imported",category:"Shirts"});
+    expect(get.mock.calls.map(call=>String(call[0]))).toEqual([asosPage,asosImage]);
+  });
+  it.each([
+    ["cks","https://www.cks-fashion.com/nl-nl/blouse-korte-mouwen-rosaline-blauw-143727BLM.html","Blue blouse","Shirts"],
+    ["veritas","https://www.veritas.be/nl_be/effen-thermosokken-met-comfortboord-118159560002-i40","Blauwe sokken","Accessories"],
+    ["ca","https://www.c-and-a.com/be/nl/shop/business-overhemd-regular-fit-kent-strijkvrij-gestreept-2258399/2","Blue shirt","Shirts"],
+    ["asadventure","https://www.asadventure.com/nl/p/fynch-hatton-hemd-16098780-A12BCB1024.html","Blue shirt","Shirts"]
+  ])("recognises exact canonical product-shaped OG metadata for %s but not a listing",(_id,url,name,category)=>{
+    const page=new URL(url);
+    const html='<meta property="og:url" content="'+url+'"><meta property="og:title" content="'+name+'"><meta property="og:image" content="/fixture-front.jpg">';
+    expect(parseProduct(html,page)).toMatchObject({category,imageUrls:[new URL("/fixture-front.jpg",page).href]});
+    expect(parseProduct(html.replace(url,page.origin+"/different"),page)).toBeNull();
+    expect(parseProduct(html.replace(url,page.origin+"/"),new URL(page.origin+"/"))).toBeNull();
+  });
+  it("retains a smaller published same-image rendition after an oversized source, without retrying refusals",async()=>{
+    const url="https://www.brooklyn.be/products/shirt";
+    const primary="https://www.brooklyn.be/ART123456_blue_packshot_front.jpg?width=3000";
+    const alternate=primary.replace("3000","1400");
+    const html=jsonld({"@type":"Product",name:"Blue shirt",url,image:primary})+
+      '<img srcset="'+alternate+' 1400w, '+primary+' 3000w"><img src="'+primary.replace("blue","red")+'">';
+    expect(parseProduct(html,new URL(url))?.imageUrls).toEqual([primary,alternate]);
+    const get=vi.fn<typeof fetch>().mockResolvedValueOnce(markup(html))
+      .mockResolvedValueOnce(new Response(jpegFixture(),{headers:{"content-type":"image/jpeg","content-length":"2000001"}}))
+      .mockResolvedValueOnce(image(1400,2100));
+    expect(await fetchRetailerProduct(retailerUrl(url)!,get,userDirectedRetailerAccess)).toMatchObject({photoStatus:"imported",photoDimensions:{width:1400,height:2100}});
+    expect(get.mock.calls.map(call=>String(call[0]))).toEqual([url,primary,alternate]);
+    const denied=vi.fn<typeof fetch>().mockResolvedValueOnce(markup(html)).mockResolvedValueOnce(new Response(null,{status:403}));
+    expect(await fetchRetailerProduct(retailerUrl(url)!,denied,userDirectedRetailerAccess)).toMatchObject({photoStatus:"restricted",image:null});
+    expect(denied).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("SELECTED and legacy Bestseller product routes",()=>{
+  const selected="https://www.selected.com/nl-be/p/katoenen-overhemd/16101696_ChocolateChip_1310601";
+  const first="https://checkout.selected.com/dw/image/v2/BDTC_PRD/on/demandware.static/-/Sites-pim-catalog/default/dw42e93f21/pim-static/SL/16101696/16101696_ChocolateChip_1310601_003.jpg?sm=fit&strip=false&sw=1730";
+  const second="https://checkout.selected.com/dw/image/v2/BDTC_PRD/on/demandware.static/-/Sites-pim-catalog/default/dwb0b60872/pim-static/SL/16101696/16101696_ChocolateChip_1310601_001.jpg?sm=fit&strip=false&sw=1730";
+  it("uses only the published colour-specific SELECTED checkout image route",async()=>{
+    const page=new URL(selected);
+    const html=jsonld({"@type":"Product",name:"Katoenen overhemd",url:selected,color:"Chocolate Chip",image:first})+
+      '<img src="'+second+'" alt="Product only front view"><img src="'+first+'" alt="On model">'+
+      '<img src="'+first.replace("ChocolateChip","Black")+'"><img src="'+first.replaceAll("16101696","16101697")+'">'+
+      '<img src="'+first+'&crop=bad"><img src="https://checkout.selected.com/account">';
+    const parsed=parseProduct(html,page);
+    expect(parsed?.imageUrls).toEqual([second,first]);
+    expect(retailerUrl(first,"selected")).toBeNull();
+    expect(retailerUrl(first,"selected",true)?.retailer).toBe("selected");
+    expect(retailerUrl(first,"vila",true)).toBeNull();
+    for(const bad of ["https://checkout.selected.com/account",first+"&crop=bad",first+"&sw=1000",first.replace("/SL/","/XX/"),first.replace("/16101696/","/16101697/")])
+      expect(retailerUrl(bad,"selected",true)).toBeNull();
+    expect(isProductPhotoResponse(new URL(first.replace("sw=1730","sw=1400")),page,new URL(first))).toBe(true);
+    expect(isProductPhotoResponse(new URL(first.replace("ChocolateChip","Black")),page,new URL(first))).toBe(false);
+    expect(isProductPhotoResponse(new URL(second),page,new URL(first))).toBe(false);
+    expect(parseProduct(html,new URL(selected+"?color=black"))?.imageUrls??[]).toEqual([]);
+    const get=vi.fn<typeof fetch>().mockResolvedValueOnce(markup(html)).mockResolvedValueOnce(image());
+    expect(await fetchRetailerProduct(retailerUrl(selected)!,get,userDirectedRetailerAccess)).toMatchObject({photoStatus:"imported",category:"Shirts"});
+    expect(get.mock.calls.map(call=>String(call[0]))).toEqual([selected,second]);
+  });
+  it.each([
+    selected,
+    "https://www.vila.com/nl-be/visofie-lange-mouwen-overhemd-14121998_CoffeeBean_1339664.html",
+    "https://www.pieces.com/nl-be/pceverett-loose-overhemd-17167784_CoffeeQuartz_1333214.html",
+    "https://www.pieces.com/nl-be/pcmelia-overhemd-met-korte-mouwen-17162286_BrightWhite.html",
+    "https://www.pieces.com/nl-be/pcluna-gesmokte-taille-overhemd-5716000770519.html"
+  ])("recognises observed exact canonical PDP %s, not a wrong canonical URL",(url)=>{
+    const image=url===selected?first:"https://images.bestseller.com/fixture-shirt.jpg";
+    const html='<meta property="og:url" content="'+url+'"><meta property="og:title" content="Blue shirt"><meta property="og:image" content="'+image+'">';
+    expect(parseProduct(html,new URL(url))?.imageUrls).toEqual([image]);
+    expect(parseProduct(html.replace(url,new URL(url).origin+"/wrong"),new URL(url))).toBeNull();
+  });
+});
+
+describe("State of Art, OLYMP and Seidensticker observed product routes",()=>{
+  const state="https://www.stateofart.com/products/overhemd-met-ruitpatroon-26902-3614?variant=58354576720259";
+  const olymp="https://www.olymp.com/be_nl/OLYMP-Luxor/p/78860500",canonical="https://www.olymp.com/be_nl/p/78860500";
+  const seiden="https://www.seidensticker.com/eu/en/regular-business-shirt-structure-white-21272-2650",tracked=seiden+"?emcs0=4&emcs1=Produktdetailseite&emcs2=01.942590&emcs3=01.451350&page=18&refUid=category-herrenhemdenbusiness";
+  it("uses the Shopify product candidate only on the observed State of Art product route and keeps the selected variant",async()=>{
+    const page=new URL(state),endpoint=state.split("?")[0]+".js";
+    const original="https://www.stateofart.com/cdn/shop/files/26902-3614-front.jpg?v=1796560000";
+    const small=original+"&width=300",other=original.replace("3614","5611");
+    const product={id:123,handle:"overhemd-met-ruitpatroon-26902-3614",title:"Overhemd met ruitpatroon",vendor:"State of Art",type:"Shirt",
+      options:[{name:"Size",position:1,values:["S","M"]}],variants:[{id:58354576720259,options:["S"],featured_image:{src:small}},{id:58354576720260,options:["M"]}],featured_image:small,images:[small]};
+    expect(shopifyProductEndpoint(page,"stateofart")?.href).toBe(endpoint);
+    expect(shopifyProductEndpoint(new URL("https://www.stateofart.com/collections/overhemden"),"stateofart")).toBeNull();
+    expect(parseShopifyProduct(product,page)?.imageUrls?.[0]).toBe(original);
+    expect(parseShopifyProduct(product,new URL(state.replace("58354576720259","999")))?.imageUrls).toEqual([]);
+    expect(isProductPhotoResponse(new URL(other),page,new URL(original))).toBe(false);
+    const get=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(JSON.stringify(product),{headers:{"content-type":"application/json"}})).mockResolvedValueOnce(image());
+    expect(await fetchRetailerProduct(retailerUrl(state)!,get,userDirectedRetailerAccess)).toMatchObject({name:"Overhemd met ruitpatroon",brand:"State of Art",category:"Shirts",photoStatus:"imported"});
+    expect(get.mock.calls.map(call=>String(call[0]))).toEqual([endpoint,original]);
+    const denied=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null,{status:403}));
+    await expect(fetchRetailerProduct(retailerUrl(state)!,denied,userDirectedRetailerAccess)).rejects.toMatchObject({status:403});
+    expect(denied).toHaveBeenCalledTimes(1);
+  });
+  it("recognises the same OLYMP article across observed breadcrumb paths, never a different colour, locale or selector",async()=>{
+    expect(productLinkRelation([canonical],new URL(olymp))).toBe("exact");
+    expect(sameProductSourceUrl(olymp,canonical)).toBe(true);
+    for(const bad of [canonical.replace("78860500","78860501"),canonical.replace("be_nl","de_en"),canonical.replace("/p/","/account/p/"),canonical+"?color=blue"]){
+      expect(productLinkRelation([bad],new URL(olymp))).not.toBe("exact");
+      expect(sameProductSourceUrl(olymp,bad)).toBe(false);
+    }
+    const photo="https://www.olymp.com/media/fixture-white-front.jpg";
+    const html='<meta property="og:url" content="'+canonical+'"><meta property="og:title" content="White business shirt"><meta property="og:image" content="'+photo+'">';
+    expect(parseProduct(html,new URL(olymp))).toMatchObject({category:"Shirts",imageUrls:[photo]});
+    expect(parseProduct(html.replace(canonical,canonical.replace("78860500","78860501"))+'<meta property="og:type" content="product">',new URL(olymp))).toBeNull();
+    const get=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null,{status:301,headers:{location:canonical}})).mockResolvedValueOnce(markup(html)).mockResolvedValueOnce(image());
+    expect(await fetchRetailerProduct(retailerUrl(olymp)!,get,userDirectedRetailerAccess)).toMatchObject({sourceUrl:canonical,photoStatus:"imported"});
+    expect(get.mock.calls.map(call=>String(call[0]))).toEqual([olymp,canonical,photo]);
+  });
+  it("removes only observed Seidensticker recommendation navigation, not product or colour selectors",async()=>{
+    for(const [raw,want] of [[tracked,seiden],[tracked+"&color=white",seiden+"?color=white"],[tracked+"&color=blue",seiden+"?color=blue"],[tracked+"&token=secret",null],[tracked+"&page=2",null],[tracked.replace("emcs2=01.942590","emcs2=private-token"),null],["https://www.seidensticker.com/eu/en/men?refUid=category-herrenhemdenbusiness",null],["https://example.com/eu/en/regular-business-shirt-structure-white-21272-2650?refUid=category-herrenhemdenbusiness",null]] as const){
+      expect(serverNormalize(raw)).toBe(want);expect(clientNormalize(raw)).toBe(want);
+    }
+    expect(productLinkRelation([seiden],new URL(tracked))).toBe("exact");
+    expect(productLinkRelation([seiden],new URL(tracked+"&color=blue"))).toBe("path");
+    const photo="https://www.seidensticker.com/media/fixture-white-front.jpg";
+    const html='<meta property="og:url" content="'+seiden+'"><meta property="og:title" content="White business shirt"><meta property="og:image" content="'+photo+'">';
+    expect(parseProduct(html,new URL(seiden))).toMatchObject({category:"Shirts",imageUrls:[photo]});
+    expect(parseProduct(html.replace(seiden,seiden.replace("21272","21273")),new URL(seiden))).toBeNull();
+    const get=vi.fn<typeof fetch>().mockResolvedValueOnce(markup(html)).mockResolvedValueOnce(image());
+    expect(await fetchRetailerProduct(retailerUrl(serverNormalize(tracked)!)!,get,userDirectedRetailerAccess)).toMatchObject({photoStatus:"imported",sourceUrl:seiden});
+    expect(get.mock.calls.map(call=>String(call[0]))).toEqual([seiden,photo]);
+  });
+});
+
+
+describe("Additional observed Belgian and European product routes",()=>{
+  const eterna="https://www.eterna.de/eterna-1863-luxury-shirt-modern-fit-hemd-weiss-einfarbig-8217x65920";
+  const seiden="https://www.seidensticker.com/eu/en/regular-business-shirt-structure-white-21128-2650";
+  const olympLong="https://www.olymp.com/be_nl/Overhemd/OLYMP-Luxor/Comfort-Fit/Button-down/Lichtblauw/p/11802410";
+  const olympShort="https://www.olymp.com/be_nl/Comfort-Fit/Lichtblauw/p/11802410";
+  const state="https://www.stateofart.be/products/essentials-strijkvrij-overhemd-91200-1100?variant=58309116297603";
+  const les="https://lesdeux.com/products/garment-dyed-shirt-black";
+  const cropped="https://cdn.shopify.com/s/files/1/2987/0758/files/23495091_1002735_100-Black_1437.webp?crop=center&height=515&v=1792571618&width=400";
+  const source="https://cdn.shopify.com/s/files/1/2987/0758/files/23495091_1002735_100-Black_1437.webp?v=1792571618";
+  it("strips ETERNA size only when the exact article and colour agree",()=>{
+    for(const normalize of [serverNormalize,clientNormalize]){
+      expect(normalize(eterna+"?number=8217.X659.20-39")).toBe(eterna);
+      expect(normalize(eterna+"?number=8217.X659.21-39")).toBeNull();
+      expect(normalize(eterna+"?number=8217.X659.20-39&number=8217.X659.20-40")).toBeNull();
+      expect(normalize("https://example.com/eterna-shirt-8217x65920?number=8217.X659.20-39")).toBeNull();
+    }
+    expect(productLinkRelation([eterna],new URL(eterna+"?number=8217.X659.20-39"))).toBe("exact");
+    expect(productLinkRelation([eterna],new URL(eterna+"?number=8217.X659.21-39"))).not.toBe("exact");
+  });
+  it("accepts only scoped Seidensticker merchandising context",()=>{
+    const context="?emcs0=1&emcs1=Produktdetailseite&emcs2=60.134541&emcs3=60.527411&page=2&refUid=damen-bekleidung-strick";
+    for(const normalize of [serverNormalize,clientNormalize]){
+      expect(normalize(seiden+context)).toBe(seiden);
+      expect(normalize(seiden+context+"&variant=123")).toBe(seiden+"?variant=123");
+      for(const suffix of ["?emcs1=secret","?page=2&page=3","?refUid=https%3A%2F%2Fexample.com","?unknown=1"])
+        expect(normalize(seiden+suffix)).toBeNull();
+    }
+    expect(productLinkRelation([seiden],new URL(seiden+context))).toBe("exact");
+  });
+  it("recognises exact OLYMP article aliases without crossing locale or article",()=>{
+    expect(productLinkRelation([olympLong],new URL(olympShort))).toBe("exact");
+    expect(sameProductSourceUrl(olympLong,olympShort)).toBe(true);
+    for(const other of [olympShort.replace("11802410","11802411"),olympShort.replace("be_nl","be_en"),olympShort+"?color=red"]){
+      expect(productLinkRelation([olympLong],new URL(other))).not.toBe("exact");
+      expect(sameProductSourceUrl(olympLong,other)).toBe(false);
+    }
+  });
+  it.each([
+    olympShort,eterna,seiden,
+    "https://www.gant.be/nl-be/p/hemd-van-dobbyweefsel-met-krijtstrepen-eggshell/3263042-113",
+    "https://www.superdry.be/be-nl/heren/hemden/katoenen-lumberjack-overhemd-met-lange-mouwen-277859.html",
+    les
+  ])("recognises matching product Open Graph evidence for %s",url=>{
+    const make=(canonical:string)=>'<meta property="og:url" content="'+canonical+'"><meta property="og:type" content="product"><meta property="og:title" content="Blue shirt"><meta property="og:image" content="/fixture-front.jpg">';
+    expect(parseProduct(make(url),new URL(url))?.imageUrls).toEqual([new URL("/fixture-front.jpg",url).href]);
+    expect(parseProduct(make(new URL(url).origin+"/wrong"),new URL(url))).toBeNull();
+    expect(parseProduct(make(new URL(url).origin+"/collections/shirts"),new URL(new URL(url).origin+"/collections/shirts"))).toBeNull();
+  });
+  it("imports State of Art's exact selected Shopify variant on the Belgian storefront",async()=>{
+    const white="https://www.stateofart.be/cdn/shop/files/91200-1100.jpg?v=1782136869";
+    const blue="https://www.stateofart.be/cdn/shop/files/91200-5900.jpg?v=1782136869";
+    const body={id:123,handle:"essentials-strijkvrij-overhemd-91200-1100",title:"White shirt",vendor:"State of Art",type:"Shirt",
+      options:[{name:"Color",position:1,values:["White","Blue"]}],
+      variants:[{id:58309116297603,options:["White"],featured_image:{src:white}},{id:58309116297604,options:["Blue"],featured_image:{src:blue}}],
+      featured_image:blue,images:[white,blue]};
+    expect(retailerUrl(state)?.retailer).toBe("stateofart");
+    const endpoint=state.split("?")[0]+".js";
+    const get=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(JSON.stringify(body),{headers:{"content-type":"application/json"}})).mockResolvedValueOnce(image());
+    expect(await fetchRetailerProduct(retailerUrl(state)!,get,userDirectedRetailerAccess)).toMatchObject({photoStatus:"imported",category:"Shirts",colors:["#FFFFFF"]});
+    expect(get.mock.calls.map(call=>String(call[0]))).toEqual([endpoint,white]);
+    const refused=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null,{status:403}));
+    await expect(fetchRetailerProduct(retailerUrl(state)!,refused,userDirectedRetailerAccess)).rejects.toThrow();
+    expect(refused).toHaveBeenCalledTimes(1);
+  });
+  it("recovers only Les Deux's exact published source from its small centre crop",async()=>{
+    const htmlFor=(url:string)=>jsonld({"@type":"Product",name:"Garment dyed shirt",url:les,color:"Black",image:url});
+    expect(parseProduct(htmlFor(cropped),new URL(les))?.imageUrls).toEqual([source]);
+    expect(parseProduct(htmlFor(cropped.replace("crop=center","crop=region")),new URL(les))?.imageUrls).toEqual([]);
+    expect(parseProduct(htmlFor(cropped.replace("/2987/","/2988/")),new URL(les))?.imageUrls).toEqual([]);
+    expect(isProductPhotoResponse(new URL(source.replace("100-Black","200-Blue")),new URL(les),new URL(source))).toBe(false);
+    expect(isProductPhotoResponse(new URL(source.replace("1792571618","1792571619")),new URL(les),new URL(source))).toBe(false);
+    const get=vi.fn<typeof fetch>().mockResolvedValueOnce(markup(htmlFor(cropped))).mockResolvedValueOnce(image());
+    expect(await fetchRetailerProduct(retailerUrl(les)!,get,userDirectedRetailerAccess)).toMatchObject({photoStatus:"imported",category:"Shirts"});
+    expect(get.mock.calls.map(call=>String(call[0]))).toEqual([les,source]);
+  });
+});
+
+
+describe("GANT published PhotoStudio views and BOSS affiliate product URLs",()=>{
+  const gant="https://gant.com/p/classic-regular-oxford-shirt-white/3000200-110";
+  const model="https://gant.com/dw/image/v2/BFLN_PRD/on/demandware.static/-/Sites-gant-master/default/dwc05c853f/PhotoStudio/time__1786374306__202603-3000200-110-model-fv-1.jpg";
+  const flat="https://gant.com/dw/image/v2/BFLN_PRD/on/demandware.static/-/Sites-gant-master/default/dw6abef946/PhotoStudio/time__1782895219__202603-3000200-110-flat-fv-1.jpg";
+  const black="https://gant.com/p/regular-fit-pinpoint-oxford-shirt-black/3000300-5";
+  const blackFlat="https://gant.com/dw/image/v2/BFLN_PRD/on/demandware.static/-/Sites-gant-master/default/dw6fed2c31/PhotoStudio/time__1772442007__202602-3000300-005-flat-fv-1.jpg";
+  const boss="https://www.hugoboss.com/be/t-shirt-van-stretchkatoen/hbeu50542968_237.html";
+  const tduid="a".repeat(32);
+  it("prefers the exact published flat front over the model across cache hashes and timestamps",async()=>{
+    const page=new URL(gant);
+    const html=jsonld({"@type":"Product",url:gant,name:"Classic Regular Oxford Shirt",brand:"GANT",color:"White",image:[model,flat.replace("3000200-110","3000200-111")]})+
+      '<img src="'+flat+'"><img src="'+blackFlat+'"><img src="'+flat.replace("-flat-fv-","-detail-fv-")+'"><img src="'+flat+'?overlay=bad">';
+    expect(parseProduct(html,page)?.imageUrls?.[0]).toBe(flat);
+    expect(parseProduct(html,page)?.imageUrls).toEqual([flat,model]);
+    expect(isProductPhotoResponse(new URL(flat+"?sw=1200"),page,new URL(flat))).toBe(true);
+    for(const other of [model,blackFlat,flat.replace("3000200-110","3000200-111"),flat+"?overlay=bad",flat.replace("-flat-fv-","-detail-fv-")])
+      expect(isProductPhotoResponse(new URL(other),page,new URL(flat))).toBe(false);
+    const get=vi.fn<typeof fetch>().mockResolvedValueOnce(markup(html)).mockResolvedValueOnce(image());
+    expect(await fetchRetailerProduct(retailerUrl(gant)!,get,userDirectedRetailerAccess)).toMatchObject({name:"Classic Regular Oxford Shirt",brand:"GANT",photoStatus:"imported"});
+    expect(get.mock.calls.map(call=>String(call[0]))).toEqual([gant,flat]);
+  });
+  it("matches the observed zero-padded GANT colour, but rejects other articles and wrong canonicals",()=>{
+    const page=new URL(black);
+    const html='<meta property="og:url" content="'+black+'"><meta property="og:title" content="Regular Fit Pinpoint Oxford Shirt"><meta property="og:image" content="'+blackFlat+'"><img src="'+flat+'">';
+    expect(parseProduct(html,page)?.imageUrls).toEqual([blackFlat]);
+    expect(parseProduct(html.replace(black,black.replace("-5","-6"))+'<meta property="og:type" content="product">',page)).toBeNull();
+    expect(parseProduct(html,new URL(black.replace("-5","-6")))).toBeNull();
+    expect(isProductPhotoResponse(new URL(blackFlat.replace("-005-","-006-")),page,new URL(blackFlat))).toBe(false);
+  });
+  it("removes only the observed BOSS Tradedoubler identifier, retaining variant selectors",()=>{
+    const tracked=boss+"?tduid="+tduid;
+    for(const [raw,want] of [[tracked,boss],[tracked+"&color=blue",boss+"?color=blue"],[tracked+"&token=secret",null],[tracked+"&tduid="+tduid,null],[boss+"?tduid=invalid",null],["https://www.hugoboss.com/be/men?tduid="+tduid,null],["https://example.com/be/t-shirt/hbeu50542968_237.html?tduid="+tduid,null]] as const){
+      expect(clientNormalize(raw)).toBe(want);expect(serverNormalize(raw)).toBe(want);
+    }
+    expect(productLinkRelation([boss],new URL(tracked))).toBe("exact");
+    expect(productLinkRelation([boss],new URL(tracked+"&color=blue"))).toBe("path");
+    const photo="https://www.hugoboss.com/media/fixture-shirt-front.jpg";
+    const html='<meta property="og:url" content="'+boss+'"><meta property="og:title" content="Stretch cotton T-shirt"><meta property="og:image" content="'+photo+'">';
+    expect(parseProduct(html,new URL(boss))).toMatchObject({category:"T-shirts",imageUrls:[photo]});
+    expect(parseProduct(html.replace(boss,boss.replace("_237","_238"))+'<meta property="og:type" content="product">',new URL(boss))).toBeNull();
+  });
+});
+
+describe("Zara exact version links and audited Massimo gallery",()=>{
+ const zara="https://www.zara.com/be/nl/relaxed-fit-overhemd-met-zakken-p04391804.html";
+ const chosen=zara+"?v1=561615146";
+ const photo="https://static.zara.net/assets/public/cbb4/5ae4/b65f48808f9c/4c7ee0eb828e/04391804250-p/04391804250-p.jpg?f=auto&ts=1790241740374&w=1200";
+ const m="https://www.massimodutti.com/be/overhemd-regular-fit-popeline-100-katoen-l01906256?pelement=67504306";
+ const model="https://static.massimodutti.net/assets/public/4bf9/6a22/07454930addf/533c017593fc/01906256250-o6/01906256250-o6.jpg?f=auto&ts=1793190620954&w=4000";
+ const flat="https://static.massimodutti.net/assets/public/d7d5/18d0/c8f944eebc17/690e5e732452/01906256250-o1/01906256250-o1.jpg?f=auto&ts=1793015182507&w=4000";
+ it("retains the actual Zara v1 selector on supported product paths in both clients and server",()=>{
+  for(const [raw,want] of [[chosen,chosen],[chosen+"&utm_source=test",chosen],[chosen+"&v1=561615147",null],[zara+"?v1=secret",null],["https://www.zara.com/be/nl/contact?v1=561615146",null],["https://example.com/be/nl/shirt-p04391804.html?v1=561615146",null]] as const){
+    expect(clientNormalize(raw)).toBe(want);expect(serverNormalize(raw)).toBe(want);
+  }
+  expect(sameProductSourceUrl(chosen,zara)).toBe(false);
+  expect(sameProductSourceUrl(chosen,chosen.replace("561615146","561615147"))).toBe(false);
+  const old="https://www.zara.com/be/nl/overhemd-regular-fit-p04493144.html";
+  const canonical="https://www.zara.com/be/nl/regular-fit-overhemd-p04493144.html";
+  expect(productLinkRelation([canonical],new URL(old))).toBe("exact");
+  expect(sameProductSourceUrl(old,canonical)).toBe(true);
+  for(const other of [canonical.replace("04493144","04493145"),canonical.replace("/be/nl/","/nl/nl/"),canonical+"?v1=561615146"]){
+   expect(productLinkRelation([other],new URL(old))).not.toBe("exact");
+   expect(sameProductSourceUrl(old,other)).toBe(false);
+  }
+ });
+ it("requires exact Zara variant evidence and excludes default OG photographs",async()=>{
+  const selected={"@type":"Product",url:chosen,name:"Relaxed fit overhemd",brand:"Zara",color:"White",image:photo};
+  const defaultPhoto=photo.replace("04391804250","04391804800").replace("04391804250","04391804800");
+  const html=jsonld(selected)+'<meta property="og:url" content="'+zara+'"><meta property="og:image" content="'+defaultPhoto+'">';
+  expect(parseProduct(html,new URL(chosen))?.imageUrls).toEqual([photo]);
+  expect(parseProduct(jsonld({...selected,url:zara}),new URL(chosen))).toBeNull();
+  expect(parseProduct(jsonld({...selected,url:undefined}),new URL(chosen))).toBeNull();
+  expect(parseProduct(jsonld({...selected,url:chosen.replace("561615146","561615147")}),new URL(chosen))).toBeNull();
+  const get=vi.fn<typeof fetch>().mockResolvedValueOnce(markup(html)).mockResolvedValueOnce(image());
+  expect(await fetchRetailerProduct(retailerUrl(chosen)!,get,userDirectedRetailerAccess)).toMatchObject({name:"Relaxed fit overhemd",sourceUrl:chosen,photoStatus:"imported"});
+  expect(get.mock.calls.map(call=>String(call[0]))).toEqual([chosen,photo]);
+ });
+ it("prefers the audited Massimo standalone front only for the exact proven variant",()=>{
+   const html=jsonld({"@type":"Product",name:"Overhemd regular fit popeline",url:m,brand:"Massimo Dutti",color:"White",image:model})+
+     '<img src="'+flat+'"><img src="'+flat.replaceAll("01906256250","01906256800")+'"><img src="'+flat+'">';
+   const parsed=parseProduct(html,new URL(m));
+   expect(parsed?.imageUrls?.[0]).toBe(flat);
+   expect(parsed?.imageUrls).toEqual([flat,model]);
+   expect(parseProduct(html,new URL(m.replace("67504306","67504307")))?.imageUrls??[]).not.toContain(flat);
+ });
+});

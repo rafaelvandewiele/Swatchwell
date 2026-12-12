@@ -48,7 +48,7 @@ describe("wardrobe product import HTTP handler", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
     response=await handler(request({url:url+"?utm_source=tracking&fbclid=secret",purpose:"private-wardrobe-v1",privateUse:true,includePhoto:false}));
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({sourceUrl:url,image:null});
+    expect(await response.json()).toMatchObject({sourceUrl:url,image:null,photoStatus:"not_requested"});
     expect(fetcher.mock.calls.map(call=>call[0])).toEqual([projectUrl+"/auth/v1/user",projectUrl+"/auth/v1/user",projectUrl+"/rest/v1/rpc/reserve_wardrobe_import",url]);
   });
   it("blocks missing, invalid, unverified or anonymous identities before accessing external pages", async () => {
@@ -135,7 +135,7 @@ describe("production user-directed import access",()=>{
     const photoDenied=vi.fn<typeof fetch>().mockResolvedValueOnce(auth()).mockResolvedValueOnce(quota(true)).mockResolvedValueOnce(html()).mockResolvedValueOnce(new Response(null,{status:403}));
     const partial=await createImportHandler(config,photoDenied)(request());
     expect(partial.status).toBe(200);
-    expect(await partial.json()).toMatchObject({name:"Blue striped shirt",image:null});
+    expect(await partial.json()).toMatchObject({name:"Blue striped shirt",image:null,photoStatus:"restricted"});
     expect(photoDenied).toHaveBeenCalledTimes(4);
   });
 });

@@ -4,10 +4,100 @@ export type ProductLinkRelation = "exact" | "path" | "unrelated" | "unknown";
 export const isProductVariantParameter = (key: string) =>
   /^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key);
 
+// Narrowly scoped, observed retailer product URLs. Ignore only navigation
+// context, never a parameter that can select another article/colour.
+function queryKeys(url:URL):string[]{
+  const keys:string[]=[];url.searchParams.forEach((_value,key)=>keys.push(key));return keys;
+}
+export function jbcProductCode(url:URL):{article:string;number:string;colour:string}|null{
+  if(!["www.jbc.be","jbc.be"].includes(url.hostname))return null;
+  const match=url.pathname.match(/\/(\d{6})([a-z]{3})\.html$/i);
+  return match?{article:(match[1]+match[2]).toUpperCase(),number:match[1],colour:match[2].toUpperCase()}:null;
+}
+function redundantJbcColour(url:URL,key:string):boolean{
+  const code=jbcProductCode(url);
+  return !!code&&new RegExp("^dwvar_"+code.number+"(?:[a-z]{3})?_(?:color|colour)$","i").test(key)&&
+    (key.toLowerCase()===("dwvar_"+code.number+"_color").toLowerCase()||
+     key.toLowerCase()===("dwvar_"+code.article+"_color").toLowerCase()||
+     key.toLowerCase()===("dwvar_"+code.number+"_colour").toLowerCase()||
+     key.toLowerCase()===("dwvar_"+code.article+"_colour").toLowerCase())&&
+    url.searchParams.getAll(key).length===1&&url.searchParams.get(key)?.toUpperCase()===code.colour;
+}
+export function jbcSelectedArticle(url:URL):string|null{
+  const code=jbcProductCode(url);
+  const variants=queryKeys(url).filter(key=>/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key));
+  return code&&variants.length<=1&&variants.every(key=>redundantJbcColour(url,key))?code.article:null;
+}
+// OLYMP's observed locale-specific article route has an eight-digit
+// product/colour identifier; the optional breadcrumb is not identity.
+export function olympArticlePath(url:URL):string|null{
+  if(!["www.olymp.com","olymp.com"].includes(url.hostname))return null;
+  const match=url.pathname.match(/^\/([a-z]{2}_[a-z]{2})(?:\/[a-z0-9][a-z0-9-]{0,100}){0,6}\/p\/(\d{8})\/?$/i);
+  if(!match||url.pathname.split("/").some(part=>/^(?:account|cart|checkout|login|search)$/i.test(part)))return null;
+  return "/"+match[1].toLowerCase()+"/p/"+match[2];
+}
+export function seidenstickerProductPath(url:URL):boolean{
+  return ["www.seidensticker.com","seidensticker.com"].includes(url.hostname)&&/^\/[a-z]{2}\/[a-z]{2}\/[a-z0-9][a-z0-9-]{2,180}-\d{3,8}-\d{3,6}\/?$/i.test(url.pathname);
+}
+function seidenstickerNavigation(url:URL,key:string,value:string):boolean{
+  if(!seidenstickerProductPath(url))return false;
+  switch(key){
+    case "emcs0":return /^\d{1,3}$/.test(value);
+    case "emcs1":return value==="Produktdetailseite";
+    case "emcs2":case "emcs3":return /^\d{2}\.\d{6}$/.test(value);
+    case "page":return /^[1-9]\d{0,3}$/.test(value);
+    case "refUid":return /^[a-z0-9-]{1,100}$/i.test(value);
+    default:return false;
+  }
+}
+
+export function eternaArticle(url:URL):string|null{
+  if(!["eterna.de","www.eterna.de"].includes(url.hostname))return null;
+  return url.pathname.match(/^\/[a-z0-9-]{3,220}-(\d{4}[a-z][a-z0-9]{3}(?:\d{3})?\d{2})\/?$/i)?.[1]?.toLowerCase()??null;
+}
+export function bossProductPath(url:URL):boolean{
+  return ["hugoboss.com","www.hugoboss.com"].includes(url.hostname)&&/^\/[a-z]{2}(?:\/[a-z]{2})?\/[a-z0-9-]{1,200}\/hbeu\d{8}_\d{3}\.html$/i.test(url.pathname);
+}
+
+// Zara publishes numeric v1 product selectors. Preserve the selector;
+// it is not marketing data. Same-locale slug redirects may retain the
+// exact eight-digit article identifier, but not a different v1 or locale.
+function zaraArticlePath(url:URL):string|null{
+  if(!["www.zara.com","zara.com"].includes(url.hostname))return null;
+  const match=url.pathname.match(/^\/([a-z]{2}\/[a-z]{2})\/[a-z0-9][a-z0-9-]{0,220}-p(\d{8})\.html$/i);
+  return match?"/"+match[1].toLowerCase()+"/p"+match[2]+".html":null;
+}
+export function zaraVariantParameter(url:URL,key:string):boolean{
+  return !!zaraArticlePath(url)&&key==="v1"&&url.searchParams.getAll(key).length===1&&/^[1-9]\d{5,11}$/.test(url.searchParams.get(key)??"");
+}
+
+function navigationParameter(url:URL,key:string):boolean{
+  const values=url.searchParams.getAll(key);
+  if(values.length!==1)return false;
+  if(bossProductPath(url)&&key.toLowerCase()==="tduid"&&/^[a-f0-9]{32}$/i.test(values[0]))return true;
+  // ETERNA's number combines an exact article/colour code with collar size.
+  // Strip it only when the embedded article agrees with the path.
+  if(eternaArticle(url)&&key==="number"){
+    const m=values[0].match(/^(\d{4}\.[a-z][a-z0-9]{3}\.(?:\d{3}\.)?\d{2})-\d{2,3}$/i);
+    return !!m&&m[1].replace(/\./g,"").toLowerCase()===eternaArticle(url);
+  }
+  if(seidenstickerNavigation(url,key,values[0]))return true;
+  if(jbcProductCode(url)&&key.toLowerCase()==="cgid")return /^\d{1,12}$/.test(values[0]);
+  return ["asos.com","www.asos.com"].includes(url.hostname)&&/\/prd\/\d{6,12}\/?$/i.test(url.pathname)&&
+    /^(?:ctaref|featureref1)$/i.test(key)&&/^[a-z0-9._ -]{1,100}$/i.test(values[0]);
+}
+function redundantProductParameter(url:URL,key:string):boolean{
+  return !!jbcSelectedArticle(url)&&redundantJbcColour(url,key);
+}
+
+export function hasMeaningfulProductVariant(url:URL):boolean{
+  return queryKeys(url).some(key=>(isProductVariantParameter(key)||zaraVariantParameter(url,key))&&!redundantProductParameter(url,key));
+}
+
 function relevantQuery(url: URL, ignoreParameter: (key: string) => boolean): string {
   const params = new URLSearchParams(url.search);
   for (const key of [...params.keys()]) {
-    if (/^(?:utm_|gclid$|fbclid$|msclkid$|ttclid$|dclid$|igshid$)/i.test(key) || ignoreParameter(key)) params.delete(key);
+    if (/^(?:utm_[a-z0-9_]+|gclid|fbclid|msclkid|ttclid|dclid|igshid|srsltid|gbraid|gad_source|gad_campaignid)$/i.test(key) || ignoreParameter(key) || navigationParameter(url,key) || redundantProductParameter(url,key)) params.delete(key);
   }
   params.sort();
   return params.toString();
@@ -21,7 +111,7 @@ export function productLinkRelation(
   let hasLink = false;
   let samePath = false;
   const host = (url: URL) => url.hostname.replace(/^www\./, "");
-  const path = (url: URL) => url.pathname.replace(/\/$/, "");
+  const path = (url: URL) => olympArticlePath(url) ?? zaraArticlePath(url) ?? url.pathname.replace(/\/$/, "");
   const query = relevantQuery(page, ignoreParameter);
   for (const raw of links) {
     if (typeof raw !== "string" || !raw.trim() || raw.trim().startsWith("#")) continue;
@@ -93,7 +183,7 @@ export function productSourceUrl(value: string): string | null {
   try {
     const source = new URL(value.trim());
     if (source.protocol !== "https:" || source.username || source.password || source.port) return null;
-    for (const key of [...source.searchParams.keys()]) if (!isProductVariantParameter(key)) source.searchParams.delete(key);
+    for (const key of [...source.searchParams.keys()]) if (!isProductVariantParameter(key)&&!zaraVariantParameter(source,key)) source.searchParams.delete(key);
     source.hash = "";
     return source.href;
   } catch { return null; }
@@ -113,13 +203,13 @@ export function normalizePrivateImportRequestUrl(value: unknown): string | null 
     const keys=[...url.searchParams.keys()];
     const selectors=new Set<string>();
     for(const key of keys){
-      if(/^(?:utm_[a-z0-9_]+|gclid|fbclid|msclkid|ttclid|dclid|igshid)$/i.test(key)){
+      if(/^(?:utm_[a-z0-9_]+|gclid|fbclid|msclkid|ttclid|dclid|igshid|srsltid|gbraid|gad_source|gad_campaignid)$/i.test(key)||navigationParameter(url,key)){
         url.searchParams.delete(key);continue;
       }
       const normalizedKey=key.toLowerCase();
       if(selectors.has(normalizedKey))return null;
       selectors.add(normalizedKey);
-      if(!/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)||
+      if((!/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)&&!zaraVariantParameter(url,key))||
          url.searchParams.getAll(key).length!==1||
          !/^[a-z0-9._ -]{1,100}$/i.test(url.searchParams.get(key)??""))return null;
     }
