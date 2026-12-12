@@ -4,7 +4,7 @@ const id="c5dfde17-3c46-45cd-8ade-c594e6d3e360",proof="a".repeat(64),ticket={id,
 describe("withdrawal scheduler tickets",()=>{
   it("accepts only a single canonical UUIDv4 and 256-bit lowercase proof",()=>{
     expect(parseWithdrawalSchedulerTicket(id+"."+proof)).toEqual(ticket);
-    for(const bad of [null,undefined,"",id+"."+proof+"\n",id+"."+proof.toUpperCase(),id+"."+proof.slice(1),id+"."+proof+","+id+"."+proof,id.replace("-4e","-1e")+"."+proof,42])
+    for(const bad of [null,undefined,"",id+"."+proof+"\n",id+"."+proof.toUpperCase(),id+"."+proof.slice(1),id+"."+proof+","+id+"."+proof,id.replace("-45cd","-15cd")+"."+proof,42])
       expect(parseWithdrawalSchedulerTicket(bad)).toBeNull();
   });
   it("checks configuration presence without returning secrets",()=>{

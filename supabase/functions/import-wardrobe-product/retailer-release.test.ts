@@ -1,11 +1,12 @@
 import {it as test} from 'vitest';
 import assert from 'node:assert/strict';
 import * as client from '../../../packages/shared/src/retailer-release.ts';
-import * as edge from './'retailer-release.ts';
+import * as edge from './retailer-release.ts';
 import {IMPORT_RETAILER_NAMES,CATALOG_RETAILER_NAMES} from '../../../packages/shared/src/retailer-directory.ts';
-import {retailers} from './'retailers.ts';
-import {createActiveImportHandler} from './'handler.ts';
-import {jpegFixture} from './'image-fixtures.ts';
+import {retailers} from './retailers.ts';
+import {createActiveImportHandler} from './handler.ts';
+import {jpegFixture} from './image-fixtures.ts';
+import {shopifyProductEndpoint} from './product.ts';
 
 const project='https://fixture.supabase.co',auth=project+'/auth/v1/user',quota=project+'/rest/v1/rpc/reserve_wardrobe_import';
 const config={projectUrl:project,anonKey:'fixture-anon',serviceKey:'fixture-service'};
@@ -59,22 +60,25 @@ test('all 96 paused retailers are refused by the production handler before quota
 
 test('all ten active retailer routes still import controlled full-size photos',async()=>{
   for(const id of active){
-    const shop=retailers[id],url='https://'+shop.pages[0]+'/fixture';
-    const photo='https://'+shop.pages[0]+'/product-front.jpg';
+    const shop=retailers[id];
+    const page=new URL('https://'+shop.pages[0]+(shop.shopify?'/products/fixture-blue-shirt?variant=102':'/fixture-blue-shirt'));
+    const url=page.href,endpoint=shopifyProductEndpoint(page,id)?.href??url;
+    const host=shop.images.find(h=>!['cdn.media.amplience.net','assets.digitalcontent.marksandspencer.app'].includes(h))??shop.pages[0];
+    const photo='https://'+host+'/fixtures/ART123456_blue_packshot_front_01.jpg';
     const calls:string[]=[];
     const handler=createActiveImportHandler(config,async input=>{
       const value=String(input);calls.push(value);
       if(value===auth)return Response.json(user);
       if(value===quota)return Response.json(true);
-      if(value===url)return new Response('<script type="application/ld+json">'+JSON.stringify({'@type':'Product',url,name:'Blue Oxford shirt',color:'Blue',category:'Shirts',image:photo})+'</script>',{headers:{'content-type':'text/html'}});
-      if(value===photo)return new Response(jpegFixture(1200,1800),{headers:{'content-type':'image/jpeg'}});
+      if(value===endpoint)return shop.shopify?Response.json({id:123,handle:'fixture-blue-shirt',title:'Blue shirt',vendor:'Example',type:'Shirt',options:[{name:'Color',position:1,values:['Blue']}],variants:[{id:102,options:['Blue'],featured_image:{src:photo}}],featured_image:photo,images:[photo]}):new Response('<script type="application/ld+json">'+JSON.stringify({'@type':'Product',url,name:'Blue shirt',brand:'Example',color:'Blue',image:photo})+'</script>',{headers:{'content-type':'text/html'}});
+      if(value===photo)return new Response(jpegFixture(),{headers:{'content-type':'image/jpeg'}});
       throw Error('Unexpected request '+value);
     });
     const result=await handler(request(url));
     const body=await result.json();
     assert.equal(result.status,200,id+': '+JSON.stringify(body));
     assert.equal(body.photoStatus,'imported',id);
-    assert.deepEqual(calls,[auth,quota,url,photo],id);
+    assert.deepEqual(calls,[auth,quota,endpoint,photo],id);
   }
 });
 
