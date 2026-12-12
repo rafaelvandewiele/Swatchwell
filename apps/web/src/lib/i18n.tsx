@@ -1,3 +1,4 @@
+import {browserStorage,readPrivacyChoice,readDeviceLanguagePreference,writeDeviceLanguagePreference,purgeOptionalPreferences,savePrivacyChoice,DEVICE_PRIVACY_KEY,type DevicePrivacyChoice} from "./device-privacy";
 import {
   createContext,
   useCallback,
@@ -2879,6 +2880,11 @@ interface I18nContextValue {
   language: Language
   setLanguage: (language: Language) => void
   t: (key: string) => string
+  privacyChoice: DevicePrivacyChoice|null
+  privacySettingsOpen: boolean
+  openPrivacySettings: () => void
+  closePrivacySettings: () => void
+  choosePrivacy: (choice:DevicePrivacyChoice) => void
 }
 
 const I18nContext = createContext<I18nContextValue | null>(null)
@@ -2889,17 +2895,30 @@ function isLanguage(value: unknown): value is Language {
 
 // The interface locale is local to this browser. The saved account
 // preference is only a default when no local choice has been made.
-const LANGUAGE_KEY = 'swatchwell-language-preference';
 function readDeviceLanguage(): Language|null {
-  try {
-    const value = typeof window === 'undefined' ? null : window.localStorage.getItem(LANGUAGE_KEY);
-    return isLanguage(value) ? value : null;
-  } catch { return null; }
+  return readDeviceLanguagePreference(browserStorage("localStorage"),browserStorage("sessionStorage"));
 }
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [initialDeviceLanguage]=useState(readDeviceLanguage)
   const deviceLanguage=useRef<Language|null>(initialDeviceLanguage)
   const [language, setLanguageState] = useState<Language>(initialDeviceLanguage??'en')
+  const [privacyChoice,setPrivacyChoice]=useState<DevicePrivacyChoice|null>(()=>readPrivacyChoice(browserStorage("localStorage")))
+  const [privacySettingsOpen,setPrivacySettingsOpen]=useState(false)
+  const openPrivacySettings=useCallback(()=>setPrivacySettingsOpen(true),[])
+  const closePrivacySettings=useCallback(()=>setPrivacySettingsOpen(false),[])
+  const choosePrivacy=useCallback((choice:DevicePrivacyChoice)=>{
+    const saved=savePrivacyChoice(browserStorage("localStorage"),choice,deviceLanguage.current)
+    setPrivacyChoice(saved);setPrivacySettingsOpen(false)
+  },[])
+  useEffect(()=>{
+    purgeOptionalPreferences(browserStorage("localStorage"))
+    const update=(event:StorageEvent)=>{
+      if(event.key!==DEVICE_PRIVACY_KEY&&event.key!==null)return;
+      const local=browserStorage("localStorage");purgeOptionalPreferences(local);setPrivacyChoice(readPrivacyChoice(local));
+    };
+    window.addEventListener("storage",update);
+    return()=>window.removeEventListener("storage",update);
+  },[])
 
   useEffect(() => {
     if (!supabase) return
@@ -2935,7 +2954,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const setLanguage = useCallback((next: Language) => {
     deviceLanguage.current=next
     setLanguageState(next)
-    try { window.localStorage.setItem(LANGUAGE_KEY,next) } catch { /* Storage is optional. */ }
+    writeDeviceLanguagePreference(browserStorage("localStorage"),browserStorage("sessionStorage"),next)
   }, [])
 
   const t = useCallback((key: string) => {
@@ -2943,7 +2962,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   }, [language])
 
   return (
-    <I18nContext.Provider value={{ language, setLanguage, t }}>
+    <I18nContext.Provider value={{ language, setLanguage, t,privacyChoice,privacySettingsOpen,openPrivacySettings,closePrivacySettings,choosePrivacy }}>
       {children}
     </I18nContext.Provider>
   )

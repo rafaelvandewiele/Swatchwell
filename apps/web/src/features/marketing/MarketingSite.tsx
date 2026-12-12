@@ -10,6 +10,7 @@ import { marketingText, type MarketingKey } from "./marketing-copy";
 import MarketingDemo from "./MarketingDemo";
 import { featureDetail, solutionDetail, type SolutionDetailKey } from "./marketing-details";
 import { LegalLinks } from "../legal/LegalPage";
+import {WithdrawalLink} from "../legal/WithdrawalPage";
 import "./MarketingSite.css";
 
 const nav = [
@@ -47,7 +48,7 @@ export function SiteFooter({onLanguage}:{onLanguage:(language:Language)=>void}){
 export function SiteHeader({page,signedIn,onLanguage}:{page?:PublicPage;signedIn:boolean;onLanguage:(language:Language)=>void}){
   const {t}=useI18n(),m=useMarketingText();
   const links = <nav className="site-nav" aria-label={m("menu")}>{nav.map(([target,key])=><a key={target} href={ROUTES[target]} aria-current={page===target?"page":undefined}>{m(key)}</a>)}</nav>;
-  const actions = <div className="site-header-actions"><LanguageMenu onChange={onLanguage}/>{signedIn?<a className="site-button" href="/dashboard">{m("dashboard")} <Icon name="arrow-up-right"/></a>:<><a className="site-login" href="/login">{t("Sign in")}</a><a className="site-button" href="/register">{t("Create account")} <Icon name="arrow-up-right"/></a></>}</div>;
+  const actions = <div className="site-header-actions"><WithdrawalLink className="site-login"/><LanguageMenu onChange={onLanguage}/>{signedIn?<a className="site-button" href="/dashboard">{m("dashboard")} <Icon name="arrow-up-right"/></a>:<><a className="site-login" href="/login">{t("Sign in")}</a><a className="site-button" href="/register">{t("Create account")} <Icon name="arrow-up-right"/></a></>}</div>;
   return <header className="site-header"><div className="site-container site-header-inner"><BrandLink/>
     <div className="site-desktop-navigation">{links}{actions}</div>
     <NavigationDisclosure key={page} className="site-mobile-disclosure" label={m("menu")}>{links}{actions}</NavigationDisclosure>

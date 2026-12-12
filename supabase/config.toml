@@ -12,3 +12,9 @@ verify_jwt = true
 
 [functions.wear-history-mutate]
 verify_jwt = false
+
+[functions.submit-withdrawal]
+verify_jwt = false
+
+[functions.withdrawal-receipt-worker]
+verify_jwt = false

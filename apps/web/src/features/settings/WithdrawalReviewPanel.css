@@ -1,0 +1,5 @@
+.withdrawal-review{margin-top:24px;min-width:0;display:grid;gap:12px;border-top:1px solid #d6cec0;padding-top:20px}
+.withdrawal-review p{line-height:1.55}.withdrawal-review-actions{display:flex;flex-wrap:wrap;gap:8px}
+.withdrawal-review-case{display:grid;gap:12px;padding:14px;border:1px solid #d6cec0;background:#fbfaf7;min-width:0;overflow-wrap:anywhere}
+.withdrawal-review-case dl{display:grid;gap:4px;margin:0}.withdrawal-review-case dt{font-weight:600;font-size:12px}
+.withdrawal-review-case dd{margin:0 0 8px;overflow-wrap:anywhere}.withdrawal-review-case button{justify-self:start;max-width:100%;white-space:normal}

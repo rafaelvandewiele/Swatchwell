@@ -2,6 +2,8 @@ import { useI18n } from "../../lib/i18n";
 import { Icon } from "../../components/Icon";
 import { LEGAL_LINKS, getLegalDocument, type LegalKind } from "./legal-copy";
 import { LEGAL_DETAILS, LEGAL_TEXT_REVISION, legalFieldLabel, legalReady, operatorFields, visibleLegalFields, type LegalField } from "./operator-details";
+import {WithdrawalLink} from "./WithdrawalPage";
+import {PrivacySettingsLink} from "../../components/DevicePrivacy";
 import "./LegalPage.css";
 
 const ui={
@@ -68,7 +70,7 @@ const extraFields:Record<LegalKind,readonly LegalField[]>={
 };
 export function LegalLinks(){
   const {language}=useI18n();
-  return <>{LEGAL_LINKS.map(link=><a key={link.kind} href={link.href}>{getLegalDocument(link.kind,language).title}</a>)}</>;
+  return <>{LEGAL_LINKS.map(link=><a key={link.kind} href={link.href}>{getLegalDocument(link.kind,language).title}</a>)}<WithdrawalLink/><PrivacySettingsLink/></>;
 }
 export default function LegalPage({kind}:{kind:LegalKind}){
   const {language}=useI18n();
@@ -80,11 +82,11 @@ export default function LegalPage({kind}:{kind:LegalKind}){
     </header>
     <div className="legal-document-layout">
       <aside className="legal-toc"><nav aria-label={c.onThis}><h2>{c.onThis}</h2><ol>{doc.sections.map(section=><li key={section.id}><a href={"#"+section.id}>{section.title}</a></li>)}<li><a href="#operator-details">{c.details}</a></li></ol></nav></aside>
-      <div className="legal-document-content">{doc.sections.map((section,index)=><section id={section.id} key={section.id}><h2><span aria-hidden="true">{String(index+1).padStart(2,"0")}</span>{section.title}</h2>{section.body.split("\n").map((paragraph,i)=><p key={i}>{paragraph}</p>)}</section>)}
+      <div className="legal-document-content">{kind==="subscription"&&<WithdrawalLink className="site-button"/>}{doc.sections.map((section,index)=><section id={section.id} key={section.id}><h2><span aria-hidden="true">{String(index+1).padStart(2,"0")}</span>{section.title}</h2>{section.body.split("\n").map((paragraph,i)=><p key={i}>{paragraph}</p>)}</section>)}
         <section id="operator-details"><h2>{c.details}</h2><dl className="legal-details">{fields.map(key=><div key={key}><dt>{legalFieldLabel(key,language)}</dt><dd>{key==="email"?<a href={"mailto:"+LEGAL_DETAILS.email}>{LEGAL_DETAILS.email}</a>:LEGAL_DETAILS[key]}</dd></div>)}</dl></section>
         <div className="legal-reference-links">
           {kind==="privacy"&&<><a href="https://www.gegevensbeschermingsautoriteit.be/">{c.authority}</a><a href="https://eur-lex.europa.eu/eli/reg/2016/679/oj">{c.gdpr}</a></>}
-          {kind==="cookies"&&<a href="https://www.gegevensbeschermingsautoriteit.be/professioneel/thema-s/internet/cookies">{c.cookieGuide}</a>}
+          {kind==="cookies"&&<><PrivacySettingsLink/><a href="https://www.gegevensbeschermingsautoriteit.be/professioneel/thema-s/internet/cookies">{c.cookieGuide}</a></>}
           {(kind==="privacy"||kind==="cookies")&&<><a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a><a href="https://supabase.com/privacy">Supabase</a><a href="https://stripe.com/privacy">Stripe</a><a href="https://resend.com/legal/privacy-policy">Resend</a></>}
           {(kind==="terms"||kind==="subscription"||kind==="notice")&&<><a href="https://consumentenombudsdienst.be/">{c.mediation}</a><a href="https://economie.fgov.be/nl/themas/verkoop/reglementering/herroepingstermijnen/herroepingsrecht-bij-aankoop">{c.consumer}</a></>}
         </div>
