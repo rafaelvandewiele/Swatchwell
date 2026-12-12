@@ -17,8 +17,9 @@ export function createWithdrawalMonitorHealthHandler(createAdmin,env){
     if(typeof secret!=="string"||!secretPattern.test(secret))return response(503,false);
     if(!await matches(req.headers.get("Authorization"),secret))return response(401,false);
     try{
-      const {data,error}=await createAdmin().rpc("withdrawal_monitor_health");
-      return !error&&data===true?response(200,true):response(503,false);
+      const admin=createAdmin();
+      const checks=await Promise.all([admin.rpc("withdrawal_monitor_health"),admin.rpc("contract_notice_health")]);
+      return checks.every(r=>!r.error&&r.data===true)?response(200,true):response(503,false);
     }catch{return response(503,false);}
   };
 }

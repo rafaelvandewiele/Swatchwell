@@ -1,3 +1,4 @@
+import {isContractNoticeSubject} from "./contract-notice-subjects.mjs";
 // Verify the exact raw bytes using the documented Svix v1 HMAC scheme.
 // No request body or secrets are logged. Bound input before parsing.
 const maximumBytes=64*1024;
@@ -72,7 +73,7 @@ export function createWithdrawalDeliveryHandler(createAdmin,env,clock=Date.now){
     const args=withdrawalDeliveryArgs(verified.payload);
     if(!args)return reply(200);
     try{
-      const admin=createAdmin(),{data,error}=await admin.rpc("record_withdrawal_delivery",args);
+      const admin=createAdmin(),{data,error}=await admin.rpc(isContractNoticeSubject(args.p_subject)?"record_contract_delivery":"record_withdrawal_delivery",args);
       return reply(!error&&(data==="recorded"||data==="ignored")?200:503);
     }catch{return reply(503);}
   };
