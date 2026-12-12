@@ -6,13 +6,15 @@ begin
  or has_function_privilege('authenticated','public.record_withdrawal_delivery(text,text,text,text,text)','execute')
  or has_function_privilege('anon','public.admin_withdrawal_delivery_queue(uuid,timestamptz,uuid)','execute')
  or has_function_privilege('service_role','public.admin_withdrawal_delivery_queue(uuid,timestamptz,uuid)','execute')
+ or has_function_privilege('anon','public.admin_withdrawal_delivery_followup(uuid,uuid,timestamptz,boolean)','execute')
+ or has_function_privilege('service_role','public.admin_withdrawal_delivery_followup(uuid,uuid,timestamptz,boolean)','execute')
  or has_function_privilege('authenticated','withdrawal_ops.assert_delivery_health()','execute') then
    raise exception 'delivery permissions regression';
  end if;
 end;$permissions$;
 set local role service_role;
 do $receipt$
-declare ident uuid:='a1752211-9c86-4f4d-8ed7-5c0f5dd9c70a'; provider text:='01a26a63-a087-7b92-a894-9385e4a775ba'; destination text:='fixture@example.invalid'; sender text:='swatchwell@veyca.dev'; subject text:='Swatchwell receipt fixture'; declaration jsonb; lease jsonb; first_stamp timestamptz;
+declare ident uuid:='a1752211-9c86-4f4d-8ed7-5c0f5dd9c70a'; provider text:='b3ca0c3f-e578-4d37-b810-a7cf609905fd'; destination text:='fixture@example.invalid'; sender text:='swatchwell@veyca.dev'; subject text:='Swatchwell receipt fixture'; declaration jsonb; lease jsonb; first_stamp timestamptz;
 begin
  declaration:=public.record_withdrawal_request(ident,'en','Fixture Consumer','TEST ONLY',destination);
  lease:=public.claim_withdrawal_receipt(ident,'en','Fixture Consumer','TEST ONLY',destination,

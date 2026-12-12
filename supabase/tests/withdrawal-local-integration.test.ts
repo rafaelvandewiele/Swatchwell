@@ -245,5 +245,37 @@ describe.skipIf(!enabled)("local withdrawal intake and receipt concurrency",()=>
     expect(Date.parse(final.data!.resolved_at)).toBeGreaterThanOrEqual(Date.parse(final.data!.reviewed_at));
     const remaining=await reviewer.rpc("admin_withdrawal_queue",queueArgs);
     expect(remaining.error).toBeNull();expect(remaining.data.some((r:{id:string})=>r.id===declaration.id)).toBe(false);
+    // A provider event can arrive after a manual contract resolution.
+    const frozen=body(declaration,original.submitted_at);
+    const lease=await claim(admin,declaration,frozen);
+    expect(lease.status).toBe("claimed");
+    const provider=crypto.randomUUID();
+    const eventArgs={p_provider_id:provider,p_email:declaration.email,p_sender:"swatchwell@veyca.dev",p_subject:JSON.parse(frozen).subject,p_event:"email.bounced"};
+    expect((await admin.rpc("record_withdrawal_delivery",eventArgs)).data).toBe("retry");
+    expect((await admin.rpc("finish_withdrawal_receipt",{p_id:declaration.id,p_claim:lease.claim,p_provider_id:provider})).data).toBe(true);
+    expect((await admin.rpc("record_withdrawal_delivery",eventArgs)).data).toBe("recorded");
+    for(const client of [anonymous,user,reviewer]){
+      expect((await client.rpc("record_withdrawal_delivery",eventArgs)).error).not.toBeNull();
+    }
+    const deliveryQueue=await reviewer.rpc("admin_withdrawal_delivery_queue",queueArgs);
+    expect(deliveryQueue.error).toBeNull();
+    const late=deliveryQueue.data.find((r:{id:string})=>r.id===declaration.id);
+    expect(late).toMatchObject({receipt_status:"accepted",receipt_delivery_status:"failed",review_status:"resolved",receipt_delivery_followup_at:null});
+    expect(late.receipt_delivery_changed_at).toBeTruthy();
+    expect(late).not.toHaveProperty("receipt_provider_id");
+    const followupArgs={p_actor:actor,p_id:declaration.id,p_expected_changed_at:late.receipt_delivery_changed_at,p_confirmed:true};
+    for(const client of [anonymous,user,admin]){
+      expect((await client.rpc("admin_withdrawal_delivery_queue",queueArgs)).error).not.toBeNull();
+      expect((await client.rpc("admin_withdrawal_delivery_followup",followupArgs)).error).not.toBeNull();
+    }
+    expect((await reviewer.rpc("admin_withdrawal_delivery_followup",{...followupArgs,p_confirmed:false})).error).not.toBeNull();
+    expect((await reviewer.rpc("admin_withdrawal_delivery_followup",{...followupArgs,p_expected_changed_at:"2000-01-01T00:00:00Z"})).data).toBe("conflict");
+    const followups=await Promise.all([reviewer.rpc("admin_withdrawal_delivery_followup",followupArgs),reviewer2.rpc("admin_withdrawal_delivery_followup",followupArgs)]);
+    expect(followups.every(r=>!r.error)).toBe(true);expect(followups.map(r=>r.data).sort()).toEqual(["conflict","updated"]);
+    const done=await admin.from("withdrawal_requests").select("submitted_at,review_status,resolved_at,receipt_delivery_status,receipt_delivery_followup_at,receipt_delivery_followup_actor").eq("id",declaration.id).single();
+    expect(done.error).toBeNull();expect(done.data).toMatchObject({submitted_at:original.submitted_at,review_status:"resolved",resolved_at:final.data!.resolved_at,receipt_delivery_status:"failed",receipt_delivery_followup_actor:actor});
+    expect(done.data!.receipt_delivery_followup_at).toBeTruthy();
+    const refreshed=await reviewer.rpc("admin_withdrawal_delivery_queue",queueArgs);
+    expect(refreshed.error).toBeNull();expect(refreshed.data.some((r:{id:string})=>r.id===declaration.id)).toBe(false);
   },90000);
 });
