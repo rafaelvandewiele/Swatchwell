@@ -4,6 +4,7 @@ import { supabase, accountDataClient } from '../../lib/supabase'
 import { useI18n } from '../../lib/i18n'
 import WithdrawalReviewPanel,{withdrawalReviewEnabled} from './WithdrawalReviewPanel'
 import {WithdrawalLink} from '../legal/WithdrawalPage'
+import {NEW_SUBSCRIPTIONS_AVAILABLE,newSubscriptionCopy} from '../premium/new-subscription-availability'
 
 type Subscription = {
   status: string
@@ -31,6 +32,7 @@ const retryText={en:'Try again',nl:'Opnieuw proberen',fr:'Réessayer',de:'Erneut
 export default function BillingSettings({accountId}:{accountId:string}) {
   const { language } = useI18n()
   const c = copy[language]
+  const availability=newSubscriptionCopy[language]
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [signedIn, setSignedIn] = useState(false)
@@ -89,7 +91,7 @@ export default function BillingSettings({accountId}:{accountId:string}) {
 
   async function openBilling(destination:BillingDestination){
     const client=supabase
-    if(!client||operation.current||!signedIn||role==='admin')return
+    if((destination==='checkout'&&!NEW_SUBSCRIPTIONS_AVAILABLE)||!client||operation.current||!signedIn||role==='admin')return
     operation.current=true;setBusy(true);setError('')
     try{
       const token=await verifiedAccountToken(client.auth,accountId,current)
@@ -155,10 +157,11 @@ export default function BillingSettings({accountId}:{accountId:string}) {
 
   return <section className="settings-card billing-settings">
     <h2>{c.title}</h2>
-    <p>{c.intro}</p>
+    <p>{NEW_SUBSCRIPTIONS_AVAILABLE?c.intro:availability.existing}</p>
+    {!NEW_SUBSCRIPTIONS_AVAILABLE&&!premium&&!manageExisting&&role!=='admin'&&<p role="status">{availability.paused}</p>}
     <div className="billing-plan">
-      <div><strong>{role === 'admin' || premium ? c.premium : c.free}</strong><p>{role === 'admin' ? c.admin : c.price}</p></div>
-      {role !== 'admin' && !premium && !manageExisting && <button type="button" className="settings-primary" disabled={busy} onClick={() => void openCheckout()}>{c.subscribe}</button>}
+      <div><strong>{role === 'admin' || premium ? c.premium : c.free}</strong><p>{role === 'admin' ? c.admin : NEW_SUBSCRIPTIONS_AVAILABLE?c.price:!premium&&!manageExisting?availability.short:''}</p></div>
+      {NEW_SUBSCRIPTIONS_AVAILABLE && role !== 'admin' && !premium && !manageExisting && <button type="button" className="settings-primary" disabled={busy} onClick={() => void openCheckout()}>{c.subscribe}</button>}
       {role !== 'admin' && (premium||manageExisting) && <button type="button" className="settings-primary" disabled={busy} onClick={() => void openPortal()}>{c.manage}</button>}
     </div>
     {subscription && <div className="billing-status">
