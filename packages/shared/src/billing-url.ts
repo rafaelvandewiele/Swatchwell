@@ -8,8 +8,10 @@ function isPortalDestination(url: URL): boolean {
   if(url.hostname!=="billing.stripe.com"||url.hash)return false;
   if(url.pathname==="/p/session"||url.pathname==="/p/session/flow"){
     const secrets=url.searchParams.getAll("secret");
+    let unexpected=false;
+    url.searchParams.forEach((_value,key)=>{if(key!=="secret")unexpected=true;});
     return secrets.length===1&&/^[A-Za-z0-9_+/-]+={0,2}$/.test(secrets[0])&&secrets[0].length<=4096&&
-      Array.from(url.searchParams.keys()).every(key=>key==="secret");
+      !unexpected;
   }
   return !url.search&&/^\/p\/session\/[A-Za-z0-9_-]+$/.test(url.pathname);
 }
