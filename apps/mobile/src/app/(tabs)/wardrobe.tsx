@@ -1,5 +1,5 @@
 import { File } from 'expo-file-system';
-import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, normalizeImportedProduct, readProductImportError, productImportErrorCode, canSuggestProductFromImportError, PRODUCT_IMPORT_MESSAGES, productPhotoMessage, mergeImportedGarmentDetails, sameProductSourceUrl, normalizeProductSourceUrl, normalizePrivateImportRequestUrl, suggestProductFromLink, IMPORT_RETAILER_NAMES, importedDetailsTone, retailerImportHelp, type ImportFeedback, photoDimensionQuality, REMOVED_WARDROBE_PHOTO_KEY, isRemovedWardrobePhoto, type GarmentPattern } from '@swatchwell/shared';
+import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, normalizeImportedProduct, readProductImportError, productImportErrorCode, canSuggestProductFromImportError, PRODUCT_IMPORT_MESSAGES, productPhotoMessage, mergeImportedGarmentDetails, sameProductSourceUrl, normalizeProductSourceUrl, normalizePrivateImportRequestUrl, isActiveImportUrl, suggestProductFromLink, IMPORT_RETAILER_NAMES, importedDetailsTone, retailerImportHelp, type ImportFeedback, photoDimensionQuality, REMOVED_WARDROBE_PHOTO_KEY, isRemovedWardrobePhoto, type GarmentPattern } from '@swatchwell/shared';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -213,7 +213,7 @@ export default function WardrobeScreen() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const differentProductSource=Boolean(form.sourceUrl&&!sameProductSourceUrl(form.sourceUrl,manualProductSource));
-  const linkValidation=productLink.trim()?(!manualProductSource?PRODUCT_IMPORT_MESSAGES.invalid_url:differentProductSource?"This link is different from the saved product link. Remove the saved link before importing another garment.":!originalProductUrl?"This link contains an unrecognised product selector. Use local link details or open the original page.":""):"";
+  const linkValidation=productLink.trim()?(!manualProductSource?PRODUCT_IMPORT_MESSAGES.invalid_url:differentProductSource?"This link is different from the saved product link. Remove the saved link before importing another garment.":!originalProductUrl?"This link contains an unrecognised product selector. Use local link details or open the original page.":!isActiveImportUrl(originalProductUrl)?PRODUCT_IMPORT_MESSAGES.unsupported_retailer:""):"";
   const [formError,setFormError]=useState('');
   const editingItem = items.find(item => item.id === editingId);
   const [localPhotoInfo, setLocalPhotoInfo] = useState<{ uri: string; width: number; height: number; mimeType?:string } | null>(null);
@@ -473,6 +473,7 @@ export default function WardrobeScreen() {
     }
     const requestUrl=normalizePrivateImportRequestUrl(productLink);
     if(!requestUrl){setImportNotice({tone:'error',message:'This link contains an unrecognised product selector. Use local link details or open the original page.'});return;}
+    if(!isActiveImportUrl(requestUrl)){setImportNotice({tone:'error',message:PRODUCT_IMPORT_MESSAGES.unsupported_retailer});return;}
     if(!privateUse){setImportNotice({tone:'error',message:PRODUCT_IMPORT_MESSAGES.private_use_required});return;}
     if(form.sourceUrl&&!sameProductSourceUrl(form.sourceUrl,source)){setImportNotice({tone:'error',message:'This link is different from the saved product link. Remove the saved link before importing another garment.'});return;}
     const before=form;
@@ -1001,7 +1002,7 @@ export default function WardrobeScreen() {
                   </View>
                   <Text style={[styles.helperText,{flex:1}]}>I am importing this garment for my own lawful private use.</Text>
                 </Pressable>
-                <Pressable accessibilityRole="button" style={[styles.addButton,(!originalProductUrl || !privateUse || importing || saving || loading || !wardrobeReady || differentProductSource)&&styles.importSecondaryDisabled]} disabled={!originalProductUrl || !privateUse || importing || saving || loading || !wardrobeReady || differentProductSource} onPress={() => void importProduct()}>
+                <Pressable accessibilityRole="button" style={[styles.addButton,(!originalProductUrl || !isActiveImportUrl(originalProductUrl) || !privateUse || importing || saving || loading || !wardrobeReady || differentProductSource)&&styles.importSecondaryDisabled]} disabled={!originalProductUrl || !isActiveImportUrl(originalProductUrl) || !privateUse || importing || saving || loading || !wardrobeReady || differentProductSource} onPress={() => void importProduct()}>
                   <Text style={styles.addButtonText}>{importing ? 'Importing product…' : 'Import product'}</Text>
                 </Pressable>
                 <Pressable accessibilityRole="button" disabled={!manualProductSource || importing || saving || loading || !wardrobeReady || differentProductSource} onPress={keepProductLink}>

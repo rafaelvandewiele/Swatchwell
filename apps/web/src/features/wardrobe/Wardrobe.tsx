@@ -4,7 +4,7 @@ import { Icon } from "../../components/Icon";
 import { ImportHelp, ImportStatus, RetailerDirectory } from './ProductImportHelp'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './Wardrobe.css'
-import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, PRODUCT_IMPORT_MESSAGES, productPhotoMessage, mergeImportedGarmentDetails, sameProductSourceUrl, productImportErrorCode, canSuggestProductFromImportError, normalizeProductSourceUrl, normalizePrivateImportRequestUrl, suggestProductFromLink, importedDetailsTone, type ImportFeedback, REMOVED_WARDROBE_PHOTO_KEY, isRemovedWardrobePhoto, wardrobePhotoKeyAfterEdit, type GarmentPattern } from '@swatchwell/shared'
+import { GARMENT_PATTERNS, PATTERN_LABELS, normalizeGarmentPattern, PRODUCT_IMPORT_MESSAGES, productPhotoMessage, mergeImportedGarmentDetails, sameProductSourceUrl, productImportErrorCode, canSuggestProductFromImportError, normalizeProductSourceUrl, normalizePrivateImportRequestUrl, isActiveImportUrl, suggestProductFromLink, importedDetailsTone, type ImportFeedback, REMOVED_WARDROBE_PHOTO_KEY, isRemovedWardrobePhoto, wardrobePhotoKeyAfterEdit, type GarmentPattern } from '@swatchwell/shared'
 import { importWardrobeProduct } from './product-import'
 import { reviewLoadedGarmentPhoto, type GarmentPhotoReview } from './local-photo-review'
 import { supabase } from '../../lib/supabase'
@@ -111,7 +111,7 @@ export default function Wardrobe({accountId}: {accountId?:string|null} = {}) {
   const manualProductSource = normalizeProductSourceUrl(productLink)
   const requestProductSource = normalizePrivateImportRequestUrl(productLink)
   const differentProductSource = Boolean(draft.sourceUrl && !sameProductSourceUrl(draft.sourceUrl,manualProductSource))
-  const linkValidation = productLink.trim() ? (!manualProductSource ? t(PRODUCT_IMPORT_MESSAGES.invalid_url) : differentProductSource ? t("This link is different from the saved product link. Remove the saved link before importing another garment.") : !requestProductSource ? t("This link contains an unrecognised product selector. Use local link details or open the original page.") : "") : ""
+  const linkValidation = productLink.trim() ? (!manualProductSource ? t(PRODUCT_IMPORT_MESSAGES.invalid_url) : differentProductSource ? t("This link is different from the saved product link. Remove the saved link before importing another garment.") : !requestProductSource ? t("This link contains an unrecognised product selector. Use local link details or open the original page.") : !isActiveImportUrl(requestProductSource) ? t(PRODUCT_IMPORT_MESSAGES.unsupported_retailer) : "") : ""
   const editingItem = items.find(item => item.id === editing)
 
   useEffect(() => {
@@ -308,6 +308,7 @@ export default function Wardrobe({accountId}: {accountId?:string|null} = {}) {
     }
     const requestUrl=normalizePrivateImportRequestUrl(productLink)
     if (!requestUrl) { setImportNotice({ tone: 'error', message: t('This link contains an unrecognised product selector. Use local link details or open the original page.') }); return }
+    if (!isActiveImportUrl(requestUrl)) { setImportNotice({ tone: 'error', message: t(PRODUCT_IMPORT_MESSAGES.unsupported_retailer) }); return }
     if (!privateUse) { setImportNotice({ tone: 'error', message: t(PRODUCT_IMPORT_MESSAGES.private_use_required) }); return }
     if (draft.sourceUrl && !sameProductSourceUrl(draft.sourceUrl,source)) {
       setImportNotice({ tone: 'error', message: t('This link is different from the saved product link. Remove the saved link before importing another garment.') })
@@ -656,7 +657,7 @@ export default function Wardrobe({accountId}: {accountId?:string|null} = {}) {
                 {importNotice && importNotice.message !== linkValidation && <ImportStatus notice={importNotice} t={t} />}
                 <label className="wardrobe-private-use"><input type="checkbox" checked={privateUse} disabled={importing || saving} onChange={event => { setPrivateUse(event.target.checked); if (importNotice?.message === t(PRODUCT_IMPORT_MESSAGES.private_use_required)) setImportNotice(null) }} /><span>{t("I am importing this garment for my own lawful private use.")}</span></label>
                 {requestProductSource && !privateUse && !differentProductSource && <p className="wardrobe-field-hint">{t(PRODUCT_IMPORT_MESSAGES.private_use_required)}</p>}
-                <button type="button" className="primary-button wardrobe-import-primary" disabled={!requestProductSource || !privateUse || importing || saving || loading || !wardrobeReady || differentProductSource} onClick={() => void handleImport()}>
+                <button type="button" className="primary-button wardrobe-import-primary" disabled={!requestProductSource || !isActiveImportUrl(requestProductSource) || !privateUse || importing || saving || loading || !wardrobeReady || differentProductSource} onClick={() => void handleImport()}>
                   {importing && <span className="wardrobe-import-spinner" aria-hidden="true" />}
                   {t(importing ? 'Importing product…' : 'Import product')}
                 </button>
