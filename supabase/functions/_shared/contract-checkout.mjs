@@ -54,7 +54,7 @@ export function bindPreparedContract(form,prepared){
 export async function confirmContractOrder(admin,owner,session,invoice,resendKey,request=fetch){
  const attempt=session?.metadata?.contract_attempt,digest=session?.metadata?.contract_sha256;
  if(attempt==null&&digest==null)return {status:"legacy"};
- if(!validOwner(owner)||typeof attempt!=="string"||!hex.test(attempt)||typeof digest!=="string"||!hex.test(digest) )return {status:"incident"};
+ if(!validOwner(owner)||typeof attempt!=="string"||!hex.test(attempt)||typeof digest!=="string"||!hex.test(digest))return {status:"incident"};
  try{
    const expected=await readPacket(admin,owner,attempt);
    if(!expected||expected.packet_sha256!==digest)return {status:"incident"};

@@ -19,8 +19,8 @@ function validState(s,now){
 }
 async function send(env,kind,now){
   const messages={
-    unhealthy:["Swatchwell - withdrawal system requires attention","The independent withdrawal health check failed. Inspect the receipt worker, delivery watchdog and admin review queue. Do not assume a declaration has been acknowledged."],
-    recovered:["Swatchwell - withdrawal health recovered","The independent withdrawal health check is healthy again. Verify any outstanding manual incident before closing it."],
+    unhealthy:["Swatchwell - consumer contract system requires attention","The independent consumer contract health check failed. Inspect withdrawal receipts, contract confirmation delivery and the administrator review queues. Do not assume a declaration or paid contract has been acknowledged."],
+    recovered:["Swatchwell - consumer contract health recovered","The independent consumer contract health check is healthy again. Verify any outstanding manual incident before closing it."],
     state:["Swatchwell - monitor state unavailable","The independent monitoring state could not be read. Alert suppression and recovery tracking may be unavailable. Inspect the Cloudflare monitor."]
   };
   const [subject,message]=messages[kind];

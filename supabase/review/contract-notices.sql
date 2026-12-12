@@ -262,7 +262,7 @@ begin
  if auth.uid() is null or auth.uid() is distinct from p_actor or not public.is_admin() then
     raise exception 'administrator access required' using errcode='42501';end if;
  if not ((p_after_at is null and p_after_kind is null and p_after_id is null) or
-    (p_after_at is not null and p_after_kind in ('notice','incident') and p_after_id is not null and length(p_after_id)<=160)) then
+    (p_after_at is not null and p_after_kind is not null and p_after_kind in ('notice','incident') and p_after_id is not null and length(p_after_id)<=160)) then
     raise exception 'invalid cursor' using errcode='22023';end if;
  return query
  with cases as (

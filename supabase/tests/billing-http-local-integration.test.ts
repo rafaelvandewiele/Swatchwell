@@ -159,7 +159,7 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION!=="1")("authenticated b
       expect(r.error).toBeNull();return r.data;
     };
     const sendEvent=async(type:string,object:Row,valid=true)=>{
-      const payload=JSON.stringify({id:"evt_fixture_"+crypto.randomUUID(),type,livemode:false,data:{object}});
+      const payload=JSON.stringify({id:"evt_fixture_"+crypto.randomUUID().replaceAll("-",""),type,livemode:false,data:{object}});
       const timestamp=epoch(),signature=createHmac("sha256",valid?webhookSecret:"incorrect-local-secret").update(timestamp+"."+payload).digest("hex");
       return webhook(new Request("https://fixture.test/webhook",{method:"POST",body:payload,headers:{"Stripe-Signature":"t="+timestamp+",v1="+signature}}));
     };

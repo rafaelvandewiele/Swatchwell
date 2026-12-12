@@ -169,15 +169,15 @@ return async (req:Request)=>{
     const priceId = selectedCheckoutPrice(stripeMode, env("STRIPE_CHECKOUT_PRICE_ID"));
     if (!priceId) return json({ error: "The billing price is not configured." }, 503, origin);
     const contractOwner={user_id:user.id,customer_id:customerId,livemode:stripeMode,priceId};
+    // Do not admit additional purchases during an unresolved confirmation incident.
+    const {data:contractHealthy,error:contractHealthError}=await admin.rpc("contract_notice_health");
+    if(contractHealthError||contractHealthy!==true)return json({error:"New subscriptions are temporarily unavailable. Please contact support."},503,origin);
     if (checkoutDecision.kind === "reuse") {
       const reusable=sessions.find(row=>row.status==="open"&&row.url===checkoutDecision.url);
       if(!hasCurrentCheckoutTerms(reusable)||!await verifyReusedContractCheckout(admin,contractOwner,reusable,user.email))return json({error:"An earlier checkout is still open. Please contact support or retry after it expires."},409,origin);
       return json({ url: checkoutDecision.url }, 200, origin);
     }
     if (checkoutDecision.kind !== "create") return json({ error: "Could not verify checkout history." }, 502, origin);
-    // Do not admit additional purchases during an unresolved confirmation incident.
-    const {data:contractHealthy,error:contractHealthError}=await admin.rpc("contract_notice_health");
-    if(contractHealthError||contractHealthy!==true)return json({error:"New subscriptions are temporarily unavailable. Please contact support."},503,origin);
 
     // Do not create a new inline product/price on every checkout. Verify the
     // current catalog object before creating a session; existing subscriptions

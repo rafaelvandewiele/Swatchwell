@@ -68,5 +68,8 @@ describe("contract checkout orchestration",()=>{
    expect(await confirmContractOrder({rpc:wrong},owner,session,{...invoice,status:"open"},"test-key",request)).toEqual({status:"incident"});
    expect(wrong).toHaveBeenCalledTimes(1);expect(request).not.toHaveBeenCalled();
    expect(await confirmContractOrder({rpc:wrong},owner,{...session,metadata:{}},invoice,"test-key",request)).toEqual({status:"legacy"});
+   const noKey=vi.fn().mockResolvedValueOnce({data:expected,error:null}).mockResolvedValueOnce({data:{status:"staged",id,delivery:"unconfirmed"},error:null});
+   expect(await confirmContractOrder({rpc:noKey},owner,session,invoice,undefined,request)).toEqual({status:"pending"});
+   expect(noKey.mock.calls.map(x=>x[0])).toEqual(["read_contract_packet","stage_contract_notice"]);
  });
 });
