@@ -5,7 +5,7 @@
 .site-header { border-bottom:1px solid var(--line); background:#fbfaf7; }
 .site-header-inner { min-height:82px; display:flex; align-items:center; justify-content:space-between; gap:28px; }
 .site-brand { display:inline-flex; align-items:center; text-decoration:none; flex-shrink:0; }
-.site-brand img { display:block; width:clamp(132px,14vw,184px); height:auto; object-fit:contain; }
+.site-brand .brand-lockup { width:clamp(132px,14vw,184px); }
 .site-nav,.site-header-actions { display:flex; align-items:center; gap:24px; }
 .site-nav a,.site-login { color:#5f625e; text-decoration:none; font-size:12px; font-weight:500; white-space:nowrap; }
 .site-nav a[aria-current="page"],.site-nav a:hover,.site-login:hover { color:var(--navy); text-decoration:underline; text-underline-offset:7px; }
@@ -84,7 +84,7 @@
 .site-skip:focus { top:12px; }
 @media(max-width:1100px) { .site-header-inner { flex-wrap:wrap; gap:16px; padding-block:16px; } .site-nav { order:3; flex-basis:100%; gap:20px; overflow-x:auto; padding-block:5px; } .site-nav a { padding-block:6px; } .site-footer { grid-template-columns:1fr 1fr; } }
 @media(max-width:760px) { .site-container { width:calc(100% - 36px); } .site-hero,.site-product-preview { grid-template-columns:1fr; gap:30px; } .site-hero { padding-block:48px; } .site-hero h1 { font-size:clamp(44px,9vw,66px); } .site-pillars,.site-feature-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .site-pricing-grid { grid-template-columns:1fr; } .site-header-actions { gap:10px; } .site-header-actions .site-button { min-height:38px; padding:10px 12px; } .site-header-actions .site-button span { display:none; } .site-login { font-size:11px; } .site-header-inner { gap:10px; } }
-@media(max-width:470px) { .site-brand img { width:132px; } .site-header-inner { align-items:center; } .site-header-actions { flex-wrap:wrap; justify-content:flex-end; } .site-nav { gap:17px; } .site-pillars,.site-feature-grid { grid-template-columns:1fr; } .site-hero-actions>* { width:100%; } .site-footer { grid-template-columns:1fr 1fr; } .site-footer>div { grid-column:1/-1; } .site-footer>small { grid-column:1/-1; } .site-preview-top { padding:12px 10px; } .site-preview-content { margin:10px; padding:13px; } .site-preview-garment { padding:5px; } }
+@media(max-width:470px) { .site-brand .brand-lockup { width:132px; } .site-header-inner { align-items:center; } .site-header-actions { flex-wrap:wrap; justify-content:flex-end; } .site-nav { gap:17px; } .site-pillars,.site-feature-grid { grid-template-columns:1fr; } .site-hero-actions>* { width:100%; } .site-footer { grid-template-columns:1fr 1fr; } .site-footer>div { grid-column:1/-1; } .site-footer>small { grid-column:1/-1; } .site-preview-top { padding:12px 10px; } .site-preview-content { margin:10px; padding:13px; } .site-preview-garment { padding:5px; } }
 @media(prefers-reduced-motion:reduce) { .site-button { transition:none; } }
 
 /* Keep the public navigation usable without relying on a mobile overlay. */
@@ -290,10 +290,9 @@
 @media(max-width:620px){.site-home-benefit-grid,.site-guide-grid,.site-support-links,.site-feature-detail,.site-solution-detail-card,.site-plan-fit,.site-faq-layout{grid-template-columns:1fr}.site-feature-detail-intro,.site-solution-situation{padding:24px}.site-feature-detail-content,.site-solution-example{padding:24px}.site-faq-group summary{font-size:13px;padding:14px 15px}.site-faq-group details p{padding:14px 15px}.site-home-benefit-grid>article:last-child,.site-guide-grid>article:last-child,.site-support-links>a:last-child,.site-faq-group:last-child{grid-column:auto}.site-detail-nav{gap:6px}.site-detail-nav a{font-size:11px;padding:8px 10px}}
 @media(prefers-reduced-motion:reduce){.site-faq-group summary .ui-icon{transition:none}}
 
-/* Full brand lockup: the slogan is not the page headline. Keep the
-   original image, localize the tagline as accessible live text. */
-.site-brand--full{flex-direction:column;align-items:center;gap:3px;max-width:100%}
-.site-brand-tagline{font-size:10px;font-weight:500;letter-spacing:.015em;line-height:1.35;color:#706455;text-align:center;max-width:190px}
-.site-footer .site-brand--full{align-items:flex-start;margin-bottom:14px}
-.site-footer .site-brand-tagline{font-size:12px;max-width:240px;text-align:left}
-@media(max-width:600px){.site-header .site-brand-tagline,.auth-page-header .site-brand-tagline{display:none}}
+/* The full logo contains the slogan as artwork, not a second HTML line. */
+.site-brand--full{max-width:100%}
+.site-brand--full .brand-lockup{width:clamp(150px,16vw,210px)}
+.site-footer .site-brand--full{margin-bottom:14px}
+.site-footer .site-brand--full .brand-lockup{width:min(230px,100%)}
+@media(max-width:600px){.site-header .site-brand--full .brand-lockup,.auth-page-header .site-brand--full .brand-lockup{width:clamp(132px,34vw,180px)}}

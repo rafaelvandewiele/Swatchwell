@@ -34,6 +34,8 @@ function todayKey() {
 
 export default function WardrobeInsights({ isPremium, onSignIn, accountId }: Props) {
   const { t, language } = useI18n();
+  const translationRef=useRef(t);
+  useEffect(()=>{translationRef.current=t;},[t]);
   const [userId, setUserId] = useState<string | null>(null);
   const [wardrobe, setWardrobe] = useState<StoredGarment[]>([]);
   const wear=useWearHistory<GarmentWearEvent>(accountId,isPremium,"garment");
@@ -88,8 +90,8 @@ export default function WardrobeInsights({ isPremium, onSignIn, accountId }: Pro
         if (active && current === generation) {
           const message = e instanceof Error ? e.message : "";
           setError(/user_garment_wear_events|schema cache|does not exist|42P01|PGRST205/i.test(message)
-            ? t("Apply the Wardrobe Insights Supabase migration to enable private wear tracking.")
-            : message || t("Your wardrobe insights could not be loaded."));
+            ? translationRef.current("Apply the Wardrobe Insights Supabase migration to enable private wear tracking.")
+            : message || translationRef.current("Your wardrobe insights could not be loaded."));
         }
       } finally {
         if (active && current === generation) setLoading(false);
@@ -109,9 +111,9 @@ export default function WardrobeInsights({ isPremium, onSignIn, accountId }: Pro
       reloadRef.current=async()=>{};
       authListener.subscription.unsubscribe();
     };
-  }, [isPremium, accountId, t]);
+  }, [isPremium, accountId]);
 
-  useStyleDataRefresh(isPremium&&userId===accountId?userId:null,()=>reloadRef.current(),loading||Boolean(busyItem)||wear.busy);
+  useStyleDataRefresh(isPremium?accountId:null,()=>reloadRef.current(),loading||Boolean(busyItem)||wear.busy);
 
   const insights = useMemo(() => buildGarmentInsights(wardrobe, events), [wardrobe, events]);
   const sortedByWear = useMemo(() => [...insights].sort((a, b) => b.wearCount - a.wearCount || a.item.name.localeCompare(b.item.name)), [insights]);

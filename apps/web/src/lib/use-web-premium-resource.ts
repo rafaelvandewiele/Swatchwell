@@ -1,5 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {useStyleDataRefresh} from './use-style-data-refresh';
+import {waitForStyleDataConnection} from './style-data-connection';
 
 type Loader<T>=(current:()=>boolean)=>Promise<T>;
 type Scope<T>={owner:string;active:boolean;generation:number;reading:boolean;writing:boolean;pending:boolean;snapshot:T|null;load:()=>Promise<boolean>};
@@ -27,6 +28,8 @@ export function useWebPremiumResource<T>(accountId:string,loader:Loader<T>,extra
       update({loading:true,error:false});
       let success=false;
       try{
+        await waitForStyleDataConnection(accountId);
+        if(!current())return false;
         const data=await loader(current);
         if(!current())return false;
         scope.snapshot=data;success=true;update({data,error:false});

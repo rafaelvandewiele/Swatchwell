@@ -1,5 +1,6 @@
 import type { createClient as SupabaseCreateClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { readBoundedText } from "../_shared/billing-request.ts";
+import { applyCheckoutTerms, checkoutTermsReady, hasCurrentCheckoutTerms } from "../_shared/checkout-terms.ts";
 import { findReusableSubscriptionCheckoutUrl } from "../_shared/checkout-session.ts";
 import { isBlockingSubscriptionStatus } from "../_shared/billing-subscription.ts";
 import { checkoutIdempotencyKey, inspectCheckoutHistory, inspectSubscriptionList } from "../_shared/checkout-safety.ts";
@@ -34,6 +35,11 @@ return async (req:Request)=>{
   const stripeKey = env("STRIPE_SECRET_KEY");
   const stripeMode = stripeModeFromSecret(stripeKey);
   if (!url || !anonKey || !serviceKey || !stripeKey || stripeMode === null) return json({ error: "Billing is not configured." }, 503, origin);
+
+  // Do not open a new sale merely because Stripe credentials exist. The
+  // operator sets this revision only after the legal URLs, tax disclosure,
+  // withdrawal intake and sandbox checks are verified.
+  if (!checkoutTermsReady(env("STRIPE_CHECKOUT_TERMS_REVISION"))) return json({error:"New subscriptions are temporarily unavailable. Please contact support."},503,origin);
 
   const authorization = req.headers.get("Authorization") ?? "";
   const userClient = createClient(url, anonKey, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false, autoRefreshToken: false } });
@@ -153,7 +159,11 @@ return async (req:Request)=>{
     if (subscriptionDecision === "blocked") {
       return json({ error: "A subscription already exists for this account. Manage it in billing settings." }, 409, origin);
     }
-    if (checkoutDecision.kind === "reuse") return json({ url: checkoutDecision.url }, 200, origin);
+    if (checkoutDecision.kind === "reuse") {
+      const reusable=sessions.find(row=>row.status==="open"&&row.url===checkoutDecision.url);
+      if(!hasCurrentCheckoutTerms(reusable))return json({error:"An earlier checkout is still open. Please contact support or retry after it expires."},409,origin);
+      return json({ url: checkoutDecision.url }, 200, origin);
+    }
     if (checkoutDecision.kind !== "create") return json({ error: "Could not verify checkout history." }, 502, origin);
 
     // Do not create a new inline product/price on every checkout. Verify the
@@ -180,6 +190,7 @@ return async (req:Request)=>{
     form.set("cancel_url", returnOrigin+"/settings?billing=cancelled");
     form.set("billing_address_collection", "auto");
     form.set("allow_promotion_codes", "true");
+    applyCheckoutTerms(form, profile.language);
 
     // Requests seeing the same history share a key even at a clock boundary.
     // Stripe can return a cached error; never bypass it by minting a random key.
@@ -196,7 +207,7 @@ return async (req:Request)=>{
     const session = await response.json();
     const verifiedSession=verifiedCheckoutRows({object:"list",has_more:false,data:[session]},owner);
     const checkoutUrl=verifiedSession?findReusableSubscriptionCheckoutUrl([session],user.id,customerId):null;
-    if (!response.ok || !checkoutUrl) return json({ error: "Could not start checkout." }, 502, origin);
+    if (!response.ok || !checkoutUrl || !hasCurrentCheckoutTerms(session)) return json({ error: "Could not start checkout." }, 502, origin);
     lease.settled();
     return json({ url: checkoutUrl }, 200, origin);
   } catch {

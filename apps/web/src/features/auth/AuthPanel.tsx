@@ -1,3 +1,4 @@
+import { SwatchSelect } from "../../components/SwatchSelect";
 import { Icon } from "../../components/Icon";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { supabase } from "../../lib/supabase";
@@ -138,7 +139,7 @@ export default function AuthPanel({mode,accountId,returnPath,onLanguage,onRecove
               {mode==="register"&&<>
                 <div className="auth-name-row"><label>{t("First name")}<input type="text" autoComplete="given-name" maxLength={80} required value={firstName} onChange={event=>setFirstName(event.target.value)}/></label>
                 <label>{t("Surname")}<input type="text" autoComplete="family-name" maxLength={80} required value={lastName} onChange={event=>setLastName(event.target.value)}/></label></div>
-                <label>{t("Preferred language")}<select value={preferredLanguage} onChange={event=>setPreferredLanguage(event.target.value as Language)}><option value="en">English</option><option value="nl">Nederlands</option><option value="fr">Français</option><option value="de">Deutsch</option></select></label>
+                <label>{t("Preferred language")}<SwatchSelect value={preferredLanguage} onValueChange={event=>setPreferredLanguage(event as Language)}><option value="en">English</option><option value="nl">Nederlands</option><option value="fr">Français</option><option value="de">Deutsch</option></SwatchSelect></label>
               </>}
               {mode!=="update"&&<label>{t("Email address")}<input type="email" autoComplete="email" required value={email} onChange={event=>setEmail(event.target.value)}/></label>}
               {mode!=="forgot"&&<label>{mode==="update"?t("New password"):t("Password")}<input type="password" autoComplete={mode==="login"?"current-password":"new-password"} minLength={mode==="login"?undefined:8} required value={password} onChange={event=>setPassword(event.target.value)}/></label>}

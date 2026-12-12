@@ -1,3 +1,4 @@
+import { SwatchSelect } from "../../components/SwatchSelect";
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { verifiedAccountToken, confirmedDeletionOwner } from '@swatchwell/shared'
 import { supabase, accountDataClient } from '../../lib/supabase'
@@ -156,7 +157,7 @@ export default function SettingsPage({ confirmDeletion = false, accountId = null
         <h2>{c.profile}</h2>
         <label>{c.first}<input value={firstName} maxLength={80} required disabled={busy} autoComplete="given-name" onChange={e=>setFirstName(e.target.value)} /></label>
         <label>{c.last}<input value={lastName} maxLength={80} required disabled={busy} autoComplete="family-name" onChange={e=>setLastName(e.target.value)} /></label>
-        <label>{c.language}<select value={preferredLanguage} disabled={busy} onChange={e=>setPreferredLanguage(e.target.value as Language)}><option value="nl">Nederlands</option><option value="en">English</option><option value="fr">Français</option><option value="de">Deutsch</option></select><small className="settings-language-hint">{t("Your preferred language is saved only when you change it here and save. Header and footer language choices affect this device only.")}</small></label>
+        <label>{c.language}<SwatchSelect value={preferredLanguage} disabled={busy} onValueChange={e=>setPreferredLanguage(e as Language)}><option value="nl">Nederlands</option><option value="en">English</option><option value="fr">Français</option><option value="de">Deutsch</option></SwatchSelect><small className="settings-language-hint">{t("Your preferred language is saved only when you change it here and save. Header and footer language choices affect this device only.")}</small></label>
         <button className="settings-primary" disabled={busy}>{busy ? c.saving : c.save}</button>
       </form>
       {accountId&&<BillingSettings accountId={accountId} />}

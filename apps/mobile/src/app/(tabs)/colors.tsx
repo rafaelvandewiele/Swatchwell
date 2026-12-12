@@ -13,9 +13,12 @@ import {
 import {
   analyzeSeasonalProfile,
   getSubSeasonalPalette,
+  getPaletteReviewOptions, withPreferredPalette,
   COLOUR_CLARITY_SWATCHES,
-  SEASONAL_QUESTIONS,
+  GUIDED_SEASONAL_QUESTIONS as SEASONAL_QUESTIONS,
+  guidedProfile, guidedAnswer, withGuidedAnswer, GUIDED_COMPARISON_INSTRUCTIONS, GUIDED_SCREEN_NOTE, getSubSeasonLabel,
   type SeasonalProfile,
+  type SubSeason,
   type SeasonalAnalysisResult,
 } from '@swatchwell/color-engine';
 
@@ -36,6 +39,8 @@ const INITIAL_PROFILE: SeasonalProfile = {
   value: 'uncertain',
   chroma: 'uncertain',
   contrast: 'uncertain',
+  comparisons: {},
+  assessmentVersion: 3,
 };
 
 function createStoredProfile(
@@ -85,12 +90,13 @@ export default function ColorsScreen() {
     useState<StoredColorProfile | null>(null);
 
   const [step, setStep] = useState(0);
+  const [reviewOpen,setReviewOpen]=useState(false);
   const [userId, setUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const currentQuestion = SEASONAL_QUESTIONS[step];
+  const currentQuestion = SEASONAL_QUESTIONS[Math.min(step,SEASONAL_QUESTIONS.length-1)];
 
   const result = useMemo(
     () => storedProfile?.analysis ?? null,
@@ -107,6 +113,7 @@ export default function ColorsScreen() {
 
   const loadData = useCallback(async () => {
     if(saveBusy.current||dirtyRef.current)return;
+    setReviewOpen(false);
     const client = supabase;
     const version = ++loadVersion.current;
     baseline.current=null;
@@ -186,7 +193,7 @@ export default function ColorsScreen() {
       const id=session?.user.email_confirmed_at?session.user.id:null;
       if(id===owner.current)return;
       owner.current=id;loadVersion.current++;baseline.current=null;saveBusy.current=false;setDraftDirty(false);
-      setReady(false);setSaving(false);setUserId(id);setStoredProfile(null);setProfile(INITIAL_PROFILE);setStep(0);setLoading(Boolean(id));setError('');
+      setReady(false);setSaving(false);setUserId(id);setStoredProfile(null);setProfile(INITIAL_PROFILE);setStep(0);setReviewOpen(false);setLoading(Boolean(id));setError('');
       if(timer!==undefined)clearTimeout(timer);
       if(id)timer=setTimeout(()=>{if(active)void loadData();},0);
     });
@@ -199,10 +206,7 @@ export default function ColorsScreen() {
   function updateAnswer(value: string) {
     if(saveBusy.current||loading||!ready||!baseline.current)return;
     setDraftDirty(true);
-    setProfile((current) => ({
-      ...current,
-      [currentQuestion.key]: value,
-    }) as SeasonalProfile);
+    setProfile(current=>withGuidedAnswer(current,currentQuestion.key,value));
 
     setStoredProfile(null);
     setError('');
@@ -220,8 +224,8 @@ export default function ColorsScreen() {
       if(!current())return;
       baseline.current=confirmed;
       setStoredProfile(next);
-      setDraftDirty(false);
-      if(next===null){setProfile(INITIAL_PROFILE);setStep(0);}
+      setDraftDirty(false);setReviewOpen(false);
+      setProfile(next?.profile??INITIAL_PROFILE);setStep(0);
       Alert.alert(next?'Profile saved':'Profile reset',next?'Your colour profile is now saved to your account.':'You can complete the questionnaire again.');
     }catch(error){
       if(current())setError(error instanceof ColourSyncConflict
@@ -232,10 +236,10 @@ export default function ColorsScreen() {
     }
   }
 
-  async function saveProfile(){
+  async function saveProfile(choice:SubSeason|null){
     const expected=baseline.current;
     if(!expected||expected.owner!==userId||!dirtyRef.current&&storedProfile!==null)return;
-    await changeProfile(createStoredProfile(profile),expected,loadVersion.current);
+    await changeProfile(createStoredProfile(withPreferredPalette(profile,choice)),expected,loadVersion.current);
   }
 
   function confirmReset(){
@@ -291,17 +295,22 @@ export default function ColorsScreen() {
           </Text>
           <Pressable accessibilityRole="button" style={styles.primaryButton} onPress={()=>router.navigate('/(tabs)/account')}><Text style={styles.primaryButtonText}>Sign in</Text></Pressable>
         </View>
+      ) : (storedProfile&&result&&reviewOpen)||(!storedProfile&&step===SEASONAL_QUESTIONS.length) ? (
+        <>
+          <NativePaletteReview profile={profile} saving={saving} disabled={!ready||loading}
+            backLabel={storedProfile?"Cancel":"Back"}
+            onBack={()=>{if(storedProfile){setReviewOpen(false);setDraftDirty(false);}else setStep(SEASONAL_QUESTIONS.length-1);}}
+            onSave={choice=>void saveProfile(choice)}/>
+          {dirty&&<Pressable style={styles.secondaryButton} disabled={saving} onPress={confirmDiscard}><Text style={styles.secondaryButtonText}>Discard unsaved changes and reload</Text></Pressable>}
+        </>
       ) : storedProfile && result && palette ? (
         <>
           <View style={shared.card}>
             <Text style={styles.eyebrow}>YOUR CURRENT PROFILE</Text>
             <Text style={styles.seasonTitle}>{palette.label}</Text>
             <Text style={shared.body}>
-              {result.season.charAt(0).toUpperCase() + result.season.slice(1)}
-              {' · '}
-              {result.confidence.charAt(0).toUpperCase() +
-                result.confidence.slice(1)}{' '}
-              confidence
+              {result.selection ? "Your selected styling palette · Automatic recommendation: "+getSubSeasonLabel(result.selection.recommendedSubSeason)
+                : result.season.charAt(0).toUpperCase()+result.season.slice(1)+" · "+result.confidence+" confidence"}
             </Text>
             <Text style={shared.body}>
               {result.status === 'needs_review'
@@ -309,12 +318,23 @@ export default function ColorsScreen() {
                 : 'Your answers have been matched with the closest seasonal profile.'}
             </Text>
 
+            {result.evidence ? <>
+              <Text style={shared.body}>{"Answers with usable evidence:"} {result.evidence.answered}/{result.evidence.total}</Text>
+              {result.evidence.conflicting&&<Text style={shared.body}>{"Some of your answers contradict one another. Repeat the comparisons in consistent lighting."}</Text>}
+              {!result.selection&&result.evidence.temperatureAmbiguous&&<Text style={shared.body}>Your answers do not clearly distinguish warm from cool colours. Compare both temperature families before choosing a palette.</Text>}
+              {!result.selection&&result.evidence.alternative&&<Text style={shared.body}>{"Also compare:"} {getSubSeasonLabel(result.evidence.alternative)}</Text>}
+            </> : <Text style={shared.body}>{"This profile uses the earlier four-question analysis. Edit your profile to try the expanded assessment."}</Text>}
+            <Pressable style={styles.secondaryButton} disabled={saving||!ready}
+              onPress={()=>{if(saveBusy.current||!baseline.current)return;setDraftDirty(true);setReviewOpen(true);}}>
+              <Text style={styles.secondaryButtonText}>This palette does not suit me</Text>
+            </Pressable>
             <Pressable
               style={styles.secondaryButton}
               disabled={saving||!ready}
               onPress={() => {
                 if(saveBusy.current||!baseline.current)return;
                 setDraftDirty(true);
+                setProfile(guidedProfile);
                 setStoredProfile(null);
                 setStep(0);
               }}
@@ -367,6 +387,16 @@ export default function ColorsScreen() {
               {currentQuestion.description}
             </Text>
 
+            {step===0&&<Text style={shared.body}>{GUIDED_COMPARISON_INSTRUCTIONS}</Text>}
+            {currentQuestion.comparison&&<>
+              <View style={styles.clarityComparison}>
+                {[currentQuestion.comparison.first,currentQuestion.comparison.second].map((group,index)=><View key={group.label} style={styles.clarityGroup}>
+                  <View style={styles.claritySwatches}>{group.colours.map(colour=><View key={colour} style={[styles.claritySwatch,{backgroundColor:colour,height:72}]}/>)}</View>
+                  <Text style={styles.clarityLabel}>{index+1}. {group.label}</Text>
+                </View>)}
+              </View>
+              <Text style={shared.body}>{GUIDED_SCREEN_NOTE}</Text>
+            </>}
             {currentQuestion.key === 'chroma' ? (
               <View style={styles.clarityComparison}>
                 {[
@@ -402,11 +432,13 @@ export default function ColorsScreen() {
 
             {currentQuestion.options.map((option) => {
               const selected =
-                profile[currentQuestion.key] === option.value;
+                guidedAnswer(profile,currentQuestion.key) === option.value;
 
               return (
                 <Pressable
                   key={option.value}
+                  accessibilityRole="radio"
+                  accessibilityState={{checked:selected}}
                   onPress={() => updateAnswer(option.value)}
                   disabled={saving||loading||!ready}
                   style={[
@@ -432,9 +464,7 @@ export default function ColorsScreen() {
                       {selected ? <View style={styles.radioDot} /> : null}
                     </View>
                   </View>
-                  <Text style={styles.optionDetail}>
-                    {option.detail}
-                  </Text>
+                  {option.detail?<Text style={styles.optionDetail}>{option.detail}</Text>:null}
                 </Pressable>
               );
             })}
@@ -452,28 +482,11 @@ export default function ColorsScreen() {
                 <View />
               )}
 
-              {step < SEASONAL_QUESTIONS.length - 1 ? (
-                <Pressable
-                  style={styles.primaryButton}
-                  onPress={() => {if(saveBusy.current||!ready||!baseline.current)return;setDraftDirty(true);setStep((current) => current + 1);}}
-                  disabled={saving||loading||!ready}
-                >
-                  <Text style={styles.primaryButtonText}>Continue</Text>
-                </Pressable>
-              ) : (
-                <Pressable
-                  style={[
-                    styles.primaryButton,
-                    saving && styles.disabledButton,
-                  ]}
-                  onPress={() => void saveProfile()}
-                  disabled={saving||!ready}
-                >
-                  <Text style={styles.primaryButtonText}>
-                    {saving ? 'Saving…' : 'Save colour profile'}
-                  </Text>
-                </Pressable>
-              )}
+              <Pressable style={styles.primaryButton}
+                onPress={()=>{if(saveBusy.current||!ready||!baseline.current)return;setDraftDirty(true);setStep(current=>Math.min(current+1,SEASONAL_QUESTIONS.length));}}
+                disabled={saving||loading||!ready}>
+                <Text style={styles.primaryButtonText}>Continue</Text>
+              </Pressable>
             </View>
             {dirty&&<Pressable style={styles.secondaryButton} disabled={saving} onPress={confirmDiscard}><Text style={styles.secondaryButtonText}>Discard unsaved changes and reload</Text></Pressable>}
           </View>
@@ -496,7 +509,47 @@ export default function ColorsScreen() {
   );
 }
 
+function NativePaletteReview({profile,saving,disabled,backLabel,onBack,onSave}:{
+  profile:SeasonalProfile;saving:boolean;disabled:boolean;backLabel:string;
+  onBack:()=>void;onSave:(choice:SubSeason|null)=>void;
+}){
+  const [choice,setChoice]=useState<SubSeason|null>(profile.preferredSubSeason??null);
+  const {automatic,palettes}=getPaletteReviewOptions(profile);
+  const blocked=saving||disabled;
+  return <View style={shared.card}>
+    <Text style={styles.eyebrow}>REVIEW YOUR COLOURS</Text>
+    <Text style={shared.cardTitle}>Compare your colour palettes</Text>
+    <Text style={shared.body}>Automatic recommendation: {getSubSeasonLabel(automatic.subSeason)} · {automatic.confidence} confidence</Text>
+    {automatic.status==="needs_review"&&<Text style={shared.body}>This is a provisional recommendation. Compare the palettes in daylight before relying on it.</Text>}
+    {automatic.evidence?.temperatureAmbiguous&&<Text style={shared.body}>Your answers do not clearly distinguish warm from cool colours. Compare both temperature families before choosing a palette.</Text>}
+    <Text style={shared.body}>Compare the clothes you actually wear near your face. Choose a palette that suits you or keep the automatic recommendation. Your answers are not changed.</Text>
+    <Pressable accessibilityRole="radio" accessibilityState={{checked:choice===null,disabled:blocked}}
+      style={[styles.option,choice===null&&styles.optionSelected]} disabled={blocked} onPress={()=>setChoice(null)}>
+      <Text style={styles.optionTitle}>Use automatic recommendation</Text>
+    </Pressable>
+    <View style={styles.reviewGrid}>
+      {palettes.map(palette=><Pressable key={palette.subSeason} accessibilityRole="radio"
+        accessibilityState={{checked:choice===palette.subSeason,disabled:blocked}}
+        style={[styles.reviewCard,choice===palette.subSeason&&styles.optionSelected]} disabled={blocked}
+        onPress={()=>setChoice(palette.subSeason)}>
+        <Text style={styles.optionTitle}>{palette.label}</Text>
+        <View style={styles.reviewSwatches}>{palette.colors.map((color,index)=><View key={index} style={[styles.reviewSwatch,{backgroundColor:color.hex}]}/>)}</View>
+        {palette.subSeason===automatic.subSeason?<Text style={styles.optionDetail}>Automatic recommendation</Text>:automatic.evidence?.alternative===palette.subSeason?<Text style={styles.optionDetail}>Alternative match</Text>:null}
+      </Pressable>)}
+    </View>
+    <Text accessibilityLiveRegion="polite" style={shared.body}>Palette to save: {getSubSeasonLabel(choice??automatic.subSeason)}{choice!==null?" · Your selected styling palette":""}</Text>
+    <View style={styles.navigation}>
+      <Pressable style={styles.secondaryButton} onPress={onBack} disabled={saving}><Text style={styles.secondaryButtonText}>{backLabel}</Text></Pressable>
+      <Pressable style={styles.primaryButton} onPress={()=>onSave(choice)} disabled={blocked}><Text style={styles.primaryButtonText}>{saving?"Saving…":"Save colour profile"}</Text></Pressable>
+    </View>
+  </View>;
+}
+
 const styles = StyleSheet.create({
+  reviewGrid:{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between",gap:8},
+  reviewCard:{width:"48%",padding:10,borderWidth:1,borderColor:"#ECE9E1",borderRadius:9,gap:8},
+  reviewSwatches:{flexDirection:"row",flexWrap:"wrap",overflow:"hidden",borderRadius:5},
+  reviewSwatch:{width:"16.666666%",height:22},
   loading: {
     padding: 40,
     alignItems: 'center',

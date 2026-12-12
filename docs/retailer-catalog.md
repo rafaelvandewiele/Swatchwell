@@ -1,4 +1,4 @@
-# Retailer catalog (105 retailer families)
+# Retailer catalog (106 retailer families)
 
 Recognized official storefronts, not a guarantee that every product can be imported. See the live diagnostic for individual results. No paid scraping service or unrestricted URL fetching is used.
 
@@ -73,7 +73,7 @@ Recognized official storefronts, not a guarantee that every product can be impor
 | Scotch & Soda | `scotch-soda.com`, `scotchandsoda.com` | Product JSON-LD / Open Graph / microdata |
 | Superdry | `superdry.be`, `superdry.com` | Product JSON-LD / Open Graph / microdata |
 | Marc O'Polo | `marc-o-polo.com` | Product JSON-LD / Open Graph / microdata |
-| State of Art | `stateofart.com` | Product JSON-LD / Open Graph / microdata |
+| State of Art | `stateofart.com`, `stateofart.be` | Public Shopify Product Ajax candidate / HTML |
 | Cast Iron | `castiron.com` | Product JSON-LD / Open Graph / microdata |
 | Vanguard | `vanguard-clothing.com` | Product JSON-LD / Open Graph / microdata |
 | No Excess | `no-excess.com` | Public Shopify Product Ajax API for recognized product paths; otherwise HTML |
@@ -109,3 +109,6 @@ Recognized official storefronts, not a guarantee that every product can be impor
 | Patagonia | `patagonia.com` | Product JSON-LD / Open Graph / microdata |
 | Columbia | `columbiasportswear.be`, `columbiasportswear.fr`, `columbia.com` | Product JSON-LD / Open Graph / microdata |
 | Birkenstock | `birkenstock.com` | Product JSON-LD / Open Graph / microdata |
+
+
+For the individual historical audit results, including the later addition of Notre, see [retailer QA ledger](retailer-qa-ledger.md). Recognition of a storefront is not a guarantee of photo access or live import success.

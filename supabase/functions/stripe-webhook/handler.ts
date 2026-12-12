@@ -1,6 +1,7 @@
 import { acquireBillingOperation } from "../_shared/billing-operation.ts";
 import type { createClient as SupabaseCreateClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { readBoundedText } from "../_shared/billing-request.ts";
+import { checkoutTermsIncident } from "../_shared/checkout-terms.ts";
 import { verifyStripeSignature } from "../_shared/stripe-signature.ts";
 import { eventTarget, stripeKeyMode, record } from "../_shared/billing-reconcile.mjs";
 import { reconcileBilling, stripeJson } from "../_shared/billing-sync.mjs";
@@ -30,6 +31,9 @@ return async (req:Request)=>{
   try{
     const target=eventTarget(event);
     if(!target)return reply("Received");
+    // Do not withhold paid access when an external consent record is missing.
+    // Raise an operational alert without leaking the event or customer data.
+    if(event.type==="checkout.session.completed"&&checkoutTermsIncident(event.data.object)) console.error("Billing checkout terms record requires operator review");
     const admin=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
     const {data:mapping,error:mappingError}=await admin.from("billing_customers").select("user_id").eq("stripe_customer_id",target.customerId).maybeSingle();
     assertDb(mappingError,"mapping_read_failed");

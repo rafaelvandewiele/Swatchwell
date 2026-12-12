@@ -66,7 +66,7 @@ const allowedAnswers={
 export function readStoredColourAnalysis(value:unknown):SeasonalAnalysisResult|null{
   if(!record(value)||!record(value.profile))return null;
   const profile=value.profile;
-  for(const key of Object.keys(allowedAnswers) as (keyof SeasonalProfile)[]){
+  for(const key of Object.keys(allowedAnswers) as (keyof typeof allowedAnswers)[]){
     if(typeof profile[key]!=='string'||!(allowedAnswers[key] as readonly string[]).includes(profile[key] as string))return null;
   }
   try{return analyzeSeasonalProfile(profile as unknown as SeasonalProfile);}catch{return null;}

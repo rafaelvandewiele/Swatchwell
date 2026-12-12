@@ -19,7 +19,7 @@ for (const [id, shop] of Object.entries(retailers)) {
       assert.equal(retailerUrl('https://'+host+'.example.org/item'),null);
       assert.equal(retailerUrl('https://'+host+':444/item'),null);
     }
-    for (const host of shop.images) assert.equal(retailerUrl('https://'+host+'/image.jpg',id,true)?.retailer,id);
+    for (const host of shop.images) assert.equal(retailerUrl(host==="checkout.selected.com"?"https://checkout.selected.com/dw/image/v2/BDTC_PRD/on/demandware.static/-/Sites-pim-catalog/default/dw42e93f21/pim-static/SL/16101696/16101696_ChocolateChip_1310601_003.jpg?sm=fit&strip=false&sw=1730":host==="cdn.media.amplience.net"?"https://cdn.media.amplience.net/i/carhartt_wip/I034525_01_35-ST-01?%24ST%24=&fmt=auto&qlt=default&w=3840":host==="assets.digitalcontent.marksandspencer.app"?"https://assets.digitalcontent.marksandspencer.app/images/w_2560%2Cq_auto%2Cf_auto/SD_01_T38_5324_FS_X_EC_0/Embellished-Funnel-Neck-Knitted-Top":'https://'+host+'/image.jpg',id,true)?.retailer,id);
     const page = new URL('https://'+shop.pages[0]+'/product');
     const product = parseProduct(jsonld(garment()),page);
     assert.equal(product?.name,'Blue striped Oxford shirt');
@@ -245,7 +245,7 @@ test("Shopify same-file original recovery keeps its version and largest publishe
   const source="https://cdn.shopify.com/s/files/1/0123/4567/8910/files/blue-packshot-front.jpg?v=1796560000";
   const data=(images:string[])=>({id:123,handle:"oxford-shirt",title:"Oxford Shirt",type:"Shirt",featured_image:images[0],images});
   assert.deepEqual(parseShopifyProduct(data([source+"&width=320"]),page)?.imageUrls,[source]);
-  assert.deepEqual(parseShopifyProduct(data([source+"&width=800",source+"&width=1600"]),page)?.imageUrls,[source,source+"&width=1600"]);
+  assert.deepEqual(parseShopifyProduct(data([source+"&width=800",source+"&width=1600"]),page)?.imageUrls,[source,source+"&width=1600",source+"&width=800"]);
   assert.deepEqual(parseShopifyProduct(data([source+"&width=1600&crop=center"]),page)?.imageUrls,[source+"&width=1600&crop=center"]);
 });
 

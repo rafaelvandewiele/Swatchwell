@@ -4,6 +4,7 @@ import "./App.css";
 import { PRIMARY_SITE_ORIGIN } from "./lib/site-origins";
 import "./responsive-polish.css";
 import { Icon, type IconName } from "./components/Icon";
+import { BrandLockup } from "./components/BrandLockup";
 import { NavigationDisclosure } from "./components/NavigationDisclosure";
 import { GarmentSilhouette } from "./components/GarmentSilhouette";
 
@@ -34,7 +35,7 @@ import { supabase, initialAuthLink, accountDataClient } from "./lib/supabase";
 import { profileInitialFrom } from "./features/settings/profile-settings";
 import { loadUserStyleData } from "./lib/user-style-data";
 import { reconcileSavedOutfits } from "./features/outfits/saved-outfits";
-import { useStyleDataRefresh } from "./lib/use-style-data-refresh";
+import { useStyleDataConnection, useStyleDataRefresh } from "./lib/use-style-data-refresh";
 import type { StoredColorProfile } from "./features/color-profile/color-profile";
 import { getWardrobePhotoUrl } from "./lib/wardrobe-photos";
 
@@ -97,6 +98,7 @@ function App() {
   const accountViewVersionRef = useRef(0);
   const { access: premiumAccess, refresh: refreshPremiumAccess } = usePremiumAccess(authReady, isDashboardPage(page) ? authenticatedUserId : null, accountViewVersion, page);
   const isPremium = premiumAccess === "allowed";
+  useStyleDataConnection(authReady&&!recoveryMode&&isDashboardPage(page)?authenticatedUserId:null);
 
   const [dashboardItems, setDashboardItems] = useState<
     DashboardWardrobeItem[]
@@ -216,7 +218,7 @@ function App() {
 
 
   // Auth session metadata can be cached across reloads. Read the canonical
-  // profile once on account entry and on focus, with strict owner/version checks.
+  // profile once on account entry, with strict owner/version checks.
   useEffect(()=>{
     const client=supabase,id=authenticatedUserId;
     if(!client||!id)return;
@@ -232,8 +234,7 @@ function App() {
       }catch{/* retain the last verified initial */}
     }
     void refresh();
-    window.addEventListener("focus",refresh);
-    return ()=>{active=false;window.removeEventListener("focus",refresh);};
+    return ()=>{active=false;};
   },[authenticatedUserId,accountViewVersion]);
 
   function handleProfileSaved(id:string,firstName:string,email:string){
@@ -416,12 +417,7 @@ function App() {
             navigate("Overview");
           }}
         >
-          <img
-            className="brand-logo"
-            src="/logo.png"
-            alt="Swatchwell"
-          />
-          <span className="workspace-brand-tagline">{marketingText(language,"brandTagline")}</span>
+          <BrandLockup className="brand-logo" language={language}/>
         </a>
 
         <div className="sidebar-label">{t("MENU")}</div>
@@ -469,7 +465,7 @@ function App() {
             if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
             event.preventDefault();
             navigate("Overview");
-          }}><img src="/logo.png" alt="Swatchwell"/></a>
+          }}><BrandLockup language={language} compactOnMobile/></a>
           <div className="topbar-right">
             <div className="desktop-workspace-tools">
               {languageControl}
@@ -732,7 +728,7 @@ function App() {
           </div>
         )}
 
-        {page === "My wardrobe" && <Wardrobe />}
+        {page === "My wardrobe" && <Wardrobe accountId={authenticatedUserId} />}
         {page === "Outfits" && <OutfitGenerator isPremium={isPremium} accountId={authenticatedUserId} />}
         {isPremiumFeature(page) && (
           <PremiumFeatureGate key={page + ":" + premiumAccess + ":" + accountViewVersion} feature={page} access={premiumAccess} accountId={authenticatedUserId} onSignIn={openAccount} onRetry={refreshPremiumAccess}>
@@ -745,7 +741,7 @@ function App() {
             {page === "Colour combinations" && <ColorCombinations />}
           </PremiumFeatureGate>
         )}
-        {page === "Color analysis" && <ColorProfile />}
+        {page === "Color analysis" && <ColorProfile accountId={authenticatedUserId} />}
         {page === "Settings" && <SettingsPage accountId={authenticatedUserId} onProfileSaved={handleProfileSaved} /> }
         {page === "Confirm account deletion" && <SettingsPage confirmDeletion /> }
 

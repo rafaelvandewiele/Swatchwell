@@ -92,8 +92,11 @@ try{
  const first=page.locator(".weekly-planner-day").first();
  await first.waitFor({state:"visible"});
  const picker=first.getByRole("combobox",{name:"Choose an outfit for this day"});
- await until("available outfit picker",async()=>await picker.isEnabled()&&await picker.locator("option").count()>1);
- await picker.selectOption({index:1});
+ await until("available outfit picker",async()=>await picker.isEnabled());
+ await picker.click();
+ const choices=page.getByRole("listbox").getByRole("option");
+ await choices.nth(1).waitFor({state:"visible"});
+ await choices.nth(1).click();
  await until("persisted weekly plan",async()=>(await rows("user_weekly_plans",owner,"days")).some(x=>x.days[0]?.item_ids?.length===4));
  await button(first,"Mark as worn").click();
  await button(first,"Undo worn").waitFor({state:"visible"});

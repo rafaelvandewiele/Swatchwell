@@ -23,7 +23,7 @@ vi.mock("../apps/web/src/lib/supabase.ts",()=>({supabase:{
  functions:{invoke:(_name:string,request:any)=>{fake.calls.push(request);return fake.invoke(request);}},
  channel:()=>{
   const callbacks=new Set<()=>void>();
-  const channel={on:(_event:string,_filter:any,fn:()=>void)=>{callbacks.add(fn);fake.realtime.add(fn);return channel;},subscribe:()=>channel,callbacks};
+  const channel={on:(_event:string,_filter:any,fn:()=>void)=>{callbacks.add(fn);fake.realtime.add(fn);return channel;},subscribe:(status?:(s:string)=>void)=>{status?.("SUBSCRIBED");return channel;},callbacks};
   return channel;
  },
  removeChannel:async(channel:any)=>{for(const fn of channel.callbacks)fake.realtime.delete(fn);}
@@ -65,6 +65,16 @@ beforeEach(()=>{
 });
 afterEach(async()=>{await act(async()=>{root.unmount();});dom.window.close();});
 describe("actual React wear snapshot hook",()=>{
+ it("reads once on mount and ignores every browser focus return",async()=>{
+  await mount();
+  expect(latest.ready).toBe(true);
+  await act(async()=>{window.dispatchEvent(new dom.window.Event("focus"));await waitRealtime();});
+  expect(fake.calls.filter(c=>c.body.action==="page")).toHaveLength(1);
+  await act(async()=>{window.dispatchEvent(new dom.window.Event("blur"));window.dispatchEvent(new dom.window.Event("focus"));window.dispatchEvent(new dom.window.Event("online"));document.dispatchEvent(new dom.window.Event("visibilitychange"));await waitRealtime();});
+  expect(fake.calls.filter(c=>c.body.action==="page")).toHaveLength(1);
+  await act(async()=>{realtime();await waitRealtime();});
+  expect(fake.calls.filter(c=>c.body.action==="page")).toHaveLength(2);
+ });
  it("binds every request to the expected account token and blocks duplicate mutations",async()=>{
   await mount();
   expect(latest.ready).toBe(true);

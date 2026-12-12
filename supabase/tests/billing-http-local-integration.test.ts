@@ -27,7 +27,7 @@ function providerFixture(){
   const price={object:"price",id:testPrice,livemode:false,active:true,currency:"eur",unit_amount:299,type:"recurring",billing_scheme:"per_unit",custom_unit_amount:null,transform_quantity:null,recurring:{interval:"month",interval_count:1,usage_type:"licensed",meter:null},product:{object:"product",id:"prod_test_swatchwell",name:"Swatchwell Premium",active:true,livemode:false}};
   const open=(customerId:string,owner:string)=>{
     const id="cs_test_"+(++next);
-    const row={object:"checkout.session",id,customer:customerId,livemode:false,metadata:{user_id:owner},client_reference_id:owner,mode:"subscription",status:"open",created:epoch()+next,expires_at:epoch()+3600,url:"https://checkout.stripe.com/c/pay/"+id,subscription:null};
+    const row={object:"checkout.session",id,customer:customerId,livemode:false,metadata:{user_id:owner,terms_revision:"2026-12-08"},consent_collection:{terms_of_service:"required"},consent:null,client_reference_id:owner,mode:"subscription",status:"open",created:epoch()+next,expires_at:epoch()+3600,url:"https://checkout.stripe.com/c/pay/"+id,subscription:null};
     sessions.set(id,row);return row;
   };
   const complete=(sessionId:string)=>{
@@ -35,7 +35,7 @@ function providerFixture(){
     if(session.status!=="open")throw Error("fixture checkout not open");
     const id="sub_test_"+(++next),start=epoch()-60;
     const sub={object:"subscription",id,customer:session.customer,livemode:false,metadata:{user_id:session.metadata.user_id},created:epoch()+next,status:"active",cancel_at_period_end:false,items:{object:"list",has_more:false,data:[{quantity:1,price:{...price,product:price.product.id},current_period_start:start,current_period_end:start+30*86400}]}};
-    subscriptions.set(id,sub);session.status="complete";session.subscription=id;session.url=null;
+    subscriptions.set(id,sub);session.status="complete";session.subscription=id;session.url=null;session.consent={terms_of_service:"accepted"};
     return sub;
   };
   const request:typeof fetch=async(input,init)=>{
@@ -70,6 +70,7 @@ function providerFixture(){
       if(key&&idem.has(key))return reply(idem.get(key));
       const customer=form.get("customer")??"",owner=form.get("metadata[user_id]")??"";
       if(customers.get(customer)?.metadata?.user_id!==owner||form.get("client_reference_id")!==owner||form.get("subscription_data[metadata][user_id]")!==owner||form.get("line_items[0][price]")!==testPrice||form.get("line_items[0][quantity]")!=="1")throw Error("invalid checkout parameters");
+      if(form.get("consent_collection[terms_of_service]")!=="required"||form.get("metadata[terms_revision]")!=="2026-12-08"||form.get("subscription_data[metadata][terms_revision]")!=="2026-12-08"||!["en","nl","fr","de"].includes(form.get("locale")??""))throw Error("checkout terms configuration missing");
       const row=open(customer,owner);mutations.push("create_checkout");if(key)idem.set(key,row);
       if(entered&&release){entered();await release;entered=null;release=null;}
       if(lostCheckout){lostCheckout=false;throw Error("simulated lost provider response");}
@@ -109,7 +110,7 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION!=="1")("authenticated b
     const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
     const admin=createClient(url,service,options),ids:string[]=[];
     const provider=providerFixture();
-    const values:Record<string,string>={SUPABASE_URL:url,SUPABASE_ANON_KEY:anon,SUPABASE_SERVICE_ROLE_KEY:service,STRIPE_SECRET_KEY:testStripe,STRIPE_CHECKOUT_PRICE_ID:testPrice,STRIPE_PREMIUM_PRICE_ID:testPrice,STRIPE_WEBHOOK_SECRET:webhookSecret,RESEND_API_KEY:testResend,BILLING_CRON_SECRET:cronSecret};
+    const values:Record<string,string>={SUPABASE_URL:url,SUPABASE_ANON_KEY:anon,SUPABASE_SERVICE_ROLE_KEY:service,STRIPE_SECRET_KEY:testStripe,STRIPE_CHECKOUT_PRICE_ID:testPrice,STRIPE_PREMIUM_PRICE_ID:testPrice,STRIPE_CHECKOUT_TERMS_REVISION:"2026-12-08",STRIPE_WEBHOOK_SECRET:webhookSecret,RESEND_API_KEY:testResend,BILLING_CRON_SECRET:cronSecret};
     const env=(name:string)=>values[name];
     const checkout=createCheckoutHandler(createClient,env,provider.request),portal=createPortalHandler(createClient,env,provider.request),webhook=createWebhookHandler(createClient,env,provider.request),manage=createAdminSubscriptionHandler(createClient,env,provider.request),remove=createAccountDeletionHandler(createClient,env,provider.request),dunning=createDunningHandler(createClient,env,provider.request);
     const post=(body:unknown,token?:string)=>new Request("https://swatchwell.app/fixture",{method:"POST",headers:{"Content-Type":"application/json",Origin:"https://swatchwell.app",...(token?{Authorization:"Bearer "+token}:{})},body:JSON.stringify(body)});
