@@ -1,6 +1,6 @@
 // Full internal catalogue for parser and QA coverage; only release candidates
 // appear in the public directory. The Edge remains authoritative for URL safety.
-export { ACTIVE_IMPORT_RETAILER_NAMES as IMPORT_RETAILER_NAMES } from "./retailer-release";
+export { ACTIVE_IMPORT_RETAILER_NAMES as IMPORT_RETAILER_NAMES } from "./retailer-release.ts";
 export const CATALOG_RETAILER_NAMES = [
   "A.S.Adventure",
   "ABOUT YOU",
