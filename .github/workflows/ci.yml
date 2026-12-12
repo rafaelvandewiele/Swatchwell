@@ -4,7 +4,7 @@ name: CI
 # available for a deliberate release check; do not duplicate checks on main.
 on:
   pull_request:
-    types: [opened, reopened, synchronize, ready_for_review]
+    types: [opened, reopened, synchronize, ready_for_review, labeled]
   workflow_dispatch:
     inputs:
       verify_colour_dom:
@@ -33,7 +33,8 @@ concurrency:
 
 jobs:
   test-and-build:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    # A specific same-repository draft label is the only additional trigger.
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && ((github.event.action != 'labeled' && !github.event.pull_request.draft) || (github.event.action == 'labeled' && github.event.label.name == 'verify-launch-candidate' && github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository)))
     runs-on: sengi-basic-2-ubuntu-2404
     timeout-minutes: 12
     steps:
@@ -73,7 +74,7 @@ jobs:
       - name: Offline importer regression checks
         run: npm run test:import:offline
       - name: Verify colour profile browser interactions (explicit opt-in)
-        if: (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'verify-colour-dom')) || (github.event_name == 'workflow_dispatch' && inputs.verify_colour_dom)
+        if: (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'verify-colour-dom') || github.event.label.name == 'verify-launch-candidate')) || (github.event_name == 'workflow_dispatch' && inputs.verify_colour_dom)
         shell: bash
         run: |
           runtime="$(mktemp -d "$RUNNER_TEMP/swatchwell-colour-dom.XXXXXX")"
@@ -81,7 +82,7 @@ jobs:
           npm install --prefix "$runtime" --ignore-scripts --no-audit --no-fund --package-lock=false jsdom@31.0.1
           SWATCHWELL_SESSION_TEST_RUNTIME="$runtime" npm exec --offline -- vitest run --config scripts/color-profile-account.vitest.config.mts
       - name: Verify Premium cross-device browser interactions (explicit opt-in)
-        if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'verify-premium-sync-dom')
+        if: github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'verify-premium-sync-dom') || github.event.label.name == 'verify-launch-candidate')
         shell: bash
         run: |
           runtime="$(mktemp -d "$RUNNER_TEMP/swatchwell-premium-dom.XXXXXX")"
@@ -89,7 +90,7 @@ jobs:
           npm install --prefix "$runtime" --ignore-scripts --no-audit --no-fund --package-lock=false jsdom@31.0.1
           SWATCHWELL_SESSION_TEST_RUNTIME="$runtime" npm exec --offline -- vitest run --config scripts/premium-sync.vitest.config.mts
       - name: Verify withdrawal account isolation (explicit opt-in)
-        if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'verify-withdrawal-dom')
+        if: github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'verify-withdrawal-dom') || github.event.label.name == 'verify-launch-candidate')
         shell: bash
         run: |
           runtime="$(mktemp -d "$RUNNER_TEMP/swatchwell-withdrawal-dom.XXXXXX")"
@@ -126,5 +127,5 @@ jobs:
           npm run export:android
           node ../../scripts/check-native-bundles.mjs android dist/android
       - name: Verify live dual-domain routing and CORS (explicit opt-in)
-        if: (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'verify-dual-domains')) || (github.event_name == 'workflow_dispatch' && inputs.verify_dual_domains)
+        if: (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'verify-dual-domains') || github.event.label.name == 'verify-launch-candidate')) || (github.event_name == 'workflow_dispatch' && inputs.verify_dual_domains)
         run: node scripts/check-dual-domains-live.mjs
