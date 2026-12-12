@@ -15,6 +15,7 @@ type Dictionary = Record<string, string>
 
 const translations: Record<Language, Dictionary> = {
   en: {
+    "Clear search": "Clear search",
     "REVIEW YOUR COLOURS": "REVIEW YOUR COLOURS",
     "Compare your colour palettes": "Compare your colour palettes",
     "Automatic recommendation:": "Automatic recommendation:",
@@ -271,6 +272,7 @@ const translations: Record<Language, Dictionary> = {
     "Trips can be planned for up to 31 days.": "Trips can be planned for up to 31 days.",
   },
   nl: {
+    "Clear search": "Zoekopdracht wissen",
     "REVIEW YOUR COLOURS": "CONTROLEER JE KLEUREN",
     "Compare your colour palettes": "Vergelijk je kleurenpaletten",
     "Automatic recommendation:": "Automatische aanbeveling:",
@@ -1138,6 +1140,7 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Wordt alleen gebruikt voor je persoonlijke inzichten over kostprijs per draagbeurt.",
   },
   fr: {
+    "Clear search": "Effacer la recherche",
     "REVIEW YOUR COLOURS": "VÉRIFIEZ VOS COULEURS",
     "Compare your colour palettes": "Comparez vos palettes de couleurs",
     "Automatic recommendation:": "Recommandation automatique :",
@@ -2004,6 +2007,7 @@ const translations: Record<Language, Dictionary> = {
     "Used only for your private cost-per-wear insights.": "Utilisé uniquement pour vos analyses privées du coût par port.",
   },
   de: {
+    "Clear search": "Suche löschen",
     "REVIEW YOUR COLOURS": "PRÜFE DEINE FARBEN",
     "Compare your colour palettes": "Vergleiche deine Farbpaletten",
     "Automatic recommendation:": "Automatische Empfehlung:",
