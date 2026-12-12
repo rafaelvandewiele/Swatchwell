@@ -83,12 +83,29 @@ function getRating(score: number): OutfitRating {
   return "low";
 }
 
+// Scope memoized numeric results to one analyzer. Never retain wardrobe or
+// mutable recommendation objects, and bound memory even for unusual wardrobes.
+interface HarmonyMemo {
+  pairDifferences: Map<string, number>;
+  seasonalScores: Map<string, number>;
+}
+const MAX_HARMONY_MEMO_ENTRIES = 16384;
+function rememberNumber(cache: Map<string, number>, key: string, value: number): void {
+  if (cache.size < MAX_HARMONY_MEMO_ENTRIES) cache.set(key, value);
+}
+
 function calculateGarmentPairDifference(
   first: OutfitGarment,
   second: OutfitGarment,
+  memo?: HarmonyMemo,
 ): number {
   const firstColors = getColors(first);
   const secondColors = getColors(second);
+  // Normalized hex colours have fixed width. Preserve palette order, duplicate
+  // colours and direction so floating-point accumulation stays identical.
+  const key = memo ? firstColors.join("") + "|" + secondColors.join("") : "";
+  const cached = memo?.pairDifferences.get(key);
+  if (cached !== undefined) return cached;
 
   let total = 0;
   let comparisons = 0;
@@ -104,18 +121,21 @@ function calculateGarmentPairDifference(
     }
   }
 
-  return comparisons === 0 ? 0 : total / comparisons;
+  const difference = comparisons === 0 ? 0 : total / comparisons;
+  if (memo) rememberNumber(memo.pairDifferences, key, difference);
+  return difference;
 }
 
 function calculatePairwiseHarmony(
   garments: OutfitGarment[],
+  memo?: HarmonyMemo,
 ): { score: number; averageDifference: number } {
   const pairDifferences: number[] = [];
 
   for (let i = 0; i < garments.length; i += 1) {
     for (let j = i + 1; j < garments.length; j += 1) {
       pairDifferences.push(
-        calculateGarmentPairDifference(garments[i], garments[j]),
+        calculateGarmentPairDifference(garments[i], garments[j], memo),
       );
     }
   }
@@ -237,9 +257,10 @@ function getStyleCommentary(garments: OutfitGarment[]): string {
   return "The palette mixes different colour families and levels of contrast. Repeating one shade or adding a neutral bridge would make the pieces feel more connected.";
 }
 
-export function analyzeOutfitHarmony(
+function analyzeHarmony(
   garments: OutfitGarment[],
   season?: ColorSeason,
+  memo?: HarmonyMemo,
 ): OutfitHarmonyResult {
   validateGarments(garments);
 
@@ -251,14 +272,21 @@ export function analyzeOutfitHarmony(
       : {}),
   }));
 
-  const harmony = calculatePairwiseHarmony(normalizedGarments);
+  const harmony = calculatePairwiseHarmony(normalizedGarments, memo);
 
   let seasonalCompatibility: number | undefined;
 
   if (season) {
     const scores = normalizedGarments.flatMap((garment) =>
       getColors(garment).map(
-        (color) => calculateColorCompatibility(color, season).score,
+        (color) => {
+          const key = season + ":" + color;
+          const cached = memo?.seasonalScores.get(key);
+          if (cached !== undefined) return cached;
+          const score = calculateColorCompatibility(color, season).score;
+          if (memo) rememberNumber(memo.seasonalScores, key, score);
+          return score;
+        },
       ),
     );
 
@@ -290,6 +318,19 @@ export function analyzeOutfitHarmony(
     styleCommentary: getStyleCommentary(normalizedGarments),
     normalizedGarments,
   };
+}
+
+export function analyzeOutfitHarmony(
+  garments: OutfitGarment[],
+  season?: ColorSeason,
+): OutfitHarmonyResult {
+  return analyzeHarmony(garments, season);
+}
+
+/** Reuse only pure numeric calculations within a bounded generation run. */
+export function createOutfitHarmonyAnalyzer(): typeof analyzeOutfitHarmony {
+  const memo: HarmonyMemo = { pairDifferences: new Map(), seasonalScores: new Map() };
+  return (garments, season) => analyzeHarmony(garments, season, memo);
 }
 
 export * from "./generator";

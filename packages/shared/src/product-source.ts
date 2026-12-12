@@ -145,3 +145,12 @@ export function sameProductSourceUrl(a:unknown,b:unknown):boolean {
   };
   return canonical(left)===canonical(right);
 }
+
+// Automatic import must return the exact requested primary product identity.
+// A matched independent seller is provenance, not a substitute for sourceUrl.
+export function matchesImportedProductRequest(request:unknown,response:unknown):boolean {
+  if(!response||typeof response!=="object"||!("sourceUrl" in response))return false;
+  const expected=normalizePrivateImportRequestUrl(request);
+  const returned=normalizePrivateImportRequestUrl(response.sourceUrl);
+  return !!expected&&!!returned&&sameProductSourceUrl(expected,returned);
+}

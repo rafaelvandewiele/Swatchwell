@@ -96,3 +96,21 @@ test('active imports cannot follow a redirect into a paused retailer',async()=>{
   assert.deepEqual(calls,[auth,quota,url]);
 });
 
+
+// All active storefront aliases fail before quota and upstream transport.
+test('active store homepages are not products',async()=>{
+  const checked=new Set<string>();
+  for(const id of active)for(const host of retailers[id].pages){
+    const url='https://'+host+'/?utm_source=fixture';
+    const calls:string[]=[];
+    const handler=createActiveImportHandler(config,async input=>{
+      calls.push(String(input));if(String(input)===auth)return Response.json(user);
+      throw Error('Homepage used quota or upstream access');
+    });
+    const response=await handler(request(url));
+    assert.equal(response.status,400,host);
+    assert.deepEqual(await response.json(),{error:'not_a_product'},host);
+    assert.deepEqual(calls,[auth],host);checked.add(host);
+  }
+  assert.ok(checked.size>=20);
+});
