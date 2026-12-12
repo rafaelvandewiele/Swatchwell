@@ -1,5 +1,5 @@
 import type { ClothingItem } from "@swatchwell/shared";
-import { generateOutfits, getOutfitRankingScore, isBaseTop } from "./generator";
+import { generateOutfits, generateOutfitPools, getOutfitRankingScore, isBaseTop } from "./generator";
 import type { ColorSeason } from "@swatchwell/color-engine";
 
 export type TripType = "city" | "business" | "relaxing" | "outdoor";
@@ -37,23 +37,34 @@ export function getTravelMissingCategories(wardrobe: readonly ClothingItem[]): s
 
 export type TravelWeather = "cold" | "mild" | "warm" | "unknown";
 export function classifyTravelWeather(value: string): TravelWeather {
-  const text = value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
-  const match = text.match(/(-?\d{1,3}(?:[.,]\d+)?)\s*(?:[–—-]\s*(-?\d{1,3}(?:[.,]\d+)?)\s*)?°\s*([cf])?/);
-  if (match) {
-    const first = Number(match[1].replace(",", "."));
-    const last = match[2] ? Number(match[2].replace(",", ".")) : first;
-    let average = (first + last) / 2;
-    if (match[3] === "f") average = (average - 32) * 5 / 9;
-    if (average >= -60 && average <= 65) return average <= 10 ? "cold" : average >= 25 ? "warm" : "mild";
+  const text = value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/ß/g, "ss").replace(/−/g, "-");
+  // Read an explicit range first, including units on either or both endpoints.
+  // The numeric boundary prevents a fragment of a malformed reading from
+  // becoming a plausible temperature. Keep the existing Celsius thresholds.
+  const range = text.match(/(?:^|[^\d.,+\-])([+-]?\d{1,3}(?:[.,]\d+)?)\s*(?:°\s*([cf])?\s*)?(?:[–—-]|\b(?:to|tot|a|bis)\b)\s*([+-]?\d{1,3}(?:[.,]\d+)?)\s*°\s*([cf])?(?![a-z0-9])/);
+  const single = range ? null : text.match(/(?:^|[^\d.,+\-])([+-]?\d{1,3}(?:[.,]\d+)?)\s*°\s*([cf])?(?![a-z0-9])/);
+  if (range || single) {
+    if (range?.[2] && range[4] && range[2] !== range[4]) return "unknown";
+    const unit = range ? range[4] ?? range[2] : single?.[2];
+    const readings = range ? [range[1], range[3]] : [single![1]];
+    const celsius = readings.map(reading => {
+      const number = Number(reading.replace(",", "."));
+      return unit === "f" ? (number - 32) * 5 / 9 : number;
+    });
+    if (!celsius.every(number => number >= -60 && number <= 65)) return "unknown";
+    const average = celsius.reduce((sum, number) => sum + number, 0) / celsius.length;
+    return average <= 10 ? "cold" : average >= 25 ? "warm" : "mild";
   }
-  if (/\b(cold|snow|winter|koud|sneeuw|froid|neige|hiver|kalt|schnee)\b/.test(text)) return "cold";
-  if (/\b(warm|hot|summer|zomer|chaud|ete|heiss|sommer)\b/.test(text)) return "warm";
-  return "unknown";
+  const conditions: TravelWeather[] = [];
+  if (/\b(cold|snow|winter|freezing|koud|sneeuw|ijzig|froid|neige|hiver|gele|kalt|schnee|frostig)\b/.test(text)) conditions.push("cold");
+  if (/\b(warm|hot|summer|zomer|heet|hitte|chaud|ete|canicule|heiss|sommer|hitze)\b/.test(text)) conditions.push("warm");
+  if (/\b(mild|moderate|gematigd|zacht|doux|tempere|gemassigt)\b/.test(text)) conditions.push("mild");
+  return conditions.length === 1 ? conditions[0] : "unknown";
 }
 
 type TravelCandidate = { id: string; items: ClothingItem[]; score: number };
 const signature = (ids: readonly string[]) => JSON.stringify([...new Set(ids)].sort());
-function contextFit(outfit: TravelCandidate, input: TripInput, activity: string): number {
+function contextFit(outfit: TravelCandidate, input: TripInput, activity: string, weather: TravelWeather): number {
   const names = outfit.items.map(item => item.name.toLowerCase()).join(" ");
   const categories = new Set(outfit.items.map(item => item.category));
   let context = 0;
@@ -70,7 +81,6 @@ function contextFit(outfit: TravelCandidate, input: TripInput, activity: string)
     context -= /wool|heavy|coat/.test(names) ? 3 : 0;
   }
   if (input.dressCode === "Formal") context += /shirt|blazer|trouser|loafer|derby|oxford/.test(names) ? 4 : -2;
-  const weather = classifyTravelWeather(input.weather);
   const layers = Number(categories.has("sweater")) + Number(categories.has("jacket"));
   if (weather === "cold") context += layers * 5;
   if (weather === "warm") context -= layers * 5;
@@ -82,6 +92,7 @@ function contextFit(outfit: TravelCandidate, input: TripInput, activity: string)
  * The same context, seasonal and shirt-ranking rules apply to refreshing a day.
  */
 export function selectTravelOutfit(candidates: readonly TravelCandidate[], input: TripInput, activity: string, otherDays: readonly TripDay[], excluded?: readonly string[]): TravelCandidate | undefined {
+  const weather = classifyTravelWeather(input.weather);
   const packed = new Set(otherDays.flatMap(day => day.itemIds));
   const signatures = otherDays.filter(day => day.itemIds.length).map(day => signature(day.itemIds));
   const excludedSignature = excluded ? signature(excluded) : null;
@@ -91,7 +102,7 @@ export function selectTravelOutfit(candidates: readonly TravelCandidate[], input
       const key = signature(outfit.items.map(item => item.id));
       const repeats = signatures.filter(value => value === key).length;
       const newPieces = packed.size ? outfit.items.filter(item => !packed.has(item.id)).length : 0;
-      return {outfit, repeats, score: getOutfitRankingScore(outfit) + contextFit(outfit,input,activity) - newPieces * 5 - repeats * 9};
+      return {outfit, repeats, score: getOutfitRankingScore(outfit) + contextFit(outfit,input,activity,weather) - newPieces * 5 - repeats * 9};
     })
     .sort((a,b) => b.score - a.score || a.repeats - b.repeats || a.outfit.id.localeCompare(b.outfit.id));
   const best = ranked[0];
@@ -102,10 +113,18 @@ export function selectTravelOutfit(candidates: readonly TravelCandidate[], input
 export function buildTripOutfits(wardrobe: ClothingItem[], input: TripInput, season?: ColorSeason): TripDay[] {
   if (validateTrip(input)) return [];
   const dates = inclusiveTripDays(input.startDate,input.endDate);
-  const pool = generateOutfits(wardrobe,{limit:50,...(season ? {season} : {})});
+  const activities = dates.map((_, index) => input.activities[index % Math.max(1,input.activities.length)] ?? input.tripType);
+  // Only these three activities currently add special ranking rules. All
+  // others share a neutral activity context (trip type and weather still apply).
+  const contextKey = (activity: string) => ["Business meetings", "Hiking", "Beach"].includes(activity) ? activity : "";
+  const contexts = [...new Set(activities.map(contextKey))];
+  const weather = classifyTravelWeather(input.weather);
+  const pools = generateOutfitPools(wardrobe, {limit:50,coverLayerCombinations:true,...(season ? {season} : {})},
+    contexts.map(activity => outfit => contextFit(outfit,input,activity,weather)));
   const days: TripDay[] = [];
   for (const [index,date] of dates.entries()) {
-    const activity = input.activities[index % Math.max(1,input.activities.length)] ?? input.tripType;
+    const activity = activities[index];
+    const pool = pools[contexts.indexOf(contextKey(activity))];
     const selected = selectTravelOutfit(pool,input,activity,days);
     days.push({date,activity,itemIds:selected?.items.map(item => item.id) ?? []});
   }
@@ -156,11 +175,13 @@ export function regenerateTravelPlan(plan: TravelPlan, wardrobe: ClothingItem[],
 export function refreshTravelDay(plan: TravelPlan, index: number, wardrobe: ClothingItem[], season?: ColorSeason): TravelPlan | null {
   const current = plan.days[index];
   if (!current) return null;
-  const pool = generateOutfits(wardrobe,{limit:50,...(season ? {season} : {})});
-  const candidate = selectTravelOutfit(pool,plan.input,current.activity,plan.days.filter((_,i)=>i!==index),current.itemIds);
-  if (!candidate) return null;
+  const weather = classifyTravelWeather(plan.input.weather);
   const owned = new Set(wardrobe.map(item=>item.id));
   const clean = sanitizeTravelPlanForWardrobe(plan,owned);
+  const pool = generateOutfits(wardrobe,{limit:50,coverLayerCombinations:true,...(season ? {season} : {}),
+    rankingBonus: outfit => contextFit(outfit,plan.input,current.activity,weather)});
+  const candidate = selectTravelOutfit(pool,plan.input,current.activity,clean.days.filter((_,i)=>i!==index),clean.days[index].itemIds);
+  if (!candidate) return null;
   return reconcilePacking(clean,clean.days.map((day,i)=>i===index?{...day,itemIds:candidate.items.map(item=>item.id)}:day));
 }
 

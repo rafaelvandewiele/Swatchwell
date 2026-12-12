@@ -6,6 +6,7 @@ import type { ColorSeason } from "@swatchwell/color-engine";
 
 import {
   analyzeOutfitHarmony,
+  createOutfitHarmonyAnalyzer,
   type OutfitHarmonyResult,
 } from "./index";
 
@@ -18,6 +19,10 @@ export interface OutfitGeneratorOptions {
   requireCompleteLayers?: boolean;
   /** Restrict generation to outfits containing this exact item before applying the candidate cap. */
   requiredItemId?: string;
+  /** Sample and shortlist distinct top/trouser pairs before optional layer variants. */
+  preferDistinctBasePairs?: boolean;
+  /** Cover optional layer combinations before any one shape exhausts the candidate budget. */
+  coverLayerCombinations?: boolean;
   /** Optional preference affects selection, not the displayed harmony score. */
   rankingBonus?: (outfit: OutfitRecommendation) => number;
 }
@@ -109,11 +114,12 @@ function validateOptions(options: OutfitGeneratorOptions): number {
   return limit;
 }
 
-export function createOutfitRecommendation(
+function buildOutfitRecommendation(
   items: ClothingItem[],
-  season?: ColorSeason,
+  season: ColorSeason | undefined,
+  analyze: typeof analyzeOutfitHarmony,
 ): OutfitRecommendation {
-  const harmony = analyzeOutfitHarmony(
+  const harmony = analyze(
     items.map((item) => ({
       id: item.id,
       name: item.name,
@@ -144,13 +150,17 @@ export function createOutfitRecommendation(
   };
 }
 
-export function generateOutfits(
-  wardrobe: ClothingItem[],
-  options: OutfitGeneratorOptions = {},
-): OutfitRecommendation[] {
-  validateWardrobe(wardrobe);
+export function createOutfitRecommendation(
+  items: ClothingItem[],
+  season?: ColorSeason,
+): OutfitRecommendation {
+  return buildOutfitRecommendation(items, season, analyzeOutfitHarmony);
+}
 
-  const limit = validateOptions(options);
+function collectOutfitCandidates(
+  wardrobe: ClothingItem[],
+  options: OutfitGeneratorOptions,
+): OutfitRecommendation[] {
 
   const required = options.requiredItemId === undefined ? undefined : wardrobe.find(item => item.id === options.requiredItemId);
   if (options.requiredItemId !== undefined && !required) return [];
@@ -199,23 +209,83 @@ export function generateOutfits(
 
   const recommendations: OutfitRecommendation[] = [];
   const seen = new Set<string>();
+  const analyze = createOutfitHarmonyAnalyzer();
 
-  // Iterate tops in the inner loop so an early T-shirt with thousands of
-  // combinations cannot consume the entire bounded candidate budget before
-  // later shirts or polos are ever evaluated.
-  candidateLoop: for (const bottom of pants) {
-    for (const shoe of shoeOptions) {
+  const consider = (pieces: Array<ClothingItem | undefined>): boolean => {
+    const outfit = pieces.filter((item): item is ClothingItem => item !== undefined);
+    const id = outfit.map((item) => item.id).sort().join("-");
+    if (!seen.has(id)) {
+      seen.add(id);
+      recommendations.push(buildOutfitRecommendation(outfit, options.season, analyze));
+    }
+    return recommendations.length >= MAX_CANDIDATES;
+  };
+
+  if (options.coverLayerCombinations) {
+    // Divide optional garments into absent/present buckets. Cycle through
+    // their at most eight shapes so a large accessory gallery cannot use
+    // the whole budget before jackets or sweaters are considered. Shoes
+    // vary in the inner loop to expose activity-specific footwear early.
+    type Choice = ClothingItem | undefined;
+    const byPresence = (choices: Choice[]): Choice[][] =>
+      [choices.filter(item => item === undefined), choices.filter(item => item !== undefined)].filter(group => group.length > 0);
+    function* shape(sweaterGroup: Choice[], jacketGroup: Choice[], accessoryGroup: Choice[]): Generator<Choice[]> {
+      for (const accessory of accessoryGroup) {
+        for (const jacket of jacketGroup) {
+          for (const sweater of sweaterGroup) {
+            for (const bottom of pants) {
+              for (const top of baseTops) {
+                for (const shoe of shoeOptions) yield [top, bottom, shoe, sweater, jacket, accessory];
+              }
+            }
+          }
+        }
+      }
+    }
+    let streams: Generator<Choice[]>[] = [];
+    for (const sweaterGroup of byPresence(sweaterOptions)) {
+      for (const jacketGroup of byPresence(jacketOptions)) {
+        for (const accessoryGroup of byPresence(accessoryOptions)) {
+          streams.push(shape(sweaterGroup, jacketGroup, accessoryGroup));
+        }
+      }
+    }
+    while (streams.length > 0) {
+      const remaining: Generator<Choice[]>[] = [];
+      for (const stream of streams) {
+        const next = stream.next();
+        if (next.done) continue;
+        if (consider(next.value)) return recommendations;
+        remaining.push(stream);
+      }
+      streams = remaining;
+    }
+  } else if (options.preferDistinctBasePairs) {
+    // Shopping previews need different owned basics even when thousands of
+    // optional-layer variants would exhaust the budget for the first trousers.
+    candidateLoop: for (const shoe of shoeOptions) {
       for (const sweater of sweaterOptions) {
         for (const jacket of jacketOptions) {
           for (const accessory of accessoryOptions) {
-            for (const top of baseTops) {
-              const outfit = [top, bottom, shoe, sweater, jacket, accessory]
-                .filter((item): item is ClothingItem => item !== undefined);
-              const id = outfit.map((item) => item.id).sort().join("-");
-              if (seen.has(id)) continue;
-              seen.add(id);
-              recommendations.push(createOutfitRecommendation(outfit, options.season));
-              if (recommendations.length >= MAX_CANDIDATES) break candidateLoop;
+            for (const bottom of pants) {
+              for (const top of baseTops) {
+                if (consider([top, bottom, shoe, sweater, jacket, accessory])) break candidateLoop;
+              }
+            }
+          }
+        }
+      }
+    }
+  } else {
+    // Preserve the ordinary generator's ordering and bounded candidate set.
+    candidateLoop: for (const bottom of pants) {
+      for (const shoe of shoeOptions) {
+        for (const sweater of sweaterOptions) {
+          for (const jacket of jacketOptions) {
+            for (const accessory of accessoryOptions) {
+              for (const top of baseTops) {
+                if (consider([top, bottom, shoe, sweater, jacket, accessory])) break candidateLoop;
+              }
             }
           }
         }
@@ -223,14 +293,66 @@ export function generateOutfits(
     }
   }
 
+  return recommendations;
+}
+
+function rankOutfitCandidates(
+  recommendations: readonly OutfitRecommendation[],
+  limit: number,
+  rankingBonus?: OutfitGeneratorOptions["rankingBonus"],
+  preferDistinctBasePairs = false,
+): OutfitRecommendation[] {
   const ranked = recommendations.map(outfit => {
-    const bonus = options.rankingBonus?.(outfit) ?? 0;
+    const bonus = rankingBonus?.(outfit) ?? 0;
     return { outfit, rank: getOutfitRankingScore(outfit) + (Number.isFinite(bonus) ? bonus : 0) };
   });
-  return ranked
+  const ordered = ranked
     .sort((first, second) => second.rank - first.rank ||
       second.outfit.score - first.outfit.score ||
       first.outfit.id.localeCompare(second.outfit.id))
-    .slice(0, limit)
     .map(entry => entry.outfit);
+  if (!preferDistinctBasePairs) return ordered.slice(0, limit);
+
+  // Select the best evaluated outfit for each distinct base pair before
+  // filling any remaining slots with the highest-ranked unused outfits.
+  const selected: OutfitRecommendation[] = [];
+  const selectedIds = new Set<string>();
+  const bases = new Set<string>();
+  for (const outfit of ordered) {
+    const base = JSON.stringify(outfit.items.filter(item => isBaseTop(item) || item.category === "pants").map(item => item.id).sort());
+    if (bases.has(base)) continue;
+    bases.add(base);
+    selected.push(outfit);
+    selectedIds.add(outfit.id);
+    if (selected.length === limit) return selected;
+  }
+  for (const outfit of ordered) {
+    if (selectedIds.has(outfit.id)) continue;
+    selected.push(outfit);
+    if (selected.length === limit) break;
+  }
+  return selected;
+}
+
+/** Rank up to four contexts over the same bounded harmony calculation.
+ * Ranking bonuses never change the displayed harmony score. */
+export function generateOutfitPools(
+  wardrobe: ClothingItem[],
+  options: Omit<OutfitGeneratorOptions, "rankingBonus">,
+  rankingBonuses: readonly OutfitGeneratorOptions["rankingBonus"][],
+): OutfitRecommendation[][] {
+  validateWardrobe(wardrobe);
+  const limit = validateOptions(options);
+  if (rankingBonuses.length < 1 || rankingBonuses.length > 4) {
+    throw new RangeError("Expected between one and four ranking contexts.");
+  }
+  const candidates = collectOutfitCandidates(wardrobe, options);
+  return rankingBonuses.map(bonus => rankOutfitCandidates(candidates, limit, bonus, options.preferDistinctBasePairs));
+}
+
+export function generateOutfits(
+  wardrobe: ClothingItem[],
+  options: OutfitGeneratorOptions = {},
+): OutfitRecommendation[] {
+  return generateOutfitPools(wardrobe, options, [options.rankingBonus])[0];
 }
