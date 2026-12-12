@@ -13,12 +13,13 @@ jobs:
   local-supabase:
     # A single explicit billing-only label may validate a same-repo draft
     # without opening it for merge or triggering ordinary CI.
-    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && (github.event.label.name == 'run-local-billing' || (!github.event.pull_request.draft && (github.event.label.name == 'run-local-supabase' || github.event.label.name == 'run-local-withdrawal'))))
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && ((github.event.label.name == 'run-local-billing' || github.event.label.name == 'run-local-billing-package') || (!github.event.pull_request.draft && (github.event.label.name == 'run-local-supabase' || github.event.label.name == 'run-local-withdrawal'))))
     runs-on: sengi-basic-4-ubuntu-2404
     timeout-minutes: 12
     env:
       SWATCHWELL_WITHDRAWAL_ONLY: ${{ github.event_name == 'pull_request' && github.event.label.name == 'run-local-withdrawal' }}
-      SWATCHWELL_BILLING_ONLY: ${{ github.event_name == 'pull_request' && github.event.label.name == 'run-local-billing' }}
+      SWATCHWELL_BILLING_ONLY: ${{ github.event_name == 'pull_request' && (github.event.label.name == 'run-local-billing' || github.event.label.name == 'run-local-billing-package') }}
+      SWATCHWELL_PACKAGE_RECOVERY: ${{ github.event_name == 'pull_request' && github.event.label.name == 'run-local-billing-package' }}
     steps:
       - name: Confirm external runner
         shell: bash
@@ -79,6 +80,36 @@ jobs:
           fi
           cmp "$GITHUB_WORKSPACE/supabase/review/contract-notices.sql" "$GITHUB_WORKSPACE/supabase/migrations/20261212145824_private_durable_contract_evidence.sql"
           cp "$GITHUB_WORKSPACE/supabase/migrations/20261212145824_private_durable_contract_evidence.sql" supabase/migrations/
+          # Package the already reviewed SQL using the actual CLI, only in
+          # this unlinked, disposable directory. No generated filename is guessed.
+          if [ "$SWATCHWELL_PACKAGE_RECOVERY" = "true" ]; then
+            test ! -f supabase/.temp/project-ref
+            grep -Fx 'project_id = "swatchwell-import"' supabase/config.toml >/dev/null
+            supabase migration new --help >/dev/null
+            supabase migration list --help | grep -q -- '--local'
+            # A committed migration may already exist after packaging. It must
+            # be unique and byte-for-byte identical to the validated review.
+            shopt -s nullglob
+            packaged=("$GITHUB_WORKSPACE"/supabase/migrations/*_contract_checkout_recovery.sql)
+            test "${#packaged[@]}" -le 1
+            if [ "${#packaged[@]}" -eq 1 ]; then
+              migration="$(basename "${packaged[0]}")"
+              cp "${packaged[0]}" "supabase/migrations/$migration"
+            else
+              supabase migration new contract_checkout_recovery
+              generated=(supabase/migrations/*_contract_checkout_recovery.sql)
+              test "${#generated[@]}" -eq 1
+              migration="$(basename "${generated[0]}")"
+              cp "$GITHUB_WORKSPACE/supabase/review/contract-recovery.sql" "supabase/migrations/$migration"
+            fi
+            [[ "$migration" =~ ^[0-9]{14}_contract_checkout_recovery\.sql$ ]]
+            version="${migration%%_*}"
+            [[ "$version" > 20261212145824 ]]
+            cmp "supabase/migrations/$migration" "$GITHUB_WORKSPACE/supabase/review/contract-recovery.sql"
+            printf '%s\n' "$version" > "$RUNNER_TEMP/swatchwell-recovery-version"
+            printf 'RECOVERY_MIGRATION=%s\n' "$migration"
+            printf 'RECOVERY_SQL_BLOB=%s\n' "$(git hash-object "supabase/migrations/$migration")"
+          fi
           supabase start
       - name: Test local Auth, storage, billing, travel and withdrawal
         shell: bash
@@ -100,7 +131,18 @@ jobs:
             docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/supabase/review/contract-notices.test.sql"
             if [ "$SWATCHWELL_WITHDRAWAL_ONLY" != "true" ]; then
               # Apply review SQL only inside this disposable database; never linked production.
-              docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -1 < "$GITHUB_WORKSPACE/supabase/review/contract-recovery.sql"
+              if [ "$SWATCHWELL_PACKAGE_RECOVERY" = "true" ]; then
+                version="$(cat "$RUNNER_TEMP/swatchwell-recovery-version")"
+                [[ "$version" =~ ^[0-9]{14}$ ]]
+                # This time the SQL was applied by the migration engine, not
+                # psql. Assert the exact version exists in the local history.
+                applied="$(docker exec "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -Atc "select count(*) from supabase_migrations.schema_migrations where version='$version'")"
+                test "$applied" = 1
+                supabase migration list --local
+                printf 'RECOVERY_MIGRATION_APPLIED=%s\n' "$version"
+              else
+                docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -1 < "$GITHUB_WORKSPACE/supabase/review/contract-recovery.sql"
+              fi
               docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/supabase/review/contract-recovery.test.sql"
               docker exec "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c "NOTIFY pgrst, 'reload schema';"
             fi
