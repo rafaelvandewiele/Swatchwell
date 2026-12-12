@@ -1,0 +1,182 @@
+-- REVIEW ONLY. Disposable stack before generating an actual migration.
+-- Must precede the first activation of contract-aware Checkout. If any such
+-- Checkout has already been attempted, stop and backfill the immutable binding
+-- from verified provider history; do not infer an unused Stripe idempotency key.
+-- One root per stable Stripe key; replacement notices never change that key.
+create table contract_ops.checkout_recoveries (
+ livemode boolean not null,
+ root_attempt text not null check(root_attempt ~ '^[0-9a-f]{64}$'),
+ generation integer not null check(generation between 1 and 2),
+ previous_notice_id text not null references contract_ops.notices(id),
+ previous_version timestamptz not null,
+ attempt text not null check(attempt ~ '^[0-9a-f]{64}$' and attempt<>root_attempt),
+ user_id uuid not null,
+ customer_id text not null check(customer_id ~ '^cus_[A-Za-z0-9_]+$' and length(customer_id)<=150),
+ recipient text not null check(length(recipient) between 3 and 254 and recipient !~ '[[:space:][:cntrl:]]' and recipient ~ '^[^@]+@[^@]+$'),
+ language text not null check(language in ('en','nl','fr','de')),
+ packet_sha256 text not null check(packet_sha256 ~ '^[0-9a-f]{64}$'),
+ reason text not null check(reason in ('delivery_repaired','packet_changed')),
+ actor_id uuid not null,
+ evidence_reference text not null check(evidence_reference ~ '^[A-Za-z0-9_./:-]{3,120}$'),
+ created_at timestamptz not null default clock_timestamp(),
+ primary key(livemode,root_attempt,generation),
+ unique(livemode,attempt), unique(previous_notice_id,previous_version)
+);
+alter table contract_ops.checkout_recoveries enable row level security;
+revoke all on contract_ops.checkout_recoveries from public,anon,authenticated,service_role;
+grant select on contract_ops.checkout_recoveries to service_role;
+
+-- Fence BEFORE the first possible external Checkout POST. An unknown provider
+-- outcome cannot be interpreted as permission to change metadata or form bytes.
+create table contract_ops.checkout_bindings (
+ livemode boolean not null,
+ root_attempt text not null check(root_attempt ~ '^[0-9a-f]{64}$'),
+ attempt text not null check(attempt ~ '^[0-9a-f]{64}$'),
+ notice_id text not null references contract_ops.notices(id),
+ user_id uuid not null,
+ customer_id text not null,
+ form_sha256 text not null check(form_sha256 ~ '^[0-9a-f]{64}$'),
+ created_at timestamptz not null default clock_timestamp(),
+ primary key(livemode,root_attempt), unique(livemode,attempt), unique(notice_id)
+);
+alter table contract_ops.checkout_bindings enable row level security;
+revoke all on contract_ops.checkout_bindings from public,anon,authenticated,service_role;
+grant select,insert on contract_ops.checkout_bindings to service_role;
+
+-- Only trusted server code with a current exact billing lease may select an
+-- attempt, and only AFTER independently verifying complete Stripe customer,
+-- session and subscription history. Never expose this as a client action.
+create function public.select_contract_checkout_attempt(
+ p_root text,p_livemode boolean,p_user uuid,p_customer text,p_lease uuid,
+ p_recipient text,p_language text,p_digest text
+) returns jsonb language plpgsql security invoker set search_path='' as $$
+declare r contract_ops.checkout_recoveries%rowtype; b contract_ops.checkout_bindings%rowtype;
+begin
+ if current_user<>'service_role' then raise exception 'service role required' using errcode='42501';end if;
+ if p_root is null or p_root !~ '^[0-9a-f]{64}$' or p_livemode is null or p_user is null or p_customer is null
+   or p_lease is null or p_recipient is null or length(p_recipient) not between 3 and 254
+   or p_recipient ~ '[[:space:][:cntrl:]]' or p_recipient !~ '^[^@]+@[^@]+$'
+   or p_language is null or p_language not in ('en','nl','fr','de')
+   or p_digest is null or p_digest !~ '^[0-9a-f]{64}$' then return jsonb_build_object('status','invalid');end if;
+ -- Same lock order as billing operations and operator approval: profile, root.
+ perform 1 from public.profiles where id=p_user for update;
+ if not found or not exists(select 1 from public.billing_operation_leases l where l.user_id=p_user and l.kind='checkout'
+   and l.lease_id=p_lease and l.lease_until>clock_timestamp())
+   or not exists(select 1 from public.billing_customers c where c.user_id=p_user and c.stripe_customer_id=p_customer)
+   then return jsonb_build_object('status','conflict');end if;
+ perform pg_advisory_xact_lock(hashtextextended('swatchwell-contract-root:'||p_livemode::text||':'||p_root,0));
+ select * into r from contract_ops.checkout_recoveries x where x.livemode=p_livemode and x.root_attempt=p_root
+   order by generation desc limit 1;
+ if found and (r.user_id is distinct from p_user or r.customer_id is distinct from p_customer
+   or r.recipient is distinct from p_recipient or r.language is distinct from p_language
+   or r.packet_sha256 is distinct from p_digest) then return jsonb_build_object('status','recovery_required');end if;
+ select * into b from contract_ops.checkout_bindings x where x.livemode=p_livemode and x.root_attempt=p_root;
+ if found and (b.user_id is distinct from p_user or b.customer_id is distinct from p_customer
+   or b.attempt is distinct from coalesce(r.attempt,p_root)) then return jsonb_build_object('status','conflict');end if;
+ return jsonb_build_object('status','selected','attempt',coalesce(r.attempt,p_root));
+end;$$;
+revoke all on function public.select_contract_checkout_attempt(text,boolean,uuid,text,uuid,text,text,text) from public,anon,authenticated;
+grant execute on function public.select_contract_checkout_attempt(text,boolean,uuid,text,uuid,text,text,text) to service_role;
+
+-- Append-only authenticated operator authorization, not a payment or send.
+-- The operator verifies the recipient repair or changed packet using restricted
+-- evidence. Activation still requires a new server-side complete Stripe history
+-- and a valid account lease. No browser assertion of provider state is trusted.
+create function contract_ops.approve_checkout_recovery(
+ p_actor uuid,p_root text,p_livemode boolean,p_previous_notice text,p_previous_version timestamptz,
+ p_recipient text,p_language text,p_digest text,p_reason text,p_evidence text,p_confirmed boolean
+) returns text language plpgsql security definer set search_path='' as $$
+declare n contract_ops.notices%rowtype; r contract_ops.checkout_recoveries%rowtype;
+ gen integer; next_attempt text;
+begin
+ if auth.uid() is null or auth.uid() is distinct from p_actor or not public.is_admin()
+   then raise exception 'administrator access required' using errcode='42501';end if;
+ if p_confirmed is distinct from true or p_root is null or p_root !~ '^[0-9a-f]{64}$' or p_livemode is null
+   or p_previous_notice is null or p_previous_notice !~ '^[0-9a-f]{64}$' or p_previous_version is null
+   or p_recipient is null or length(p_recipient) not between 3 and 254 or p_recipient ~ '[[:space:][:cntrl:]]'
+   or p_recipient !~ '^[^@]+@[^@]+$' or p_language is null or p_language not in ('en','nl','fr','de')
+   or p_digest is null or p_digest !~ '^[0-9a-f]{64}$' or p_reason is null or p_reason not in ('delivery_repaired','packet_changed')
+   or p_evidence is null or p_evidence !~ '^[A-Za-z0-9_./:-]{3,120}$'
+   then raise exception 'explicit recovery evidence required' using errcode='22023';end if;
+ -- Read the immutable owner first, then serialize with the same profile/root
+ -- lock as the trusted server path. Never acquire a notice before that lock.
+ select * into n from contract_ops.notices where id=p_previous_notice and livemode=p_livemode and kind='precontract';
+ if not found then return 'conflict';end if;
+ perform 1 from public.profiles where id=n.user_id for update;
+ if not found then return 'conflict';end if;
+ perform pg_advisory_xact_lock(hashtextextended('swatchwell-contract-root:'||p_livemode::text||':'||p_root,0));
+ if exists(select 1 from public.billing_operation_leases l where l.user_id=n.user_id
+      and (l.kind='deletion' or l.lease_until>clock_timestamp()))
+   or not exists(select 1 from public.billing_customers c where c.user_id=n.user_id and c.stripe_customer_id=n.customer_id)
+   or exists(select 1 from contract_ops.checkout_bindings b where b.livemode=p_livemode and b.root_attempt=p_root)
+   then return 'conflict';end if;
+ select * into r from contract_ops.checkout_recoveries x where x.livemode=p_livemode and x.root_attempt=p_root
+   order by generation desc limit 1;
+ gen:=coalesce(r.generation,0)+1;
+ -- A stale approval cannot supersede a later notice. Two replacements maximum.
+ if gen>2 or n.attempt is distinct from coalesce(r.attempt,p_root)
+   or (r.generation is not null and (r.user_id is distinct from n.user_id or r.customer_id is distinct from n.customer_id))
+   then return 'conflict';end if;
+ select * into n from contract_ops.notices where id=p_previous_notice for update;
+ if not found or n.case_version is distinct from p_previous_version
+   or exists(select 1 from contract_ops.notices c where c.livemode=p_livemode and c.attempt=n.attempt and c.kind='confirmation')
+   or (n.provider_id is null and n.claim_at>clock_timestamp()-interval '60 seconds') then return 'conflict';end if;
+ -- Failed or uncertain stale delivery needs explicit independent repair.
+ -- Changing language or packet alone must not bypass a bounce or pending send.
+ if p_reason='delivery_repaired' then
+   if not (n.delivery='failed' or (n.delivery<>'delivered' and
+      (n.attempts=5 or (n.first_attempt_at is not null and n.first_attempt_at<=clock_timestamp()-interval '23 hours'))))
+     then return 'conflict';end if;
+ else
+   if not (n.delivery='delivered' or n.attempts=0)
+     or (n.recipient=p_recipient and n.language=p_language and n.packet_sha256=p_digest)
+     then return 'conflict';end if;
+ end if;
+ if not public.is_admin() then raise exception 'administrator access required' using errcode='42501';end if;
+ next_attempt:=encode(sha256(convert_to('swatchwell-contract-recovery-v1:'||p_livemode::text||':'||p_root||':'||gen::text,'UTF8')),'hex');
+ insert into contract_ops.checkout_recoveries(livemode,root_attempt,generation,previous_notice_id,previous_version,attempt,
+   user_id,customer_id,recipient,language,packet_sha256,reason,actor_id,evidence_reference)
+ values(p_livemode,p_root,gen,p_previous_notice,p_previous_version,next_attempt,n.user_id,n.customer_id,p_recipient,p_language,p_digest,p_reason,p_actor,p_evidence)
+ on conflict do nothing;
+ if not found then return 'conflict';end if;
+ return 'approved';
+end;$$;
+revoke all on function contract_ops.approve_checkout_recovery(uuid,text,boolean,text,timestamptz,text,text,text,text,text,boolean) from public,anon,authenticated,service_role;
+grant execute on function contract_ops.approve_checkout_recovery(uuid,text,boolean,text,timestamptz,text,text,text,text,text,boolean) to authenticated;
+create function public.approve_checkout_recovery(
+ p_actor uuid,p_root text,p_livemode boolean,p_previous_notice text,p_previous_version timestamptz,
+ p_recipient text,p_language text,p_digest text,p_reason text,p_evidence text,p_confirmed boolean
+) returns text language sql security invoker set search_path='' as $$
+ select contract_ops.approve_checkout_recovery(p_actor,p_root,p_livemode,p_previous_notice,p_previous_version,
+   p_recipient,p_language,p_digest,p_reason,p_evidence,p_confirmed);
+$$;
+revoke all on function public.approve_checkout_recovery(uuid,text,boolean,text,timestamptz,text,text,text,text,text,boolean) from public,anon,authenticated,service_role;
+grant execute on function public.approve_checkout_recovery(uuid,text,boolean,text,timestamptz,text,text,text,text,text,boolean) to authenticated;
+
+-- The trusted checkout handler must hash the exact final URLSearchParams
+-- serialization and call this immediately before POST using the original root
+-- Stripe idempotency key. A repeat is allowed only with identical request bytes.
+create function public.reserve_contract_checkout_binding(
+ p_root text,p_livemode boolean,p_user uuid,p_customer text,p_lease uuid,p_attempt text,
+ p_recipient text,p_language text,p_digest text,p_form_sha256 text
+) returns text language plpgsql security invoker set search_path='' as $$
+declare selected jsonb; n contract_ops.notices%rowtype; b contract_ops.checkout_bindings%rowtype;
+begin
+ if current_user<>'service_role' then raise exception 'service role required' using errcode='42501';end if;
+ if p_attempt is null or p_attempt !~ '^[0-9a-f]{64}$' or p_form_sha256 is null or p_form_sha256 !~ '^[0-9a-f]{64}$' then return 'conflict';end if;
+ selected:=public.select_contract_checkout_attempt(p_root,p_livemode,p_user,p_customer,p_lease,p_recipient,p_language,p_digest);
+ if selected->>'status' is distinct from 'selected' or selected->>'attempt' is distinct from p_attempt then return 'conflict';end if;
+ select * into n from contract_ops.notices x where x.livemode=p_livemode and x.attempt=p_attempt and x.kind='precontract' for update;
+ if not found or n.user_id is distinct from p_user or n.customer_id is distinct from p_customer
+   or n.recipient is distinct from p_recipient or n.language is distinct from p_language or n.packet_sha256 is distinct from p_digest
+   or n.delivery is distinct from 'delivered' then return 'conflict';end if;
+ insert into contract_ops.checkout_bindings(livemode,root_attempt,attempt,notice_id,user_id,customer_id,form_sha256)
+ values(p_livemode,p_root,p_attempt,n.id,p_user,p_customer,p_form_sha256) on conflict do nothing;
+ select * into b from contract_ops.checkout_bindings x where x.livemode=p_livemode and x.root_attempt=p_root;
+ if not found or b.attempt is distinct from p_attempt or b.notice_id is distinct from n.id
+   or b.user_id is distinct from p_user or b.customer_id is distinct from p_customer
+   or b.form_sha256 is distinct from p_form_sha256 then return 'conflict';end if;
+ return 'reserved';
+end;$$;
+revoke all on function public.reserve_contract_checkout_binding(text,boolean,uuid,text,uuid,text,text,text,text,text) from public,anon,authenticated;
+grant execute on function public.reserve_contract_checkout_binding(text,boolean,uuid,text,uuid,text,text,text,text,text) to service_role;
