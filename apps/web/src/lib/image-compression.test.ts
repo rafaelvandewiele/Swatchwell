@@ -59,7 +59,7 @@ describe('wardrobe photo optimization',()=>{
     expect(revoke).toHaveBeenCalledTimes(1)
   })
   it('reduces quality then resolution if a detailed image exceeds the cap',async()=>{
-    encode.mockImplementation((_type,quality,w,h)=>output(w>720?500_000:quality>0.72?310_000:180_000,'image/webp'))
+    encode.mockImplementation((_type,quality,w)=>output(w>720?500_000:quality>0.72?310_000:180_000,'image/webp'))
     const result=await optimizeWardrobePhoto(png(3_000_000))
     expect(result.size).toBeLessThanOrEqual(PHOTO_TARGET_BYTES)
     expect(encode).toHaveBeenCalledWith('image/webp',0.62,960,1280)
