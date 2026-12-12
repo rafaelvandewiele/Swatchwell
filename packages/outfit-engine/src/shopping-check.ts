@@ -66,15 +66,9 @@ export function checkShoppingItem(owned:ClothingItem[],item:ShoppingItem,season?
   const missingBasics:ShoppingResult["missingBasics"]=[];
   if(!combined.some(isBaseTop))missingBasics.push("top");
   if(!combined.some(x=>x.category==="pants"))missingBasics.push("pants");
-  const results=generateOutfits(combined,{requiredItemId:id,limit:30,season});
-  // Prioritise different base combinations, rather than six nearly identical looks.
-  const outfits:OutfitRecommendation[]=[];const baseKeys=new Set<string>();
-  for(const outfit of results){
-    const key=JSON.stringify(outfit.items.filter(x=>isBaseTop(x)||x.category==="pants").map(x=>x.id).sort());
-    if(!baseKeys.has(key)){outfits.push(outfit);baseKeys.add(key);}
-    if(outfits.length===6)break;
-  }
-  for(const outfit of results){if(outfits.length===6)break;if(!outfits.includes(outfit))outfits.push(outfit);}
+  // Diversity must be applied before shortlisting, not after truncating a
+  // harmony-ranked pool that may already contain only one base combination.
+  const outfits=generateOutfits(combined,{requiredItemId:id,limit:6,season,preferDistinctBasePairs:true});
   return {candidate,outfits,similar,categoryGap:sameCategory.length===0,missingBasics,ownedCount:owned.length};
 }
 export function readShortlistRow(value:unknown,accountId:string):SavedShoppingItem|null{
