@@ -4,6 +4,7 @@ import "./App.css";
 import { PRIMARY_SITE_ORIGIN } from "./lib/site-origins";
 import "./responsive-polish.css";
 import { Icon, type IconName } from "./components/Icon";
+import { BrandLockup } from "./components/BrandLockup";
 import { NavigationDisclosure } from "./components/NavigationDisclosure";
 import { GarmentSilhouette } from "./components/GarmentSilhouette";
 
@@ -28,13 +29,16 @@ import DashboardStart from "./features/dashboard/DashboardStart";
 import { ROUTES, authHref, isPublicPage, isAuthPage, isDashboardPage, pageFromPath, postAuthDestination, readAuthLink, returnPathFromSearch, type Page } from "./lib/routes";
 import SettingsPage from "./features/settings/SettingsPage";
 import LegalPage from "./features/legal/LegalPage";
+import WithdrawalPage,{WithdrawalLink} from "./features/legal/WithdrawalPage";
+import {withdrawalCopy} from "../../../supabase/functions/_shared/withdrawal.mjs";
 import { LEGAL_LINKS, getLegalDocument, legalKindForPage } from "./features/legal/legal-copy";
 import { legalReady } from "./features/legal/operator-details";
+import {PrivacySettingsLink} from "./components/DevicePrivacy";
 import { supabase, initialAuthLink, accountDataClient } from "./lib/supabase";
 import { profileInitialFrom } from "./features/settings/profile-settings";
 import { loadUserStyleData } from "./lib/user-style-data";
 import { reconcileSavedOutfits } from "./features/outfits/saved-outfits";
-import { useStyleDataRefresh } from "./lib/use-style-data-refresh";
+import { useStyleDataConnection, useStyleDataRefresh } from "./lib/use-style-data-refresh";
 import type { StoredColorProfile } from "./features/color-profile/color-profile";
 import { getWardrobePhotoUrl } from "./lib/wardrobe-photos";
 
@@ -97,6 +101,7 @@ function App() {
   const accountViewVersionRef = useRef(0);
   const { access: premiumAccess, refresh: refreshPremiumAccess } = usePremiumAccess(authReady, isDashboardPage(page) ? authenticatedUserId : null, accountViewVersion, page);
   const isPremium = premiumAccess === "allowed";
+  useStyleDataConnection(authReady&&!recoveryMode&&isDashboardPage(page)?authenticatedUserId:null);
 
   const [dashboardItems, setDashboardItems] = useState<
     DashboardWardrobeItem[]
@@ -216,7 +221,7 @@ function App() {
 
 
   // Auth session metadata can be cached across reloads. Read the canonical
-  // profile once on account entry and on focus, with strict owner/version checks.
+  // profile once on account entry, with strict owner/version checks.
   useEffect(()=>{
     const client=supabase,id=authenticatedUserId;
     if(!client||!id)return;
@@ -232,8 +237,7 @@ function App() {
       }catch{/* retain the last verified initial */}
     }
     void refresh();
-    window.addEventListener("focus",refresh);
-    return ()=>{active=false;window.removeEventListener("focus",refresh);};
+    return ()=>{active=false;};
   },[authenticatedUserId,accountViewVersion]);
 
   function handleProfileSaved(id:string,firstName:string,email:string){
@@ -282,12 +286,12 @@ function App() {
     const publicPage = isPublicPage(page);
     const policy = legalKindForPage(page);
     const title = page === "Home" ? "Swatchwell — Personal style, considered."
-      : (policy ? getLegalDocument(policy,language).title : page === "Overview" ? marketingText(language,"dashboard") : t(page)) + " — Swatchwell";
+      : (page==="Withdraw contract" ? withdrawalCopy[language].title : policy ? getLegalDocument(policy,language).title : page === "Overview" ? marketingText(language,"dashboard") : t(page)) + " — Swatchwell";
     document.title = title;
     document.documentElement.lang = language;
     let robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
     if (!robots) { robots = document.createElement("meta"); robots.name = "robots"; document.head.appendChild(robots); }
-    robots.content = publicPage && (!policy || legalReady()) ? "index,follow" : "noindex,nofollow";
+    robots.content = publicPage && page!=="Withdraw contract" && (!policy || legalReady()) ? "index,follow" : "noindex,nofollow";
     let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (publicPage) {
       if (!canonical) { canonical = document.createElement("link"); canonical.rel = "canonical"; document.head.appendChild(canonical); }
@@ -353,6 +357,8 @@ function App() {
         )
         .slice(0, 6);
 
+  if(page==="Withdraw contract")return <MarketingSite page={page} signedIn={Boolean(authenticatedUserId)} onLanguage={next=>void changeLanguage(next)}><WithdrawalPage accountId={authenticatedUserId}/></MarketingSite>;
+
   if (!authReady || (page === "Auth callback" && !callbackReady) || destination) {
     return (
       <div className="app-shell">
@@ -416,12 +422,7 @@ function App() {
             navigate("Overview");
           }}
         >
-          <img
-            className="brand-logo"
-            src="/logo-full.svg"
-            alt="Swatchwell — Tomorrow's outfit starts today."
-            width="190" height="60"
-          />
+          <BrandLockup className="brand-logo" language={language}/>
         </a>
 
         <div className="sidebar-label">{t("MENU")}</div>
@@ -469,7 +470,7 @@ function App() {
             if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
             event.preventDefault();
             navigate("Overview");
-          }}><img src="/logo.png" alt="Swatchwell"/></a>
+          }}><BrandLockup language={language} compactOnMobile/></a>
           <div className="topbar-right">
             <div className="desktop-workspace-tools">
               {languageControl}
@@ -732,7 +733,7 @@ function App() {
           </div>
         )}
 
-        {page === "My wardrobe" && <Wardrobe />}
+        {page === "My wardrobe" && <Wardrobe accountId={authenticatedUserId} />}
         {page === "Outfits" && <OutfitGenerator isPremium={isPremium} accountId={authenticatedUserId} />}
         {isPremiumFeature(page) && (
           <PremiumFeatureGate key={page + ":" + premiumAccess + ":" + accountViewVersion} feature={page} access={premiumAccess} accountId={authenticatedUserId} onSignIn={openAccount} onRetry={refreshPremiumAccess}>
@@ -745,7 +746,7 @@ function App() {
             {page === "Colour combinations" && <ColorCombinations />}
           </PremiumFeatureGate>
         )}
-        {page === "Color analysis" && <ColorProfile />}
+        {page === "Color analysis" && <ColorProfile accountId={authenticatedUserId} />}
         {page === "Settings" && <SettingsPage accountId={authenticatedUserId} onProfileSaved={handleProfileSaved} /> }
         {page === "Confirm account deletion" && <SettingsPage confirmDeletion /> }
 
@@ -756,6 +757,8 @@ function App() {
           </span>
 
           <nav className="footer-links" aria-label="Legal">
+            <WithdrawalLink/>
+            <PrivacySettingsLink/>
             {LEGAL_LINKS.map(link=><button type="button" key={link.kind} onClick={()=>navigate(link.page)}>{getLegalDocument(link.kind,language).title}</button>)}
           </nav>
           <span>© {new Date().getFullYear()} SWATCHWELL</span>

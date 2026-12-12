@@ -1,5 +1,5 @@
-import type { ColorSeason, SubSeason } from "./seasonal-analysis";
-import { getSubSeasonLabel } from "./seasonal-analysis";
+import type { ColorSeason, SubSeason, SeasonalProfile, SeasonalAnalysisResult } from "./seasonal-analysis";
+import { getSubSeasonLabel, analyzeSeasonalProfile, withPreferredPalette } from "./seasonal-analysis";
 
 export type PaletteColorCategory =
   | "neutral"
@@ -196,4 +196,12 @@ export function getAllSeasonalPalettes(): SeasonalPalette[] {
 
 export function getAllSubSeasonalPalettes(): SubSeasonalPalette[] {
   return SUB_SEASONS.map(getSubSeasonalPalette);
+}
+
+/** Compare the actual wardrobe palettes, not just seasonal names. Always
+ * retain access to all twelve choices, including for a low-evidence result. */
+export function getPaletteReviewOptions(profile:SeasonalProfile):{automatic:SeasonalAnalysisResult;palettes:SubSeasonalPalette[]}{
+  const automatic=analyzeSeasonalProfile(withPreferredPalette(profile,null));
+  const order=[...new Set([automatic.subSeason,...(automatic.evidence?.candidates??[]),...(automatic.evidence?.alternative?[automatic.evidence.alternative]:[]),...SUB_SEASONS])];
+  return {automatic,palettes:order.map(getSubSeasonalPalette)};
 }

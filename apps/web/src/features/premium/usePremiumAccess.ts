@@ -24,15 +24,12 @@ export function usePremiumAccess(authReady: boolean, accountId: string | null, a
       }
     }
     void readProfile();
-    // Refresh on navigation and when returning from billing/another tab.
-    const onFocus = () => { void readProfile(); };
-    window.addEventListener("focus", onFocus);
-    window.addEventListener("pageshow", onFocus);
+    // Check access on feature entry, account changes and explicit retry.
+    // Keep the last confirmed UI on browser return. Server-side checks on
+    // paid reads and writes remain authoritative.
     return () => {
       active = false;
       request++;
-      window.removeEventListener("focus", onFocus);
-      window.removeEventListener("pageshow", onFocus);
     };
   }, [authReady, accountId, accountVersion, route, retryVersion]);
   const access = accountId && !supabase ? "error" : resolvePremiumAccess(authReady, accountId, accountVersion, snapshot);

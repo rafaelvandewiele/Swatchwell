@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import {waitForStyleDataConnection} from './style-data-connection'
 import type { StoredColorProfile } from '../features/color-profile/color-profile'
 
 export interface UserStyleData {
@@ -139,6 +140,9 @@ export async function loadUserStyleData(): Promise<UserStyleData | null> {
 
   const userId = authData.user.id
 
+  // On first workspace entry, let the already-started channel join before
+  // the authoritative read. Later navigation does not reconnect or wait.
+  await waitForStyleDataConnection(userId)
   const { data, error } = await supabase
     .from('user_style_data')
     .select('wardrobe, saved_outfits, color_profile')

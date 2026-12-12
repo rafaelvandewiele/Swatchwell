@@ -1,0 +1,12 @@
+.device-privacy{position:fixed;z-index:90;inset:auto 20px 20px auto;width:min(440px,calc(100vw - 40px));max-height:calc(100dvh - 40px);overflow:auto;padding:21px;border:1px solid #dcd5c7;border-radius:10px;background:#fffefa;color:#243247;box-shadow:0 12px 40px #24324720;text-align:left;}
+.device-privacy-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;}
+.device-privacy h2{font:500 22px/1.2 Georgia,serif;margin:0;}
+.device-privacy p{font-size:13px;line-height:1.55;margin:10px 0;}
+.device-privacy-current{font-weight:600;}
+.device-privacy-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0;}
+.device-privacy-actions button{background:#f5f3ee;border:1px solid #9b8061;color:#243247;min-height:44px;border-radius:6px;padding:8px;font-weight:600;line-height:1.35;overflow-wrap:anywhere;}
+.device-privacy-actions button:hover{background:#e8e2d7;}
+.device-privacy a,.device-privacy-link{font-size:12px;color:#243247;text-decoration:underline;text-underline-offset:3px;}
+.device-privacy-link,.device-privacy-close{background:transparent;border:0;padding:0;cursor:pointer;color:inherit;}
+.device-privacy-close{font-size:24px;min-width:32px;min-height:32px;}
+@media(max-width:600px){.device-privacy{inset:auto 12px 12px 12px;width:auto;padding:16px;max-height:calc(100dvh - 24px);}}

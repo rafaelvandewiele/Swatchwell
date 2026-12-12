@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
+import {createRealtimeReadGate} from "../../lib/realtime-read-gate";
 import {beginWearRead,invalidateWear,beginWearMutation,finishWearMutation,acceptWearRead,type WearScopeState} from "./wear-snapshot.mjs";
 import type { OutfitWearRecord } from "./rotation";
 import type { GarmentWearEvent } from "../wardrobe-insights/insights";
@@ -74,11 +75,13 @@ export function useWearHistory<T extends Entry>(account:string|null,enabled:bool
   setSnapshot(null);setBusy(false);setProblem(null);setLegacy(false);setLoading(Boolean(account&&enabled));
   if(!account||!enabled||!supabase)return;
   const client=supabase;
-  let active=true,timer:ReturnType<typeof setTimeout>|undefined;
+  let active=true,initialReadStarted=false,timer:ReturnType<typeof setTimeout>|undefined;
+  const gate=createRealtimeReadGate();
   const scope:Scope<T>={snapshot:null,busy:false,pending:false,generation:0,refresh:async()=>{},schedule:()=>{}};
   scopeRef.current=scope;
   scope.refresh=async()=>{
    if(!active||scopeRef.current!==scope)return;
+   initialReadStarted=true;
    const version=beginWearRead(scope);setSnapshot(null);setLoading(true);
    const current=()=>active&&version===scope.generation&&scopeRef.current===scope;
    try{
@@ -90,7 +93,7 @@ export function useWearHistory<T extends Entry>(account:string|null,enabled:bool
    finally{if(current())setLoading(false);}
   };
   const schedule=()=>{
-   if(!active||scopeRef.current!==scope)return;
+   if(!active||scopeRef.current!==scope||!initialReadStarted)return;
    if(!invalidateWear(scope))return; // preserve the notification until the write finishes
    setSnapshot(null);setLoading(true);
    if(timer!==undefined)clearTimeout(timer);
@@ -110,15 +113,15 @@ export function useWearHistory<T extends Entry>(account:string|null,enabled:bool
   const channel=client.channel("atomic-wear-"+kind+"-"+account+"-"+crypto.randomUUID())
    .on("postgres_changes",{event:"*",schema:"public",table:"user_outfit_wear_events",filter:"user_id=eq."+account},schedule)
    .on("postgres_changes",{event:"*",schema:"public",table:"user_garment_wear_events",filter:"user_id=eq."+account},schedule)
-   .subscribe(status=>{if(status==="SUBSCRIBED")schedule();});
-  const focus=()=>schedule();
-  window.addEventListener("focus",focus);
-  void scope.refresh();
+   .subscribe(status=>{if(status==="SUBSCRIBED")gate.subscribed();});
+  // A socket join or browser return is not a wear-history mutation.
+  // Normal feature entry, manual refresh and actual row updates still load.
+  void gate.wait().then(()=>{if(active&&scopeRef.current===scope&&!initialReadStarted)void scope.refresh();});
   return()=>{
    active=false;scope.generation++;scope.snapshot=null;
    if(scopeRef.current===scope)scopeRef.current=null;
    if(timer!==undefined)clearTimeout(timer);
-   window.removeEventListener("focus",focus);
+   gate.dispose();
    auth.subscription.unsubscribe();void client.removeChannel(channel);
   };
  },[account,enabled,kind]);

@@ -12,6 +12,7 @@ const { JSDOM } = createRequire(resolve(runtime, 'package.json'))('jsdom');
 const fake = vi.hoisted(() => ({
   user: { id: 'account-a', email_confirmed_at: '2026-01-01' } as { id: string; email_confirmed_at: string } | null,
   listeners: new Set<(event: string, session: {user: {id:string;email_confirmed_at:string}}|null) => void>(),
+  emitInitial: false,
   getUser: vi.fn(),
   writes: [] as { userId: string; patch: any }[],
   profiles: new Map<string, any>(),
@@ -26,6 +27,7 @@ vi.mock('../apps/web/src/lib/supabase.ts', () => ({
       getSession: async()=>({data:{session:fake.user?{user:fake.user,access_token:'synthetic'}:null},error:null}),
       onAuthStateChange: (listener: (event: string, session: {user: {id:string;email_confirmed_at:string}}|null) => void) => {
         fake.listeners.add(listener);
+        if(fake.emitInitial)listener('INITIAL_SESSION',fake.user?{user:fake.user}:null);
         return { data: { subscription: { unsubscribe: () => fake.listeners.delete(listener) } } };
       },
     },
@@ -79,7 +81,7 @@ function button(text: string): HTMLButtonElement {
 async function click(text: string) { await act(async () => { button(text).click(); }); }
 async function mount() { await act(async () => { root.render(createElement(ColorProfile)); }); }
 async function completeWizard() {
-  for (let i = 0; i < 10 && !container.textContent?.includes('Save colour profile'); i++) await click('Continue');
+  for (let i = 0; i < 20 && !container.textContent?.includes('Save colour profile'); i++) await click('Continue');
 }
 function emit(event: string) { for (const listener of fake.listeners) listener(event,fake.user?{user:fake.user}:null); }
 
@@ -91,6 +93,7 @@ beforeEach(() => {
   root = createRoot(container);
   fake.user = { id: 'account-a', email_confirmed_at: '2026-01-01' };
   fake.listeners.clear();
+  fake.emitInitial=false;
   fake.writes.length = 0;
   fake.pendingWrite = null;
   fake.profiles.clear();
@@ -105,6 +108,44 @@ afterEach(async () => {
 });
 
 describe('colour profile account isolation using the actual component and storage helper', () => {
+  it('only performs one initial load when the auth callback and getSession both resolve',async()=>{
+    fake.emitInitial=true;
+    await mount();
+    await act(async()=>{await tick();});
+    expect(button('Continue').disabled).toBe(false);
+    // One getUser in the style read and one explicit verification in the
+    // colour loader, not a second invocation of the complete loader.
+    expect(fake.getUser).toHaveBeenCalledTimes(2);
+    await act(async()=>{emit('INITIAL_SESSION');emit('SIGNED_IN');emit('TOKEN_REFRESHED');await tick();});
+    expect(fake.getUser).toHaveBeenCalledTimes(2);
+  });
+  it('reviews a disagreeable automatic profile and explicitly saves a different styling palette',async()=>{
+    fake.profiles.get('account-a').color_profile=createColorProfile({undertone:'neutral',value:'light',chroma:'clear',contrast:'high'});
+    await mount();
+    expect(container.textContent).toContain('Bright Spring');
+    await click('This palette does not suit me');
+    expect(container.querySelectorAll('.palette-review-card')).toHaveLength(12);
+    expect(fake.writes).toEqual([]);
+    const winter=[...container.querySelectorAll<HTMLButtonElement>('.palette-review-card')].find(item=>item.textContent?.includes('Deep Winter'))!;
+    await act(async()=>{winter.click();});
+    expect(fake.writes).toEqual([]);
+    await click('Cancel');
+    expect(container.textContent).toContain('Bright Spring');
+    await click('This palette does not suit me');
+    await act(async()=>{[...container.querySelectorAll<HTMLButtonElement>('.palette-review-card')].find(item=>item.textContent?.includes('Deep Winter'))!.click();});
+    await click('Save colour profile');
+    expect(fake.writes).toHaveLength(1);
+    expect(fake.profiles.get('account-a').color_profile.profile.preferredSubSeason).toBe('deep-winter');
+    expect(fake.profiles.get('account-a').color_profile.analysis.selection.recommendedSubSeason).toBe('bright-spring');
+    expect(container.textContent).toContain('Your selected styling palette');
+    expect(container.textContent).toContain('Deep Winter');
+    await click('This palette does not suit me');
+    await click('Use automatic recommendation');
+    await click('Save colour profile');
+    expect(fake.profiles.get('account-a').color_profile.profile.preferredSubSeason).toBeUndefined();
+    expect(fake.profiles.get('account-a').color_profile.analysis.subSeason).toBe('bright-spring');
+  });
+
   it('saves and resets only the account whose profile was loaded', async () => {
     await mount();
     await completeWizard();

@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { retailers } from "./retailers";
-import { IMPORT_RETAILER_NAMES, normalizeProductSourceUrl } from "@swatchwell/shared";
+import { CATALOG_RETAILER_NAMES, IMPORT_RETAILER_NAMES, normalizeProductSourceUrl } from "@swatchwell/shared";
 import { productSourceUrl } from "./product-evidence";
 import { parseProduct, retailerUrl, shopifyProductEndpoint } from "./product";
 
 const requested = ["zalando","ralph","massimo","boggi","suitsupply","jackjones","ami","dickies","carharttwip","brooklyn","danjohn","pmelegend","zara","hm"];
 describe("Belgian retailer catalog", () => {
   it("keeps the web and mobile retailer directory in sync with the authoritative server catalog", () => {
-    expect([...IMPORT_RETAILER_NAMES].sort()).toEqual(Object.values(retailers).map(shop => shop.name).sort());
+    expect([...CATALOG_RETAILER_NAMES].sort()).toEqual(Object.values(retailers).map(shop => shop.name).sort());
+    expect(IMPORT_RETAILER_NAMES).toHaveLength(10);
+    expect(IMPORT_RETAILER_NAMES).not.toContain('Zalando');
     expect(new Set(IMPORT_RETAILER_NAMES).size).toBe(IMPORT_RETAILER_NAMES.length);
   });
   it("uses the same source-link privacy policy in the clients and importer", () => {

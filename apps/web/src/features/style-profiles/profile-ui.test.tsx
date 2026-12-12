@@ -22,7 +22,10 @@ describe("style profile interface",()=>{
   const html=renderToStaticMarkup(createElement(I18nProvider,{children:createElement(ProfileSelector,{state})}));
   expect(html).toContain("Use saved default");
   expect(html).toContain("Office");
-  expect(html).toContain("No style profile");
+  const explicitNone=renderToStaticMarkup(createElement(I18nProvider,{children:createElement(ProfileSelector,{state:{...state,selection:""}})}));
+  expect(explicitNone).toContain("No style profile");
+  expect(explicitNone).toContain('role="combobox"');
+  expect(explicitNone).not.toContain("<select");
   expect(html).toContain('href="/style-profiles"');
   expect(html).toContain("saved default is unchanged");
  });

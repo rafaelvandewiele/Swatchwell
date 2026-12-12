@@ -52,7 +52,7 @@ function securityChecks(source,htmlSource,routeSource,host){
     }
   }
   const indexable=new Set(["Home","Product","Solutions","Resources","Pricing"]);
-  const reviewOnly=new Set(["Privacy policy","Terms and conditions","Cookie policy","Subscription policy","Acceptable use policy","Legal notice"]);
+  const reviewOnly=new Set(["Privacy policy","Terms and conditions","Cookie policy","Subscription policy","Acceptable use policy","Legal notice","Withdraw contract"]);
   for(const page of pages("PUBLIC_PAGES")){
     const path=routeEntries[page];
     if(!path)throw Error("Unknown public route");
@@ -75,6 +75,7 @@ function securityChecks(source,htmlSource,routeSource,host){
   for(const path of ["/","/index.html","/assets/index.js","/garments/shirt.svg.gz"]){
     const h=effectiveHeaders(rules,host+path),csp=h["content-security-policy"]??"",report=h["content-security-policy-report-only"]??"";
     check("baseline "+path,h["x-frame-options"]==="DENY"&&h["x-content-type-options"]==="nosniff"&&h["referrer-policy"]==="no-referrer"&&csp.includes("frame-ancestors 'none'")&&csp.includes("object-src 'none'")&&csp.includes("base-uri 'none'")&&csp.includes("form-action 'self'"));
+    check("no optional third-party scripts "+path,csp.includes("script-src 'self' https://challenges.cloudflare.com;")&&csp.includes("script-src-attr 'none'")&&!/cloudflareinsights|unsafe-inline|unsafe-eval/.test(csp));
     check("strict candidate "+path,report.includes("script-src 'self'")&&report.includes("script-src-attr 'none'")&&report.includes("fonts.googleapis.com")&&report.includes("fonts.gstatic.com")&&report.includes("https://uafuoobiouxscsqkkcep.supabase.co")&&!/report-uri|report-to|'unsafe-eval'/.test(report)&&!csp.includes("default-src"));
   }
   check("legacy root callback no-store",effectiveHeaders(rules,host+"/?code=example")["cache-control"]==="no-store");

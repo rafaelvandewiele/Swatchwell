@@ -1,3 +1,4 @@
+import { SwatchSelect } from "../../components/SwatchSelect";
 import { PATTERN_LABELS } from "@swatchwell/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { saveFavouriteChange } from "../../lib/favourite-sync";
@@ -266,7 +267,7 @@ export default function OutfitGenerator({ isPremium = false, accountId }: { isPr
     };
   },[accountId]);
 
-  useStyleDataRefresh(userId===accountId?userId:null,()=>reloadRef.current(),loading||saving);
+  useStyleDataRefresh(accountId,()=>reloadRef.current(),loading||saving);
 
   // Load photos belonging to the signed-in wardrobe.
   useEffect(() => {
@@ -400,7 +401,7 @@ export default function OutfitGenerator({ isPremium = false, accountId }: { isPr
         </p>
       </section>
 
-      {isPremium && <section className="outfit-rotation-controls"><label><input type="checkbox" checked={includeUnavailable && !styleProfile} disabled={Boolean(styleProfile)||styleState.loading||styleBlocked} onChange={(event) => setIncludeUnavailable(event.target.checked)} /> {t("Include unavailable garments")}</label><label>{t("Avoid recent repeats")} <select value={repeatDays} onChange={async (event) => { const value=Number(event.target.value); setRepeatDays(value); if(userId&&supabase){const {error}=await supabase.from("user_outfit_rotation_settings").upsert({user_id:userId,repeat_days:value,updated_at:new Date().toISOString()},{onConflict:"user_id"});if(error)setSaveError(error.message);} }}><option value={0}>{t("Off")}</option><option value={7}>{t("7 days")}</option><option value={14}>{t("14 days")}</option><option value={30}>{t("30 days")}</option></select></label></section>}
+      {isPremium && <section className="outfit-rotation-controls"><label><input type="checkbox" checked={includeUnavailable && !styleProfile} disabled={Boolean(styleProfile)||styleState.loading||styleBlocked} onChange={(event) => setIncludeUnavailable(event.target.checked)} /> {t("Include unavailable garments")}</label><label>{t("Avoid recent repeats")} <SwatchSelect value={repeatDays} onValueChange={async (event) => { const value=Number(event); setRepeatDays(value); if(userId&&supabase){const {error}=await supabase.from("user_outfit_rotation_settings").upsert({user_id:userId,repeat_days:value,updated_at:new Date().toISOString()},{onConflict:"user_id"});if(error)setSaveError(error.message);} }}><option value={0}>{t("Off")}</option><option value={7}>{t("7 days")}</option><option value={14}>{t("14 days")}</option><option value={30}>{t("30 days")}</option></SwatchSelect></label></section>}
 
       {isPremium && userId && <>
         <ProfileSelector state={styleState} disabled={loading}/>
@@ -408,11 +409,11 @@ export default function OutfitGenerator({ isPremium = false, accountId }: { isPr
         {!styleState.loading && !styleState.error && styleState.profiles.length > 0 && <section className="style-one-off">
           <h2>{m("oneOff")}</h2><p>{m("oneOffNote")}</p>
           <div className="style-one-off-controls">
-            <label>{m("active")}<select value={previewSelection} disabled={loading} onChange={event=>{setPreviewSelection(event.target.value);setPreviewRequest(null);}}>
+            <label>{m("active")}<SwatchSelect value={previewSelection} disabled={loading} onValueChange={event=>{setPreviewSelection(event);setPreviewRequest(null);}}>
               <option value="">{m("noProfile")}</option>
               {styleState.profiles.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
               {previewSelection && !styleState.profiles.some(p=>p.id===previewSelection) && <option value={previewSelection}>{m("missing")}</option>}
-            </select></label>
+            </SwatchSelect></label>
             <button type="button" className="primary-button" disabled={loading||Boolean(previewSelection&&!styleState.profiles.some(p=>p.id===previewSelection))} onClick={()=>setPreviewRequest(previewSelection)}>{m("preview")}</button>
           </div>
           {previewRequest!==null && (preview?<OutfitCard outfit={preview} index={0} photoUrls={photoUrls} isSaved={isOutfitSaved(preview.id)} saveDisabled={saveDisabled} onToggleSave={()=>void toggleSavedOutfit(preview)} onMarkWorn={()=>void markOutfitWorn(preview)} wearReady={wear.ready&&!loading&&loadedUserId===accountId} isPremium={isPremium} profile={previewProfile}/>:<p role="status">{m("noPreview")}</p>)}

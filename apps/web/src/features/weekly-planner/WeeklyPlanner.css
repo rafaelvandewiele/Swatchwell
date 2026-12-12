@@ -56,7 +56,7 @@
 
 .weekly-planner-week-switch button,
 .weekly-planner-day-actions button,
-.weekly-planner-day select,
+.weekly-planner-day .swatch-select,
 .weekly-planner-pin {
   border: 1px solid var(--border, #e5e0d8);
   background: var(--surface, #fffefa);
@@ -139,7 +139,7 @@
   color: var(--surface, #fffefa);
 }
 
-.weekly-planner-day select {
+.weekly-planner-day .swatch-select {
   width: 100%;
   margin: 18px 0 12px;
   padding: 10px 12px;
@@ -290,7 +290,7 @@
   font-size: 11px;
 }
 
-.weekly-planner-repeat select {
+.weekly-planner-repeat .swatch-select {
   border: 1px solid var(--border, #e5e0d8);
   background: var(--surface, #fffefa);
   color: var(--text, #292722);
@@ -319,9 +319,9 @@
 }
 
 
-/* Keep native select menus readable in dark-mode operating systems. */
-.weekly-planner-day select,
-.weekly-planner-repeat select {
+/* Keep Swatchwell controls readable in dark-mode operating systems. */
+.weekly-planner-day .swatch-select,
+.weekly-planner-repeat .swatch-select {
   color-scheme: light;
   background-color: #fffefa;
   color: #292722;
@@ -385,8 +385,8 @@
   color: var(--navy, #26364a);
   font-size: 26px;
 }
-.weekly-planner-day select,
-.weekly-planner-repeat select {
+.weekly-planner-day .swatch-select,
+.weekly-planner-repeat .swatch-select {
   min-height: 40px;
   border-radius: 2px;
 }
@@ -432,7 +432,7 @@
 .weekly-planner-outfit-picker {
   background-color: #fffefa;
 }
-.weekly-planner-day select:focus-visible,
+.weekly-planner-day .swatch-select:focus-visible,
 .weekly-planner-week-switch button:focus-visible,
 .weekly-planner-day-actions button:focus-visible,
 .weekly-planner-pin:focus-visible {

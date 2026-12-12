@@ -901,7 +901,33 @@ export function isProductPhotoResponse(url:URL,page:URL,requested:URL):boolean{
   return finalView.score>-100&&(!finalView.onBody||originalView.onBody||url.href===requested.href);
 }
 
-function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map()): string[] {
+// Bellerose Flake Mountain (BM262304 T1509-715): the owner reported
+// that the last image in its eight-image product gallery is the standalone
+// garment. The indexed public product page independently confirms eight
+// gallery entries, but the individual bytes/filenames were not retrievable.
+// This is a narrow ordering preference, not visual classification. Require
+// the exact article, a complete same-source gallery, and no variant ambiguity.
+// Never give positional evidence precedence over explicit studio/model labels.
+function belleroseReportedGalleryPreference(page:URL,title:string,ordered:readonly string[],primary:string):string|null {
+  if(retailerUrl(page.href)?.retailer!=="bellerose" ||
+    !/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?products\/men-sweatshirts-flake-mountain\/?$/i.test(page.pathname) ||
+    hasMeaningfulProductVariant(page) ||
+    !/^flake crewneck sweatshirt(?:\s*\(262\s*\/\s*m\s*\/\s*mountain\))?$/i.test(title.trim()) ||
+    ordered.length!==8 || !primary)return null;
+  try {
+    const assets=ordered.map(value=>shopifyPhotoSource(new URL(value,page),"bellerose"));
+    if(assets.some(asset=>!asset))return null;
+    const valid=assets as URL[];
+    const first=valid[0];
+    const dir=first.origin+first.pathname.slice(0,first.pathname.lastIndexOf("/")+1);
+    if(valid.some(asset=>asset.origin+asset.pathname.slice(0,asset.pathname.lastIndexOf("/")+1)!==dir) ||
+      new Set(valid.map(asset=>asset.pathname)).size!==8 ||
+      shopifyPhotoSource(new URL(primary,page),"bellerose")?.href!==first.href)return null;
+    return candidateIdentity(ordered[7],page);
+  }catch{return null;}
+}
+
+function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map(), preferredUnknown: string|null = null): string[] {
   const retailer = retailerUrl(page.href)?.retailer;
   if (!retailer) return [];
   const sku = exactSku(page);
@@ -952,7 +978,12 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
       // ChocolateChip. Strip only the proved full article/colour/variant key,
       // never the suffix or a generic image filename.
       const photoSku=sku??(selectedPhotoAsset(allowed.url,page)?selectedProductKey(page)??undefined:undefined);
-      const { score } = classifyPhoto(decodedFilename, photoSku, descriptions, primaryUniqlo, retailer === "tyrwhitt" && !!sku);
+      const classified = classifyPhoto(decodedFilename, photoSku, descriptions, primaryUniqlo, retailer === "tyrwhitt" && !!sku);
+      // A reported ordering preference may break ties for an otherwise
+      // unclassified/front candidate; never promote on-body, rear, detail
+      // or rejected images over explicitly documented standalone views.
+      const score = preferredUnknown && candidateIdentity(value,page)===preferredUnknown &&
+        !classified.onBody && (classified.score===120 || classified.score===130) ? 150 : classified.score;
       if (score <= -100) continue;
       const shopifySource=shopifyPhotoSource(allowed.url,retailer);
       const original=jbcSource??asosSource??shopifySource??(retailer==="tyrwhitt"&&sku?tyrwhittOriginal(allowed.url):
@@ -1448,7 +1479,9 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const acceptedIdentities=new Set(rawImages.map(value=>candidateIdentity(value,page)).filter(Boolean));
   const responsive=galleryImageValues(html).filter(value=>{const key=candidateIdentity(value,page);return !!key&&acceptedIdentities.has(key);});
   const sizedImages=[...rawImages,...responsive];
-  const imageUrls = rankProductImages(sizedImages, page, collectImageHints(page, sizedImages, [...imageObjects,...embedded,...extraViews,...exactGalleryObjects], html));
+  const bellerosePreference=shopId==="bellerose"&&product&&selection.relation==="exact"&&safeGallery&&exactOgProduct&&!groups.length
+    ?belleroseReportedGalleryPreference(page,fullName,imageValues,images[0]??""):null;
+  const imageUrls = rankProductImages(sizedImages, page, collectImageHints(page, sizedImages, [...imageObjects,...embedded,...extraViews,...exactGalleryObjects], html),bellerosePreference);
   return { name, brand, colors, category, pattern: inferPattern(patternText + " " + fullName), imageUrls };
 }
 
@@ -1589,9 +1622,19 @@ export function parseShopifyProduct(value: unknown, page: URL) {
   });
   const rawImages = unknownVariant ? [] : ambiguous
     ? [...provenVariantViews,...associatedViews,...exactFamilyViews] : [variantImage, ...productImages];
+  // Use only the ordered images of the exact one-colour product. A
+  // conflicting media order or variant association disables the preference.
+  const ordered=list(product.images).map(imageValue);
+  const knownVariantIds=new Set(variants.map(entry=>String(entry.id)));
+  const sameMediaOrder=!mediaObjects.length || mediaObjects.length===ordered.length &&
+    mediaObjects.every((entry,index)=>candidateIdentity(imageValue(entry),page)===candidateIdentity(ordered[index],page));
+  const safeBelleroseGallery=shopId==="bellerose"&&!hasSelection&&!ambiguous&&
+    colorValues.every(value=>/\bmountain\b|^dark green$/i.test(value))&&sameMediaOrder&&
+    [...associations.values()].every(entry=>entry.valid&&[...entry.ids].every(id=>knownVariantIds.has(id)));
+  const bellerosePreference=safeBelleroseGallery?belleroseReportedGalleryPreference(page,title,ordered,primary):null;
   const imageUrls = rankProductImages(rawImages, page, collectImageHints(page, rawImages, [
     ...imageObjects, ...mediaObjects, ...sameColorImages, variant?.featured_image,
-  ]));
+  ]),bellerosePreference);
   return {
     name: title.slice(0, 70), brand: clean(product.vendor, 50) || (shops[retailerUrl(page.href)?.retailer ?? ""]?.ownBrand ? shops[retailerUrl(page.href)!.retailer].name : ""), colors,
     category,
