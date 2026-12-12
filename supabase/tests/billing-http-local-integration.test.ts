@@ -367,55 +367,57 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION!=="1")("authenticated b
       expect((await b.client.storage.from("wardrobe-photos").download(photoB)).error).toBeNull();
       expect((await paid(operator.id))?.premium_source).toBe("admin");
 
-      // Recovery is a separate immutable mail generation, not a new Stripe
-      // request identity. Exercise the actual HTTP/RPC/signed-delivery path.
-      const recover=await user("billing-recovery-"+crypto.randomUUID()+"@example.test");
-      const mailCount=contractEmails().length,checkoutCount=provider.mutations.filter(x=>x==="create_checkout").length,keyCount=provider.checkoutKeys.length;
-      expect(await status(await requestCheckout(recover),200)).toEqual({status:"awaiting_contract_delivery"});
-      const original=contractEmails().at(-1)!;
-      expect(original.to).toEqual([recover.email]);await deliver(original,"email.bounced");
-      expect(await status(await requestCheckout(recover),200)).toEqual({status:"contract_delivery_failed"});
-      expect(contractEmails()).toHaveLength(mailCount+1);
-      const oldQueue=await operator.client.rpc("admin_checkout_recovery_requests",{p_actor:operator.id});
-      expect(oldQueue.error).toBeNull();const oldProposal=oldQueue.data.find((x:Row)=>x.recipient===recover.email)!;
-      expect(oldProposal.reason).toBe("delivery_repaired");
-      expect((await recover.client.rpc("admin_checkout_recovery_requests",{p_actor:recover.id})).error).not.toBeNull();
-      expect((await recover.client.rpc("update_my_profile",{p_first_name:null,p_last_name:null,p_language:"fr"})).error).toBeNull();
-      expect(await status(await requestCheckout(recover),200)).toEqual({status:"contract_recovery_required"});
-      const newQueue=await operator.client.rpc("admin_checkout_recovery_requests",{p_actor:operator.id});
-      expect(newQueue.error).toBeNull();const proposal=newQueue.data.find((x:Row)=>x.recipient===recover.email)!;
-      expect(proposal.version).not.toBe(oldProposal.version);expect(proposal.language).toBe("fr");expect(proposal.reason).toBe("delivery_repaired");
-      const approval=(v:string)=>operator.client.rpc("admin_approve_checkout_recovery_request",{p_actor:operator.id,p_root:proposal.root_attempt,p_livemode:false,p_version:v,p_evidence:"LOCAL-REPAIR-001",p_confirmed:true});
-      expect((await approval(oldProposal.version)).data).toBe("conflict");
-      expect((await approval(proposal.version)).data).toBe("approved");
-      expect((await approval(proposal.version)).data).toBe("conflict");
-      expect(await status(await requestCheckout(recover),200)).toEqual({status:"awaiting_contract_delivery"});
-      expect(contractEmails()).toHaveLength(mailCount+2);const replacement=contractEmails().at(-1)!;
-      expect(replacement.provider_id).not.toBe(original.provider_id);expect(replacement.to).toEqual([recover.email]);
-      await deliver(original); // old late event must not unlock the new generation
-      expect(await status(await requestCheckout(recover),200)).toEqual({status:"awaiting_contract_delivery"});
-      expect(provider.mutations.filter(x=>x==="create_checkout")).toHaveLength(checkoutCount);
-      expect(contractEmails()).toHaveLength(mailCount+2);
-      await deliver(replacement);
-      const recovered=await status(await requestCheckout(recover),200);
-      const recoveredCustomer=[...provider.customers.values()].find(c=>c.metadata?.user_id===recover.id)!;
-      const stableKey="swatchwell-checkout-v2-"+recoveredCustomer.id+"-first";
-      expect(proposal.root_attempt).toBe(await contractAttemptDigest(stableKey));
-      expect(provider.checkoutKeys.slice(keyCount)).toEqual([stableKey]);
-      const recoveredSession=[...provider.sessions.values()].find(x=>x.url===recovered.url)!;
-      expect(recoveredSession.metadata.contract_attempt).not.toBe(proposal.root_attempt);
-      expect(recoveredSession.metadata.contract_sha256).toBe(proposal.packet_sha256);
-      expect(await status(await requestCheckout(recover),200)).toEqual(recovered);
-      expect(provider.mutations.filter(x=>x==="create_checkout")).toHaveLength(checkoutCount+1);
-      provider.complete(recoveredSession.id);
-      expect((await sendEvent("checkout.session.completed",recoveredSession)).status).toBe(200);
-      expect((await paid(recover.id))?.is_premium).toBe(true);
-      const confirmation=contractEmails().at(-1)!;
-      expect(confirmation.to).toEqual([recover.email]);expect(confirmation.text).toContain(recoveredSession.id);
-      await deliver(confirmation);
-      expect((await sendEvent("checkout.session.completed",recoveredSession)).status).toBe(200);
-      expect(contractEmails()).toHaveLength(mailCount+3);
-      expect((await admin.rpc("contract_notice_health")).data).toBe(true);
+      {
+        // Recovery is a separate immutable mail generation, not a new Stripe
+        // request identity. Exercise the actual HTTP/RPC/signed-delivery path.
+        const recover=await user("billing-recovery-"+crypto.randomUUID()+"@example.test");
+        const mailCount=contractEmails().length,checkoutCount=provider.mutations.filter(x=>x==="create_checkout").length,keyCount=provider.checkoutKeys.length;
+        expect(await status(await requestCheckout(recover),200)).toEqual({status:"awaiting_contract_delivery"});
+        const original=contractEmails().at(-1)!;
+        expect(original.to).toEqual([recover.email]);await deliver(original,"email.bounced");
+        expect(await status(await requestCheckout(recover),200)).toEqual({status:"contract_delivery_failed"});
+        expect(contractEmails()).toHaveLength(mailCount+1);
+        const oldQueue=await operator.client.rpc("admin_checkout_recovery_requests",{p_actor:operator.id});
+        expect(oldQueue.error).toBeNull();const oldProposal=oldQueue.data.find((x:Row)=>x.recipient===recover.email)!;
+        expect(oldProposal.reason).toBe("delivery_repaired");
+        expect((await recover.client.rpc("admin_checkout_recovery_requests",{p_actor:recover.id})).error).not.toBeNull();
+        expect((await recover.client.rpc("update_my_profile",{p_first_name:null,p_last_name:null,p_language:"fr"})).error).toBeNull();
+        expect(await status(await requestCheckout(recover),200)).toEqual({status:"contract_recovery_required"});
+        const newQueue=await operator.client.rpc("admin_checkout_recovery_requests",{p_actor:operator.id});
+        expect(newQueue.error).toBeNull();const proposal=newQueue.data.find((x:Row)=>x.recipient===recover.email)!;
+        expect(proposal.version).not.toBe(oldProposal.version);expect(proposal.language).toBe("fr");expect(proposal.reason).toBe("delivery_repaired");
+        const approval=(v:string)=>operator.client.rpc("admin_approve_checkout_recovery_request",{p_actor:operator.id,p_root:proposal.root_attempt,p_livemode:false,p_version:v,p_evidence:"LOCAL-REPAIR-001",p_confirmed:true});
+        expect((await approval(oldProposal.version)).data).toBe("conflict");
+        expect((await approval(proposal.version)).data).toBe("approved");
+        expect((await approval(proposal.version)).data).toBe("conflict");
+        expect(await status(await requestCheckout(recover),200)).toEqual({status:"awaiting_contract_delivery"});
+        expect(contractEmails()).toHaveLength(mailCount+2);const replacement=contractEmails().at(-1)!;
+        expect(replacement.provider_id).not.toBe(original.provider_id);expect(replacement.to).toEqual([recover.email]);
+        await deliver(original); // old late event must not unlock the new generation
+        expect(await status(await requestCheckout(recover),200)).toEqual({status:"awaiting_contract_delivery"});
+        expect(provider.mutations.filter(x=>x==="create_checkout")).toHaveLength(checkoutCount);
+        expect(contractEmails()).toHaveLength(mailCount+2);
+        await deliver(replacement);
+        const recovered=await status(await requestCheckout(recover),200);
+        const recoveredCustomer=[...provider.customers.values()].find(c=>c.metadata?.user_id===recover.id)!;
+        const stableKey="swatchwell-checkout-v2-"+recoveredCustomer.id+"-first";
+        expect(proposal.root_attempt).toBe(await contractAttemptDigest(stableKey));
+        expect(provider.checkoutKeys.slice(keyCount)).toEqual([stableKey]);
+        const recoveredSession=[...provider.sessions.values()].find(x=>x.url===recovered.url)!;
+        expect(recoveredSession.metadata.contract_attempt).not.toBe(proposal.root_attempt);
+        expect(recoveredSession.metadata.contract_sha256).toBe(proposal.packet_sha256);
+        expect(await status(await requestCheckout(recover),200)).toEqual(recovered);
+        expect(provider.mutations.filter(x=>x==="create_checkout")).toHaveLength(checkoutCount+1);
+        provider.complete(recoveredSession.id);
+        expect((await sendEvent("checkout.session.completed",recoveredSession)).status).toBe(200);
+        expect((await paid(recover.id))?.is_premium).toBe(true);
+        const recoveryConfirmation=contractEmails().at(-1)!;
+        expect(recoveryConfirmation.to).toEqual([recover.email]);expect(recoveryConfirmation.text).toContain(recoveredSession.id);
+        await deliver(recoveryConfirmation);
+        expect((await sendEvent("checkout.session.completed",recoveredSession)).status).toBe(200);
+        expect(contractEmails()).toHaveLength(mailCount+3);
+        expect((await admin.rpc("contract_notice_health")).data).toBe(true);
+      }
     }finally{
       for(const id of ids){
         await admin.storage.from("wardrobe-photos").remove([id+"/fixture.png",id+"/blocked.png",id+"/after-delete.png"]);
