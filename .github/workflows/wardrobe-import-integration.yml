@@ -66,6 +66,7 @@ jobs:
             for migration in 20261106000300_profile_names.sql 20261107000100_profile_language_and_settings.sql 20261108000100_account_deletion_requests.sql 20261111000100_stripe_subscriptions.sql 20261205160228_require_existing_profile_for_wardrobe_storage.sql 20261205160438_atomic_billing_projection.sql 20261205160727_guard_billing_reminder_marker.sql 20261206091351_require_verified_email_for_admin_privileges.sql 20261208124942_billing_operation_guard.sql 20261208153730_synchronize_account_profile_metadata.sql; do
               cp "$GITHUB_WORKSPACE/supabase/migrations/$migration" supabase/migrations/
             done
+            cp "$GITHUB_WORKSPACE/supabase/review/contract-notices.sql" supabase/migrations/20261209000005_contract_review.sql
           fi
           supabase start
       - name: Test local Auth, storage, billing, travel and withdrawal

@@ -7,6 +7,7 @@ import {createWebhookHandler} from "../functions/stripe-webhook/handler";
 import {createAdminSubscriptionHandler} from "../functions/admin-update-subscription/handler";
 import {createAccountDeletionHandler} from "../functions/account-deletion/handler";
 import {createDunningHandler} from "../functions/billing-dunning/handler";
+import {createWithdrawalDeliveryHandler} from "../functions/_shared/withdrawal-delivery.mjs";
 
 const testPrice="price_test_swatchwell",testStripe="sk_test_swatchwell_local_fixture",testResend="re_test_swatchwell_local_fixture",webhookSecret="whsec_swatchwell_local_fixture",cronSecret="local-only-cron-fixture-not-a-production-secret";
 type Row=Record<string,any>;
@@ -21,28 +22,39 @@ const image=()=>new Blob([bytes],{type:"image/png"});
 // only its synthetic credentials and exact Stripe/Resend API routes.
 function providerFixture(){
   const customers=new Map<string,Row>(),sessions=new Map<string,Row>(),subscriptions=new Map<string,Row>(),idem=new Map<string,Row>();
-  const emails:Row[]=[],mutations:string[]=[];
+  const emails:Row[]=[],mutations:string[]=[],invoices=new Map<string,Row>();
   let next=0,lostCheckout=false,failExpire=false;
   let entered:(()=>void)|null=null,release:Promise<void>|null=null;
   const price={object:"price",id:testPrice,livemode:false,active:true,currency:"eur",unit_amount:299,type:"recurring",billing_scheme:"per_unit",custom_unit_amount:null,transform_quantity:null,recurring:{interval:"month",interval_count:1,usage_type:"licensed",meter:null},product:{object:"product",id:"prod_test_swatchwell",name:"Swatchwell Premium",active:true,livemode:false}};
   const open=(customerId:string,owner:string)=>{
     const id="cs_test_"+(++next);
-    const row={object:"checkout.session",id,customer:customerId,livemode:false,metadata:{user_id:owner,terms_revision:"2026-12-08"},consent_collection:{terms_of_service:"required"},consent:null,client_reference_id:owner,mode:"subscription",status:"open",created:epoch()+next,expires_at:epoch()+3600,url:"https://checkout.stripe.com/g/pay/"+id+"#fidfixture",subscription:null};
+    const row={object:"checkout.session",id,customer:customerId,livemode:false,metadata:{user_id:owner,terms_revision:"2026-12-08"},consent_collection:{terms_of_service:"required"},consent:null,client_reference_id:owner,mode:"subscription",status:"open",created:epoch()+next,expires_at:epoch()+3600,url:"https://checkout.stripe.com/g/pay/"+id+"#fidfixture",subscription:null,payment_status:"unpaid",currency:"eur",amount_subtotal:299,amount_total:299,total_details:{amount_discount:0,amount_shipping:0,amount_tax:0}};
     sessions.set(id,row);return row;
   };
   const complete=(sessionId:string)=>{
     const session=sessions.get(sessionId)!;
     if(session.status!=="open")throw Error("fixture checkout not open");
     const id="sub_test_"+(++next),start=epoch()-60;
-    const sub={object:"subscription",id,customer:session.customer,livemode:false,metadata:{user_id:session.metadata.user_id},created:epoch()+next,status:"active",cancel_at_period_end:false,cancel_at:null,items:{object:"list",has_more:false,data:[{quantity:1,price:{...price,product:price.product.id},current_period_start:start,current_period_end:start+30*86400}]}};
+    const sub={object:"subscription",id,customer:session.customer,livemode:false,metadata:{...session.metadata},created:epoch()+next,status:"active",cancel_at_period_end:false,cancel_at:null,items:{object:"list",has_more:false,data:[{quantity:1,price:{...price,product:price.product.id},current_period_start:start,current_period_end:start+30*86400}]}};
     subscriptions.set(id,sub);session.status="complete";session.subscription=id;session.url=null;session.consent={terms_of_service:"accepted"};
+    session.payment_status="paid";session.customer_details={email:customers.get(session.customer)?.email};
+    const paidAt=Math.max(epoch(),session.created);
+    session.invoice="in_fixture_"+next;
+    invoices.set(session.invoice,{object:"invoice",id:session.invoice,livemode:false,customer:session.customer,
+      parent:{type:"subscription_details",subscription_details:{subscription:id,metadata:{...sub.metadata}}},status:"paid",currency:"eur",billing_reason:"subscription_create",subtotal:299,total:299,amount_due:299,amount_paid:299,amount_remaining:0,
+      status_transitions:{paid_at:paidAt},lines:{object:"list",has_more:false,data:[{currency:"eur",quantity:1,amount:299,pricing:{type:"price_details",price_details:{price:testPrice}},parent:{type:"subscription_item_details",subscription_item_details:{subscription:id,proration:false}},period:{start,end:start+30*86400}}]}});
+
     return sub;
   };
   const request:typeof fetch=async(input,init)=>{
     const url=new URL(String(input)),method=init?.method??"GET",headers=new Headers(init?.headers);
     if(url.origin==="https://api.resend.com"&&url.pathname==="/emails"&&method==="POST"){
       if(headers.get("authorization")!=="Bearer "+testResend||init?.redirect!=="error")throw Error("invalid mail fixture request");
-      const body=JSON.parse(String(init?.body));emails.push(body);return reply({id:"email_fixture_"+emails.length});
+      const key=headers.get("idempotency-key");
+      if(key&&idem.has(key))return reply(idem.get(key));
+      const body=JSON.parse(String(init?.body)),id=crypto.randomUUID();
+      emails.push({...body,provider_id:id,contract_notice:key?.startsWith("swatchwell-contract-")===true});
+      const result={id};if(key)idem.set(key,result);return reply(result);
     }
     if(url.origin!=="https://api.stripe.com"||!url.pathname.startsWith("/v1/")||headers.get("authorization")!=="Bearer "+testStripe||init?.redirect!=="error")throw Error("unapproved provider request");
     const path=url.pathname.slice(4),form=new URLSearchParams(String(init?.body??""));
@@ -65,13 +77,20 @@ function providerFixture(){
       }
     }
     if(path==="prices/"+testPrice&&method==="GET")return reply(price);
-    if(path==="checkout/sessions"&&method==="GET")return list([...sessions.values()].filter(s=>s.customer===url.searchParams.get("customer")));
+    if(path==="checkout/sessions"&&method==="GET")return list([...sessions.values()].filter(s=>url.searchParams.has("subscription")?s.subscription===url.searchParams.get("subscription"):s.customer===url.searchParams.get("customer")));
+    if(method==="GET"&&/^checkout\/sessions\/[^/]+$/.test(path)){const row=sessions.get(path.split("/").at(-1)!);return row?reply(row):missing();}
+    if(method==="GET"&&/^invoices\/[^/]+$/.test(path)){const row=invoices.get(path.split("/").at(-1)!);return row?reply(row):missing();}
     if(path==="checkout/sessions"&&method==="POST"){
       if(key&&idem.has(key))return reply(idem.get(key));
       const customer=form.get("customer")??"",owner=form.get("metadata[user_id]")??"";
       if(customers.get(customer)?.metadata?.user_id!==owner||form.get("client_reference_id")!==owner||form.get("subscription_data[metadata][user_id]")!==owner||form.get("line_items[0][price]")!==testPrice||form.get("line_items[0][quantity]")!=="1")throw Error("invalid checkout parameters");
       if(form.get("consent_collection[terms_of_service]")!=="required"||form.get("metadata[terms_revision]")!=="2026-12-08"||form.get("subscription_data[metadata][terms_revision]")!=="2026-12-08"||!["en","nl","fr","de"].includes(form.get("locale")??""))throw Error("checkout terms configuration missing");
-      const row=open(customer,owner);mutations.push("create_checkout");if(key)idem.set(key,row);
+      const attempt=form.get("metadata[contract_attempt]"),digest=form.get("metadata[contract_sha256]"),contractPrice=form.get("metadata[contract_price]");
+      if(!/^[a-f0-9]{64}$/.test(attempt??"")||!/^[a-f0-9]{64}$/.test(digest??"")||contractPrice!==testPrice||
+        form.get("subscription_data[metadata][contract_attempt]")!==attempt||form.get("subscription_data[metadata][contract_sha256]")!==digest||
+        form.get("subscription_data[metadata][contract_price]")!==contractPrice)throw Error("contract binding missing");
+      const row=open(customer,owner);Object.assign(row.metadata,{contract_attempt:attempt,contract_sha256:digest,contract_price:contractPrice});
+      mutations.push("create_checkout");if(key)idem.set(key,row);
       if(entered&&release){entered();await release;entered=null;release=null;}
       if(lostCheckout){lostCheckout=false;throw Error("simulated lost provider response");}
       return reply(row);
@@ -102,7 +121,7 @@ function providerFixture(){
     }
     throw Error("unexpected local provider route");
   };
-  return {request,customers,sessions,subscriptions,emails,mutations,open,complete,
+  return {request,customers,sessions,subscriptions,invoices,emails,mutations,open,complete,
     loseNextCheckout:()=>{lostCheckout=true;},failNextExpiry:()=>{failExpire=true;},
     holdNextCheckout:()=>{let resume!:()=>void;const reached=new Promise<void>(resolve=>{entered=resolve;});release=new Promise<void>(resolve=>{resume=resolve;});return {reached,resume};}};
 }
@@ -115,7 +134,11 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION!=="1")("authenticated b
     const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
     const admin=createClient(url,service,options),ids:string[]=[];
     const provider=providerFixture();
-    const values:Record<string,string>={SUPABASE_URL:url,SUPABASE_ANON_KEY:anon,SUPABASE_SERVICE_ROLE_KEY:service,STRIPE_SECRET_KEY:testStripe,STRIPE_CHECKOUT_PRICE_ID:testPrice,STRIPE_PREMIUM_PRICE_ID:testPrice,STRIPE_CHECKOUT_TERMS_REVISION:"2026-12-08",STRIPE_WEBHOOK_SECRET:webhookSecret,RESEND_API_KEY:testResend,BILLING_CRON_SECRET:cronSecret};
+    const translated={en:"Synthetic fixture",nl:"Synthetische test",fr:"Test synthétique",de:"Synthetischer Test"};
+    const fixtureProfile={name:"Synthetic test business",legalForm:"Fixture legal form",address:"Test street, Belgium",enterpriseNumber:"0000000196",vatStatus:"registered",vatNumber:"BE0000000196",email:"operator@example.invalid",phone:"+32 000 00 00 00",
+      effectiveDate:"2026-12-08",approvalRevision:"2026-12-08",tax:translated,paymentMethods:translated,compatibility:translated,transfers:translated,retention:translated,deviceStorage:translated};
+    const signingKey=Buffer.alloc(32,7),resendWebhookSecret="whsec_"+signingKey.toString("base64");
+    const values:Record<string,string>={STRIPE_CONTRACT_PROFILE:JSON.stringify(fixtureProfile),SUPABASE_URL:url,SUPABASE_ANON_KEY:anon,SUPABASE_SERVICE_ROLE_KEY:service,STRIPE_SECRET_KEY:testStripe,STRIPE_CHECKOUT_PRICE_ID:testPrice,STRIPE_PREMIUM_PRICE_ID:testPrice,STRIPE_CHECKOUT_TERMS_REVISION:"2026-12-08",STRIPE_WEBHOOK_SECRET:webhookSecret,RESEND_API_KEY:testResend,BILLING_CRON_SECRET:cronSecret};
     const env=(name:string)=>values[name];
     const checkout=createCheckoutHandler(createClient,env,provider.request),portal=createPortalHandler(createClient,env,provider.request),webhook=createWebhookHandler(createClient,env,provider.request),manage=createAdminSubscriptionHandler(createClient,env,provider.request),remove=createAccountDeletionHandler(createClient,env,provider.request),dunning=createDunningHandler(createClient,env,provider.request);
     const post=(body:unknown,token?:string)=>new Request("https://swatchwell.app/fixture",{method:"POST",headers:{"Content-Type":"application/json",Origin:"https://swatchwell.app",...(token?{Authorization:"Bearer "+token}:{})},body:JSON.stringify(body)});
@@ -145,6 +168,27 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION!=="1")("authenticated b
       expect(r.error).toBeNull();
     };
     const requestCheckout=(u:{id:string,token:string})=>checkout(post({expectedUserId:u.id},u.token));
+    const delivery=createWithdrawalDeliveryHandler(()=>admin,()=>resendWebhookSecret);
+    async function deliver(email:Row){
+      expect(email.contract_notice).toBe(true);
+      const payload=JSON.stringify({type:"email.delivered",data:{email_id:email.provider_id,from:email.from,to:email.to,subject:email.subject}});
+      const id="msg_"+crypto.randomUUID(),stamp=String(epoch());
+      const sig="v1,"+createHmac("sha256",signingKey).update(id+"."+stamp+"."+payload).digest("base64");
+      expect((await delivery(new Request("https://fixture.test/delivery",{method:"POST",body:payload,headers:{"svix-id":id,"svix-timestamp":stamp,"svix-signature":sig}}))).status).toBe(200);
+    }
+    const contractEmails=()=>provider.emails.filter(e=>e.contract_notice);
+    const ordinaryEmails=()=>provider.emails.filter(e=>!e.contract_notice);
+    async function prepareCheckout(u:{id:string,token:string,email:string}){
+      const before=provider.mutations.filter(x=>x==="create_checkout").length,count=contractEmails().length;
+      expect(await status(await requestCheckout(u),200)).toEqual({status:"awaiting_contract_delivery"});
+      expect(provider.mutations.filter(x=>x==="create_checkout")).toHaveLength(before);
+      expect(contractEmails()).toHaveLength(count+1);
+      expect(await status(await requestCheckout(u),200)).toEqual({status:"awaiting_contract_delivery"});
+      expect(contractEmails()).toHaveLength(count+1);
+      const email=contractEmails().at(-1)!;
+      expect(email.to).toEqual([u.email]);expect(email.text).toContain("https://swatchwell.app/withdraw");
+      await deliver(email);
+    }
     const status=async(response:Response,expected:number)=>{
       const body=await response.json();expect(response.status,JSON.stringify(body)).toBe(expected);return body;
     };
@@ -159,6 +203,10 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION!=="1")("authenticated b
       expect((await checkout(post({expectedUserId:b.id},a.token))).status).toBe(409);
       expect(provider.mutations).toEqual([]);
 
+      const savedProfile=values.STRIPE_CONTRACT_PROFILE;delete values.STRIPE_CONTRACT_PROFILE;
+      expect((await requestCheckout(a)).status).toBe(503);expect(provider.mutations).toEqual([]);
+      values.STRIPE_CONTRACT_PROFILE=savedProfile;
+      await prepareCheckout(a);
       const pause=provider.holdNextCheckout(),first=requestCheckout(a);
       let gate:ReturnType<typeof setTimeout>|undefined;
       try{
@@ -175,7 +223,14 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION!=="1")("authenticated b
       const subA=provider.complete(sessionA.id);
       expect((await sendEvent("customer.subscription.created",subA,false)).status).toBe(400);
       expect(await billing(a.id)).toBeNull();
+      const pre=contractEmails().length;
       expect((await sendEvent("checkout.session.completed",sessionA)).status).toBe(200);
+      expect(contractEmails()).toHaveLength(pre+1);
+      const confirmation=contractEmails().at(-1)!;expect(confirmation.text).toContain("in_fixture_");
+      expect(confirmation.text).toContain(sessionA.id);expect(confirmation.to).toEqual([a.email]);
+      await deliver(confirmation);
+      expect((await sendEvent("checkout.session.completed",sessionA)).status).toBe(200);
+      expect(contractEmails()).toHaveLength(pre+1);
       expect((await paid(a.id))?.premium_source).toBe("subscription");
       expect((await billing(a.id))?.stripe_subscription_id).toBe(subA.id);
       expect(Date.parse((await billing(a.id))?.current_period_end)).toBe(subA.items.data[0].current_period_end*1000);
@@ -209,19 +264,26 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION!=="1")("authenticated b
       expect((await billing(a.id))?.failed_at).toBeTruthy();
       const reminder=await status(await dunning(post({},cronSecret)),200);
       expect(reminder.reminders).toBe(1);
-      expect(provider.emails).toHaveLength(1);
-      expect(provider.emails[0].to).toEqual([a.email]);
+      expect(ordinaryEmails()).toHaveLength(1);
+      expect(ordinaryEmails()[0].to).toEqual([a.email]);
       expect((await billing(a.id))?.last_dunning_email_at).toBeTruthy();
       await status(await dunning(post({},cronSecret)),200);
-      expect(provider.emails).toHaveLength(1);
+      expect(ordinaryEmails()).toHaveLength(1);
       subA.status="active";expect((await sendEvent("customer.subscription.updated",subA)).status).toBe(200);
       expect((await billing(a.id))?.failed_at).toBeNull();
       await status(await manage(post({...mutation,action:"cancel_now"},operator.token)),200);
       expect((await paid(a.id))?.is_premium).toBe(false);
+      await prepareCheckout(a);
       const newCheckout=await status(await requestCheckout(a),200);
       expect(newCheckout.url).not.toBe(initial.url);
       const nextSession=[...provider.sessions.values()].find(s=>s.customer===customerA&&s.status==="open")!;
       const subNew=provider.complete(nextSession.id);
+      // Initial invoice event can arrive before the checkout completion event.
+      const beforeInvoice=contractEmails().length;
+      expect((await sendEvent("invoice.paid",provider.invoices.get(nextSession.invoice)!)).status).toBe(200);
+      expect(contractEmails()).toHaveLength(beforeInvoice+1);await deliver(contractEmails().at(-1)!);
+      expect((await sendEvent("checkout.session.completed",nextSession)).status).toBe(200);
+      expect(contractEmails()).toHaveLength(beforeInvoice+1);
       expect((await sendEvent("customer.subscription.created",subNew)).status).toBe(200);
       expect((await sendEvent("customer.subscription.deleted",subA)).status).toBe(200);
       expect((await billing(a.id))?.stripe_subscription_id).toBe(subNew.id);
@@ -229,6 +291,7 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION!=="1")("authenticated b
       expect((await manage(post({...mutation,action:"cancel_now"},operator.token))).status).toBe(409);
       expect(subNew.status).toBe("active");
 
+      await prepareCheckout(b);
       provider.loseNextCheckout();
       expect((await requestCheckout(b)).status).toBe(502);
       expect((await requestCheckout(b)).status).toBe(409);
