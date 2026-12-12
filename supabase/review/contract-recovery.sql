@@ -65,6 +65,7 @@ begin
    or not exists(select 1 from public.billing_customers c where c.user_id=p_user and c.stripe_customer_id=p_customer)
    then return jsonb_build_object('status','conflict');end if;
  perform pg_advisory_xact_lock(hashtextextended('swatchwell-contract-root:'||p_livemode::text||':'||p_root,0));
+ if exists(select 1 from contract_ops.checkout_recoveries x where x.livemode=p_livemode and x.attempt=p_root) then return jsonb_build_object('status','conflict');end if;
  select * into r from contract_ops.checkout_recoveries x where x.livemode=p_livemode and x.root_attempt=p_root
    order by generation desc limit 1;
  if found and (r.user_id is distinct from p_user or r.customer_id is distinct from p_customer
@@ -108,7 +109,8 @@ begin
  if exists(select 1 from public.billing_operation_leases l where l.user_id=n.user_id
       and (l.kind='deletion' or l.lease_until>clock_timestamp()))
    or not exists(select 1 from public.billing_customers c where c.user_id=n.user_id and c.stripe_customer_id=n.customer_id)
-   or exists(select 1 from contract_ops.checkout_bindings b where b.livemode=p_livemode and b.root_attempt=p_root)
+   or exists(select 1 from contract_ops.checkout_bindings b where b.livemode=p_livemode and (b.root_attempt=p_root or b.attempt=n.attempt))
+   or exists(select 1 from contract_ops.checkout_recoveries x where x.livemode=p_livemode and x.attempt=p_root)
    then return 'conflict';end if;
  select * into r from contract_ops.checkout_recoveries x where x.livemode=p_livemode and x.root_attempt=p_root
    order by generation desc limit 1;
@@ -180,3 +182,30 @@ begin
 end;$$;
 revoke all on function public.reserve_contract_checkout_binding(text,boolean,uuid,text,uuid,text,text,text,text,text) from public,anon,authenticated;
 grant execute on function public.reserve_contract_checkout_binding(text,boolean,uuid,text,uuid,text,text,text,text,text) to service_role;
+
+-- Distinguish pending delivery from a terminal retry window; no recipient,
+-- provider message ID or frozen body is returned by this status function.
+create function public.contract_precheckout_state(
+ p_root text,p_livemode boolean,p_user uuid,p_customer text,p_lease uuid,p_attempt text,
+ p_recipient text,p_language text,p_digest text
+) returns text language plpgsql security invoker set search_path='' as $$
+declare selected jsonb; n contract_ops.notices%rowtype;
+begin
+ if current_user<>'service_role' then raise exception 'service role required' using errcode='42501';end if;
+ selected:=public.select_contract_checkout_attempt(p_root,p_livemode,p_user,p_customer,p_lease,p_recipient,p_language,p_digest);
+ if selected->>'status' is distinct from 'selected' or selected->>'attempt' is distinct from p_attempt then return 'unverified';end if;
+ select * into n from contract_ops.notices x where x.livemode=p_livemode and x.attempt=p_attempt and x.kind='precontract';
+ if not found or n.user_id is distinct from p_user or n.customer_id is distinct from p_customer
+   or n.recipient is distinct from p_recipient or n.language is distinct from p_language or n.packet_sha256 is distinct from p_digest
+   then return 'unverified';end if;
+ if n.delivery='failed' then return 'failed';end if;
+ if n.delivery='delivered' then return 'delivered';end if;
+ -- An in-flight final attempt may still be accepted. After acceptance do
+ -- not call it exhausted merely because it was the fifth provider request.
+ if n.first_attempt_at<clock_timestamp()-interval '23 hours' or
+    (n.provider_id is null and n.attempts=5 and n.claim_at<=clock_timestamp()-interval '60 seconds')
+    then return 'exhausted';end if;
+ return 'pending';
+end;$$;
+revoke all on function public.contract_precheckout_state(text,boolean,uuid,text,uuid,text,text,text,text) from public,anon,authenticated;
+grant execute on function public.contract_precheckout_state(text,boolean,uuid,text,uuid,text,text,text,text) to service_role;
