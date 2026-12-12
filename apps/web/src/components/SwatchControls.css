@@ -94,7 +94,7 @@
 /* Shared search wrapper. Both wardrobe and retailer filtering are local and
    remain controlled by their existing state; no extra requests or debounce. */
 :root .swatch-search {
-  display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;
+  display:flex;align-items:center;gap:8px;min-width:0;max-width:min(100%,var(--swatch-search-max-width,100%));
   min-height:var(--swatch-field-height);padding:0 10px;box-sizing:border-box;
   background:var(--swatch-field-background);border:1px solid var(--swatch-field-border);
   border-radius:var(--swatch-field-radius);color:var(--swatch-field-text);

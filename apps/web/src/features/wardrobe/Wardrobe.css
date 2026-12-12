@@ -64,7 +64,7 @@
 
 .wardrobe-search {
   flex: 1 1 260px;
-  max-width: 390px;
+  --swatch-search-max-width: 390px;
 }
 
 .wardrobe-toolbar .swatch-select,
@@ -438,7 +438,7 @@
   .wardrobe-search {
     flex: 0 1 auto;
     width: 100%;
-    max-width: none;
+    --swatch-search-max-width: 100%;
   }
 
   .wardrobe-toolbar .swatch-select {
