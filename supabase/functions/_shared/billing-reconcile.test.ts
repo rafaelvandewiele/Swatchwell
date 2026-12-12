@@ -34,6 +34,23 @@ describe("current Stripe subscription reconciliation",()=>{
     expect(subscriptionProjection(legacy,null,now).current_period_start).toBe(new Date(1799990000*1000).toISOString());
     expect(()=>subscriptionProjection({...legacy,current_period_end:undefined},null,now)).toThrow("invalid_billing_period");
   });
+  it("projects both classic and flexible portal cancellation without revoking paid access",()=>{
+    const end=active.items.data[0].current_period_end;
+    const modern=subscriptionProjection({...active,cancel_at_period_end:false,cancel_at:end},null,now);
+    expect(modern.cancel_at_period_end).toBe(true);
+    expect(modern.current_period_end).toBe(new Date(end*1000).toISOString());
+    expect(modern.entitled).toBe(true);
+    expect(subscriptionProjection({...active,cancel_at_period_end:true,cancel_at:end},null,now).cancel_at_period_end).toBe(true);
+    expect(subscriptionProjection({...active,cancel_at_period_end:true},null,now).cancel_at_period_end).toBe(true);
+    expect(subscriptionProjection({...active,cancel_at:null},null,now).cancel_at_period_end).toBe(false);
+    // A date beyond the current period does not imply cancellation at this
+    // period's end; don't replace the actual paid-through date.
+    expect(subscriptionProjection({...active,cancel_at:end+86400},null,now).cancel_at_period_end).toBe(false);
+    expect(subscriptionProjection({...active,cancel_at:end+86400},null,now).current_period_end).toBe(modern.current_period_end);
+    expect(subscriptionProjection({...active,status:"canceled",cancel_at:end},null,now).entitled).toBe(false);
+    for(const cancel_at of [String(end),0,-1,NaN,Infinity,1.5,253402300800])
+      expect(()=>subscriptionProjection({...active,cancel_at},null,now)).toThrow("invalid_cancel_state");
+  });
   it("rejects foreign prices, quantities and intervals and an incorrect configured price",()=>{
     const item=active.items.data[0];
     for(const price of [{...item.price,currency:"usd"},{...item.price,unit_amount:1},{...item.price,recurring:{interval:"year",interval_count:1}}]){

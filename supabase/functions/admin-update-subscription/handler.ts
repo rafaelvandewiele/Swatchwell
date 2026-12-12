@@ -51,7 +51,7 @@ return async (req:Request)=>{
       response=await stripeJson(stripeKey,endpoint,request,{method:"DELETE"});
       stripeAccepted=true;
     }else{
-      const form=new URLSearchParams({cancel_at_period_end:body.action==="cancel_at_period_end"?"true":"false"});
+      const form=new URLSearchParams({cancel_at_period_end:body.action==="cancel_at_period_end"?"true":"false",proration_behavior:"none"});
       response=await stripeJson(stripeKey,endpoint,request,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded","Idempotency-Key":"swatchwell-admin-"+expected+"-"+body.action+"-"+snapshot.previous.updated_at},body:form});
       stripeAccepted=true;
     }
@@ -59,6 +59,11 @@ return async (req:Request)=>{
     if(response.object!=="subscription"||response.livemode!==stripeKeyMode(stripeKey)||response.id!==expected||customer!==mapping.stripe_customer_id)throw new Error("stripe_response_identity_mismatch");
     lease.settled();
     const updated=await reconcileBilling(admin,stripeKey,targetUser,mapping.stripe_customer_id,expected,price,request);
+    // Reflect actual provider state, not just HTTP success from the update.
+    // Flexible-mode cancellation is normalized by reconciliation above.
+    if((body.action==="cancel_at_period_end"&&!updated.cancel_at_period_end)||
+       (body.action==="resume"&&(response.cancel_at!=null||updated.cancel_at_period_end))||
+       (body.action==="cancel_now"&&updated.status!=="canceled"))throw new Error("stripe_cancellation_not_confirmed");
     return json({success:true,status:updated.status,cancel_at_period_end:updated.cancel_at_period_end},200,origin);
   }catch{
     // Do not retry a destructive provider mutation blindly after an uncertain result.

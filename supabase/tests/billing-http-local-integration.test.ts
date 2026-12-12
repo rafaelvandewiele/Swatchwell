@@ -34,7 +34,7 @@ function providerFixture(){
     const session=sessions.get(sessionId)!;
     if(session.status!=="open")throw Error("fixture checkout not open");
     const id="sub_test_"+(++next),start=epoch()-60;
-    const sub={object:"subscription",id,customer:session.customer,livemode:false,metadata:{user_id:session.metadata.user_id},created:epoch()+next,status:"active",cancel_at_period_end:false,items:{object:"list",has_more:false,data:[{quantity:1,price:{...price,product:price.product.id},current_period_start:start,current_period_end:start+30*86400}]}};
+    const sub={object:"subscription",id,customer:session.customer,livemode:false,metadata:{user_id:session.metadata.user_id},created:epoch()+next,status:"active",cancel_at_period_end:false,cancel_at:null,items:{object:"list",has_more:false,data:[{quantity:1,price:{...price,product:price.product.id},current_period_start:start,current_period_end:start+30*86400}]}};
     subscriptions.set(id,sub);session.status="complete";session.subscription=id;session.url=null;session.consent={terms_of_service:"accepted"};
     return sub;
   };
@@ -87,8 +87,13 @@ function providerFixture(){
     if(path.startsWith("subscriptions/")){
       const row=subscriptions.get(path.slice(14));if(!row)return missing();
       if(method==="GET")return reply(row);
-      if(method==="POST"){row.cancel_at_period_end=form.get("cancel_at_period_end")==="true";mutations.push("update_subscription");return reply(row);}
-      if(method==="DELETE"){row.status="canceled";row.cancel_at_period_end=false;mutations.push("cancel_subscription");return reply(row);}
+      if(method==="POST"){
+        if(form.get("proration_behavior")!=="none")throw Error("unexpected cancellation proration");
+        row.cancel_at_period_end=form.get("cancel_at_period_end")==="true";
+        row.cancel_at=row.cancel_at_period_end?row.items.data[0].current_period_end:null;
+        mutations.push("update_subscription");return reply(row);
+      }
+      if(method==="DELETE"){row.status="canceled";row.cancel_at_period_end=false;row.cancel_at=null;mutations.push("cancel_subscription");return reply(row);}
     }
     if(path==="billing_portal/sessions"&&method==="POST"){
       const customer=form.get("customer");
@@ -177,10 +182,24 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION!=="1")("authenticated b
       expect((await requestCheckout(a)).status).toBe(409);
       expect((await status(await portal(post({expectedUserId:a.id},a.token)),200)).url).toBe("https://billing.stripe.com/p/session/local_fixture");
       expect((await portal(post({expectedUserId:a.id},b.token))).status).toBe(409);
+      // Real sandbox portal uses the flexible shape: cancel_at is populated,
+      // but cancel_at_period_end remains false. The application projection
+      // must still show pending cancellation and retain paid entitlement.
+      subA.cancel_at=subA.items.data[0].current_period_end;
+      expect(subA.cancel_at_period_end).toBe(false);
+      expect((await sendEvent("customer.subscription.updated",subA)).status).toBe(200);
+      expect((await billing(a.id))?.cancel_at_period_end).toBe(true);
+      expect((await paid(a.id))?.is_premium).toBe(true);
       const mutation={userId:a.id,expectedActorId:operator.id,expectedSubscriptionId:subA.id,action:"cancel_at_period_end"};
       expect((await manage(post({...mutation,expectedActorId:a.id},a.token))).status).toBe(403);
+      // The exact API resume operation was also exercised on the genuine
+      // sandbox subscription and cleared the explicit cancellation timestamp.
+      await status(await manage(post({...mutation,action:"resume"},operator.token)),200);
+      expect(subA.cancel_at).toBeNull();
+      expect((await billing(a.id))?.cancel_at_period_end).toBe(false);
       await status(await manage(post(mutation,operator.token)),200);
       expect((await billing(a.id))?.cancel_at_period_end).toBe(true);
+      expect((await paid(a.id))?.is_premium).toBe(true);
       await status(await manage(post({...mutation,action:"resume"},operator.token)),200);
       expect((await billing(a.id))?.cancel_at_period_end).toBe(false);
 

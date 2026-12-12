@@ -84,6 +84,13 @@ export function subscriptionProjection(row,previous,nowMs=Date.now(),configuredP
   if(!item||!priceId||price.currency!=="eur"||price.unit_amount!==299||price.type!=="recurring"||price.billing_scheme!=="per_unit"||price.custom_unit_amount!=null||price.transform_quantity!=null||recurring?.usage_type!=="licensed"||recurring.meter!=null||recurring?.interval!=="month"||recurring.interval_count!==1||item.quantity!==1||(configuredPriceId!==null&&!(Array.isArray(configuredPriceId)?configuredPriceId.includes(priceId):configuredPriceId===priceId)))throw new Error("unexpected_premium_price");
   const period=readStripeSubscriptionPeriod(row);
   if(typeof row.cancel_at_period_end!=="boolean")throw new Error("invalid_cancel_state");
+  // Flexible-mode Customer Portal cancellations use cancel_at directly,
+  // with cancel_at_period_end=false. For our one-item subscription, only
+  // a cancellation at the verified current period end has that meaning.
+  const cancelAt=row.cancel_at??null;
+  if(cancelAt!==null&&(!Number.isSafeInteger(cancelAt)||cancelAt<=0||cancelAt>253402300799))throw new Error("invalid_cancel_state");
+  const cancelAtPeriodEnd=row.cancel_at_period_end||(
+    !["canceled","incomplete_expired"].includes(row.status)&&cancelAt!==null&&period.end!==null&&cancelAt*1000===Date.parse(period.end));
   const previousSame=previous?.stripe_subscription_id===row.id?previous:null;
   const overdue=["past_due","unpaid"].includes(row.status);
   const priorFailure=previousSame?.failed_at??null;
@@ -93,5 +100,5 @@ export function subscriptionProjection(row,previous,nowMs=Date.now(),configuredP
   const failedAt=overdue?(priorFailure??new Date(nowMs).toISOString()):canceledAfterFailure?priorFailure:null;
   const lastReminder=overdue?(previousSame?.last_dunning_email_at??null):canceledAfterFailure&&previousSame?.status==="canceled"?(previousSame.last_dunning_email_at??null):null;
   const entitled=["active","trialing"].includes(row.status)||(overdue&&nowMs-Date.parse(failedAt)<5*86400000);
-  return {stripe_subscription_id:row.id,stripe_price_id:priceId,status:row.status,current_period_start:period.start,current_period_end:period.end,cancel_at_period_end:row.cancel_at_period_end,failed_at:failedAt,last_dunning_email_at:lastReminder,entitled};
+  return {stripe_subscription_id:row.id,stripe_price_id:priceId,status:row.status,current_period_start:period.start,current_period_end:period.end,cancel_at_period_end:cancelAtPeriodEnd,failed_at:failedAt,last_dunning_email_at:lastReminder,entitled};
 }
