@@ -11,6 +11,7 @@ import {createWithdrawalDeliveryHandler} from "../functions/_shared/withdrawal-d
 import {retryContractNotices} from "../functions/_shared/contract-retry.mjs";
 import {contractAttemptDigest} from "../functions/_shared/contract-outbox.mjs";
 
+const sandboxOrigin="http://localhost:5174";
 const testPrice="price_test_swatchwell",testStripe="sk_test_swatchwell_local_fixture",testResend="re_test_swatchwell_local_fixture",webhookSecret="whsec_swatchwell_local_fixture",cronSecret="local-only-cron-fixture-not-a-production-secret";
 type Row=Record<string,any>;
 const reply=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json"}});
@@ -84,6 +85,7 @@ function providerFixture(){
     if(method==="GET"&&/^invoices\/[^/]+$/.test(path)){const row=invoices.get(path.split("/").at(-1)!);return row?reply(row):missing();}
     if(path==="checkout/sessions"&&method==="POST"){
       if(!key)throw Error("missing stable Checkout key");checkoutKeys.push(key);
+      if(form.get("success_url")!==sandboxOrigin+"/settings?billing=success"||form.get("cancel_url")!==sandboxOrigin+"/settings?billing=cancelled")throw Error("Checkout returned outside sandbox");
       if(key&&idem.has(key))return reply(idem.get(key));
       const customer=form.get("customer")??"",owner=form.get("metadata[user_id]")??"";
       if(customers.get(customer)?.metadata?.user_id!==owner||form.get("client_reference_id")!==owner||form.get("subscription_data[metadata][user_id]")!==owner||form.get("line_items[0][price]")!==testPrice||form.get("line_items[0][quantity]")!=="1")throw Error("invalid checkout parameters");
@@ -118,6 +120,7 @@ function providerFixture(){
       if(method==="DELETE"){row.status="canceled";row.cancel_at_period_end=false;row.cancel_at=null;mutations.push("cancel_subscription");return reply(row);}
     }
     if(path==="billing_portal/sessions"&&method==="POST"){
+      if(form.get("return_url")!==sandboxOrigin+"/settings")throw Error("Portal returned outside sandbox");
       const customer=form.get("customer");
       if(!customer||!customers.has(customer))return missing();
       return reply({object:"billing_portal.session",id:"bps_test_fixture",customer,livemode:false,url:"https://billing.stripe.com/p/session?secret=test_fixture"});
@@ -141,10 +144,10 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION!=="1")("authenticated b
     const fixtureProfile={name:"Synthetic test business",legalForm:"Fixture legal form",address:"Test street, Belgium",enterpriseNumber:"0000000196",vatStatus:"registered",vatNumber:"BE0000000196",email:"operator@example.invalid",phone:"+32 000 00 00 00",
       effectiveDate:"2026-12-08",approvalRevision:"2026-12-08",tax:translated,paymentMethods:translated,compatibility:translated,transfers:translated,retention:translated,deviceStorage:translated};
     const signingKey=Buffer.alloc(32,7),resendWebhookSecret="whsec_"+signingKey.toString("base64");
-    const values:Record<string,string>={STRIPE_CONTRACT_PROFILE:JSON.stringify(fixtureProfile),SUPABASE_URL:url,SUPABASE_ANON_KEY:anon,SUPABASE_SERVICE_ROLE_KEY:service,STRIPE_SECRET_KEY:testStripe,STRIPE_CHECKOUT_PRICE_ID:testPrice,STRIPE_PREMIUM_PRICE_ID:testPrice,STRIPE_CHECKOUT_TERMS_REVISION:"2026-12-08",STRIPE_WEBHOOK_SECRET:webhookSecret,RESEND_API_KEY:testResend,BILLING_CRON_SECRET:cronSecret};
+    const values:Record<string,string>={STRIPE_CONTRACT_PROFILE:JSON.stringify(fixtureProfile),STRIPE_SANDBOX_RETURN_ORIGIN:sandboxOrigin,SUPABASE_URL:url,SUPABASE_ANON_KEY:anon,SUPABASE_SERVICE_ROLE_KEY:service,STRIPE_SECRET_KEY:testStripe,STRIPE_CHECKOUT_PRICE_ID:testPrice,STRIPE_PREMIUM_PRICE_ID:testPrice,STRIPE_CHECKOUT_TERMS_REVISION:"2026-12-08",STRIPE_WEBHOOK_SECRET:webhookSecret,RESEND_API_KEY:testResend,BILLING_CRON_SECRET:cronSecret};
     const env=(name:string)=>values[name];
     const checkout=createCheckoutHandler(createClient,env,provider.request),portal=createPortalHandler(createClient,env,provider.request),webhook=createWebhookHandler(createClient,env,provider.request),manage=createAdminSubscriptionHandler(createClient,env,provider.request),remove=createAccountDeletionHandler(createClient,env,provider.request),dunning=createDunningHandler(createClient,env,provider.request);
-    const post=(body:unknown,token?:string)=>new Request("https://swatchwell.app/fixture",{method:"POST",headers:{"Content-Type":"application/json",Origin:"https://swatchwell.app",...(token?{Authorization:"Bearer "+token}:{})},body:JSON.stringify(body)});
+    const post=(body:unknown,token?:string,origin=sandboxOrigin)=>new Request(origin+"/fixture",{method:"POST",headers:{"Content-Type":"application/json",Origin:origin,...(token?{Authorization:"Bearer "+token}:{})},body:JSON.stringify(body)});
     const user=async(email:string)=>{
       const password="OnlyLocal-"+crypto.randomUUID()+"!";
       const result=await admin.auth.admin.createUser({email,password,email_confirm:true});
@@ -204,6 +207,12 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION!=="1")("authenticated b
       expect((await a.client.rpc("is_admin")).data).toBe(false);
       expect((await checkout(post({expectedUserId:a.id}))).status).toBe(401);
       expect((await checkout(post({expectedUserId:b.id},a.token))).status).toBe(409);
+      expect(provider.mutations).toEqual([]);
+      expect((await checkout(post({expectedUserId:a.id},a.token,"https://swatchwell.app"))).status).toBe(403);
+      expect((await portal(post({expectedUserId:a.id},a.token,"https://swatchwell.veyca.dev"))).status).toBe(403);
+      delete values.STRIPE_SANDBOX_RETURN_ORIGIN;
+      expect((await requestCheckout(a)).status).toBe(403);
+      values.STRIPE_SANDBOX_RETURN_ORIGIN=sandboxOrigin;
       expect(provider.mutations).toEqual([]);
 
       const savedProfile=values.STRIPE_CONTRACT_PROFILE;delete values.STRIPE_CONTRACT_PROFILE;

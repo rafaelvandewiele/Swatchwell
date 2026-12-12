@@ -3,6 +3,7 @@ import { readBoundedText } from "../_shared/billing-request.ts";
 import { configuredContractProfile,prepareContractCheckout,verifyReusedContractCheckout,bindPreparedContract } from "../_shared/contract-checkout.mjs";
 import { reusableContractCheckout } from "../_shared/contract-order.mjs";
 import { reserveCheckoutBinding } from "../_shared/contract-recovery.mjs";
+import { billingReturnOrigin } from "../_shared/billing-return-origin.mjs";
 import { applyCheckoutTerms, checkoutTermsReady, hasCurrentCheckoutTerms } from "../_shared/checkout-terms.ts";
 import { findReusableSubscriptionCheckoutUrl } from "../_shared/checkout-session.ts";
 import { isBlockingSubscriptionStatus } from "../_shared/billing-subscription.ts";
@@ -28,9 +29,6 @@ const json = (body: unknown, status = 200, origin = "") =>
 export function createCheckoutHandler(createClient:typeof SupabaseCreateClient,env:(name:string)=>string|undefined,request:typeof fetch=fetch){
 return async (req:Request)=>{
   const origin = req.headers.get("Origin") ?? "";
-  // New Checkout always returns to the canonical production origin. This
-  // keeps exact Stripe request bytes stable across both allowed site origins.
-  const returnOrigin = "https://swatchwell.app";
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors(origin) });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405, origin);
 
@@ -40,6 +38,8 @@ return async (req:Request)=>{
   const stripeKey = env("STRIPE_SECRET_KEY");
   const stripeMode = stripeModeFromSecret(stripeKey);
   if (!url || !anonKey || !serviceKey || !stripeKey || stripeMode === null) return json({ error: "Billing is not configured." }, 503, origin);
+  const returnOrigin = billingReturnOrigin(stripeMode, origin, env("STRIPE_SANDBOX_RETURN_ORIGIN"), "checkout");
+  if (!returnOrigin) return json({error:"Billing is unavailable for this environment."},403,origin);
 
   // Do not open a new sale merely because Stripe credentials exist. The
   // operator sets this revision only after the legal URLs, tax disclosure,
