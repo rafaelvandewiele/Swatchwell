@@ -1,0 +1,47 @@
+name: Local contract evidence integration
+# Opt-in only. No production credentials, mail or payment calls.
+on:
+  pull_request:
+    types: [labeled]
+permissions:
+  contents: read
+concurrency:
+  group: contract-evidence-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  contract-evidence:
+    if: github.event.label.name == 'run-local-contract' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: sengi-basic-2-ubuntu-2404
+    timeout-minutes: 12
+    steps:
+      - name: Confirm external runner
+        run: test "$RUNNER_ENVIRONMENT" = self-hosted
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 2.84.2
+      - name: Start disposable Supabase and exercise real SQL permissions
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/swatchwell-contract"
+          cd "$RUNNER_TEMP/swatchwell-contract"
+          supabase init
+          mkdir -p supabase/migrations
+          for migration in 20261104000100_user_profiles_and_admin.sql 20261111000100_stripe_subscriptions.sql; do
+            cp "$GITHUB_WORKSPACE/supabase/migrations/$migration" supabase/migrations/
+          done
+          cp "$GITHUB_WORKSPACE/supabase/review/contract-notices.sql" supabase/migrations/20261209000000_contract_review.sql
+          supabase start
+          project_id="$(sed -nE 's/^project_id = "([^"]+)"$/\1/p' supabase/config.toml)"
+          test "$project_id" = "swatchwell-contract"
+          db_container="supabase_db_$project_id"
+          docker ps --format '{{.Names}}' | grep -Fx "$db_container" >/dev/null
+          docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/supabase/review/contract-notices.test.sql"
+      - name: Stop disposable stack
+        if: always()
+        shell: bash
+        run: |
+          if [ -f "$RUNNER_TEMP/swatchwell-contract/supabase/config.toml" ]; then
+            cd "$RUNNER_TEMP/swatchwell-contract"
+            supabase stop --no-backup
+          fi
