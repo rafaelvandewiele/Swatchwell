@@ -3,6 +3,7 @@ import type { createClient as SupabaseCreateClient } from "https://esm.sh/@supab
 import { readBoundedText } from "../_shared/billing-request.ts";
 import { verifiedBillingCustomer, stripeKeyMode } from "../_shared/billing-reconcile.mjs";
 import { isStripePortalUrl, stripeJson } from "../_shared/billing-sync.mjs";
+import { billingReturnOrigin } from "../_shared/billing-return-origin.mjs";
 
 const allowed = (origin: string) => origin === "https://swatchwell.app" || origin === "https://swatchwell.veyca.dev" || /^https:\/\/[a-z0-9-]+\.swatchwell\.pages\.dev$/.test(origin) || /^http:\/\/localhost:\d+$/.test(origin);
 const cors = (origin: string) => ({ "Access-Control-Allow-Origin": allowed(origin) ? origin : "https://swatchwell.veyca.dev", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin" });
@@ -11,11 +12,12 @@ const json = (body: unknown, status = 200, origin = "") => new Response(JSON.str
 export function createPortalHandler(createClient:typeof SupabaseCreateClient,env:(name:string)=>string|undefined,request:typeof fetch=fetch){
 return async (req:Request)=>{
   const origin = req.headers.get("Origin") ?? "";
-  const returnOrigin = origin === "https://swatchwell.app" ? "https://swatchwell.app" : "https://swatchwell.veyca.dev";
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors(origin) });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405, origin);
   const url = env("SUPABASE_URL"), anon = env("SUPABASE_ANON_KEY"), service = env("SUPABASE_SERVICE_ROLE_KEY"), stripeKey = env("STRIPE_SECRET_KEY");
   if (!url || !anon || !service || !stripeKey || stripeKeyMode(stripeKey)===null) return json({ error: "Billing is not configured." }, 503, origin);
+  const returnOrigin = billingReturnOrigin(stripeKeyMode(stripeKey), origin, env("STRIPE_SANDBOX_RETURN_ORIGIN"), "portal");
+  if (!returnOrigin) return json({error:"Billing is unavailable for this environment."},403,origin);
   const userClient = createClient(url, anon, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } }, auth:{persistSession:false,autoRefreshToken:false} });
   const { data: { user }, error } = await userClient.auth.getUser();
   if (error || !user || !user.email_confirmed_at || user.is_anonymous) return json({ error: "Authentication required." }, 401, origin);

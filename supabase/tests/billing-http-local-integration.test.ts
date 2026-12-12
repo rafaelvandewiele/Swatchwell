@@ -9,7 +9,9 @@ import {createAccountDeletionHandler} from "../functions/account-deletion/handle
 import {createDunningHandler} from "../functions/billing-dunning/handler";
 import {createWithdrawalDeliveryHandler} from "../functions/_shared/withdrawal-delivery.mjs";
 import {retryContractNotices} from "../functions/_shared/contract-retry.mjs";
+import {contractAttemptDigest} from "../functions/_shared/contract-outbox.mjs";
 
+const sandboxOrigin="http://localhost:5174";
 const testPrice="price_test_swatchwell",testStripe="sk_test_swatchwell_local_fixture",testResend="re_test_swatchwell_local_fixture",webhookSecret="whsec_swatchwell_local_fixture",cronSecret="local-only-cron-fixture-not-a-production-secret";
 type Row=Record<string,any>;
 const reply=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json"}});
@@ -23,7 +25,7 @@ const image=()=>new Blob([bytes],{type:"image/png"});
 // only its synthetic credentials and exact Stripe/Resend API routes.
 function providerFixture(){
   const customers=new Map<string,Row>(),sessions=new Map<string,Row>(),subscriptions=new Map<string,Row>(),idem=new Map<string,Row>();
-  const emails:Row[]=[],mutations:string[]=[],invoices=new Map<string,Row>();
+  const emails:Row[]=[],mutations:string[]=[],checkoutKeys:string[]=[],invoices=new Map<string,Row>();
   let next=0,lostCheckout=false,failExpire=false;
   let entered:(()=>void)|null=null,release:Promise<void>|null=null;
   const price={object:"price",id:testPrice,livemode:false,active:true,currency:"eur",unit_amount:299,type:"recurring",billing_scheme:"per_unit",custom_unit_amount:null,transform_quantity:null,recurring:{interval:"month",interval_count:1,usage_type:"licensed",meter:null},product:{object:"product",id:"prod_test_swatchwell",name:"Swatchwell Premium",active:true,livemode:false}};
@@ -82,6 +84,8 @@ function providerFixture(){
     if(method==="GET"&&/^checkout\/sessions\/[^/]+$/.test(path)){const row=sessions.get(path.split("/").at(-1)!);return row?reply(row):missing();}
     if(method==="GET"&&/^invoices\/[^/]+$/.test(path)){const row=invoices.get(path.split("/").at(-1)!);return row?reply(row):missing();}
     if(path==="checkout/sessions"&&method==="POST"){
+      if(!key)throw Error("missing stable Checkout key");checkoutKeys.push(key);
+      if(form.get("success_url")!==sandboxOrigin+"/settings?billing=success"||form.get("cancel_url")!==sandboxOrigin+"/settings?billing=cancelled")throw Error("Checkout returned outside sandbox");
       if(key&&idem.has(key))return reply(idem.get(key));
       const customer=form.get("customer")??"",owner=form.get("metadata[user_id]")??"";
       if(customers.get(customer)?.metadata?.user_id!==owner||form.get("client_reference_id")!==owner||form.get("subscription_data[metadata][user_id]")!==owner||form.get("line_items[0][price]")!==testPrice||form.get("line_items[0][quantity]")!=="1")throw Error("invalid checkout parameters");
@@ -116,13 +120,14 @@ function providerFixture(){
       if(method==="DELETE"){row.status="canceled";row.cancel_at_period_end=false;row.cancel_at=null;mutations.push("cancel_subscription");return reply(row);}
     }
     if(path==="billing_portal/sessions"&&method==="POST"){
+      if(form.get("return_url")!==sandboxOrigin+"/settings")throw Error("Portal returned outside sandbox");
       const customer=form.get("customer");
       if(!customer||!customers.has(customer))return missing();
       return reply({object:"billing_portal.session",id:"bps_test_fixture",customer,livemode:false,url:"https://billing.stripe.com/p/session?secret=test_fixture"});
     }
     throw Error("unexpected local provider route");
   };
-  return {request,customers,sessions,subscriptions,invoices,emails,mutations,open,complete,
+  return {request,customers,sessions,subscriptions,invoices,emails,mutations,checkoutKeys,open,complete,
     loseNextCheckout:()=>{lostCheckout=true;},failNextExpiry:()=>{failExpire=true;},
     holdNextCheckout:()=>{let resume!:()=>void;const reached=new Promise<void>(resolve=>{entered=resolve;});release=new Promise<void>(resolve=>{resume=resolve;});return {reached,resume};}};
 }
@@ -139,10 +144,10 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION!=="1")("authenticated b
     const fixtureProfile={name:"Synthetic test business",legalForm:"Fixture legal form",address:"Test street, Belgium",enterpriseNumber:"0000000196",vatStatus:"registered",vatNumber:"BE0000000196",email:"operator@example.invalid",phone:"+32 000 00 00 00",
       effectiveDate:"2026-12-08",approvalRevision:"2026-12-08",tax:translated,paymentMethods:translated,compatibility:translated,transfers:translated,retention:translated,deviceStorage:translated};
     const signingKey=Buffer.alloc(32,7),resendWebhookSecret="whsec_"+signingKey.toString("base64");
-    const values:Record<string,string>={STRIPE_CONTRACT_PROFILE:JSON.stringify(fixtureProfile),SUPABASE_URL:url,SUPABASE_ANON_KEY:anon,SUPABASE_SERVICE_ROLE_KEY:service,STRIPE_SECRET_KEY:testStripe,STRIPE_CHECKOUT_PRICE_ID:testPrice,STRIPE_PREMIUM_PRICE_ID:testPrice,STRIPE_CHECKOUT_TERMS_REVISION:"2026-12-08",STRIPE_WEBHOOK_SECRET:webhookSecret,RESEND_API_KEY:testResend,BILLING_CRON_SECRET:cronSecret};
+    const values:Record<string,string>={STRIPE_CONTRACT_PROFILE:JSON.stringify(fixtureProfile),STRIPE_SANDBOX_RETURN_ORIGIN:sandboxOrigin,SUPABASE_URL:url,SUPABASE_ANON_KEY:anon,SUPABASE_SERVICE_ROLE_KEY:service,STRIPE_SECRET_KEY:testStripe,STRIPE_CHECKOUT_PRICE_ID:testPrice,STRIPE_PREMIUM_PRICE_ID:testPrice,STRIPE_CHECKOUT_TERMS_REVISION:"2026-12-08",STRIPE_WEBHOOK_SECRET:webhookSecret,RESEND_API_KEY:testResend,BILLING_CRON_SECRET:cronSecret};
     const env=(name:string)=>values[name];
     const checkout=createCheckoutHandler(createClient,env,provider.request),portal=createPortalHandler(createClient,env,provider.request),webhook=createWebhookHandler(createClient,env,provider.request),manage=createAdminSubscriptionHandler(createClient,env,provider.request),remove=createAccountDeletionHandler(createClient,env,provider.request),dunning=createDunningHandler(createClient,env,provider.request);
-    const post=(body:unknown,token?:string)=>new Request("https://swatchwell.app/fixture",{method:"POST",headers:{"Content-Type":"application/json",Origin:"https://swatchwell.app",...(token?{Authorization:"Bearer "+token}:{})},body:JSON.stringify(body)});
+    const post=(body:unknown,token?:string,origin=sandboxOrigin)=>new Request(origin+"/fixture",{method:"POST",headers:{"Content-Type":"application/json",Origin:origin,...(token?{Authorization:"Bearer "+token}:{})},body:JSON.stringify(body)});
     const user=async(email:string)=>{
       const password="OnlyLocal-"+crypto.randomUUID()+"!";
       const result=await admin.auth.admin.createUser({email,password,email_confirm:true});
@@ -170,9 +175,9 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION!=="1")("authenticated b
     };
     const requestCheckout=(u:{id:string,token:string})=>checkout(post({expectedUserId:u.id},u.token));
     const delivery=createWithdrawalDeliveryHandler(()=>admin,()=>resendWebhookSecret);
-    async function deliver(email:Row){
+    async function deliver(email:Row,eventType:"email.delivered"|"email.bounced"="email.delivered"){
       expect(email.contract_notice).toBe(true);
-      const payload=JSON.stringify({type:"email.delivered",data:{email_id:email.provider_id,from:email.from,to:email.to,subject:email.subject}});
+      const payload=JSON.stringify({type:eventType,data:{email_id:email.provider_id,from:email.from,to:email.to,subject:email.subject}});
       const id="msg_"+crypto.randomUUID(),stamp=String(epoch());
       const sig="v1,"+createHmac("sha256",signingKey).update(id+"."+stamp+"."+payload).digest("base64");
       expect((await delivery(new Request("https://fixture.test/delivery",{method:"POST",body:payload,headers:{"svix-id":id,"svix-timestamp":stamp,"svix-signature":sig}}))).status).toBe(200);
@@ -202,6 +207,12 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION!=="1")("authenticated b
       expect((await a.client.rpc("is_admin")).data).toBe(false);
       expect((await checkout(post({expectedUserId:a.id}))).status).toBe(401);
       expect((await checkout(post({expectedUserId:b.id},a.token))).status).toBe(409);
+      expect(provider.mutations).toEqual([]);
+      expect((await checkout(post({expectedUserId:a.id},a.token,"https://swatchwell.app"))).status).toBe(403);
+      expect((await portal(post({expectedUserId:a.id},a.token,"https://swatchwell.veyca.dev"))).status).toBe(403);
+      delete values.STRIPE_SANDBOX_RETURN_ORIGIN;
+      expect((await requestCheckout(a)).status).toBe(403);
+      values.STRIPE_SANDBOX_RETURN_ORIGIN=sandboxOrigin;
       expect(provider.mutations).toEqual([]);
 
       const savedProfile=values.STRIPE_CONTRACT_PROFILE;delete values.STRIPE_CONTRACT_PROFILE;
@@ -355,6 +366,58 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION!=="1")("authenticated b
       expect(provider.customers.get(customerB.id)?.deleted).not.toBe(true);
       expect((await b.client.storage.from("wardrobe-photos").download(photoB)).error).toBeNull();
       expect((await paid(operator.id))?.premium_source).toBe("admin");
+
+      {
+        // Recovery is a separate immutable mail generation, not a new Stripe
+        // request identity. Exercise the actual HTTP/RPC/signed-delivery path.
+        const recover=await user("billing-recovery-"+crypto.randomUUID()+"@example.test");
+        const mailCount=contractEmails().length,checkoutCount=provider.mutations.filter(x=>x==="create_checkout").length,keyCount=provider.checkoutKeys.length;
+        expect(await status(await requestCheckout(recover),200)).toEqual({status:"awaiting_contract_delivery"});
+        const original=contractEmails().at(-1)!;
+        expect(original.to).toEqual([recover.email]);await deliver(original,"email.bounced");
+        expect(await status(await requestCheckout(recover),200)).toEqual({status:"contract_delivery_failed"});
+        expect(contractEmails()).toHaveLength(mailCount+1);
+        const oldQueue=await operator.client.rpc("admin_checkout_recovery_requests",{p_actor:operator.id});
+        expect(oldQueue.error).toBeNull();const oldProposal=oldQueue.data.find((x:Row)=>x.recipient===recover.email)!;
+        expect(oldProposal.reason).toBe("delivery_repaired");
+        expect((await recover.client.rpc("admin_checkout_recovery_requests",{p_actor:recover.id})).error).not.toBeNull();
+        expect((await recover.client.rpc("update_my_profile",{p_first_name:null,p_last_name:null,p_language:"fr"})).error).toBeNull();
+        expect(await status(await requestCheckout(recover),200)).toEqual({status:"contract_recovery_required"});
+        const newQueue=await operator.client.rpc("admin_checkout_recovery_requests",{p_actor:operator.id});
+        expect(newQueue.error).toBeNull();const proposal=newQueue.data.find((x:Row)=>x.recipient===recover.email)!;
+        expect(proposal.version).not.toBe(oldProposal.version);expect(proposal.language).toBe("fr");expect(proposal.reason).toBe("delivery_repaired");
+        const approval=(v:string)=>operator.client.rpc("admin_approve_checkout_recovery_request",{p_actor:operator.id,p_root:proposal.root_attempt,p_livemode:false,p_version:v,p_evidence:"LOCAL-REPAIR-001",p_confirmed:true});
+        expect((await approval(oldProposal.version)).data).toBe("conflict");
+        expect((await approval(proposal.version)).data).toBe("approved");
+        expect((await approval(proposal.version)).data).toBe("conflict");
+        expect(await status(await requestCheckout(recover),200)).toEqual({status:"awaiting_contract_delivery"});
+        expect(contractEmails()).toHaveLength(mailCount+2);const replacement=contractEmails().at(-1)!;
+        expect(replacement.provider_id).not.toBe(original.provider_id);expect(replacement.to).toEqual([recover.email]);
+        await deliver(original); // old late event must not unlock the new generation
+        expect(await status(await requestCheckout(recover),200)).toEqual({status:"awaiting_contract_delivery"});
+        expect(provider.mutations.filter(x=>x==="create_checkout")).toHaveLength(checkoutCount);
+        expect(contractEmails()).toHaveLength(mailCount+2);
+        await deliver(replacement);
+        const recovered=await status(await requestCheckout(recover),200);
+        const recoveredCustomer=[...provider.customers.values()].find(c=>c.metadata?.user_id===recover.id)!;
+        const stableKey="swatchwell-checkout-v2-"+recoveredCustomer.id+"-first";
+        expect(proposal.root_attempt).toBe(await contractAttemptDigest(stableKey));
+        expect(provider.checkoutKeys.slice(keyCount)).toEqual([stableKey]);
+        const recoveredSession=[...provider.sessions.values()].find(x=>x.url===recovered.url)!;
+        expect(recoveredSession.metadata.contract_attempt).not.toBe(proposal.root_attempt);
+        expect(recoveredSession.metadata.contract_sha256).toBe(proposal.packet_sha256);
+        expect(await status(await requestCheckout(recover),200)).toEqual(recovered);
+        expect(provider.mutations.filter(x=>x==="create_checkout")).toHaveLength(checkoutCount+1);
+        provider.complete(recoveredSession.id);
+        expect((await sendEvent("checkout.session.completed",recoveredSession)).status).toBe(200);
+        expect((await paid(recover.id))?.is_premium).toBe(true);
+        const recoveryConfirmation=contractEmails().at(-1)!;
+        expect(recoveryConfirmation.to).toEqual([recover.email]);expect(recoveryConfirmation.text).toContain(recoveredSession.id);
+        await deliver(recoveryConfirmation);
+        expect((await sendEvent("checkout.session.completed",recoveredSession)).status).toBe(200);
+        expect(contractEmails()).toHaveLength(mailCount+3);
+        expect((await admin.rpc("contract_notice_health")).data).toBe(true);
+      }
     }finally{
       for(const id of ids){
         await admin.storage.from("wardrobe-photos").remove([id+"/fixture.png",id+"/blocked.png",id+"/after-delete.png"]);

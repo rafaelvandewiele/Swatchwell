@@ -2,6 +2,8 @@ import type { createClient as SupabaseCreateClient } from "https://esm.sh/@supab
 import { readBoundedText } from "../_shared/billing-request.ts";
 import { configuredContractProfile,prepareContractCheckout,verifyReusedContractCheckout,bindPreparedContract } from "../_shared/contract-checkout.mjs";
 import { reusableContractCheckout } from "../_shared/contract-order.mjs";
+import { reserveCheckoutBinding } from "../_shared/contract-recovery.mjs";
+import { billingReturnOrigin } from "../_shared/billing-return-origin.mjs";
 import { applyCheckoutTerms, checkoutTermsReady, hasCurrentCheckoutTerms } from "../_shared/checkout-terms.ts";
 import { findReusableSubscriptionCheckoutUrl } from "../_shared/checkout-session.ts";
 import { isBlockingSubscriptionStatus } from "../_shared/billing-subscription.ts";
@@ -27,7 +29,6 @@ const json = (body: unknown, status = 200, origin = "") =>
 export function createCheckoutHandler(createClient:typeof SupabaseCreateClient,env:(name:string)=>string|undefined,request:typeof fetch=fetch){
 return async (req:Request)=>{
   const origin = req.headers.get("Origin") ?? "";
-  const returnOrigin = origin === "https://swatchwell.app" ? "https://swatchwell.app" : "https://swatchwell.veyca.dev";
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors(origin) });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405, origin);
 
@@ -37,6 +38,8 @@ return async (req:Request)=>{
   const stripeKey = env("STRIPE_SECRET_KEY");
   const stripeMode = stripeModeFromSecret(stripeKey);
   if (!url || !anonKey || !serviceKey || !stripeKey || stripeMode === null) return json({ error: "Billing is not configured." }, 503, origin);
+  const returnOrigin = billingReturnOrigin(stripeMode, origin, env("STRIPE_SANDBOX_RETURN_ORIGIN"), "checkout");
+  if (!returnOrigin) return json({error:"Billing is unavailable for this environment."},403,origin);
 
   // Do not open a new sale merely because Stripe credentials exist. The
   // operator sets this revision only after the legal URLs, tax disclosure,
@@ -65,7 +68,8 @@ return async (req:Request)=>{
   }
 
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-  const lease=await acquireBillingOperation((name,args)=>admin.rpc(name,args),user.id,"checkout");
+  const leaseId=crypto.randomUUID();
+  const lease=await acquireBillingOperation((name,args)=>admin.rpc(name,args),user.id,"checkout",null,leaseId);
   if(!lease.ok){
     if(lease.reason==="deletion_pending")return json({error:"Account deletion is in progress. Contact support if necessary."},409,origin);
     if(lease.reason==="busy")return json({error:"Another billing operation is in progress. Please retry."},409,origin);
@@ -191,9 +195,10 @@ return async (req:Request)=>{
 
     const checkoutAttempt = checkoutIdempotencyKey(customerId, checkoutDecision.previousSessionId);
     const language=["en","nl","fr","de"].includes(profile.language)?profile.language:"en";
-    const prepared=await prepareContractCheckout(admin,contractOwner,checkoutAttempt,legalProfile,language,user.email,stripeEmail,resendKey,request);
+    const prepared=await prepareContractCheckout(admin,contractOwner,checkoutAttempt,legalProfile,language,user.email,stripeEmail,resendKey,request,Date.now(),leaseId);
     if(prepared.status==="awaiting_delivery")return json({status:"awaiting_contract_delivery"},200,origin);
     if(prepared.status==="delivery_failed")return json({status:"contract_delivery_failed"},200,origin);
+    if(prepared.status==="recovery_required")return json({status:"contract_recovery_required"},200,origin);
     if(prepared.status!=="ready")return json({error:"Contract information could not be verified. Contact support."},503,origin);
     const form = new URLSearchParams();
     form.set("mode", "subscription");
@@ -209,6 +214,9 @@ return async (req:Request)=>{
     form.set("allow_promotion_codes", "true");
     applyCheckoutTerms(form, language);
     bindPreparedContract(form,prepared);
+    // Reserve BEFORE any possibly successful external POST. A transport
+    // failure cannot authorize another generation or changed form.
+    if(!await reserveCheckoutBinding(admin,prepared.recovery,prepared.expected?.attempt,form))return json({status:"contract_recovery_required"},200,origin);
 
     // Requests seeing the same history share a key even at a clock boundary.
     // Stripe can return a cached error; never bypass it by minting a random key.
@@ -219,7 +227,7 @@ return async (req:Request)=>{
         ...stripeHeaders,
         "Idempotency-Key": checkoutAttempt,
       },
-      body: form,
+      body: form.toString(),
     });
     const session = await response.json();
     const verifiedSession=verifiedCheckoutRows({object:"list",has_more:false,data:[session]},owner);
