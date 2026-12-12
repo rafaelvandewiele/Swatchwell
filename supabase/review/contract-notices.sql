@@ -30,7 +30,7 @@ create table contract_ops.notices (
        (kind='confirmation' and session_id is not null and
         ((livemode and session_id like 'cs_live_%') or (not livemode and session_id like 'cs_test_%')))),
  check((attempts=0 and first_attempt_at is null and claim_at is null) or
-       (attempts>0 and first_attempt_at is not null and claim_at>=first_attempt_at)),
+       (attempts>0 and first_attempt_at is not null and claim_at is not null and claim_at>=first_attempt_at)),
  check((provider_id is null and accepted_at is null and delivery='unconfirmed' and delivery_changed_at is null)
        or (provider_id is not null and accepted_at is not null and attempts>0 and
          ((delivery='unconfirmed' and delivery_changed_at is null) or
@@ -90,11 +90,12 @@ begin
 end;$$;
 
 create function public.claim_contract_notice(p_id text) returns jsonb language plpgsql security invoker set search_path='' as $$
-declare r contract_ops.notices%rowtype; stamp timestamptz:=clock_timestamp();
+declare r contract_ops.notices%rowtype; stamp timestamptz;
 begin
  if current_user<>'service_role' then raise exception 'service role required' using errcode='42501';end if;
  -- Global bounded reservation. No provider request is made under a DB lock.
  perform pg_advisory_xact_lock(821463,31);
+ stamp:=clock_timestamp();
  select * into r from contract_ops.notices where id=p_id for update;
  if not found then return jsonb_build_object('status','missing');end if;
  if r.provider_id is not null then return jsonb_build_object('status','accepted','delivery',r.delivery);end if;

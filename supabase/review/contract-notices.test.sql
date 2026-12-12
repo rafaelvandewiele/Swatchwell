@@ -1,0 +1,69 @@
+-- Disposable integration only. All synthetic evidence rolls back.
+begin;
+do $permissions$
+begin
+ if has_schema_privilege('anon','contract_ops','usage') or has_schema_privilege('authenticated','contract_ops','usage')
+ or has_table_privilege('authenticated','contract_ops.notices','select') or has_table_privilege('anon','contract_ops.notices','insert')
+ or has_column_privilege('service_role','contract_ops.notices','message_body','update')
+ or has_table_privilege('service_role','contract_ops.notices','delete')
+ or has_function_privilege('anon','public.stage_contract_notice(text,boolean,text,uuid,text,text,text,text,text,text,text,text)','execute')
+ or has_function_privilege('authenticated','public.claim_contract_notice(text)','execute')
+ or has_function_privilege('authenticated','public.finish_contract_notice(text,timestamptz,text)','execute')
+ or has_function_privilege('authenticated','public.record_contract_delivery(text,text,text,text,text)','execute')
+ or not has_function_privilege('service_role','public.stage_contract_notice(text,boolean,text,uuid,text,text,text,text,text,text,text,text)','execute')
+ or not (select relrowsecurity from pg_class where oid='contract_ops.notices'::regclass) then raise exception 'contract permission regression';end if;
+end;$permissions$;
+insert into auth.users(id,email,email_confirmed_at) values
+ ('d551e4e6-17e4-4cc7-9376-75546e17a731','contract-fixture@example.invalid',clock_timestamp()),
+ ('955c5eb3-9bc5-4296-a8f7-281656d6ac8b','other-fixture@example.invalid',clock_timestamp());
+insert into public.billing_customers(user_id,stripe_customer_id) values
+ ('d551e4e6-17e4-4cc7-9376-75546e17a731','cus_fixture'),
+ ('955c5eb3-9bc5-4296-a8f7-281656d6ac8b','cus_other');
+set local role service_role;
+do $checks$
+declare actor uuid:='d551e4e6-17e4-4cc7-9376-75546e17a731'; other uuid:='955c5eb3-9bc5-4296-a8f7-281656d6ac8b';
+ attempt text:=repeat('a',64); packet text:='Immutable contract fixture'; digest text; addr text:='contract-fixture@example.invalid';
+ subject text:='Swatchwell fixture contract'; sender text:='swatchwell@veyca.dev';
+ provider text:='522053a0-81ba-4ebd-bad1-1057d99072d3'; provider2 text:='0813cbd2-6ccc-49dd-a085-6d3e89606ee1';
+ staged jsonb; claimed jsonb; first_id text; order_id text; original_time timestamptz;
+begin
+ digest:=encode(sha256(convert_to(packet,'UTF8')),'hex');
+ if public.stage_contract_notice(attempt,false,'precontract',other,'cus_fixture',null,addr,'nl','2026-12-08',digest,subject,packet)->>'status'<>'conflict' then raise exception 'cross-account mapping accepted';end if;
+ if public.stage_contract_notice(attempt,false,'precontract',actor,'cus_fixture',null,addr,'nl','2026-12-08',repeat('0',64),subject,packet)->>'status'<>'invalid' then raise exception 'incorrect packet hash accepted';end if;
+ if public.stage_contract_notice(attempt,false,'confirmation',actor,'cus_fixture','cs_test_fixture',addr,'nl','2026-12-08',digest,subject,'Order '||packet)->>'status'<>'conflict' then raise exception 'order without packet accepted';end if;
+ staged:=public.stage_contract_notice(attempt,false,'precontract',actor,'cus_fixture',null,addr,'nl','2026-12-08',digest,subject,packet);
+ first_id:=staged->>'id';
+ if staged->>'status'<>'staged' or length(first_id)<>64 then raise exception 'packet stage failed';end if;
+ if public.stage_contract_notice(attempt,false,'precontract',actor,'cus_fixture',null,addr,'nl','2026-12-08',digest,subject,packet) is distinct from staged then raise exception 'idempotent stage changed';end if;
+ if public.stage_contract_notice(attempt,false,'precontract',actor,'cus_fixture',null,'changed@example.invalid','nl','2026-12-08',digest,subject,packet)->>'status'<>'conflict' then raise exception 'recipient overwritten';end if;
+ claimed:=public.claim_contract_notice(first_id);
+ if claimed->>'status'<>'claimed' or (claimed->>'body')::jsonb->>'text' is distinct from packet then raise exception 'frozen lease missing';end if;
+ if public.claim_contract_notice(first_id)->>'status'<>'pending' then raise exception 'concurrent send permitted';end if;
+ if public.record_contract_delivery(provider,addr,sender,subject,'email.delivered')<>'retry' then raise exception 'early event lost';end if;
+ if public.finish_contract_notice(first_id,clock_timestamp()-interval '1 hour',provider) then raise exception 'stale lease accepted';end if;
+ if not public.finish_contract_notice(first_id,(claimed->>'claim')::timestamptz,provider) then raise exception 'finish failed';end if;
+ if public.record_contract_delivery(provider,'other@example.invalid',sender,subject,'email.delivered')<>'ignored' then raise exception 'foreign delivery accepted';end if;
+ if public.record_contract_delivery(provider,addr,sender,subject,'email.delivered')<>'recorded' then raise exception 'delivery event failed';end if;
+ select delivery_changed_at into original_time from contract_ops.notices where id=first_id;
+ perform public.record_contract_delivery(provider,addr,sender,subject,'email.delivery_delayed');
+ perform public.record_contract_delivery(provider,addr,sender,subject,'email.delivered');
+ if not exists(select 1 from contract_ops.notices where id=first_id and delivery='delivered' and delivery_changed_at=original_time and attempts=1) then raise exception 'duplicate or old event changed delivery';end if;
+ if public.stage_contract_notice(attempt,false,'confirmation',actor,'cus_fixture','cs_live_fixture',addr,'nl','2026-12-08',digest,subject,'Order '||packet)->>'status'<>'invalid' then raise exception 'mixed provider mode accepted';end if;
+ if public.stage_contract_notice(attempt,false,'confirmation',actor,'cus_fixture','cs_test_fixture',addr,'nl','2026-12-08',digest,subject,'Order wrong text')->>'status'<>'conflict' then raise exception 'changed packet accepted';end if;
+ staged:=public.stage_contract_notice(attempt,false,'confirmation',actor,'cus_fixture','cs_test_fixture',addr,'nl','2026-12-08',digest,subject,'Order '||packet);
+ order_id:=staged->>'id';
+ if staged->>'status'<>'staged' or order_id=first_id then raise exception 'confirmation stage failed';end if;
+ claimed:=public.claim_contract_notice(order_id);
+ if claimed->>'status'<>'claimed' or not public.finish_contract_notice(order_id,(claimed->>'claim')::timestamptz,provider2) then raise exception 'confirmation send failed';end if;
+ perform public.record_contract_delivery(provider2,addr,sender,subject,'email.bounced');
+ perform public.record_contract_delivery(provider2,addr,sender,subject,'email.delivered');
+ if public.claim_contract_notice(order_id)->>'delivery'<>'failed' then raise exception 'bounce cleared by delayed delivery';end if;
+ if (select count(*) from contract_ops.notices)<>2 then raise exception 'duplicate rows';end if;
+end;$checks$;
+reset role;
+delete from auth.users where id='d551e4e6-17e4-4cc7-9376-75546e17a731';
+do $retention$
+begin
+ if (select count(*) from contract_ops.notices)<>2 then raise exception 'account deletion erased contract evidence';end if;
+end;$retention$;
+rollback;
