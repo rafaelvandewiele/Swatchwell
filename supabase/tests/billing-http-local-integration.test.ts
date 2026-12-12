@@ -8,6 +8,7 @@ import {createAdminSubscriptionHandler} from "../functions/admin-update-subscrip
 import {createAccountDeletionHandler} from "../functions/account-deletion/handler";
 import {createDunningHandler} from "../functions/billing-dunning/handler";
 import {createWithdrawalDeliveryHandler} from "../functions/_shared/withdrawal-delivery.mjs";
+import {retryContractNotices} from "../functions/_shared/contract-retry.mjs";
 
 const testPrice="price_test_swatchwell",testStripe="sk_test_swatchwell_local_fixture",testResend="re_test_swatchwell_local_fixture",webhookSecret="whsec_swatchwell_local_fixture",cronSecret="local-only-cron-fixture-not-a-production-secret";
 type Row=Record<string,any>;
@@ -158,8 +159,8 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION!=="1")("authenticated b
       const r=await admin.from("billing_subscriptions").select("*").eq("user_id",id).maybeSingle();
       expect(r.error).toBeNull();return r.data;
     };
-    const sendEvent=async(type:string,object:Row,valid=true)=>{
-      const payload=JSON.stringify({id:"evt_fixture_"+crypto.randomUUID().replaceAll("-",""),type,livemode:false,data:{object}});
+    const sendEvent=async(type:string,object:Row,valid=true,eventId="evt_fixture_"+crypto.randomUUID().replaceAll("-",""))=>{
+      const payload=JSON.stringify({id:eventId,type,livemode:false,data:{object}});
       const timestamp=epoch(),signature=createHmac("sha256",valid?webhookSecret:"incorrect-local-secret").update(timestamp+"."+payload).digest("hex");
       return webhook(new Request("https://fixture.test/webhook",{method:"POST",body:payload,headers:{"Stripe-Signature":"t="+timestamp+",v1="+signature}}));
     };
@@ -223,13 +224,30 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION!=="1")("authenticated b
       const subA=provider.complete(sessionA.id);
       expect((await sendEvent("customer.subscription.created",subA,false)).status).toBe(400);
       expect(await billing(a.id)).toBeNull();
-      const pre=contractEmails().length;
-      expect((await sendEvent("checkout.session.completed",sessionA)).status).toBe(200);
+      const pre=contractEmails().length,eventId="evt_fixture_missing_resend";
+      // Persist the confirmation even when mail configuration is unavailable.
+      // Paid entitlement must not be held hostage by a mail outage.
+      delete values.RESEND_API_KEY;
+      expect((await sendEvent("checkout.session.completed",sessionA,true,eventId)).status).toBe(503);
+      expect(contractEmails()).toHaveLength(pre);
+      expect((await paid(a.id))?.premium_source).toBe("subscription");
+      expect((await admin.rpc("contract_notice_health")).data).toBe(false);
+      values.RESEND_API_KEY=testResend;
+      const beforeBlocked=provider.mutations.length;
+      expect((await requestCheckout(b)).status).toBe(503);
+      expect(provider.mutations).toHaveLength(beforeBlocked);
+      const review=await operator.client.rpc("admin_contract_cases",{p_actor:operator.id});
+      expect(review.error).toBeNull();expect(review.data).toEqual([expect.objectContaining({kind:"incident",state:"unverified_payment",id:"false:"+eventId,reference:subA.id})]);
+      expect((await b.client.rpc("admin_contract_cases",{p_actor:b.id})).error).not.toBeNull();
+      // Independent retry claims the already staged exact confirmation.
+      expect(await retryContractNotices(admin,testResend,provider.request,Date.now()+30000)).toEqual({ok:true,attempted:1});
       expect(contractEmails()).toHaveLength(pre+1);
       const confirmation=contractEmails().at(-1)!;expect(confirmation.text).toContain("in_fixture_");
       expect(confirmation.text).toContain(sessionA.id);expect(confirmation.to).toEqual([a.email]);
       await deliver(confirmation);
-      expect((await sendEvent("checkout.session.completed",sessionA)).status).toBe(200);
+      expect((await sendEvent("checkout.session.completed",sessionA,true,eventId)).status).toBe(200);
+      expect((await admin.rpc("contract_notice_health")).data).toBe(true);
+      expect((await operator.client.rpc("admin_contract_cases",{p_actor:operator.id})).data).toEqual([]);
       expect(contractEmails()).toHaveLength(pre+1);
       expect((await paid(a.id))?.premium_source).toBe("subscription");
       expect((await billing(a.id))?.stripe_subscription_id).toBe(subA.id);

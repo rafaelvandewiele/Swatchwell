@@ -87,6 +87,9 @@ return async (req:Request)=>{
     return json({ error: "A subscription already exists for this account. Manage it in billing settings." }, 409, origin);
   }
 
+    // Do not admit additional purchases during an unresolved confirmation incident.
+    const {data:contractHealthy,error:contractHealthError}=await admin.rpc("contract_notice_health");
+    if(contractHealthError||contractHealthy!==true)return json({error:"New subscriptions are temporarily unavailable. Please contact support."},503,origin);
   const { data: existing, error: customerError } = await admin.from("billing_customers").select("stripe_customer_id").eq("user_id", user.id).maybeSingle();
   if (customerError) return json({ error: "Could not load the billing customer." }, 500, origin);
   let customerId = existing?.stripe_customer_id as string | undefined;
@@ -169,9 +172,6 @@ return async (req:Request)=>{
     const priceId = selectedCheckoutPrice(stripeMode, env("STRIPE_CHECKOUT_PRICE_ID"));
     if (!priceId) return json({ error: "The billing price is not configured." }, 503, origin);
     const contractOwner={user_id:user.id,customer_id:customerId,livemode:stripeMode,priceId};
-    // Do not admit additional purchases during an unresolved confirmation incident.
-    const {data:contractHealthy,error:contractHealthError}=await admin.rpc("contract_notice_health");
-    if(contractHealthError||contractHealthy!==true)return json({error:"New subscriptions are temporarily unavailable. Please contact support."},503,origin);
     if (checkoutDecision.kind === "reuse") {
       const reusable=sessions.find(row=>row.status==="open"&&row.url===checkoutDecision.url);
       if(!hasCurrentCheckoutTerms(reusable)||!await verifyReusedContractCheckout(admin,contractOwner,reusable,user.email))return json({error:"An earlier checkout is still open. Please contact support or retry after it expires."},409,origin);
