@@ -59,6 +59,8 @@ jobs:
             printf "%s\n" "create extension if not exists pg_net with schema extensions;" > supabase/migrations/20261209000000_scheduler_test_pg_net.sql
             cp "$GITHUB_WORKSPACE/supabase/review/withdrawal-scheduler.sql" supabase/migrations/20261209000001_scheduler_review.sql
             cp "$GITHUB_WORKSPACE/supabase/review/withdrawal-scheduler.fixtures.sql" supabase/migrations/20261209000002_scheduler_test_fixtures.sql
+            cp "$GITHUB_WORKSPACE/supabase/review/withdrawal-delivery.sql" supabase/migrations/20261209000003_delivery_review.sql
+            cp "$GITHUB_WORKSPACE/supabase/review/withdrawal-monitor.sql" supabase/migrations/20261209000004_monitor_review.sql
           else
             # Exact migrations already applied in production; this is a disposable local stack only.
             for migration in 20261106000300_profile_names.sql 20261107000100_profile_language_and_settings.sql 20261108000100_account_deletion_requests.sql 20261111000100_stripe_subscriptions.sql 20261205160228_require_existing_profile_for_wardrobe_storage.sql 20261205160438_atomic_billing_projection.sql 20261205160727_guard_billing_reminder_marker.sql 20261206091351_require_verified_email_for_admin_privileges.sql 20261208124942_billing_operation_guard.sql 20261208153730_synchronize_account_profile_metadata.sql; do
@@ -81,6 +83,8 @@ jobs:
             db_container="supabase_db_$project_id"
             docker ps --format '{{.Names}}' | grep -Fx "$db_container" >/dev/null
             docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/supabase/review/withdrawal-scheduler.test.sql"
+            docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/supabase/review/withdrawal-delivery.test.sql"
+            docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/supabase/review/withdrawal-monitor.test.sql"
           fi
           cd "$GITHUB_WORKSPACE"
           export SWATCHWELL_LOCAL_INTEGRATION=1 SWATCHWELL_LOCAL_URL="$API_URL" SWATCHWELL_LOCAL_ANON_KEY="$ANON_KEY" SWATCHWELL_LOCAL_SERVICE_KEY="$SERVICE_ROLE_KEY"
