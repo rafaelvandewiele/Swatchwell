@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import { SwatchSearch } from '../../components/SwatchSearch'
 import { IMPORT_RETAILER_NAMES, retailerImportHelp, type ImportFeedback } from '@swatchwell/shared'
 
 type Translate = (key: string) => string
@@ -40,7 +41,8 @@ export function RetailerDirectory({ t }: { t: Translate }) {
   return <details className="wardrobe-retailer-details">
     <summary>{t('Recognised shops')} ({IMPORT_RETAILER_NAMES.length})</summary>
     <p className="wardrobe-field-hint">{t('Shop notes are based on previous checks, not real-time availability. An import can vary by product.')}</p>
-    <input type="search" className="wardrobe-shop-search" aria-label={t('Find a shop')} placeholder={t('Find a shop')} value={query} onChange={event => { setQuery(event.target.value); setShowAll(false) }} />
+    <SwatchSearch className="wardrobe-shop-search" label={t('Find a shop')} placeholder={t('Find a shop')} value={query}
+      clearLabel={t('Clear search')} onValueChange={value => { setQuery(value); setShowAll(false) }} />
     <div className="wardrobe-retailer-list">
       {visible.map(name => <div key={name} className="wardrobe-shop-row"><span>{name}</span><ImportHelp label={name + ': ' + t('Import information')} text={t(retailerImportHelp(name))} /></div>)}
     </div>

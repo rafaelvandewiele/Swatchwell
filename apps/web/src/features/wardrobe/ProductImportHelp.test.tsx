@@ -22,6 +22,8 @@ describe('link import UI feedback', () => {
   it('provides shop-specific help, keyboard-focusable controls and searchable directory', () => {
     const html = renderToStaticMarkup(<RetailerDirectory t={t} />)
     expect(html).toContain('aria-label="Find a shop"')
+    expect(html).toContain('swatch-search wardrobe-shop-search')
+    expect(html).toContain('type="search"')
     expect(html).toContain('aria-label="ASICS: Import information"')
     expect(html).toContain('role="tooltip"')
     expect(html).toContain('Recent ASICS attempts were refused')

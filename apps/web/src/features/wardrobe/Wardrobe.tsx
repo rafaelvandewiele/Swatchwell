@@ -1,4 +1,5 @@
 import { SwatchSelect } from "../../components/SwatchSelect";
+import { SwatchSearch } from "../../components/SwatchSearch";
 import { Icon } from "../../components/Icon";
 import { ImportHelp, ImportStatus, RetailerDirectory } from './ProductImportHelp'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -550,15 +551,9 @@ export default function Wardrobe({accountId}: {accountId?:string|null} = {}) {
       </div>
 
       <div className="wardrobe-toolbar">
-        <label className="wardrobe-search">
-          <span>⌕</span>
-          <input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder={t("Search your wardrobe...")}
-            aria-label={t("Search wardrobe")}
-          />
-        </label>
+        <SwatchSearch className="wardrobe-search" value={search} onValueChange={setSearch}
+          placeholder={t("Search your wardrobe...")} label={t("Search wardrobe")}
+          clearLabel={t("Clear search")} />
 
         <SwatchSelect
           value={filter}
@@ -694,7 +689,7 @@ export default function Wardrobe({accountId}: {accountId?:string|null} = {}) {
                 </button>
               </div>
             )}
-            <label className="photo-upload">
+            <label className="photo-upload" data-disabled={importing || saving}>
               {draft.image ? (
                 <>
                   {imagePreview?.file === draft.image && <img ref={previewRef} className="wardrobe-import-preview" src={imagePreview.url} alt={t('Garment photo preview')} />}
@@ -702,14 +697,16 @@ export default function Wardrobe({accountId}: {accountId?:string|null} = {}) {
                 </>
               ) : (
                 <>
-                  <span className="upload-icon">↑</span>
+                  <Icon name="upload" className="upload-icon" />
                   <strong>{editing ? t('Choose a new photo') : t('Add a photograph')}</strong>
                   <small>{t('JPG, PNG or WEBP · Up to 10 MB')}</small>
                 </>
               )}
               <input
                 ref={fileRef}
+                className="swatch-file-hidden"
                 type="file"
+                aria-label={t(editing ? "Choose a new photo" : "Add a photograph")}
                 accept="image/jpeg,image/png,image/webp"
                 disabled={importing || saving}
                 onChange={(event) => {
