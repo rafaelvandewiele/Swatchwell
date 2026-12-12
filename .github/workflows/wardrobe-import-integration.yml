@@ -60,6 +60,7 @@ jobs:
             cp "$GITHUB_WORKSPACE/supabase/review/withdrawal-scheduler.sql" supabase/migrations/20261209000001_scheduler_review.sql
             cp "$GITHUB_WORKSPACE/supabase/review/withdrawal-scheduler.fixtures.sql" supabase/migrations/20261209000002_scheduler_test_fixtures.sql
             cp "$GITHUB_WORKSPACE/supabase/review/withdrawal-delivery.sql" supabase/migrations/20261209000003_delivery_review.sql
+            cp "$GITHUB_WORKSPACE/supabase/review/withdrawal-monitor.sql" supabase/migrations/20261209000004_monitor_review.sql
           fi
           supabase start
       - name: Test local Auth, storage, shortlist and style profile ownership
@@ -78,6 +79,7 @@ jobs:
             docker ps --format '{{.Names}}' | grep -Fx "$db_container" >/dev/null
             docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/supabase/review/withdrawal-scheduler.test.sql"
             docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/supabase/review/withdrawal-delivery.test.sql"
+            docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/supabase/review/withdrawal-monitor.test.sql"
           fi
           cd "$GITHUB_WORKSPACE"
           export SWATCHWELL_LOCAL_INTEGRATION=1 SWATCHWELL_LOCAL_URL="$API_URL" SWATCHWELL_LOCAL_ANON_KEY="$ANON_KEY" SWATCHWELL_LOCAL_SERVICE_KEY="$SERVICE_ROLE_KEY"
