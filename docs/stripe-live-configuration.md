@@ -1,6 +1,6 @@
 # Swatchwell — live Stripe branding and safe configuration
 
-**Status: pending access to the correct live Stripe account.** Swatchwell already has a paying subscriber. Preserve the existing live account, recurring EUR 2.99/month subscription(s), customer IDs, existing invoice numbers and payment history. Do not switch production keys to test mode, create a new live subscription for testing, cancel/refund an existing payment, or migrate prices without a separately verified plan. Use a separate sandbox for destructive integration tests. The authorised adult operator is responsible for Stripe business verification and official invoicing details.
+**Status: live account and separate sandbox verified; commercial billing cutover remains blocked pending end-to-end checks.** Swatchwell already has a paying subscriber. Preserve the existing live account, recurring EUR 2.99/month subscription(s), customer IDs, existing invoice numbers and payment history. Do not switch production keys to test mode, create a new live subscription for testing, cancel/refund an existing payment, or migrate prices without a separately verified plan. Use a separate sandbox for destructive integration tests. The authorised adult operator is responsible for Stripe business verification and official invoicing details.
 
 ## 1. Brand configuration (apply only to the verified Swatchwell live account)
 
@@ -69,3 +69,10 @@ Migration `20261208124942_billing_operation_guard.sql` has been applied and veri
 
 ## Current live read-only check — 8 December
 The active subscription count, EUR 2.99 monthly legacy price, local Premium projection, default portal options and enabled webhook match the previous audit. pg_cron is absent; verify external scheduling and final retry/cancellation behavior rather than claiming automatic reminder delivery. The portal's terms and privacy URLs remain unset pending approved legal content. No provider settings were changed.
+
+
+## Sandbox policy and portal verification — 12 December 2026
+
+The owner configured the sandbox public policy URLs. A genuine Stripe sandbox Checkout Session was then created successfully for the active €2.99/month EUR test price with `consent_collection.terms_of_service=required`, `livemode=false`, `status=open` and `payment_status=unpaid`. The earlier missing-terms-URL creation error is resolved. This does not yet verify actual user consent, payment completion, webhooks or account entitlement.
+
+The sandbox initially had no active billing portal configuration. Created and read back its default active configuration with matching live cancellation behavior (at period end, no proration), invoice history, payment method management, customer detail updates, no plan changes, and terms/privacy links to `https://swatchwell.app/terms` and `/privacy`. Default return URL uses `https://swatchwell.app/settings`. Actual customer portal entry and cancellation still require a sandbox subscription. Live configuration was only read; the existing live portal still has no terms/privacy links. No production Stripe settings, payment, subscription, tax setting or Supabase data was modified. Do not equate this evidence with commercial launch clearance.
