@@ -175,6 +175,9 @@ return async (req:Request)=>{
       return json({ url: checkoutDecision.url }, 200, origin);
     }
     if (checkoutDecision.kind !== "create") return json({ error: "Could not verify checkout history." }, 502, origin);
+    // Do not admit additional purchases during an unresolved confirmation incident.
+    const {data:contractHealthy,error:contractHealthError}=await admin.rpc("contract_notice_health");
+    if(contractHealthError||contractHealthy!==true)return json({error:"New subscriptions are temporarily unavailable. Please contact support."},503,origin);
 
     // Do not create a new inline product/price on every checkout. Verify the
     // current catalog object before creating a session; existing subscriptions

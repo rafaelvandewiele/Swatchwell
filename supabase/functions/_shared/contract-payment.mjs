@@ -6,6 +6,17 @@ import {confirmContractOrder} from "./contract-checkout.mjs";
 const id=(x,p)=>typeof x==="string"&&x.length>p.length&&x.length<=150&&x.startsWith(p)&&/^[A-Za-z0-9_]+$/.test(x);
 const tagged=x=>record(x)&&(x.contract_attempt!=null||x.contract_sha256!=null||x.contract_price!=null);
 const checkoutEvent=type=>["checkout.session.completed","checkout.session.async_payment_succeeded"].includes(type);
+export function isTaggedContractEvent(event){
+ const o=event?.data?.object;
+ return !!o&&(checkoutEvent(event.type)?tagged(o.metadata):["invoice.paid","invoice.payment_succeeded"].includes(event.type)&&o.billing_reason==="subscription_create"&&tagged(o.parent?.subscription_details?.metadata??o.subscription_details?.metadata));
+}
+export async function recordContractIncident(admin,event,target,resolved){
+ if(!isTaggedContractEvent(event))return true;
+ try{
+   const {data,error}=await admin.rpc("record_contract_payment_incident",{p_livemode:event.livemode,p_event:event.id,p_customer:target.customerId,p_subscription:target.subscriptionId,p_resolved:resolved});
+   return !error&&data===true;
+ }catch{return false;}
+}
 const matches=(s,owner,subscription)=>s?.object==="checkout.session"&&s.livemode===owner.livemode&&s.customer===owner.customer_id&&
  s.client_reference_id===owner.user_id&&s.metadata?.user_id===owner.user_id&&s.subscription===subscription&&s.mode==="subscription"&&id(s.id,owner.livemode?"cs_live_":"cs_test_");
 export async function processContractPayment(admin,stripeKey,owner,event,target,resendKey,request=fetch){

@@ -24,6 +24,7 @@ create table contract_ops.notices (
  accepted_at timestamptz,
  delivery text not null default 'unconfirmed' check(delivery in ('unconfirmed','delayed','delivered','failed')),
  delivery_changed_at timestamptz,
+ case_version timestamptz generated always as (greatest(created_at,claim_at,accepted_at,delivery_changed_at)) stored,
  unique(livemode,attempt,kind),
  unique(livemode,session_id),
  check((kind='precontract' and session_id is null) or
@@ -42,6 +43,61 @@ grant select,insert on contract_ops.notices to service_role;
 grant update(first_attempt_at,claim_at,attempts,provider_id,accepted_at,delivery,delivery_changed_at) on contract_ops.notices to service_role;
 create index contract_notice_work on contract_ops.notices(kind,created_at) where provider_id is null;
 create index contract_notice_recipient on contract_ops.notices(recipient,first_attempt_at);
+
+-- Separate durable incident records cover failures BEFORE a confirmation row
+-- exists. No webhook payload, email body, secret or card data is stored.
+create table contract_ops.payment_incidents (
+ livemode boolean not null,
+ event_id text not null check(event_id ~ '^evt_[A-Za-z0-9_]+$' and length(event_id)<=150),
+ customer_id text not null check(customer_id ~ '^cus_[A-Za-z0-9_]+$' and length(customer_id)<=150),
+ subscription_id text not null check(subscription_id ~ '^sub_[A-Za-z0-9_]+$' and length(subscription_id)<=150),
+ first_seen_at timestamptz not null default clock_timestamp(),
+ resolved_at timestamptz check(resolved_at>=first_seen_at),
+ primary key(livemode,event_id)
+);
+alter table contract_ops.payment_incidents enable row level security;
+revoke all on contract_ops.payment_incidents from public,anon,authenticated,service_role;
+grant select,insert on contract_ops.payment_incidents to service_role;
+grant update(resolved_at) on contract_ops.payment_incidents to service_role;
+create index contract_payment_incidents_open on contract_ops.payment_incidents(first_seen_at) where resolved_at is null;
+
+-- An operator's manual follow-up is separate from signed provider evidence.
+-- New delivery state after follow-up creates a new version/case.
+create table contract_ops.resolutions (
+ kind text not null check(kind in ('notice','incident')),
+ case_id text not null check(length(case_id) between 1 and 160 and case_id ~ '^[A-Za-z0-9_:-]+$'),
+ case_version timestamptz not null,
+ actor_id uuid not null,
+ resolved_at timestamptz not null default clock_timestamp() check(resolved_at>=case_version),
+ evidence_reference text not null check(length(evidence_reference) between 3 and 120 and evidence_reference ~ '^[A-Za-z0-9_./:-]+$'),
+ primary key(kind,case_id,case_version)
+);
+alter table contract_ops.resolutions enable row level security;
+revoke all on contract_ops.resolutions from public,anon,authenticated,service_role;
+grant select on contract_ops.resolutions to service_role;
+
+create function public.record_contract_payment_incident(p_livemode boolean,p_event text,p_customer text,p_subscription text,p_resolved boolean)
+returns boolean language plpgsql security invoker set search_path='' as $$
+declare r contract_ops.payment_incidents%rowtype;
+begin
+ if current_user<>'service_role' then raise exception 'service role required' using errcode='42501';end if;
+ if p_livemode is null or p_event is null or p_event !~ '^evt_[A-Za-z0-9_]+$' or length(p_event)>150
+   or p_customer is null or p_customer !~ '^cus_[A-Za-z0-9_]+$' or length(p_customer)>150
+   or p_subscription is null or p_subscription !~ '^sub_[A-Za-z0-9_]+$' or length(p_subscription)>150 or p_resolved is null then return false;end if;
+ if not p_resolved then
+   insert into contract_ops.payment_incidents(livemode,event_id,customer_id,subscription_id)
+   values(p_livemode,p_event,p_customer,p_subscription) on conflict do nothing;
+ end if;
+ select * into r from contract_ops.payment_incidents i where i.livemode=p_livemode and i.event_id=p_event for update;
+ if not found then return p_resolved;end if;
+ if r.customer_id is distinct from p_customer or r.subscription_id is distinct from p_subscription then return false;end if;
+ if p_resolved and r.resolved_at is null then
+   update contract_ops.payment_incidents set resolved_at=clock_timestamp() where livemode=p_livemode and event_id=p_event;
+ end if;
+ return true;
+end;$$;
+revoke all on function public.record_contract_payment_incident(boolean,text,text,text,boolean) from public,anon,authenticated;
+grant execute on function public.record_contract_payment_incident(boolean,text,text,text,boolean) to service_role;
 -- Deliberately no FK cascade on user deletion: retention and deletion of this
 -- evidence need a separate approved, purpose-limited operator policy.
 -- Only verified server code may call this, never browser-supplied identity.
@@ -99,6 +155,7 @@ begin
  select * into r from contract_ops.notices where id=p_id for update;
  if not found then return jsonb_build_object('status','missing');end if;
  if r.provider_id is not null then return jsonb_build_object('status','accepted','delivery',r.delivery);end if;
+ if exists(select 1 from contract_ops.resolutions a where a.kind='notice' and a.case_id=r.id and a.case_version=r.case_version) then return jsonb_build_object('status','pending');end if;
  if r.attempts>=5 or r.claim_at>stamp-interval '60 seconds' or r.first_attempt_at<stamp-interval '23 hours' then
    return jsonb_build_object('status','pending');end if;
  -- Do not start a new automatic send to an address with a known failure in
@@ -177,6 +234,7 @@ returns table(id text) language sql security invoker set search_path='' as $$
    and n.provider_id is null and n.attempts<5 and (n.claim_at is null or n.claim_at<=clock_timestamp()-interval '60 seconds')
    and (n.first_attempt_at is null or n.first_attempt_at>=clock_timestamp()-interval '23 hours')
    and not exists(select 1 from contract_ops.notices f where f.attempt=n.attempt and f.livemode=n.livemode and f.delivery='failed')
+   and not exists(select 1 from contract_ops.resolutions a where a.kind='notice' and a.case_id=n.id and a.case_version=n.case_version)
  order by n.claim_at nulls first,n.created_at,n.id limit 10;
 $$;
 revoke all on function public.list_contract_notice_candidates() from public,anon,authenticated;
@@ -184,7 +242,82 @@ grant execute on function public.list_contract_notice_candidates() to service_ro
 create function public.contract_notice_health() returns boolean language sql security invoker set search_path='' as $$
  select current_user='service_role' and not exists(select 1 from contract_ops.notices n
    where n.kind='confirmation' and (n.delivery='failed' or
-     (n.delivery<>'delivered' and n.created_at<clock_timestamp()-interval '5 minutes')));
+     (n.delivery<>'delivered' and n.created_at<clock_timestamp()-interval '5 minutes'))
+   and not exists(select 1 from contract_ops.resolutions a where a.kind='notice' and a.case_id=n.id and a.case_version=n.case_version))
+ and not exists(select 1 from contract_ops.payment_incidents i where i.resolved_at is null
+   and not exists(select 1 from contract_ops.resolutions a where a.kind='incident' and a.case_id=(i.livemode::text||':'||i.event_id) and a.case_version=i.first_seen_at));
 $$;
 revoke all on function public.contract_notice_health() from public,anon,authenticated;
 grant execute on function public.contract_notice_health() to service_role;
+
+-- Private guarded admin functions. The public wrappers are SECURITY INVOKER.
+-- Authenticated users get schema USAGE and EXECUTE on these two narrow
+-- functions only; RLS plus zero table privileges still deny direct data access.
+grant usage on schema contract_ops to authenticated;
+create function contract_ops.admin_cases(p_actor uuid,p_after_at timestamptz,p_after_kind text,p_after_id text)
+returns table(kind text,id text,version timestamptz,created_at timestamptz,livemode boolean,
+  state text,reference text,recipient text)
+language plpgsql security definer set search_path='' as $$
+begin
+ if auth.uid() is null or auth.uid() is distinct from p_actor or not public.is_admin() then
+    raise exception 'administrator access required' using errcode='42501';end if;
+ if not ((p_after_at is null and p_after_kind is null and p_after_id is null) or
+    (p_after_at is not null and p_after_kind in ('notice','incident') and p_after_id is not null and length(p_after_id)<=160)) then
+    raise exception 'invalid cursor' using errcode='22023';end if;
+ return query
+ with cases as (
+  select 'notice'::text as kind,n.id,n.case_version as version,n.created_at,n.livemode,n.delivery as state,n.session_id as reference,n.recipient
+   from contract_ops.notices n where n.kind='confirmation'
+    and (n.delivery='failed' or (n.delivery<>'delivered' and n.created_at<clock_timestamp()-interval '5 minutes'))
+  union all
+  select 'incident'::text,i.livemode::text||':'||i.event_id,i.first_seen_at,i.first_seen_at,i.livemode,'unverified_payment'::text,i.subscription_id,null::text
+   from contract_ops.payment_incidents i where i.resolved_at is null
+ )
+ select c.kind,c.id,c.version,c.created_at,c.livemode,c.state,c.reference,c.recipient from cases c
+ where not exists(select 1 from contract_ops.resolutions a where a.kind=c.kind and a.case_id=c.id and a.case_version=c.version)
+   and (p_after_at is null or (c.created_at,c.kind,c.id)>(p_after_at,p_after_kind,p_after_id))
+ order by c.created_at,c.kind,c.id limit 51;
+end;$$;
+revoke all on function contract_ops.admin_cases(uuid,timestamptz,text,text) from public,anon,authenticated,service_role;
+grant execute on function contract_ops.admin_cases(uuid,timestamptz,text,text) to authenticated;
+create function public.admin_contract_cases(p_actor uuid,p_after_at timestamptz default null,p_after_kind text default null,p_after_id text default null)
+returns table(kind text,id text,version timestamptz,created_at timestamptz,livemode boolean,state text,reference text,recipient text)
+language sql security invoker set search_path='' as $$
+ select * from contract_ops.admin_cases(p_actor,p_after_at,p_after_kind,p_after_id);
+$$;
+revoke all on function public.admin_contract_cases(uuid,timestamptz,text,text) from public,anon,authenticated,service_role;
+grant execute on function public.admin_contract_cases(uuid,timestamptz,text,text) to authenticated;
+
+create function contract_ops.admin_resolve_case(p_actor uuid,p_kind text,p_id text,p_version timestamptz,p_reference text,p_confirmed boolean)
+returns text language plpgsql security definer set search_path='' as $$
+declare n contract_ops.notices%rowtype; i contract_ops.payment_incidents%rowtype;
+begin
+ if auth.uid() is null or auth.uid() is distinct from p_actor or not public.is_admin() then
+    raise exception 'administrator access required' using errcode='42501';end if;
+ if p_kind is null or p_kind not in ('notice','incident') or p_id is null or length(p_id)>160 or p_version is null or p_confirmed is distinct from true
+    or p_reference is null or length(p_reference) not between 3 and 120 or p_reference !~ '^[A-Za-z0-9_./:-]+$' then
+    raise exception 'explicit resolution and evidence reference required' using errcode='22023';end if;
+ if p_kind='notice' then
+   select * into n from contract_ops.notices x where x.id=p_id for update;
+   if not found or n.kind<>'confirmation' or n.case_version is distinct from p_version or n.delivery='delivered'
+      or (n.delivery<>'failed' and n.created_at>=clock_timestamp()-interval '5 minutes')
+      or (n.provider_id is null and n.claim_at>clock_timestamp()-interval '60 seconds') then return 'conflict';end if;
+ else
+   select * into i from contract_ops.payment_incidents x where (x.livemode::text||':'||x.event_id)=p_id for update;
+   if not found or i.resolved_at is not null or i.first_seen_at is distinct from p_version then return 'conflict';end if;
+ end if;
+ -- Check current verified-email admin privileges again after locking the case.
+ if not public.is_admin() then raise exception 'administrator access required' using errcode='42501';end if;
+ insert into contract_ops.resolutions(kind,case_id,case_version,actor_id,evidence_reference)
+ values(p_kind,p_id,p_version,p_actor,p_reference) on conflict do nothing;
+ if not found then return 'conflict';end if;
+ return 'updated';
+end;$$;
+revoke all on function contract_ops.admin_resolve_case(uuid,text,text,timestamptz,text,boolean) from public,anon,authenticated,service_role;
+grant execute on function contract_ops.admin_resolve_case(uuid,text,text,timestamptz,text,boolean) to authenticated;
+create function public.admin_resolve_contract_case(p_actor uuid,p_kind text,p_id text,p_version timestamptz,p_reference text,p_confirmed boolean)
+returns text language sql security invoker set search_path='' as $$
+ select contract_ops.admin_resolve_case(p_actor,p_kind,p_id,p_version,p_reference,p_confirmed);
+$$;
+revoke all on function public.admin_resolve_contract_case(uuid,text,text,timestamptz,text,boolean) from public,anon,authenticated,service_role;
+grant execute on function public.admin_resolve_contract_case(uuid,text,text,timestamptz,text,boolean) to authenticated;

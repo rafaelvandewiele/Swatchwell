@@ -54,7 +54,7 @@ export function bindPreparedContract(form,prepared){
 export async function confirmContractOrder(admin,owner,session,invoice,resendKey,request=fetch){
  const attempt=session?.metadata?.contract_attempt,digest=session?.metadata?.contract_sha256;
  if(attempt==null&&digest==null)return {status:"legacy"};
- if(!validOwner(owner)||typeof attempt!=="string"||!hex.test(attempt)||typeof digest!=="string"||!hex.test(digest)||!resendKey)return {status:"incident"};
+ if(!validOwner(owner)||typeof attempt!=="string"||!hex.test(attempt)||typeof digest!=="string"||!hex.test(digest) )return {status:"incident"};
  try{
    const expected=await readPacket(admin,owner,attempt);
    if(!expected||expected.packet_sha256!==digest)return {status:"incident"};
@@ -64,6 +64,7 @@ export async function confirmContractOrder(admin,owner,session,invoice,resendKey
    if(error||data?.status!=="staged"||typeof data.id!=="string"||!hex.test(data.id))return {status:"incident"};
    if(data.delivery==="failed")return {status:"delivery_failed"};
    if(data.delivery==="delivered")return {status:"delivered"};
+   if(!resendKey)return {status:"pending"};
    const outcome=await dispatchContractNotice(admin,data.id,resendKey,request);
    return {status:outcome==="accepted"||outcome==="delivered"?outcome:outcome==="failed"?"delivery_failed":"pending"};
  }catch{return {status:"incident"};}

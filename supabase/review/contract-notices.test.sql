@@ -2,7 +2,7 @@
 begin;
 do $permissions$
 begin
- if has_schema_privilege('anon','contract_ops','usage') or has_schema_privilege('authenticated','contract_ops','usage')
+ if has_schema_privilege('anon','contract_ops','usage') or not has_schema_privilege('authenticated','contract_ops','usage')
  or has_table_privilege('authenticated','contract_ops.notices','select') or has_table_privilege('anon','contract_ops.notices','insert')
  or has_column_privilege('service_role','contract_ops.notices','message_body','update')
  or has_table_privilege('service_role','contract_ops.notices','delete')
@@ -13,6 +13,12 @@ begin
  or has_function_privilege('authenticated','public.read_contract_packet(text,boolean,uuid,text)','execute')
  or has_function_privilege('anon','public.list_contract_notice_candidates()','execute')
  or has_function_privilege('authenticated','public.contract_notice_health()','execute')
+ or has_table_privilege('authenticated','contract_ops.payment_incidents','select')
+ or has_table_privilege('authenticated','contract_ops.resolutions','insert')
+ or has_table_privilege('service_role','contract_ops.resolutions','insert')
+ or has_function_privilege('authenticated','public.record_contract_payment_incident(boolean,text,text,text,boolean)','execute')
+ or has_function_privilege('anon','contract_ops.admin_cases(uuid,timestamptz,text,text)','execute')
+ or has_function_privilege('anon','public.admin_resolve_contract_case(uuid,text,text,timestamptz,text,boolean)','execute')
  or not has_function_privilege('service_role','public.stage_contract_notice(text,boolean,text,uuid,text,text,text,text,text,text,text,text)','execute')
  or not (select relrowsecurity from pg_class where oid='contract_ops.notices'::regclass) then raise exception 'contract permission regression';end if;
 end;$permissions$;
@@ -65,6 +71,10 @@ begin
  perform public.record_contract_delivery(provider2,addr,sender,subject,'email.delivered');
  if public.claim_contract_notice(order_id)->>'delivery'<>'failed' then raise exception 'bounce cleared by delayed delivery';end if;
  if public.contract_notice_health() then raise exception 'failed confirmation not flagged';end if;
+ if not public.record_contract_payment_incident(false,'evt_fixture','cus_fixture','sub_fixture',false) or not public.record_contract_payment_incident(false,'evt_fixture','cus_fixture','sub_fixture',false) then raise exception 'incident recording failed';end if;
+ if public.record_contract_payment_incident(false,'evt_fixture','cus_other','sub_fixture',true) then raise exception 'foreign incident resolution allowed';end if;
+ if not public.record_contract_payment_incident(false,'evt_fixture','cus_fixture','sub_fixture',true) or not public.record_contract_payment_incident(false,'evt_fixture','cus_fixture','sub_fixture',false) then raise exception 'incident resolution replay failed';end if;
+ if (select count(*) from contract_ops.payment_incidents)<>1 or exists(select 1 from contract_ops.payment_incidents where resolved_at is null) then raise exception 'incident replay reopened or duplicated';end if;
  if exists(select 1 from public.list_contract_notice_candidates()) then raise exception 'failed confirmation automatically queued again';end if;
  if (select count(*) from contract_ops.notices)<>2 then raise exception 'duplicate rows';end if;
 end;$checks$;

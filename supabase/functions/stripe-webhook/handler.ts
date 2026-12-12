@@ -5,7 +5,7 @@ import { checkoutTermsIncident } from "../_shared/checkout-terms.ts";
 import { verifyStripeSignature } from "../_shared/stripe-signature.ts";
 import { eventTarget, stripeKeyMode, record } from "../_shared/billing-reconcile.mjs";
 import { reconcileBilling, stripeJson } from "../_shared/billing-sync.mjs";
-import { processContractPayment } from "../_shared/contract-payment.mjs";
+import { processContractPayment,isTaggedContractEvent,recordContractIncident } from "../_shared/contract-payment.mjs";
 import { selectedCheckoutPrice } from "../_shared/checkout-price.mjs";
 
 const reply=(body:string,status=200)=>new Response(body,{status,headers:{"Cache-Control":"no-store","Content-Type":"text/plain; charset=utf-8"}});
@@ -40,6 +40,12 @@ return async (req:Request)=>{
     const {data:mapping,error:mappingError}=await admin.from("billing_customers").select("user_id").eq("stripe_customer_id",target.customerId).maybeSingle();
     assertDb(mappingError,"mapping_read_failed");
     if(!mapping){
+      // Tagged payment events cannot silently disappear after account deletion
+      // or a missing mapping. Persist an operator case, never restore access.
+      if(isTaggedContractEvent(event)){
+        if(!await recordContractIncident(admin,event,target,false))return reply("Contract incident not recorded; retry",503);
+        return reply("Contract ownership requires review; retry",503);
+      }
       // Never recreate or overwrite account mappings from an event. A delayed
       // event for an already deleted account or unrelated customer is harmless.
       const customer=await stripeJson(stripeKey,"customers/"+encodeURIComponent(target.customerId),request);
@@ -62,8 +68,10 @@ return async (req:Request)=>{
       // Confirmation is attempted first, but a paid consumer must not lose
       // their purchased access due to an internal mail or evidence failure.
       const contract=await processContractPayment(admin,stripeKey,{user_id:userId,customer_id:target.customerId,livemode:mode,priceId},event,target,env("RESEND_API_KEY"),request);
+      const unresolved=contract.status==="incident"||contract.status==="pending";
+      const evidenceRecorded=contract.status==="legacy"||contract.status==="deferred"||await recordContractIncident(admin,event,target,!unresolved);
       await reconcileBilling(admin,stripeKey,userId,target.customerId,target.subscriptionId,configuredPrice,request);
-      if(contract.status==="incident"||contract.status==="pending"){
+      if(unresolved||!evidenceRecorded){
         console.error("Billing contract confirmation requires retry");
         return reply("Contract confirmation pending; retry",503);
       }
