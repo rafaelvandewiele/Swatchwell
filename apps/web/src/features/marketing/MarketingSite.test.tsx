@@ -26,7 +26,8 @@ describe("public marketing site",()=>{
     expect(html).toContain("See your colours come together.");
     expect(html).toContain("aria-pressed=\"true\"");
     expect(html).toContain("site-demo-controls");
-    expect(html).toContain("Unlock all colours");
+    expect(html).not.toContain("Unlock all colours");
+    expect(html).toContain("New Premium subscriptions are temporarily unavailable.");
     expect(html).not.toContain("site-demo-select-wrap");
     expect(html).toContain("language-menu--up");
     expect(html).toContain("Classic contrast");
@@ -66,13 +67,15 @@ describe("public marketing site",()=>{
       expect(html).not.toContain('href="/register');
     }
   });
-  it("lists the actual Free and Premium plans and never advertises an invented team plan",()=>{
+  it("lists the free plan and existing Premium features without offering a new subscription",()=>{
     const html=render("Pricing");
     expect(html).toContain("€0");
-    expect(html).toContain("€2.99");
-    expect(html).toContain("per month");
+    expect(html).not.toContain("€2.99");
+    expect(html).toContain("New subscriptions paused");
+    expect(html).toContain("Manage existing subscription");
     expect(html).toContain("Team plans are not available.");
-    expect(html).toContain('href="/register?next=%2Fsettings"');
+    expect(html).not.toContain('href="/register?next=%2Fsettings"');
+    expect(html).toContain('href="/login?next=%2Fsettings"');
     expect(render("Pricing",true)).toContain('href="/settings"');
     expect(paidFeatures.map(feature=>feature.page).sort()).toEqual(Object.keys(PREMIUM_FEATURES).sort());
     for(const feature of paidFeatures)expect(html).toContain(feature.page);
@@ -97,10 +100,14 @@ describe("public marketing site",()=>{
     }
   });
   it("localises public price and navigation copy in all four languages",()=>{
-    expect(marketingText("en","premiumPrice")).toBe("€2.99");
+    expect(marketingText("en","premiumPrice")).toBe("New subscriptions paused");
     expect(marketingText("nl","hero")+" "+marketingText("nl","heroEm")).toBe("Een volle kledingkast. Niets om aan te trekken?");
     expect(marketingText("nl","brandTagline")).toBe("De outfit van morgen begint vandaag.");
-    expect(marketingText("nl","premiumPrice")).toBe("€2,99");
+    expect(marketingText("nl","premiumPrice")).toBe("Nieuwe abonnementen gepauzeerd");
+    for(const language of ["en","nl","fr","de"] as const){
+      expect(marketingText(language,"premiumPrice")).not.toMatch(/2[,.]99/);
+      expect(marketingText(language,"pricingBody")).not.toMatch(/2[,.]99/);
+    }
     expect(marketingText("fr","month")).toBe("par mois");
     expect(marketingText("de","month")).toBe("pro Monat");
   });

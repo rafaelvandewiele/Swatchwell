@@ -1,0 +1,13 @@
+# Optional free-first promotional release — review only
+
+The owner prioritises a reliable launch ahead of retailer expansion. This branch proposes a reversible, narrowly scoped launch fallback, **not an authorised commercial launch or legal approval**. It pauses only NEW paid checkout requests at the actual Edge endpoint. It never calls Stripe, reads credentials or modifies a subscription, invoice, renewal, existing entitlement, withdrawal route, portal or customer account. Old browsers and direct requests receive the same 503 result; no flag reopens the legacy unsafe checkout implementation. Existing Checkout links created before deployment are outside this handler and must be reconciled by the authorised operator before announcing a pause; never expire or modify an unrelated or completed Checkout session automatically. Existing account deletion/recurring billing limitations still require the coordinated billing release.
+
+The public site and both web purchase surfaces display honest availability in EN/NL/FR/DE. New customers may use the free wardrobe, colour profile and outfit generator. Existing Premium members retain access; pricing provides an existing-member sign-in/settings link, with the same portal and withdrawal access as before. No new price or purchase availability is advertised. The native app already has no purchase CTA; no native policy change. The ten provisional import stores remain unchanged; do not promise their availability, and do not claim a live test of each store.
+
+## Separate release gates
+1. Keep this PR separate from #139. Run one bounded standard CI and review real browser UI, localized copy and actual endpoint CORS.
+2. Before deploying, obtain operator acceptance of pausing new sales and verify no live open Checkout links can complete unexpectedly. Ensure existing members' cancellation, account deletion, rights and support remain adequately handled. Confirm accurate public identification/privacy and other applicable legal disclosures. Free services can also have legal obligations.
+3. Deploy the reviewed pause handler with the same JWT setting, then check exact bundle, no-provider path and old-client behavior. Deploy matching frontend, confirm both origins and public signup/verified login. Do not activate automatic marketing or send emails.
+4. Only re-open sales by the independently validated coordinated #139 release, with genuine sandbox/contract delivery, migration and legal/tax/operational acceptance. Reconcile this branch with #139 explicitly; never restore the pre-existing unsafe checkout code. Verify exact combined head and actual provider gates again.
+
+Neither a green CI nor this proposed fallback certifies legal compliance, physical mobile install or production account acceptance.
