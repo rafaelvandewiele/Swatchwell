@@ -6,6 +6,7 @@ import {imageFilename,imageIdentity,imageResolution,rejectedImageSizing,explicit
 import { MIN_PHOTO_SHORT_SIDE, MIN_PHOTO_LONG_SIDE } from "./image-quality.ts";
 import {observedArticlePhotoRoute,observedArticleRelation,observedArticlePhoto,eligibleArticlePhoto,isZalandoPublishedMedia,zalandoPublishedPhoto,mangoPublishedPhoto,isNewBalancePublishedMedia,newBalancePublishedPhoto,adidasPhotoAsset} from "./observed-article-photo.ts";
 import {zalandoCategoryHint} from "./zalando-category.ts";
+import {extraMediaRetailer,extraPublishedAsset,extraPublishedLabel} from "./extra-article-photo.ts";
 
 // Amplience is a shared CDN: accept only the observed Carhartt WIP tenant,
  // article/colour/view identifier and sizing/format parameters.
@@ -53,6 +54,8 @@ function legacyBestsellerPdp(page:URL):boolean{
   return /^\/[a-z]{2}-[a-z]{2}\/[a-z0-9-]{1,220}-(?:\d{8}_[a-z0-9]{1,60}(?:_\d{6,8})?|\d{13})\.html$/i.test(page.pathname);
 }
 function scopedRetailerImage(url:URL,retailer:string):boolean{
+  const extra=extraMediaRetailer(url);
+  if(extra)return retailer===extra&&!!extraPublishedAsset(url);
   if(url.hostname==="assets.adidas.com"&&url.pathname.startsWith("/images/"))return retailer==="adidas"&&!!adidasPhotoAsset(url);
   if(url.hostname==="media.mango.com")return retailer==="mango"&&!!mangoPublishedPhoto(url);
   if(isZalandoPublishedMedia(url))return retailer==="zalando"&&!!zalandoPublishedPhoto(url);
@@ -807,6 +810,8 @@ function auditedMassimoAsset(url:URL,page:URL):"front"|"model"|null{
 function retailerPhotoLabel(url:URL,page:URL):string{
   const strict=observedArticlePhotoRoute(page);
   if(strict&&observedArticlePhoto(url,strict)?.packshot)return "packshot";
+  const extra=extraPublishedAsset(url);
+  if(extra&&strict?.retailer===extra.retailer&&strict.article===extra.article){const label=extraPublishedLabel(extra,page);if(label)return label;}
   const massimo=auditedMassimoAsset(url,page);
   if(massimo==="front")return "product only front view";
   if(massimo==="model")return "on model";
