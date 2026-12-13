@@ -103,6 +103,7 @@ function OutfitCard({
                   src={photoUrls[item.id]}
                   alt={item.name}
                   loading="lazy"
+                  decoding="async"
                 />
               ) : (
                 <div

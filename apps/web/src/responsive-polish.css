@@ -160,3 +160,27 @@
 }
 
 .dashboard-sync-status {display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin:16px 0;color:#a33b35;font-size:13px;line-height:1.5;}
+
+/* Mobile workspace: contain feature panels, use readable wrapping labels and
+   reliable touch targets rather than hiding overflow or shrinking text. */
+@media(max-width:820px) {
+  .app-shell .page-content { max-width:100%; box-sizing:border-box; }
+  .app-shell .page-content :is(.outfit-item-details,.shopping-panel,.travel-field,.travel-day,.insights-date-picker,.style-selector label,.colour-combinations-controls,.profile-characteristics>div) { min-width:0; overflow-wrap:anywhere; }
+  .app-shell .page-content :is(.outfit-item-details,.travel-item>span:last-child,.settings-card,.insights-bar-row>span,.wardrobe-field-hint) { overflow-wrap:anywhere; }
+  .app-shell .page-content :is(.shopping-layout,.travel-form,.insights-two-column,.style-layout,.colour-combinations-panel) > * { min-width:0; }
+  .app-shell :is(.shopping-actions,.travel-summary-actions,.travel-add-garment,.style-selector,.outfit-card-top) { flex-wrap:wrap; gap:8px; }
+  .app-shell :is(.shopping-page button:not(.swatch-select),.travel-summary-actions button,.travel-saved-trips button,.travel-add-essential button,.travel-add-garment button,.outfit-card button,.remove-extra-color,.add-extra-color) { min-height:44px; }
+  .app-shell .page-content :is(.travel-form input,.travel-form .swatch-select,.shopping-form input,.shopping-form .swatch-select,.wardrobe-import-input input) { min-width:0; max-width:100%; }
+  .app-shell .outfit-card .outfit-item { min-width:0; }
+  .app-shell .outfit-card .outfit-item-details { flex:1; }
+  .app-shell .wardrobe-import { min-width:0; }
+}
+@media(max-width:480px) {
+  .app-shell .page-content { padding-top:24px; }
+  .app-shell .page-content :is(.shopping-panel,.settings-card,.profile-wizard,.profile-result) { padding:16px; }
+  .app-shell .travel-day-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .app-shell .travel-day { padding:10px; }
+  .app-shell .outfit-card h3 { font-size:20px; overflow-wrap:anywhere; }
+  .app-shell .wardrobe-summary>div { min-width:0; padding:10px 8px; }
+  .app-shell .wardrobe-summary strong { font-size:21px; }
+}
