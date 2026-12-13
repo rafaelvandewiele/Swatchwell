@@ -21,6 +21,9 @@ test('all nine checks run with an allowlisted environment and no network install
     assert.equal(options.env.EXPO_NO_TELEMETRY, '1');
     for (const key of ['VITE_SUPABASE_URL', 'STRIPE_SECRET_KEY', 'RESEND_API_KEY', 'EXPO_PUBLIC_SUPABASE_URL', 'NODE_OPTIONS', 'CF_PAGES_COMMIT_SHA']) assert.equal(Object.hasOwn(options.env, key), false);
     assert.ok(options.timeout > 0);
+    assert.deepEqual(options.stdio, ['ignore', 'pipe', 'pipe']);
+    assert.equal(options.encoding, 'utf8');
+    assert.ok(options.maxBuffer >= 1024 * 1024);
     return { status: 0, signal: null };
   }, silent), true);
   assert.equal(calls.length, 9);
@@ -32,4 +35,16 @@ test('failed, killed or timed-out subprocesses stop before the ordinary build', 
     assert.throws(() => verifyPreview(env, () => ++calls === 2 ? result : { status: 0 }, silent), /Preview check failed: preview-guard/);
     assert.equal(calls, 2);
   }
+});
+
+test('verbose results keep the test summaries and failure tail within the Pages log limit', () => {
+  const logs = [];
+  const noisy = Array.from({ length: 1500 }, (_, i) => 'fixture log ' + i).join('\n');
+  let calls = 0;
+  assert.throws(() => verifyPreview(env, () => ++calls === 2 ? { status: 1, stdout: noisy + '\nFAILED ASSERTION', stderr: 'Failure details' } : { status: 0, stdout: noisy + '\nTest summary: passed' }, line => logs.push(line)), /Preview check failed: preview-guard/);
+  assert.ok(logs.includes('Test summary: passed'));
+  assert.ok(logs.includes('FAILED ASSERTION'));
+  assert.ok(logs.includes('Failure details'));
+  assert.ok(!logs.includes('fixture log 0'));
+  assert.ok(logs.length < 220);
 });

@@ -369,10 +369,10 @@ describe("49 additional documented retailer link routes",()=>{
     expect(suggestProductFromLink(unknown)?.color).toBeUndefined();
     expect(normalizePrivateImportRequestUrl(unknown)).toBeNull();
     expect(edgeNormalize(unknown)).toBeNull();
-    // PUMA already contains a swatch selector. Adding a competing variant
-    // must reject even the stored-source hint; other shops keep a sanitized
-    // manual reference without propagating the private query token.
-    if(_shop==="PUMA"){
+    // These individually scoped routes reject any unproved product
+    // selector even for a stored-source hint. Other routes may retain a
+    // sanitized manual reference without propagating a private token.
+    if(["PUMA","ARKET","Torfs","The North Face","Columbia"].includes(_shop)){
       expect(normalizeProductSourceUrl(unknown)).toBeNull();
       expect(suggestProductFromLink(unknown)).toBeNull();
     }else{
