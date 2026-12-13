@@ -2,7 +2,8 @@
 // These routes do not permit any network request, photo retrieval or automatic
 // import; those use the separate release gate and exact provider evidence.
 // Each rule has a matching documented product-link regression fixture.
-type PathHint = {slug:string;brand?:string;opaqueColour?:boolean;articleEvidence?:boolean};
+import {localShopPathHint,type LocalShopPathHint} from "./local-shop-paths";
+type PathHint = LocalShopPathHint;
 type Route = {hosts:readonly string[];pattern:RegExp;brand?:string;opaqueColour?:boolean;articleEvidence?:boolean};
 const routes:readonly Route[] = [
   // ABOUT YOU: the maker and product description are separate URL segments.
@@ -155,6 +156,8 @@ export function observedProductPathHint(hostname:string,path:string):PathHint|nu
   // Reject account/navigation segments even when the tail resembles an article.
   if(path.length>500||/%(?:2f|5c|00|2e)/i.test(path)||
      path.split("/").some(part=>/^(?:account|cart|checkout|login|search|wishlist|help|contact|privacy|terms|gift-cards?)$/i.test(part)))return null;
+  const local=localShopPathHint(hostname,path);
+  if(local)return local;
   for(const route of routes){
     // Regional storefront subdomains must match exactly; never invent www aliases.
     if(!route.hosts.includes(host)||(host.split(".").length>2&&hostname!==host))continue;

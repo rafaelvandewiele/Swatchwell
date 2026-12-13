@@ -48,7 +48,7 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
   // A percent-encoded separator is not a trusted product route.
   if(/%2f|%5c|%00|%2e/i.test(url.pathname))return null;
   let slug:string|undefined,brand:string|undefined;
-  let opaqueColour=false,articleEvidence=false;
+  let opaqueColour=false,articleEvidence=false,colourLabel:string|undefined;
   const path=url.pathname;
   const model=normalizePrivateImportRequestUrl(input)?observedModelLinkHint(url):null;
   if(model)return {sourceUrl,...model,name:model.name.charAt(0).toUpperCase()+model.name.slice(1,70)};
@@ -85,7 +85,7 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
     slug=path.match(/^\/([a-z0-9-]{3,220})-[a-z0-9]{9}-[a-z0-9]{3}\.html$/i)?.[1];
   }else{
     const hint=observedProductPathHint(url.hostname,path);
-    if(hint){slug=hint.slug;brand=hint.brand;opaqueColour=hint.opaqueColour===true;articleEvidence=hint.articleEvidence===true;}
+    if(hint){slug=hint.slug;brand=hint.brand;opaqueColour=hint.opaqueColour===true;articleEvidence=hint.articleEvidence===true;colourLabel=hint.colourLabel;}
   }
   if(!slug)return null;
   const words=slug.replace(/[-_/]+/g," ").trim();
@@ -102,7 +102,11 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
     }else unresolved=true; // opaque variant/sku/colour code is not a colour
   });
   const unique=[...new Set(explicit)];
-  const guessedColor=unresolved||unique.length>1?undefined:(opaqueColour?undefined:unique[0]??suffixColor(words,true));
+  // A separately selected path colour is not interchangeable with a query
+  // selector. Give a colour hint only for one unambiguous readable label.
+  const guessedColor=unresolved||unique.length>1?undefined:
+    colourLabel!==undefined?(!url.search?color(colourLabel):undefined):
+      (opaqueColour?undefined:unique[0]??suffixColor(words,true));
   const name=words.charAt(0).toUpperCase()+words.slice(1);
   return {sourceUrl,name:name.slice(0,70),brand,category,color:guessedColor,pattern:unresolved?undefined:pattern(fold(words))};
 }
