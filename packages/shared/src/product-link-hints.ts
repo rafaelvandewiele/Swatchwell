@@ -1,9 +1,9 @@
 import {zalandoKnownLocalArticle} from "./zalando-link-policy.ts";
-import { normalizeProductSourceUrl, normalizePrivateImportRequestUrl } from "./product-source";
-import { observedProductPathHint } from "./product-path-hints";
-import { observedModelLinkHint } from "./product-model-hints";
-import { zalandoCategoryHint } from "./zalando-category";
-import { foldProductLinkText as fold, productLinkColour as color, productLinkSuffixColour as suffixColor } from "./product-link-colour";
+import { normalizeProductSourceUrl, normalizePrivateImportRequestUrl } from "./product-source.ts";
+import { observedProductPathHint } from "./product-path-hints.ts";
+import { observedModelLinkHint } from "./product-model-hints.ts";
+import { zalandoCategoryHint } from "./zalando-category.ts";
+import { foldProductLinkText as fold, productLinkColour as color, productLinkSuffixColour as suffixColor } from "./product-link-colour.ts";
 
 export type ProductLinkHints = {
   sourceUrl: string;
@@ -36,7 +36,7 @@ const categories:readonly [RegExp,ProductLinkHints["category"]][]=[
 function pattern(value:string):ProductLinkHints["pattern"]{
   if(/\b(?:houndstooth|pepita|hahnentritt)\b/i.test(value))return "houndstooth";
   if(/\b(?:herringbone|visgraat|fischgrat)\b/i.test(value))return "herringbone";
-  if(/\b(?:striped|pinstripe|gestreept|strepen|streeppatroon|krijtstrepen|raye|streifen|righe)\b/i.test(value))return "striped";
+  if(/\b(?:striped|stripes?|pinstripe|gestreept|strepen|streeppatroon|krijtstrepen|raye|streifen|righe)\b/i.test(value))return "striped";
   if(/\b(?:checked|check|gingham|plaid|geruit|ruit|ruitpatroon|ruitenprint|karriert|carreaux)\b/i.test(value))return "checked";
   if(/\b(?:dotted|polka dot|gestipt|gepunktet)\b/i.test(value))return "dotted";
   if(/\bpaisley\b/i.test(value))return "paisley";
@@ -116,5 +116,11 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
     colourLabel!==undefined?(!url.search?color(colourLabel):undefined):
       (opaqueColour?undefined:unique[0]??suffixColor(words,true));
   const name=words.charAt(0).toUpperCase()+words.slice(1);
-  return {sourceUrl,name:name.slice(0,70),brand,category,color:guessedColor,pattern:unresolved?undefined:pattern(fold(words))};
+  // Some shops put the selected pattern in the separate colour path rather
+  // than the product title. Keep this editable hint only if both agree.
+  const titlePattern=pattern(fold(words));
+  const selectedPattern=colourLabel===undefined?undefined:pattern(fold(colourLabel));
+  const guessedPattern=unresolved||colourLabel!==undefined&&!!url.search||
+    titlePattern&&selectedPattern&&titlePattern!==selectedPattern?undefined:selectedPattern??titlePattern;
+  return {sourceUrl,name:name.slice(0,70),brand,category,color:guessedColor,pattern:guessedPattern};
 }

@@ -1,10 +1,10 @@
-import {storefrontPathHint} from "./storefront-selection";
+import {storefrontPathHint} from "./storefront-selection.ts";
 // Observed, retailer-specific product paths for LOCAL suggestions only.
 // These routes do not permit any network request, photo retrieval or automatic
 // import; those use the separate release gate and exact provider evidence.
 // Each rule has a matching documented product-link regression fixture.
-import {localShopPathHint,type LocalShopPathHint} from "./local-shop-paths";
-import {reviewedRetailerPathHint} from "./reviewed-retailer-paths";
+import {localShopPathHint,type LocalShopPathHint} from "./local-shop-paths.ts";
+import {reviewedRetailerPathHint} from "./reviewed-retailer-paths.ts";
 type PathHint = LocalShopPathHint;
 type Route = {hosts:readonly string[];pattern:RegExp;brand?:string;opaqueColour?:boolean;articleEvidence?:boolean};
 const routes:readonly Route[] = [
