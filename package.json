@@ -12,7 +12,7 @@
     "dev:web": "npm run dev --workspace=@swatchwell/web",
     "dev:mobile": "npm run start --workspace=@swatchwell/mobile",
     "build:web": "npm run build --workspace=@swatchwell/web",
-    "test:import:offline": "node --experimental-transform-types --test scripts/product-evidence.check.mts scripts/import-offline.check.mts packages/shared/src/local-shop-paths.check.mts packages/shared/src/reviewed-retailer-paths.check.mts scripts/reviewed-retailer-integration.check.mts packages/shared/src/storefront-selection.check.mts scripts/storefront-selection-integration.check.mts packages/shared/src/retailer-navigation-and-zalando.check.mts scripts/zalando-link-integration.check.mts scripts/opaque-model-integration.check.mts scripts/retailer-photo-contracts.check.mts",
+    "test:import:offline": "node --experimental-transform-types --test scripts/product-evidence.check.mts scripts/import-offline.check.mts packages/shared/src/local-shop-paths.check.mts packages/shared/src/reviewed-retailer-paths.check.mts scripts/reviewed-retailer-integration.check.mts packages/shared/src/storefront-selection.check.mts scripts/storefront-selection-integration.check.mts packages/shared/src/retailer-navigation-and-zalando.check.mts scripts/zalando-link-integration.check.mts scripts/opaque-model-integration.check.mts scripts/retailer-photo-contracts.check.mts scripts/active-store-selection-and-photo.check.mts",
     "build:private-import": "npm exec --workspace=@swatchwell/web -- vite build --config ../../tools/private-import-extension/vite.config.mts"
   },
   "keywords": [],

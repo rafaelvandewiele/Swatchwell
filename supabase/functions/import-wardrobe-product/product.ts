@@ -1,3 +1,5 @@
+import {e5ArticleRoute} from "./storefront-selection.ts";
+import {e5PublishedPhoto,e5PhotoResponse,isE5NestedMediaPath,isE5PublishedMediaPath} from "./e5-photo.ts";
 // Pure product parsing and URL policy. Never execute scripts from retailer pages.
 import { retailers as shops } from "./retailers.ts";
 import { isProductVariantParameter, productLinkRelation, selectStructuredProduct, jbcProductCode, jbcSelectedArticle, hasMeaningfulProductVariant, olympArticlePath, eternaArticle, seidenstickerProductPath, bossProductPath, zaraVariantParameter } from "./product-evidence.ts";
@@ -113,6 +115,8 @@ export function retailerUrl(value: string, retailer?: string, image = false): { 
   try {
     const url = new URL(value);
     if (url.protocol !== "https:" || url.port || url.username || url.password) return null;
+    // A malformed e5 nested URL is metadata, never a request target.
+    if(isE5NestedMediaPath(url))return null;
     // These newly scoped same-origin and CDN media paths are never PDPs.
     const catalogueMedia=catalogueMediaRetailer(url);
     if(catalogueMedia&&(!image||retailer&&retailer!==catalogueMedia||!cataloguePhoto(url)))return null;
@@ -341,7 +345,10 @@ function candidateIdentity(value: string, page: URL): string | null {
   try {
     const retailer = retailerUrl(page.href)?.retailer;
     if (!retailer || !value || value.length > 2048) return null;
-    const allowed = retailerUrl(new URL(value, page).href, retailer, true);
+    const raw=new URL(value,page);
+    const candidate=retailer==="e5"&&(isE5NestedMediaPath(raw)||e5ArticleRoute(page)&&isE5PublishedMediaPath(raw))?e5PublishedPhoto(raw,page):raw;
+    if(!candidate)return null;
+    const allowed = retailerUrl(candidate.href, retailer, true);
     if(!allowed||invalidImageSizing(allowed.url))return null;
     const strict=observedArticlePhotoRoute(page);
     if(strict)return observedArticlePhoto(allowed.url,strict)?.key??null;
@@ -850,6 +857,7 @@ export function isProductPhotoResponse(url:URL,page:URL,requested:URL):boolean{
     return !!expected&&!!actual&&eligibleArticlePhoto(actual)&&actual.key===expected.key;
   }
   const retailer=retailerUrl(page.href)?.retailer;
+  if(retailer==="e5"&&(isE5NestedMediaPath(url)||isE5NestedMediaPath(requested)||e5ArticleRoute(page)&&(isE5PublishedMediaPath(url)||isE5PublishedMediaPath(requested))))return e5PhotoResponse(url,page,requested);
   if(retailer==="gant"&&gantProductKey(page)&&(gantStudioPath(url)||gantStudioPath(requested))){
     const kind=gantPhotoAsset(url,page);
     return !!kind&&kind!=="detail"&&kind===gantPhotoAsset(requested,page)&&imageIdentity(url)===imageIdentity(requested);
@@ -945,7 +953,9 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
   for (const [index, value] of raw.entries()) {
     if (!value) continue;
     try {
-      const url = new URL(value, page);
+      const rawUrl = new URL(value, page);
+      const url=retailer==="e5"&&(isE5NestedMediaPath(rawUrl)||e5ArticleRoute(page)&&isE5PublishedMediaPath(rawUrl))?e5PublishedPhoto(rawUrl,page):rawUrl;
+      if(!url)continue;
       const allowed = retailerUrl(url.href, retailer, true);
       if (!allowed || invalidImageSizing(allowed.url)) continue;
       const articleAsset=strict?observedArticlePhoto(allowed.url,strict):null;
