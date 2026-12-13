@@ -1,3 +1,4 @@
+import {invalidReviewedRetailerSelection,reviewedRetailerNavigation,reviewedRetailerComparisonPath} from "./reviewed-retailer-paths.ts";
 import {invalidSelectedRetailer,selectedRetailerSizeNavigation,selectedRetailerComparisonPath,selectedRetailerComparisonParameter} from "./selected-retailer-article.ts";
 // An optional source reference for manual or automatic wardrobe entry.
 // This function does not fetch the link and is not a server-side allowlist.
@@ -142,7 +143,7 @@ function denimMerchNavigation(page:URL,key:string):boolean{
   return !!denimArticlePath(page)&&key==="merchCategory"&&values.length===1&&/^(?:c\d{6}|slot)$/.test(values[0]);
 }
 function navigationParameter(url:URL,key:string):boolean{
-  if(zalandoSizeNavigation(url,key)||denimMerchNavigation(url,key)||selectedRetailerSizeNavigation(url,key))return true;
+  if(zalandoSizeNavigation(url,key)||denimMerchNavigation(url,key)||selectedRetailerSizeNavigation(url,key)||reviewedRetailerNavigation(url,key))return true;
   const values=url.searchParams.getAll(key);
   if(values.length!==1)return false;
   if(bossProductPath(url)&&key.toLowerCase()==="tduid"&&/^[a-f0-9]{32}$/i.test(values[0]))return true;
@@ -165,7 +166,7 @@ export function normalizeProductSourceUrl(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 2048) return null;
   try {
     const source = new URL(value.trim());
-    if (source.protocol !== "https:" || source.username || source.password || source.port || invalidPumaSwatch(source) || conflictingRetailerSelectors(source) || invalidSelectedRetailer(source)) return null;
+    if (source.protocol !== "https:" || source.username || source.password || source.port || invalidPumaSwatch(source) || conflictingRetailerSelectors(source) || invalidSelectedRetailer(source) || invalidReviewedRetailerSelection(source)) return null;
     const keys: string[] = [];
     source.searchParams.forEach((_value,key) => keys.push(key));
     for (const key of keys) {
@@ -186,7 +187,7 @@ export function normalizePrivateImportRequestUrl(value: unknown): string | null 
   try {
     const url=new URL(value.trim());
     if(url.protocol!=="https:"||url.username||url.password||url.port||
-       url.hash&&url.hash!=="#"||/%(?:2f|5c|00|2e)/i.test(url.pathname)||conflictingRetailerSelectors(url)||invalidSelectedRetailer(url))return null;
+       url.hash&&url.hash!=="#"||/%(?:2f|5c|00|2e)/i.test(url.pathname)||conflictingRetailerSelectors(url)||invalidSelectedRetailer(url)||invalidReviewedRetailerSelection(url))return null;
     const keys:string[]=[];
     url.searchParams.forEach((_value,key)=>keys.push(key));
     const selectors=new Set<string>();
@@ -216,7 +217,7 @@ export function sameProductSourceUrl(a:unknown,b:unknown):boolean {
     const query=new URLSearchParams(url.search);
     for(const key of queryKeys(url))if(redundantProductParameter(url,key)||selectedRetailerComparisonParameter(url,key))query.delete(key);
     query.sort();
-    return zalandoComparisonHost(url)+(olympArticlePath(url)??zaraArticlePath(url)??footLockerArticlePath(url)??denimArticlePath(url)??selectedRetailerComparisonPath(url)??zalandoArticleSku(url)??url.pathname.replace(/\/$/,""))+"?"+query.toString();
+    return zalandoComparisonHost(url)+(olympArticlePath(url)??zaraArticlePath(url)??footLockerArticlePath(url)??denimArticlePath(url)??selectedRetailerComparisonPath(url)??reviewedRetailerComparisonPath(url)??zalandoArticleSku(url)??url.pathname.replace(/\/$/,""))+"?"+query.toString();
   };
   return canonical(left)===canonical(right);
 }

@@ -1,6 +1,6 @@
 // Local, editable hints from individually documented storefront URL routes.
 // This helper never fetches a product, supplies photos, or grants import access.
-export type LocalShopPathHint={slug:string;brand?:string;opaqueColour?:boolean;articleEvidence?:boolean;colourLabel?:string};
+export type LocalShopPathHint={slug:string;brand?:string;opaqueColour?:boolean;articleEvidence?:boolean;colourLabel?:string;category?:"Shoes"|"T-shirts"};
 const nav=/^(?:account|cart|checkout|login|search|wishlist|help|contact|privacy|terms|gift-cards?|collections?|categories?|shop-all|all|sale)$/i;
 const readable=(s:string)=>/^[a-z0-9][a-z0-9-]{2,180}$/i.test(s)&&!s.split('-').some(x=>nav.test(x))&&!/\b(?:gift-card|size-guide|privacy-policy|shop-all)\b/i.test(s);
 export function localShopPathHint(hostname:string,path:string):LocalShopPathHint|null{

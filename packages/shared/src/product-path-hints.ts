@@ -3,6 +3,7 @@
 // import; those use the separate release gate and exact provider evidence.
 // Each rule has a matching documented product-link regression fixture.
 import {localShopPathHint,type LocalShopPathHint} from "./local-shop-paths";
+import {reviewedRetailerPathHint} from "./reviewed-retailer-paths";
 type PathHint = LocalShopPathHint;
 type Route = {hosts:readonly string[];pattern:RegExp;brand?:string;opaqueColour?:boolean;articleEvidence?:boolean};
 const routes:readonly Route[] = [
@@ -156,6 +157,8 @@ export function observedProductPathHint(hostname:string,path:string):PathHint|nu
   // Reject account/navigation segments even when the tail resembles an article.
   if(path.length>500||/%(?:2f|5c|00|2e)/i.test(path)||
      path.split("/").some(part=>/^(?:account|cart|checkout|login|search|wishlist|help|contact|privacy|terms|gift-cards?)$/i.test(part)))return null;
+  const reviewed=reviewedRetailerPathHint(hostname,path);
+  if(reviewed)return reviewed;
   const local=localShopPathHint(hostname,path);
   if(local)return local;
   for(const route of routes){

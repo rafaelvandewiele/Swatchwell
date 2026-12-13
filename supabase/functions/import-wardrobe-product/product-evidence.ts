@@ -1,3 +1,4 @@
+import {invalidReviewedRetailerSelection,reviewedRetailerNavigation,reviewedRetailerComparisonPath} from "./reviewed-retailer-paths.ts";
 import {invalidSelectedRetailer,selectedRetailerSizeNavigation,selectedRetailerComparisonPath,selectedRetailerComparisonParameter} from "./selected-retailer-article.ts";
 // Pure helpers: no network requests and no retailer-script execution.
 import {denimPrimarkArticle,denimMerchNavigation} from "./denim-primark-photo.ts";
@@ -139,7 +140,7 @@ function denimArticlePath(url:URL):string|null{
   return article&&article.retailer!=="primark"?"/be-nl/article/"+article.article:null;
 }
 function navigationParameter(url:URL,key:string):boolean{
-  if(zalandoSizeNavigation(url,key)||denimMerchNavigation(url,key)||selectedRetailerSizeNavigation(url,key))return true;
+  if(zalandoSizeNavigation(url,key)||denimMerchNavigation(url,key)||selectedRetailerSizeNavigation(url,key)||reviewedRetailerNavigation(url,key))return true;
   const values=url.searchParams.getAll(key);
   if(values.length!==1)return false;
   if(bossProductPath(url)&&key.toLowerCase()==="tduid"&&/^[a-f0-9]{32}$/i.test(values[0]))return true;
@@ -176,10 +177,11 @@ function relevantQuery(url: URL, ignoreParameter: (key: string) => boolean): str
 export function productLinkRelation(
   links: readonly unknown[], page: URL, ignoreParameter: (key: string) => boolean = () => false,
 ): ProductLinkRelation {
+  if(invalidReviewedRetailerSelection(page))return "unrelated";
   let hasLink = false;
   let samePath = false;
   const host = (url: URL) => zalandoComparisonHost(url);
-  const path = (url: URL) => olympArticlePath(url) ?? zaraArticlePath(url) ?? footLockerArticlePath(url) ?? denimArticlePath(url) ?? selectedRetailerComparisonPath(url) ?? zalandoArticleSku(url) ?? url.pathname.replace(/\/$/, "");
+  const path = (url: URL) => olympArticlePath(url) ?? zaraArticlePath(url) ?? footLockerArticlePath(url) ?? denimArticlePath(url) ?? selectedRetailerComparisonPath(url) ?? reviewedRetailerComparisonPath(url) ?? zalandoArticleSku(url) ?? url.pathname.replace(/\/$/, "");
   const query = relevantQuery(page, ignoreParameter);
   for (const raw of links) {
     if (typeof raw !== "string" || !raw.trim() || raw.trim().startsWith("#")) continue;
@@ -187,7 +189,7 @@ export function productLinkRelation(
     try {
       const link = new URL(raw, page);
       if (link.protocol !== "https:" || link.username || link.password || link.port ||
-          host(link) !== host(page) || path(link) !== path(page)) continue;
+          invalidReviewedRetailerSelection(link) || host(link) !== host(page) || path(link) !== path(page)) continue;
       samePath = true;
       if ((!link.hash || link.hash === page.hash) && relevantQuery(link, ignoreParameter) === query) return "exact";
     } catch { /* Invalid links are not evidence of product identity. */ }
@@ -250,7 +252,7 @@ export function productSourceUrl(value: string): string | null {
   if (value.length > 2048) return null;
   try {
     const source = new URL(value.trim());
-    if (source.protocol !== "https:" || source.username || source.password || source.port || invalidPumaSwatch(source) || conflictingRetailerSelectors(source) || invalidSelectedRetailer(source)) return null;
+    if (source.protocol !== "https:" || source.username || source.password || source.port || invalidPumaSwatch(source) || conflictingRetailerSelectors(source) || invalidSelectedRetailer(source) || invalidReviewedRetailerSelection(source)) return null;
     for (const key of [...source.searchParams.keys()]) if (!isProductVariantParameter(key)&&!zaraVariantParameter(source,key)&&!pumaSwatchParameter(source,key)&&!newBalanceStyleParameter(source,key)) source.searchParams.delete(key);
     source.hash = "";
     return source.href;
@@ -267,7 +269,7 @@ export function normalizePrivateImportRequestUrl(value: unknown): string | null 
   try {
     const url=new URL(value.trim());
     if(url.protocol!=="https:"||url.username||url.password||url.port||
-       url.hash&&url.hash!=="#"||/%(?:2f|5c|00|2e)/i.test(url.pathname)||conflictingRetailerSelectors(url)||invalidSelectedRetailer(url))return null;
+       url.hash&&url.hash!=="#"||/%(?:2f|5c|00|2e)/i.test(url.pathname)||conflictingRetailerSelectors(url)||invalidSelectedRetailer(url)||invalidReviewedRetailerSelection(url))return null;
     const keys=[...url.searchParams.keys()];
     const selectors=new Set<string>();
     for(const key of keys){
