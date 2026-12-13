@@ -1,5 +1,6 @@
 // Synthetic URL shapes for host-policy unit fixtures; no remote requests.
 export const scopedExtraImageFixtures:Readonly<Record<string,string>>={
+  "cdn.sarenza.cloud":"https://cdn.sarenza.cloud/_img/productsv4/0000226179/0000226179_596890_09.jpg",
   "imageseu.lee.com":"https://imageseu.lee.com/is/image/EULee/112118455_1?%24PDP24-XXLARGE%24=&fit=crop",
   "imageseu.wrangler.com":"https://imageseu.wrangler.com/is/image/EUWrangler/112386860_1?%24PDP24-XXLARGE%24=&fit=crop",
   "image1.lacoste.com":"https://image1.lacoste.com/dw/image/v2/AAQM_PRD/on/demandware.static/Sites-BE-Site/Sites-master/nl_BE/dwc4521a78/L1212_59X_20.jpg?impolicy=pctp&imwidth=320",
@@ -16,6 +17,7 @@ export const genericFixtureImageHost=(host:string)=>!Object.prototype.hasOwnProp
 
 // Amplience is a multi-tenant host; one host fixture cannot represent both retailers.
 export function scopedExtraImageFixture(host:string,retailer:string):string|undefined{
+  if(host==="cdn.media.amplience.net"&&retailer==="clarks")return "https://cdn.media.amplience.net/i/clarks/26188312_GW_4?fmt=auto&img404=imageNotFound&qlt=75&w=2088";
   if(host==="cdn.media.amplience.net"&&retailer==="primark")return "https://cdn.media.amplience.net/i/primark/991183046804_05";
   return scopedExtraImageFixtures[host];
 }

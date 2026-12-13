@@ -7,6 +7,7 @@ import { MIN_PHOTO_SHORT_SIDE, MIN_PHOTO_LONG_SIDE } from "./image-quality.ts";
 import {observedArticlePhotoRoute,observedArticleRelation,observedArticlePhoto,eligibleArticlePhoto,isZalandoPublishedMedia,zalandoPublishedPhoto,mangoPublishedPhoto,isNewBalancePublishedMedia,newBalancePublishedPhoto,adidasPhotoAsset} from "./observed-article-photo.ts";
 import {zalandoCategoryHint} from "./zalando-category.ts";
 import {extraMediaRetailer,extraPublishedAsset,extraPublishedLabel,coherentOnlyPhotoAnchors} from "./extra-article-photo.ts";
+import {catalogueMediaRetailer,cataloguePhoto} from "./catalogue-photo.ts";
 
 // Amplience is a shared CDN: accept only the observed Carhartt WIP tenant,
  // article/colour/view identifier and sizing/format parameters.
@@ -112,8 +113,11 @@ export function retailerUrl(value: string, retailer?: string, image = false): { 
   try {
     const url = new URL(value);
     if (url.protocol !== "https:" || url.port || url.username || url.password) return null;
+    // These newly scoped same-origin and CDN media paths are never PDPs.
+    const catalogueMedia=catalogueMediaRetailer(url);
+    if(catalogueMedia&&(!image||retailer&&retailer!==catalogueMedia||!cataloguePhoto(url)))return null;
     const shop = Object.entries(shops).find(([name, entry]) =>
-      (!retailer || name === retailer) &&
+      (!retailer || name === retailer) && (!catalogueMedia||name===catalogueMedia) &&
       (entry.pages.includes(url.hostname) || (image && entry.images.includes(url.hostname) && scopedRetailerImage(url,name))),
     );
     if (!shop) return null;
