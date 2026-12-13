@@ -102,6 +102,16 @@ function conflictingRetailerSelectors(url:URL):boolean{
 
 // Zalando article URLs encode the selected colour in the full article SKU.
 // A single ordinary clothing-size selector does not change the wardrobe's colour identity.
+// Foot Locker publishes a descriptive PDP path and an article-only "~"
+// alias. The full article and locale must agree. Never rewrite a request or
+// retry a refusal against another country.
+function footLockerArticlePath(url:URL):string|null{
+  if(url.protocol!=="https:"||url.username||url.password||url.port||
+    !/^(?:www\.)?footlocker\.(?:be|nl|eu)$/.test(url.hostname))return null;
+  const m=url.pathname.match(/^\/([a-z]{2})\/product\/(?:[a-z0-9][a-z0-9-]{2,180}|~)\/(\d{12})\.html$/i);
+  return m?"/"+m[1].toLowerCase()+"/product/"+m[2]+".html":null;
+}
+
 function zalandoArticleSku(url:URL):string|null{
   if(url.protocol!=="https:"||url.username||url.password||url.port||
     !(url.hostname==="fr.zalando.be"||/^(?:www\.)?zalando\.(?:be|nl|de|fr|com)$/.test(url.hostname)))return null;
@@ -193,7 +203,7 @@ export function sameProductSourceUrl(a:unknown,b:unknown):boolean {
     const query=new URLSearchParams(url.search);
     for(const key of queryKeys(url))if(redundantProductParameter(url,key))query.delete(key);
     query.sort();
-    return zalandoComparisonHost(url)+(olympArticlePath(url)??zaraArticlePath(url)??zalandoArticleSku(url)??url.pathname.replace(/\/$/,""))+"?"+query.toString();
+    return zalandoComparisonHost(url)+(olympArticlePath(url)??zaraArticlePath(url)??footLockerArticlePath(url)??zalandoArticleSku(url)??url.pathname.replace(/\/$/,""))+"?"+query.toString();
   };
   return canonical(left)===canonical(right);
 }

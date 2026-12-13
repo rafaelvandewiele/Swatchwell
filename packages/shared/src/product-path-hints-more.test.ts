@@ -107,7 +107,7 @@ const examples=[
     "ONLY",
     "https://www.only.com/nl-be/product/15401078_127_1378573/regular-fit-overhemd-kraag-verlaagde-schoudernaden-overhemd",
     "Shirts",
-    "ONLY",
+    null,
     true
   ],
   [
