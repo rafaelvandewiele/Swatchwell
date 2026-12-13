@@ -213,11 +213,15 @@ describe("explicit Shopify selectors and original product photos",()=>{
     expect(parseShopifyProduct(pictureProduct([original+"&width=800",original+"&width=1600",original]),new URL(base))?.imageUrls).toEqual([original,original+"&width=1600",original+"&width=800"]);
     expect(parseShopifyProduct(pictureProduct([original+"&height=1800"]),new URL(base))?.imageUrls).toEqual([original,original+"&height=1800"]);
   });
-  it("does not remove unknown selectors, cropping, duplicate or combined sizing parameters",()=>{
-    for(const query of ["&width=1600&view=blue","&width=1600&crop=center","&width=1600&height=1800","&width=1600&width=1700"]){
+  it("preserves unknown content selectors, but rejects ambiguous sizing instead of trusting a rendition",()=>{
+    for(const query of ["&width=1600&view=blue","&width=1600&crop=center","&width=1600&height=1800"]){
       expect(parseShopifyProduct(pictureProduct([original+query]),new URL(base))?.imageUrls).toEqual([original+query]);
     }
-    expect(parseShopifyProduct(pictureProduct([original+"&width=1600&blur=8"]),new URL(base))?.imageUrls).toEqual([]);
+    for(const query of ["&width=1600&width=1700","&width=1600&sw=1700","&height=1800&h=1500","&width=12001","&width=800&height=800","&width=1600&blur=8"]){
+      expect(parseShopifyProduct(pictureProduct([original+query]),new URL(base))?.imageUrls).toEqual([]);
+      expect(isProductPhotoResponse(new URL(original+query),new URL(base),new URL(original))).toBe(false);
+    }
+    expect(parseShopifyProduct(pictureProduct([original+"&width=1600&width=1700",original+"&width=1200"]),new URL(base))?.imageUrls).toEqual([original,original+"&width=1200"]);
   });
   it("rejects a redirected unrelated file, but allows a rendition of the same versioned asset",()=>{
     const page=new URL(base);

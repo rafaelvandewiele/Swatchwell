@@ -71,7 +71,38 @@ export function zaraVariantParameter(url:URL,key:string):boolean{
   return !!zaraArticlePath(url)&&key==="v1"&&url.searchParams.getAll(key).length===1&&/^[1-9]\d{5,11}$/.test(url.searchParams.get(key)??"");
 }
 
+// PUMA's documented European product route uses a two-digit colour selector.
+// Keep it opaque; do not infer a human-readable colour from this value.
+function pumaProductPath(url:URL):boolean{
+  return url.hostname==="eu.puma.com"&&/^\/[a-z]{2}\/[a-z]{2}\/pd\/[a-z0-9-]{3,180}\/\d{6}\/?$/i.test(url.pathname);
+}
+function pumaSwatchParameter(url:URL,key:string):boolean{
+  return key==="swatch"&&pumaProductPath(url)&&url.searchParams.getAll(key).length===1&&/^\d{2}$/.test(url.searchParams.get(key)??"");
+}
+function invalidPumaSwatch(url:URL):boolean{
+  return pumaProductPath(url)&&queryKeys(url).some(key=>key.toLowerCase()==="swatch"&&!pumaSwatchParameter(url,key));
+}
+
+// Zalando article URLs encode the selected colour in the full article SKU.
+// A single ordinary clothing-size selector does not change the wardrobe's colour identity.
+function zalandoArticleSku(url:URL):string|null{
+  if(url.protocol!=="https:"||url.username||url.password||url.port||
+    !(url.hostname==="fr.zalando.be"||/^(?:www\.)?zalando\.(?:be|nl|de|fr|com)$/.test(url.hostname)))return null;
+  return url.pathname.match(/^\/[a-z0-9][a-z0-9-]{2,220}-([a-z0-9]{9}-[a-z0-9]{3})\.html$/i)?.[1]?.toUpperCase()??null;
+}
+// The Belgian storefront publishes the same colour-specific SKU in Dutch
+// and French. Compare only exact Belgian article routes; never rewrite a
+// request URL, switch country, or retry a refusal via another language.
+function zalandoComparisonHost(url:URL):string{
+  const host=url.hostname.replace(/^www\./, "");
+  return host==="fr.zalando.be"&&zalandoArticleSku(url)?"zalando.be":host;
+}
+function zalandoSizeNavigation(url:URL,key:string):boolean{
+  return !!zalandoArticleSku(url)&&key==="size"&&url.searchParams.getAll(key).length===1&&/^(?:[1-9]\d{0,2}(?:\.5)?|XS|S|M|L|XL|XXS|XXL|XXXL|[2-6]XL)$/.test(url.searchParams.get(key)??"");
+}
+
 function navigationParameter(url:URL,key:string):boolean{
+  if(zalandoSizeNavigation(url,key))return true;
   const values=url.searchParams.getAll(key);
   if(values.length!==1)return false;
   if(bossProductPath(url)&&key.toLowerCase()==="tduid"&&/^[a-f0-9]{32}$/i.test(values[0]))return true;
@@ -91,7 +122,7 @@ function redundantProductParameter(url:URL,key:string):boolean{
 }
 
 export function hasMeaningfulProductVariant(url:URL):boolean{
-  return queryKeys(url).some(key=>(isProductVariantParameter(key)||zaraVariantParameter(url,key))&&!redundantProductParameter(url,key));
+  return queryKeys(url).some(key=>(isProductVariantParameter(key)||zaraVariantParameter(url,key)||pumaSwatchParameter(url,key))&&!redundantProductParameter(url,key));
 }
 
 function relevantQuery(url: URL, ignoreParameter: (key: string) => boolean): string {
@@ -110,8 +141,8 @@ export function productLinkRelation(
 ): ProductLinkRelation {
   let hasLink = false;
   let samePath = false;
-  const host = (url: URL) => url.hostname.replace(/^www\./, "");
-  const path = (url: URL) => olympArticlePath(url) ?? zaraArticlePath(url) ?? url.pathname.replace(/\/$/, "");
+  const host = (url: URL) => zalandoComparisonHost(url);
+  const path = (url: URL) => olympArticlePath(url) ?? zaraArticlePath(url) ?? zalandoArticleSku(url) ?? url.pathname.replace(/\/$/, "");
   const query = relevantQuery(page, ignoreParameter);
   for (const raw of links) {
     if (typeof raw !== "string" || !raw.trim() || raw.trim().startsWith("#")) continue;
@@ -182,8 +213,8 @@ export function productSourceUrl(value: string): string | null {
   if (value.length > 2048) return null;
   try {
     const source = new URL(value.trim());
-    if (source.protocol !== "https:" || source.username || source.password || source.port) return null;
-    for (const key of [...source.searchParams.keys()]) if (!isProductVariantParameter(key)&&!zaraVariantParameter(source,key)) source.searchParams.delete(key);
+    if (source.protocol !== "https:" || source.username || source.password || source.port || invalidPumaSwatch(source)) return null;
+    for (const key of [...source.searchParams.keys()]) if (!isProductVariantParameter(key)&&!zaraVariantParameter(source,key)&&!pumaSwatchParameter(source,key)) source.searchParams.delete(key);
     source.hash = "";
     return source.href;
   } catch { return null; }
@@ -209,7 +240,7 @@ export function normalizePrivateImportRequestUrl(value: unknown): string | null 
       const normalizedKey=key.toLowerCase();
       if(selectors.has(normalizedKey))return null;
       selectors.add(normalizedKey);
-      if((!/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)&&!zaraVariantParameter(url,key))||
+      if((!/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)&&!zaraVariantParameter(url,key)&&!pumaSwatchParameter(url,key))||
          url.searchParams.getAll(key).length!==1||
          !/^[a-z0-9._ -]{1,100}$/i.test(url.searchParams.get(key)??""))return null;
     }

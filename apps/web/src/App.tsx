@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, useEffect, useRef, useState } from 'react';
 
 import "./App.css";
 import { PRIMARY_SITE_ORIGIN } from "./lib/site-origins";
@@ -8,26 +8,15 @@ import { BrandLockup } from "./components/BrandLockup";
 import { NavigationDisclosure } from "./components/NavigationDisclosure";
 import { GarmentSilhouette } from "./components/GarmentSilhouette";
 
-import Wardrobe from "./features/wardrobe/Wardrobe";
-import OutfitGenerator from "./features/outfits/OutfitGenerator";
-import WeeklyPlanner from "./features/weekly-planner/WeeklyPlanner";
-import WardrobeInsights from "./features/wardrobe-insights/WardrobeInsights";
-import OutfitHistory from "./features/outfit-history/OutfitHistory";
-import TravelCapsule from "./features/travel-capsule/TravelCapsule";
-import ShoppingCheck from "./features/shopping-check/ShoppingCheck";
-import StyleProfilesPage from "./features/style-profiles/StyleProfilesPage";
-import ColorCombinations from "./features/color-combinations/ColorCombinations";
 import { LanguageMenu } from "./components/LanguageMenu";
 import PremiumFeatureGate from "./features/premium/PremiumFeatureGate";
 import { isPremiumFeature } from "./features/premium/premium-access";
 import { usePremiumAccess } from "./features/premium/usePremiumAccess";
-import ColorProfile from "./features/color-profile/ColorProfile";
 import AuthPanel from "./features/auth/AuthPanel";
 import MarketingSite from "./features/marketing/MarketingSite";
 import { marketingText } from "./features/marketing/marketing-copy";
 import DashboardStart from "./features/dashboard/DashboardStart";
 import { ROUTES, authHref, isPublicPage, isAuthPage, isDashboardPage, pageFromPath, postAuthDestination, readAuthLink, returnPathFromSearch, type Page } from "./lib/routes";
-import SettingsPage from "./features/settings/SettingsPage";
 import LegalPage from "./features/legal/LegalPage";
 import WithdrawalPage,{WithdrawalLink} from "./features/legal/WithdrawalPage";
 import {withdrawalCopy} from "../../../supabase/functions/_shared/withdrawal.mjs";
@@ -49,6 +38,22 @@ import {
 
 import { getSeasonLabel } from "./features/color-profile/color-profile";
 import { useI18n, translateCategory, type Language } from "./lib/i18n";
+import { RouteContent } from "./components/RouteContent";
+import { publicMarketingMetadata, syncPublicMarketingMetadata } from "./lib/public-marketing-metadata.mjs";
+
+// Marketing, auth, legal and withdrawal remain eager. Heavy workspace routes
+// are fetched only when they are actually mounted (after the Premium gate).
+const Wardrobe = lazy(() => import("./features/wardrobe/Wardrobe"));
+const OutfitGenerator = lazy(() => import("./features/outfits/OutfitGenerator"));
+const WeeklyPlanner = lazy(() => import("./features/weekly-planner/WeeklyPlanner"));
+const WardrobeInsights = lazy(() => import("./features/wardrobe-insights/WardrobeInsights"));
+const OutfitHistory = lazy(() => import("./features/outfit-history/OutfitHistory"));
+const TravelCapsule = lazy(() => import("./features/travel-capsule/TravelCapsule"));
+const ShoppingCheck = lazy(() => import("./features/shopping-check/ShoppingCheck"));
+const StyleProfilesPage = lazy(() => import("./features/style-profiles/StyleProfilesPage"));
+const ColorCombinations = lazy(() => import("./features/color-combinations/ColorCombinations"));
+const ColorProfile = lazy(() => import("./features/color-profile/ColorProfile"));
+const SettingsPage = lazy(() => import("./features/settings/SettingsPage"));
 
 const navigation: { name: Page; icon: IconName }[] = [
   { name: "Overview", icon: "overview" },
@@ -285,9 +290,10 @@ function App() {
   useEffect(() => {
     const publicPage = isPublicPage(page);
     const policy = legalKindForPage(page);
-    const title = page === "Home" ? "Swatchwell — Personal style, considered."
-      : (page==="Withdraw contract" ? withdrawalCopy[language].title : policy ? getLegalDocument(policy,language).title : page === "Overview" ? marketingText(language,"dashboard") : t(page)) + " — Swatchwell";
+    const title = publicMarketingMetadata(ROUTES[page],language)?.title ??
+      (page==="Withdraw contract" ? withdrawalCopy[language].title : policy ? getLegalDocument(policy,language).title : page === "Overview" ? marketingText(language,"dashboard") : t(page)) + " — Swatchwell";
     document.title = title;
+    syncPublicMarketingMetadata(document, ROUTES[page], language);
     document.documentElement.lang = language;
     let robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
     if (!robots) { robots = document.createElement("meta"); robots.name = "robots"; document.head.appendChild(robots); }
@@ -733,6 +739,7 @@ function App() {
           </div>
         )}
 
+        {page !== "Overview" && <RouteContent key={page + ":" + accountViewVersion} language={language}>
         {page === "My wardrobe" && <Wardrobe accountId={authenticatedUserId} />}
         {page === "Outfits" && <OutfitGenerator isPremium={isPremium} accountId={authenticatedUserId} />}
         {isPremiumFeature(page) && (
@@ -749,6 +756,7 @@ function App() {
         {page === "Color analysis" && <ColorProfile accountId={authenticatedUserId} />}
         {page === "Settings" && <SettingsPage accountId={authenticatedUserId} onProfileSaved={handleProfileSaved} /> }
         {page === "Confirm account deletion" && <SettingsPage confirmDeletion /> }
+        </RouteContent>}
 
 
         <footer className="footer">

@@ -213,7 +213,10 @@ export default function WardrobeScreen() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const differentProductSource=Boolean(form.sourceUrl&&!sameProductSourceUrl(form.sourceUrl,manualProductSource));
-  const linkValidation=productLink.trim()?(!manualProductSource?PRODUCT_IMPORT_MESSAGES.invalid_url:differentProductSource?"This link is different from the saved product link. Remove the saved link before importing another garment.":!originalProductUrl?"This link contains an unrecognised product selector. Use local link details or open the original page.":!isActiveImportUrl(originalProductUrl)?PRODUCT_IMPORT_MESSAGES.unsupported_retailer:isKnownRetailerNavigation(originalProductUrl)?PRODUCT_IMPORT_MESSAGES.not_a_product:""):"";
+  const canAutoImport=Boolean(originalProductUrl&&isActiveImportUrl(originalProductUrl)&&!isKnownRetailerNavigation(originalProductUrl));
+  const linkOnly=Boolean(manualProductSource&&!differentProductSource&&!canAutoImport);
+  const linkHints=linkOnly?suggestProductFromLink(productLink):null;
+  const linkValidation=productLink.trim()?(!manualProductSource?PRODUCT_IMPORT_MESSAGES.invalid_url:differentProductSource?"This link is different from the saved product link. Remove the saved link before importing another garment.":!originalProductUrl?"This link contains an unrecognised product selector. Use local link details or open the original page.":!isActiveImportUrl(originalProductUrl)?"Automatic import is unavailable for this link. Use link details or enter the garment manually.":isKnownRetailerNavigation(originalProductUrl)?PRODUCT_IMPORT_MESSAGES.not_a_product:""):"";
   const [formError,setFormError]=useState('');
   const editingItem = items.find(item => item.id === editingId);
   const [localPhotoInfo, setLocalPhotoInfo] = useState<{ uri: string; width: number; height: number; mimeType?:string } | null>(null);
@@ -992,14 +995,17 @@ export default function WardrobeScreen() {
             {!editingId && (
               <>
                 <Text style={styles.fieldLabel}>IMPORT FROM A PRODUCT LINK</Text>
-                <TextInput style={[styles.input, Boolean(linkValidation) && styles.importInputError]} value={productLink} onChangeText={(value) => { setProductLink(value); setPrivateUse(false); setImportNotice(null); }}
+                <TextInput style={[styles.input, Boolean(linkValidation && !linkOnly) && styles.importInputError]} value={productLink} onChangeText={(value) => { setProductLink(value); setPrivateUse(false); setImportNotice(null); }}
                   keyboardType="url" autoCapitalize="none" autoCorrect={false} editable={!importing && !saving} placeholder="https://…" accessibilityLabel="Product link" />
-                {linkValidation ? <View accessibilityLiveRegion="assertive" style={[styles.importFeedback,styles.importFeedbackError]}><Text style={styles.importFeedbackErrorText}>{linkValidation}</Text></View> : null}
+                {linkValidation ? <View accessibilityLiveRegion={linkOnly?"polite":"assertive"} style={[styles.importFeedback,linkOnly?styles.importFeedbackInfo:styles.importFeedbackError]}><Text style={linkOnly?styles.importFeedbackInfoText:styles.importFeedbackErrorText}>{linkValidation}</Text></View> : null}
                 {importNotice && importNotice.message !== linkValidation ? <View accessibilityLiveRegion={importNotice.tone==='error'?'assertive':'polite'} style={[styles.importFeedback,importNotice.tone==='error'?styles.importFeedbackError:importNotice.tone==='warning'?styles.importFeedbackWarning:importNotice.tone==='success'?styles.importFeedbackSuccess:styles.importFeedbackInfo]}>
                   <Text style={[styles.importFeedbackTitle,importNotice.tone==='error'?styles.importFeedbackErrorText:importNotice.tone==='warning'?styles.importFeedbackWarningText:importNotice.tone==='success'?styles.importFeedbackSuccessText:styles.importFeedbackInfoText]}>{({error:'Import failed',warning:'Imported with missing details',success:'Product details imported',info:'Link details only'})[importNotice.tone]}</Text>
                   <Text style={importNotice.tone==='error'?styles.importFeedbackErrorText:importNotice.tone==='warning'?styles.importFeedbackWarningText:importNotice.tone==='success'?styles.importFeedbackSuccessText:styles.importFeedbackInfoText}>{importNotice.message}</Text>
                   {importNotice.detail ? <Text style={styles.importFeedbackErrorText}>{importNotice.detail}</Text> : null}
                 </View> : null}
+                {linkOnly ? <Pressable accessibilityRole="button" disabled={importing||saving||loading||!wardrobeReady||differentProductSource} style={[styles.addButton,(importing||saving||loading||!wardrobeReady||differentProductSource)&&styles.importSecondaryDisabled]} onPress={keepProductLink}>
+                  <Text style={styles.addButtonText}>{linkHints?"Use details from link only":"Keep product link"}</Text>
+                </Pressable> : <>
                 <Pressable accessibilityRole="checkbox" accessibilityState={{checked:privateUse,disabled:importing||saving}} disabled={importing||saving} onPress={()=>setPrivateUse(value=>!value)} style={{flexDirection:'row',alignItems:'center',gap:8}}>
                   <View style={{width:18,height:18,borderWidth:1,borderColor:'#9A968A',borderRadius:3,alignItems:'center',justifyContent:'center'}}>
                     {privateUse&&<View style={{width:10,height:10,borderRadius:1,backgroundColor:'#404A3D'}} />}
@@ -1012,8 +1018,9 @@ export default function WardrobeScreen() {
                 <Pressable accessibilityRole="button" disabled={!manualProductSource || importing || saving || loading || !wardrobeReady || differentProductSource} onPress={keepProductLink}>
                   <Text style={[styles.importSecondaryText,(!manualProductSource || importing || saving || loading || !wardrobeReady || differentProductSource)&&styles.importSecondaryDisabled]}>Use details from link only</Text>
                 </Pressable>
+                </>}
                 <Text style={styles.helperText}>Paste a product link. Where automatic access is allowed, import its details and photo. Otherwise Swatchwell can suggest details from the link itself, without contacting the shop.</Text>
-                <Text style={styles.helperText}>Choose Import product to retrieve details and a product photo when available. Check the result before saving.</Text>
+                {!linkOnly && <Text style={styles.helperText}>Choose Import product to retrieve details and a product photo when available. Check the result before saving.</Text>}
                 {importing && <Text accessibilityLiveRegion="polite" style={styles.helperText}>Retrieving product details and checking the photo. Keep this editor open.</Text>}
                 {originalProductUrl && <Pressable accessibilityRole="link" disabled={importing || saving} accessibilityState={{disabled:importing || saving}} onPress={() => void Linking.openURL(originalProductUrl).catch(() => Alert.alert('Could not open product page', 'Open the link in your browser.'))}>
                   <Text style={[styles.importSecondaryText,(importing || saving)&&styles.importSecondaryDisabled]}>Open original product page</Text>
