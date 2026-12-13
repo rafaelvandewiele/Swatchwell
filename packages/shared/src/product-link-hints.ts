@@ -1,4 +1,5 @@
 import { normalizeProductSourceUrl, normalizePrivateImportRequestUrl } from "./product-source";
+import { observedProductPathHint } from "./product-path-hints";
 
 export type ProductLinkHints = {
   sourceUrl: string;
@@ -21,12 +22,12 @@ const shopify:Readonly<Record<string,string>> = {
 const categories:readonly [RegExp,ProductLinkHints["category"]][]=[
   [/\b(?:polo(?: shirts?)?|poloshirts?|polos?)\b/i,"Polo shirts"],
   [/\b(?:t shirts?|tshirts?|tees?|camisetas?)\b/i,"T-shirts"],
-  [/\b(?:sweaters?|sweatshirts?|hoodies?|jumpers?|pullovers?|cardigans?|knitwear|trui(?:en)?|pulls?|strickjacke|rollneck|turtleneck)\b/i,"Sweaters"],
+  [/\b(?:sweaters?|sweatshirts?|hoodies?|jumpers?|pullovers?|cardigans?|knitted tops?|knitwear|trui(?:en)?|pulls?|strickjacke|rollneck|turtleneck)\b/i,"Sweaters"],
   [/\b(?:trousers?|pants|chinos?|jeans|shorts|broeken?|broek|pantalons?|hosen?)\b/i,"Trousers"],
   [/\b(?:blazers?|jackets?|coats?|overcoats?|parkas?|overshirts?|jassen?|jas|mantels?|manteaux?|vestes?|jacken?)\b/i,"Outerwear"],
-  [/\b(?:sneakers?|shoes?|loafers?|boots?|trainers?|schoenen|chaussures|schuhe|sandalen)\b/i,"Shoes"],
-  [/\b(?:ties?|belts?|scarves|scarf|hats?|caps?|stropdas|sjaal|riem)\b/i,"Accessories"],
-  [/\b(?:shirts?|hemden?|hemd|overhemden?|overhemd|chemises?|blouses?|camisas?)\b/i,"Shirts"]
+  [/\b(?:sneakers?|shoes?|loafers?|boots?|trainers?|(?:heren|dames|kinder|sport|hardloop|voetbal|basketbal|wandel|trailrunning)?schoen(?:en)?|chaussures|schuhe|sandalen)\b/i,"Shoes"],
+  [/\b(?:ties?|belts?|scarves|scarf|hats?|caps?|socks?|(?:thermo)?sokken|stropdas|sjaal|riem)\b/i,"Accessories"],
+  [/\b(?:shirts?|(?:jeans|denim)hemd(?:en)?|hemden?|hemd|overhemden?|overhemd|chemises?|blouses?|camisas?|camici[ae])\b/i,"Shirts"]
 ];
 const colors:readonly [RegExp,string][]=[
   [/^(?:navy(?: blue)?|marine(?: blue| blauw)?|donkerblauw|bleu marine|dunkelblau)$/i,"#172D50"],
@@ -55,7 +56,7 @@ function suffixColor(value:string){
 function pattern(value:string):ProductLinkHints["pattern"]{
   if(/\b(?:houndstooth|pepita|hahnentritt)\b/i.test(value))return "houndstooth";
   if(/\b(?:herringbone|visgraat|fischgrat)\b/i.test(value))return "herringbone";
-  if(/\b(?:striped|pinstripe|gestreept|strepen|raye|streifen)\b/i.test(value))return "striped";
+  if(/\b(?:striped|pinstripe|gestreept|strepen|raye|streifen|righe)\b/i.test(value))return "striped";
   if(/\b(?:checked|check|gingham|plaid|geruit|ruit|karriert|carreaux)\b/i.test(value))return "checked";
   if(/\b(?:dotted|polka dot|gestipt|gepunktet)\b/i.test(value))return "dotted";
   if(/\bpaisley\b/i.test(value))return "paisley";
@@ -68,6 +69,7 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
   // A percent-encoded separator is not a trusted product route.
   if(/%2f|%5c|%00|%2e/i.test(url.pathname))return null;
   let slug:string|undefined,brand:string|undefined;
+  let opaqueColour=false;
   const path=url.pathname;
   if(host==="asics.com"){
     // GEL and GT numbered shoe lines are recognisable from ASICS's exact
@@ -98,6 +100,9 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
     slug=path.match(/\/([a-z0-9-]{3,180})-\d{8,12}-\d{2,8}\/?$/i)?.[1];
   }else if(["zalando.be","zalando.nl","zalando.de","zalando.fr","zalando.com"].includes(host)){
     slug=path.match(/\/([a-z0-9-]{3,180})-[a-z0-9]{9}-[a-z0-9]{3}\.html$/i)?.[1];
+  }else{
+    const hint=observedProductPathHint(host,path);
+    if(hint){slug=hint.slug;brand=hint.brand;opaqueColour=hint.opaqueColour===true;}
   }
   if(!slug)return null;
   const words=slug.replace(/-+/g," ").trim();
@@ -114,7 +119,7 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
     }else unresolved=true; // opaque variant/sku/colour code is not a colour
   });
   const unique=[...new Set(explicit)];
-  const guessedColor=unresolved||unique.length>1?undefined:unique[0]??suffixColor(words);
+  const guessedColor=unresolved||unique.length>1?undefined:unique[0]??(opaqueColour?undefined:suffixColor(words));
   const name=words.charAt(0).toUpperCase()+words.slice(1);
   return {sourceUrl,name:name.slice(0,70),brand,category,color:guessedColor,pattern:unresolved?undefined:pattern(fold(words))};
 }
