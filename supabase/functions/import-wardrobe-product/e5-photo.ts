@@ -25,7 +25,9 @@ export function e5PublishedPhoto(u:URL,page:URL):URL|null{
     try{candidate=new URL(inner);}catch{return null;}
   }
   if(!safe(candidate)||candidate.hostname!=="cdn.e5.be")return null;
-  const m=candidate.pathname.match(/^\/products\/magento\/medium\/[a-z0-9][a-z0-9-]{2,180}-(\d{7})-(\d{2})\.jpg$/i);
+  // The actual NL/FR product metadata also publishes an unnumbered
+  // primary image. Its article must match; it is not an alias for a view.
+  const m=candidate.pathname.match(/^\/products\/magento\/medium\/[a-z0-9][a-z0-9-]{2,180}-(\d{7})(?:-(\d{2}))?\.jpg$/i);
   return m?.[1]===article.article?candidate:null;
 }
 export function e5PhotoResponse(actual:URL,page:URL,requested:URL):boolean{

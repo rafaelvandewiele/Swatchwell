@@ -28,6 +28,13 @@ for(const [page,photo] of [[nl,nlPhoto],[fr,frPhoto]])test('e5 exact published a
  const second=photo.replace('-10.jpg','-11.jpg');
  assert.equal(e5PublishedPhoto(new URL(second),p)?.href,second);
  assert.equal(e5PhotoResponse(new URL(second),p,direct),false);
+ const primary=photo.replace('-10.jpg','.jpg');
+ assert.equal(e5PublishedPhoto(new URL(primary),p)?.href,primary);
+ assert.equal(e5PublishedPhoto(new URL(wrapper(primary)),p)?.href,primary);
+ assert.equal(e5PhotoResponse(new URL(primary),p,new URL(primary)),true);
+ assert.equal(e5PhotoResponse(new URL(primary),p,direct),false);
+ assert.equal(e5PhotoResponse(direct,p,new URL(primary)),false);
+ assert.equal(e5PublishedPhoto(new URL(primary.replace('8337249','8486991')),p),null);
 });
 test('e5 cross-language equivalence is limited to the documented same article, not style or colour substitution',()=>{
  assert.equal(clientRequest(nl+'?utm_source=fixture'),nl);assert.equal(edgeRequest(fr+'?utm_source=fixture'),fr);
@@ -46,7 +53,7 @@ test('e5 cross-language equivalence is limited to the documented same article, n
  assert.equal(e5PhotoResponse(new URL(frPhoto),new URL(nl),new URL(nlPhoto)),false);
 });
 test('e5 rejects foreign embedded hosts, other articles, unknown transforms and unrelated assets',()=>{
- for(const bad of [nlPhoto.replace('8337249','8486991'),nlPhoto.replace('cdn.e5.be','cdn.e5.be.example.org'),nlPhoto.replace('cdn.e5.be','cdn.e5mode.be'),nlPhoto.replace('/medium/','/small/'),nlPhoto+'?width=1800',nlPhoto+'#view',nlPhoto.replace('-10.jpg','.jpg'),nlPhoto.replace('https://','http://'),wrapper(nlPhoto.replace('cdn.e5.be','example.org')),wrapper(nlPhoto.replace('https://','http://')),wrapper(nlPhoto).replace('www.e5.be','example.org'),wrapper(nlPhoto)+'?crop=1',wrapper(nlPhoto).replace('https://cdn','https:%2f%2fcdn')]){
+ for(const bad of [nlPhoto.replace('8337249','8486991'),nlPhoto.replace('cdn.e5.be','cdn.e5.be.example.org'),nlPhoto.replace('cdn.e5.be','cdn.e5mode.be'),nlPhoto.replace('/medium/','/small/'),nlPhoto+'?width=1800',nlPhoto+'#view',nlPhoto.replace('-10.jpg','-main.jpg'),nlPhoto.replace('-10.jpg','-1.jpg'),nlPhoto.replace('-10.jpg','-100.jpg'),nlPhoto.replace('https://','http://'),wrapper(nlPhoto.replace('cdn.e5.be','example.org')),wrapper(nlPhoto.replace('https://','http://')),wrapper(nlPhoto).replace('www.e5.be','example.org'),wrapper(nlPhoto)+'?crop=1',wrapper(nlPhoto).replace('https://cdn','https:%2f%2fcdn')]){
   assert.equal(e5PublishedPhoto(new URL(bad),new URL(nl)),null,bad);
   assert.equal(e5PhotoResponse(new URL(bad),new URL(nl),new URL(nlPhoto)),false,bad);
  }
