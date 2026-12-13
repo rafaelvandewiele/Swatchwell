@@ -89,6 +89,33 @@ function zalandoSizeNavigation(url:URL,key:string):boolean{
   return !!zalandoArticleSku(url)&&key==="size"&&url.searchParams.getAll(key).length===1&&/^(?:[1-9]\d{0,2}(?:\.5)?|XS|S|M|L|XL|XXS|XXL|XXXL|[2-6]XL)$/.test(url.searchParams.get(key)??"");
 }
 
+// Narrowly scoped opaque selectors observed on official product pages.
+// Keep these as identity, not a guessed shade. Never allow the keys globally.
+function pumaSwatchRoute(url:URL):boolean{
+  return url.hostname==="eu.puma.com"&&/^\/[a-z]{2}\/[a-z]{2}\/pd\/[a-z0-9][a-z0-9-]{2,180}\/\d{6}\/?$/i.test(url.pathname);
+}
+function newBalanceParent(url:URL):{parent:string;prefix:string}|null{
+  if(!["www.newbalance.be","newbalance.be"].includes(url.hostname))return null;
+  const match=url.pathname.match(/^\/(?:fr|nl|en)\/pd\/574\/((?:U|ML|WL)574)V2-(\d{5})\.html$/);
+  return match?{parent:match[1]+"V2-"+match[2],prefix:match[1]}:null;
+}
+function scopedVariantParameter(url:URL,key:string):boolean{
+  const values=url.searchParams.getAll(key);
+  if(values.length!==1)return false;
+  if(key==="swatch"&&pumaSwatchRoute(url))return /^\d{2,3}$/.test(values[0]);
+  const nb=newBalanceParent(url);
+  return !!nb&&key==="dwvar_"+nb.parent+"_style"&&new RegExp("^"+nb.prefix+"[A-Z0-9]{2,5}$").test(values[0]);
+}
+function conflictingScopedSelection(url:URL):boolean{
+  const nb=newBalanceParent(url);
+  if(!pumaSwatchRoute(url)&&!nb)return false;
+  const keys=queryKeys(url);
+  const candidates=keys.filter(key=>pumaSwatchRoute(url)?/^swatch$/i.test(key):/^dwvar_.*_style$/i.test(key));
+  if(!candidates.length)return false;
+  return candidates.length!==1||!scopedVariantParameter(url,candidates[0])||
+    keys.some(key=>key!==candidates[0]&&/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9-]+_(?:color|colour|style))$/i.test(key));
+}
+
 function navigationParameter(url:URL,key:string):boolean{
   if(zalandoSizeNavigation(url,key))return true;
   const values=url.searchParams.getAll(key);
@@ -110,7 +137,7 @@ function redundantProductParameter(url:URL,key:string):boolean{
 }
 
 export function hasMeaningfulProductVariant(url:URL):boolean{
-  return queryKeys(url).some(key=>(isProductVariantParameter(key)||zaraVariantParameter(url,key))&&!redundantProductParameter(url,key));
+  return queryKeys(url).some(key=>(isProductVariantParameter(key)||zaraVariantParameter(url,key)||scopedVariantParameter(url,key))&&!redundantProductParameter(url,key));
 }
 
 function relevantQuery(url: URL, ignoreParameter: (key: string) => boolean): string {
@@ -202,7 +229,7 @@ export function productSourceUrl(value: string): string | null {
   try {
     const source = new URL(value.trim());
     if (source.protocol !== "https:" || source.username || source.password || source.port) return null;
-    for (const key of [...source.searchParams.keys()]) if (!isProductVariantParameter(key)&&!zaraVariantParameter(source,key)) source.searchParams.delete(key);
+    for (const key of [...source.searchParams.keys()]) if (!isProductVariantParameter(key)&&!zaraVariantParameter(source,key)&&!scopedVariantParameter(source,key)) source.searchParams.delete(key);
     source.hash = "";
     return source.href;
   } catch { return null; }
@@ -218,7 +245,7 @@ export function normalizePrivateImportRequestUrl(value: unknown): string | null 
   try {
     const url=new URL(value.trim());
     if(url.protocol!=="https:"||url.username||url.password||url.port||
-       url.hash&&url.hash!=="#"||/%(?:2f|5c|00|2e)/i.test(url.pathname))return null;
+       url.hash&&url.hash!=="#"||/%(?:2f|5c|00|2e)/i.test(url.pathname)||conflictingScopedSelection(url))return null;
     const keys=[...url.searchParams.keys()];
     const selectors=new Set<string>();
     for(const key of keys){
@@ -228,7 +255,7 @@ export function normalizePrivateImportRequestUrl(value: unknown): string | null 
       const normalizedKey=key.toLowerCase();
       if(selectors.has(normalizedKey))return null;
       selectors.add(normalizedKey);
-      if((!/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)&&!zaraVariantParameter(url,key))||
+      if((!/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)&&!zaraVariantParameter(url,key)&&!scopedVariantParameter(url,key))||
          url.searchParams.getAll(key).length!==1||
          !/^[a-z0-9._ -]{1,100}$/i.test(url.searchParams.get(key)??""))return null;
     }

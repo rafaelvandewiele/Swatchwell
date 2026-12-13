@@ -1,5 +1,6 @@
 import { normalizeProductSourceUrl, normalizePrivateImportRequestUrl } from "./product-source";
 import { observedProductPathHint } from "./product-path-hints";
+import { observedModelLinkHint } from "./product-model-hints";
 import { zalandoCategoryHint } from "./zalando-category";
 import { foldProductLinkText as fold, productLinkColour as color, productLinkSuffixColour as suffixColor } from "./product-link-colour";
 
@@ -49,6 +50,8 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
   let slug:string|undefined,brand:string|undefined;
   let opaqueColour=false;
   const path=url.pathname;
+  const model=normalizePrivateImportRequestUrl(input)?observedModelLinkHint(url):null;
+  if(model)return {sourceUrl,...model,name:model.name.charAt(0).toUpperCase()+model.name.slice(1,70)};
   const zalando=["zalando.be","fr.zalando.be","zalando.nl","zalando.de","zalando.fr","zalando.com"].includes(host);
   if(host==="fr.zalando.be"&&url.hostname!==host)return null;
   if(host==="asics.com"){
@@ -85,7 +88,7 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
     if(hint){slug=hint.slug;brand=hint.brand;opaqueColour=hint.opaqueColour===true;}
   }
   if(!slug)return null;
-  const words=slug.replace(/[-_]+/g," ").trim();
+  const words=slug.replace(/[-_/]+/g," ").trim();
   if(words.length<3||!/[a-z]/i.test(words)||/\b(?:gift card|size guide|privacy policy|terms|collection|shop all)\b/i.test(words))return null;
   const category=zalando?zalandoCategoryHint(words):categories.find(([rule])=>rule.test(fold(words)))?.[1];
   // A category-only slug is not evidence of a particular garment.
