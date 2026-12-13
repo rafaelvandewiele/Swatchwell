@@ -265,7 +265,7 @@ test("opaque image redirect cannot silently replace the exact product image",asy
  });
  assert.equal(result.photoStatus,"imported");
  assert.deepEqual(result.photoDimensions,{width:1200,height:1800});
- assert.deepEqual(calls.map(value=>new URL(value).pathname),["/products/shirt","/opaque-one.jpg","/unrelated.jpg","/opaque-two.jpg"]);
+ assert.deepEqual(calls.map(value=>new URL(value).pathname),["/products/shirt","/opaque-one.jpg","/opaque-two.jpg"]);
 });
 test("partial product response keeps metadata and gives a bounded photo failure",async()=>{
  const target=retailerUrl("https://www.brooklyn.be/products/shirt")!;

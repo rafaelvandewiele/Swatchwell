@@ -105,3 +105,17 @@ it("H&M marketplace products keep explicit brand rather than the seller name",()
  expect(parseProduct(ld({...data,url:weekday,brand:"Weekday"}),new URL(weekday))?.brand).toBe("Weekday");
  expect(isActiveImportUrl(page)).toBe(false);
 });
+
+it.each(fixtures)("$id rejects the wrong colour redirect before fetching its bytes",async({id,page,sku,wrongSku,name,category,photo})=>{
+ const target=retailerUrl(page,id)!;
+ const html=ld({"@type":"Product",url:page,sku,name,category,image:photo});
+ const get=vi.fn<typeof fetch>().mockResolvedValueOnce(markup(html)).mockResolvedValueOnce(new Response(null,{status:302,headers:{location:photo.replace(sku,wrongSku)}}));
+ expect(await fetchRetailerProduct(target,get,userDirectedRetailerAccess)).toMatchObject({name,category,image:null,photoStatus:"quality_rejected"});
+ expect(get.mock.calls.map(call=>String(call[0]))).toEqual([page,photo]);
+});
+it("a discarded fragment cannot hide an invalid selected colour",()=>{
+ const bad=lacoste+"?color=DPD#detail";
+ expect(normalizeProductSourceUrl(bad)).toBeNull();
+ expect(productSourceUrl(bad)).toBeNull();
+ expect(sameProductSourceUrl(lacoste,bad)).toBe(false);
+});

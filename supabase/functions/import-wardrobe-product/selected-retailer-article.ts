@@ -39,7 +39,10 @@ export function selectedRetailerArticle(u:URL):SelectedArticle|null{
   return {...route,colour,article,colourKey,sizeKey};
 }
 export function invalidSelectedRetailer(u:URL):boolean{
-  return !!selectedRetailerRoute(u)&&!selectedRetailerArticle(u);
+  // Manual source retention strips fragments; they must not hide an invalid
+  // selector before the validation is performed.
+  const page=new URL(u.href);page.hash="";
+  return !!selectedRetailerRoute(page)&&!selectedRetailerArticle(page);
 }
 export function selectedRetailerSizeNavigation(u:URL,key:string):boolean{
   const a=selectedRetailerArticle(u);
