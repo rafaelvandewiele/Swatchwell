@@ -1,0 +1,25 @@
+import {test} from 'vitest';
+import assert from 'node:assert/strict';
+import {normalizeProductSourceUrl,normalizePrivateImportRequestUrl,sameProductSourceUrl,matchesImportedProductRequest} from './product-source';
+import {productSourceUrl,normalizePrivateImportRequestUrl as edgeRequest,hasMeaningfulProductVariant,productLinkRelation} from '../../../supabase/functions/import-wardrobe-product/product-evidence.ts';
+const base='https://eu.puma.com/be/nl/pd/puma-sport-logo-play-tee-men/694317';
+test('PUMA exact colour survives manual and private normalization, without marketing data',()=>{
+ const blue=base+'?swatch=02',other=base+'?swatch=01';
+ for(const normalize of [normalizeProductSourceUrl,normalizePrivateImportRequestUrl,productSourceUrl,edgeRequest])assert.equal(normalize(blue+'&utm_source=test'),blue);
+ assert.equal(sameProductSourceUrl(blue,other),false);
+ assert.equal(sameProductSourceUrl(blue,base),false);
+ assert.equal(matchesImportedProductRequest(blue,{sourceUrl:other}),false);
+ assert.equal(matchesImportedProductRequest(blue,{sourceUrl:blue}),true);
+ assert.equal(hasMeaningfulProductVariant(new URL(blue)),true);
+ assert.equal(productLinkRelation([other],new URL(blue)),'path');
+});
+test('PUMA colour selector is not a generic allowlist expansion',()=>{
+ for(const suffix of ['?swatch=02&swatch=03','?swatch=2','?swatch=red','?Swatch=02','?swatch=02&Swatch=03']){
+  const value=base+suffix;
+  for(const normalize of [normalizeProductSourceUrl,normalizePrivateImportRequestUrl,productSourceUrl,edgeRequest])assert.equal(normalize(value),null,value);
+ }
+ for(const value of ['https://example.com/pd/694317?swatch=02','https://eu.puma.com.evil.example/be/nl/pd/shirt/694317?swatch=02','https://eu.puma.com/be/nl/account?swatch=02']){
+  assert.equal(normalizePrivateImportRequestUrl(value),null);
+  assert.equal(edgeRequest(value),null);
+ }
+});
