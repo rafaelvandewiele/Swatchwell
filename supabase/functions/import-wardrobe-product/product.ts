@@ -2,6 +2,8 @@
 import { retailers as shops } from "./retailers.ts";
 import { isProductVariantParameter, productLinkRelation, selectStructuredProduct, jbcProductCode, jbcSelectedArticle, hasMeaningfulProductVariant, olympArticlePath, eternaArticle, seidenstickerProductPath, bossProductPath, zaraVariantParameter } from "./product-evidence.ts";
 import { classifyPhoto } from "./image-view.ts";
+import {priorityStoreArticle,priorityStorePhoto,priorityStoreRelation,mangoCdnAsset,zalandoMediaPath,zalandoPhotoAsset} from "./priority-store-evidence.ts";
+import {zalandoCategoryHint} from "./zalando-category.ts";
 import {imageFilename,imageIdentity,imageResolution,rejectedImageSizing,explicitFullSizeRendition,invalidImageSizing} from "./image-rendition.ts";
 import { MIN_PHOTO_SHORT_SIDE, MIN_PHOTO_LONG_SIDE } from "./image-quality.ts";
 
@@ -51,6 +53,8 @@ function legacyBestsellerPdp(page:URL):boolean{
   return /^\/[a-z]{2}-[a-z]{2}\/[a-z0-9-]{1,220}-(?:\d{8}_[a-z0-9]{1,60}(?:_\d{6,8})?|\d{13})\.html$/i.test(page.pathname);
 }
 function scopedRetailerImage(url:URL,retailer:string):boolean{
+  if(url.hostname==="media.mango.com")return retailer==="mango"&&!!mangoCdnAsset(url);
+  if(zalandoMediaPath(url))return retailer==="zalando"&&!!zalandoPhotoAsset(url);
   if(url.hostname==="checkout.selected.com")return retailer==="selected"&&!!selectedCdnAsset(url);
   if(url.hostname==="cdn.media.amplience.net")return retailer==="carharttwip"&&!!carharttPhotoAsset(url);
   if(url.hostname==="assets.digitalcontent.marksandspencer.app")
@@ -287,6 +291,7 @@ function gantStudioPath(url:URL):boolean{
 function productDetailPath(page: URL): boolean {
   const shop = retailerUrl(page.href)?.retailer;
   const path = page.pathname;
+  if(priorityStoreArticle(page,shop))return true;
   if (shop === "olymp") return !!olympArticlePath(page);
   if (shop === "eterna") return !!eternaArticle(page);
   if (shop === "seidensticker") return seidenstickerProductPath(page);
@@ -329,6 +334,7 @@ function candidateIdentity(value: string, page: URL): string | null {
     if (!retailer || !value || value.length > 2048) return null;
     const allowed = retailerUrl(new URL(value, page).href, retailer, true);
     if(!allowed||invalidImageSizing(allowed.url))return null;
+    if(priorityStoreArticle(page,retailer))return priorityStorePhoto(allowed.url,page,retailer)?.key??null;
     return (retailer==="jbc"?jbcPhotoAsset(allowed.url,page)?.href:
       retailer==="as"?asosPhotoAsset(allowed.url,page)?.href:
       retailer==="brooklyn"?brooklynPhotoSource(allowed.url,page)?.href:
@@ -825,6 +831,10 @@ export function needsScotchPhotoGallery(imageUrls:readonly string[],page:URL):bo
 export function isProductPhotoResponse(url:URL,page:URL,requested:URL):boolean{
   if(explicitThumbnail(url))return false;
   const retailer=retailerUrl(page.href)?.retailer;
+  if(priorityStoreArticle(page,retailer)){
+    const expected=priorityStorePhoto(requested,page,retailer),actual=priorityStorePhoto(url,page,retailer);
+    return !!expected&&!!actual&&expected.key===actual.key&&(actual.width===null||actual.width>=MIN_PHOTO_SHORT_SIDE);
+  }
   if(retailer==="gant"&&gantProductKey(page)&&(gantStudioPath(url)||gantStudioPath(requested))){
     const kind=gantPhotoAsset(url,page);
     return !!kind&&kind!=="detail"&&kind===gantPhotoAsset(requested,page)&&imageIdentity(url)===imageIdentity(requested);
@@ -909,6 +919,7 @@ function belleroseReportedGalleryPreference(page:URL,title:string,ordered:readon
 function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map(), preferredUnknown: string|null = null): string[] {
   const retailer = retailerUrl(page.href)?.retailer;
   if (!retailer) return [];
+  const priorityArticle=priorityStoreArticle(page,retailer);
   const sku = exactSku(page);
   const uniqloId = retailer === "uniqlo" ? page.pathname.match(/\/products\/E(\d{5,})/i)?.[1] : undefined;
   const requestedCode = uniqloId ? page.searchParams.get("colorDisplayCode") : null;
@@ -922,6 +933,8 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
       const url = new URL(value, page);
       const allowed = retailerUrl(url.href, retailer, true);
       if (!allowed || invalidImageSizing(allowed.url)) continue;
+      const priorityPhoto=priorityArticle?priorityStorePhoto(allowed.url,page,retailer):null;
+      if(priorityArticle&&(!priorityPhoto||priorityPhoto.width!==null&&priorityPhoto.width<MIN_PHOTO_SHORT_SIDE))continue;
       if(retailer==="gant"&&gantProductKey(page)&&gantStudioPath(allowed.url)&&!gantPhotoAsset(allowed.url,page))continue;
       if(allowed.url.hostname==="checkout.selected.com"&&!selectedPhotoAsset(allowed.url,page))continue;
       if (sku && !skuMatchesImage(allowed.url, sku)) continue;
@@ -951,7 +964,7 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
       const filenameWithCase = actualAsset.pathname.split("/").pop() ?? filename;
       let decodedFilename = filenameWithCase;
       try { decodedFilename = decodeURIComponent(filenameWithCase); } catch { /* malformed escapes */ }
-      const evidence=retailerPhotoLabel(allowed.url,page);
+      const evidence=priorityArticle&&retailer==="zalando"&&priorityPhoto&&allowed.url.searchParams.get("filter")==="packshot"?"packshot":retailerPhotoLabel(allowed.url,page);
       const descriptions=[...(evidence?[evidence]:[]),...(hints.get(candidateIdentity(value,page)??"")??[])];
       // The exact colour token may itself contain a photo-role word, e.g.
       // ChocolateChip. Strip only the proved full article/colour/variant key,
@@ -971,7 +984,7 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
         retailer==="brooklyn"?brooklynSource:retailer==="asics"?asicsOriginal(allowed.url,page):null);
       const candidate=original&&retailerUrl(original.href,retailer,true)?original:allowed.url;
       if(explicitThumbnail(candidate))continue;
-      candidates.push({url: candidate, score, colourProof: uniqloCode && colour === uniqloCode ? 1 : 0, resolution: pmeAsset?.resolution??(jbcSource||asosSource||shopifySource||originalStatic(candidate)||original&&(retailer==="uniqlo"||retailer==="belbo"||retailer==="brooklyn")?Number.MAX_SAFE_INTEGER:imageResolution(candidate)), index});
+      candidates.push({url: candidate, score, colourProof: uniqloCode && colour === uniqloCode ? 1 : 0, resolution: priorityPhoto?.width??pmeAsset?.resolution??(jbcSource||asosSource||shopifySource||originalStatic(candidate)||original&&(retailer==="uniqlo"||retailer==="belbo"||retailer==="brooklyn")?Number.MAX_SAFE_INTEGER:imageResolution(candidate)), index});
       // If the original is unavailable or too large, retain the exact
       // published Magento rendition as a fallback; the resolution gate
       // still rejects its 265x265 colour tile.
@@ -993,9 +1006,10 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
     const source=retailer==="brooklyn"?brooklynPhotoSource(entry.url,page):null;
     const pme=retailer==="pmelegend"?pmePhotoAsset(entry.url,page):null;
     const shopifySource=shopifyPhotoSource(entry.url,retailer);
-    const key=shopifySource?shopifySource.href+(shopifySource.href===entry.url.href?"#original":"#rendition"):source?source.href+(entry.url.hostname==="brooklyn.cdn.amplifydigital.be"?"#rendition":"#original"):
-      pme?pme.key+(pme.rendition?"#rendition:"+pme.resolution:"#original"):imageIdentity(entry.url, sku);
-    if(!sku&&!pme&&!source&&explicitSize(entry.url)){
+    const priorityPhoto=priorityArticle?priorityStorePhoto(entry.url,page,retailer):null;
+    const key=priorityPhoto?.key??(shopifySource?shopifySource.href+(shopifySource.href===entry.url.href?"#original":"#rendition"):source?source.href+(entry.url.hostname==="brooklyn.cdn.amplifydigital.be"?"#rendition":"#original"):
+      pme?pme.key+(pme.rendition?"#rendition:"+pme.resolution:"#original"):imageIdentity(entry.url, sku));
+    if(!sku&&!pme&&!source&&(priorityPhoto?priorityPhoto.width!==null:explicitSize(entry.url))){
       const group=renditions.get(key)??[];
       if(!group.some(item=>item.url.href===entry.url.href))group.push(entry);
       renditions.set(key,group);
@@ -1321,10 +1335,11 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const groups = candidates.filter(candidate => hasType(candidate, "ProductGroup"));
   const variantsOf = (candidate: RecordValue) => list(candidate.hasVariant).map(record)
     .filter((entry): entry is RecordValue => !!entry && hasType(entry, "Product"));
-  const relation = (candidate: RecordValue) => productLinkRelation([
-    ...list(candidate.url),
-    ...list(candidate.offers).flatMap(offer => list(record(offer)?.url)),
-  ], page, ignoreParameter);
+  const priorityArticle=priorityStoreArticle(page,shopId);
+  const relation = (candidate: RecordValue) => {
+    const links=[...list(candidate.url),...list(candidate.offers).flatMap(offer => list(record(offer)?.url))];
+    return priorityArticle?priorityStoreRelation(links,candidate.sku,page,shopId!):productLinkRelation(links,page,ignoreParameter);
+  };
   const selection = selectStructuredProduct(direct, groups, variantsOf, relation);
   const product = selection.product;
   const group = selection.group;
@@ -1335,13 +1350,14 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const exactOgProduct = ogProduct && !!ogTitle && productLinkRelation([meta.get("og:url")], page, ignoreParameter) === "exact";
   // A list or an unrelated product is not proof of this page's garment.
   if (!product && candidates.length && !skuFallback && !exactOgProduct && !asicsFallback) return null;
+  if(priorityArticle&&(selection.ambiguous||!(product?selection.relation==="exact":!candidates.length&&exactOgProduct)))return null;
   const zaraVersion=zaraVariantParameter(page,"v1");
   if(zaraVersion&&(selection.ambiguous||!(product?selection.relation==="exact":!candidates.length&&exactOgProduct)))return null;
   const trustMicro = candidates.length === 0 || !!product;
-  const strictCanonicalFallback=["olymp","eterna","seidensticker","gant","superdry","lesdeux","stateofart","boss"].includes(shopId??"");
+  const strictCanonicalFallback=!!priorityArticle||["olymp","eterna","seidensticker","gant","superdry","lesdeux","stateofart","boss"].includes(shopId??"");
   const newlyRecognised=strictCanonicalFallback||["as","jbc","cks","veritas","ca","asadventure"].includes(shopId??"")||
     (shopId==="selected"&&!!selectedProductKey(page))||((shopId==="vila"||shopId==="pieces")&&legacyBestsellerPdp(page));
-  const pathProduct = productDetailPath(page) && !!inferCategory(ogTitle) && images.some(Boolean) &&
+  const pathProduct = productDetailPath(page) && !!(priorityArticle&&shopId==="zalando"?zalandoCategoryHint(ogTitle):inferCategory(ogTitle)) && images.some(Boolean) &&
     (!newlyRecognised||productLinkRelation([meta.get("og:url")],page,ignoreParameter)==="exact");
   const unstructuredProduct=ogProduct||(trustMicro&&productScopes===1&&(micro.has("name")||!!ogTitle));
   const isProduct = !!product || (unstructuredProduct&&(!strictCanonicalFallback||pathProduct)&&(!newlyRecognised||!ogProduct||exactOgProduct)) || pathProduct || !!skuFallback || !!asicsFallback;
@@ -1357,7 +1373,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const retailer = shops[shopId ?? ""];
   const props = list(product?.additionalProperty).map(record).filter((entry): entry is RecordValue => !!entry);
   const property = (names: RegExp) => props.find(entry => names.test(normalize(clean(entry.name ?? entry.propertyID))))?.value;
-  const ownMetadataOnly = selection.matchedVariant||(zaraVersion&&!!product);
+  const ownMetadataOnly = selection.matchedVariant||((zaraVersion||!!priorityArticle)&&!!product);
   const microValue = (key: string) => trustMicro && !ownMetadataOnly ? micro.get(key) : undefined;
   const metaValue = (key: string) => !ownMetadataOnly ? meta.get(key) : undefined;
   const brandValue = product?.brand ?? group?.brand ?? microValue("brand") ?? metaValue("product:brand") ?? property(/^(brand|merk|marque|marke|marca)$/) ?? skuFallback?.brand ?? asicsFallback?.brand;
@@ -1378,7 +1394,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
     ? inferColors(slug.replace(/-/g," ")) : [];
   const colors = selectedColors.length ? selectedColors : selection.ambiguous || unresolvedVariant ? [] : explicitColors.length
     ? refineColors(explicitColors, titleColors, shopId) : titleColors.length ? titleColors : slugColors;
-  const category = inferCategory(fullName) ?? inferCategory(categoryText) ?? asicsFallback?.category;
+  const category = priorityArticle&&shopId==="zalando"?(zalandoCategoryHint(categoryText)??zalandoCategoryHint(fullName)):(inferCategory(fullName) ?? inferCategory(categoryText) ?? asicsFallback?.category);
   if (isNonClothing(fullName, category)) return null;
   const imageObjects = list(product?.image).map(value=>resolveLinkedImage(value,page,linkedImages));
   const imageValues = imageObjects.map(imageValue);
@@ -1450,7 +1466,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
     (product?imageValues:images).some(value=>{try{return !!auditedMassimoAsset(new URL(value,page),page);}catch{return false;}})
     ?galleryImageValues(html).filter(value=>{try{return !!auditedMassimoAsset(new URL(value,page),page);}catch{return false;}}):[];
   const extraImageValues=[...extraViews.map(imageValue),...auditedMassimoGallery];
-  const rawImages = selection.ambiguous ? [] : zaraVersion ? (product?imageValues:images) : matchedVariant ? [...imageValues,...extraImageValues] : unresolvedVariant ? gallery :
+  const rawImages = selection.ambiguous ? [] : (zaraVersion||priorityArticle) ? (product?imageValues:images) : matchedVariant ? [...imageValues,...extraImageValues] : unresolvedVariant ? gallery :
     [...imageValues, ...(skuFallback?.images ?? []), ...(asicsFallback?.images??[]), ...gallery, ...extraImageValues, ...exactGallery, ...(trustMicro ? microImages : []), ...images];
   const acceptedIdentities=new Set(rawImages.map(value=>candidateIdentity(value,page)).filter(Boolean));
   const responsive=galleryImageValues(html).filter(value=>{const key=candidateIdentity(value,page);return !!key&&acceptedIdentities.has(key);});
