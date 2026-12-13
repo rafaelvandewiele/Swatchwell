@@ -2,6 +2,7 @@
 import { retailers as shops } from "./retailers.ts";
 import { isProductVariantParameter, productLinkRelation, selectStructuredProduct, jbcProductCode, jbcSelectedArticle, hasMeaningfulProductVariant, olympArticlePath, eternaArticle, seidenstickerProductPath, bossProductPath, zaraVariantParameter } from "./product-evidence.ts";
 import { classifyPhoto } from "./image-view.ts";
+import {imageFilename,imageIdentity,imageResolution,rejectedImageSizing,explicitFullSizeRendition,invalidImageSizing} from "./image-rendition.ts";
 import { MIN_PHOTO_SHORT_SIDE, MIN_PHOTO_LONG_SIDE } from "./image-quality.ts";
 
 // Amplience is a shared CDN: accept only the observed Carhartt WIP tenant,
@@ -321,27 +322,13 @@ function productDetailPath(page: URL): boolean {
 
 // Compare the image's filename, not the surrounding product/CDN directory.
 // A path containing "product" must never make a collar/detail photo rank higher.
-function imageFilename(url: URL): string {
-  const name = url.pathname.split("/").pop() ?? "";
-  try { return decodeURIComponent(name).toLowerCase(); } catch { return name.toLowerCase(); }
-}
-// Do not associate opaque CDN URLs that differ in content-selecting query
-// parameters. Only numeric sizing parameters are irrelevant to image identity.
-function imageIdentity(url: URL, sku?: string): string {
-  const params = new URLSearchParams(url.search);
-  for (const key of ["sw", "sh", "width", "height", "w", "h"]) {
-    if (params.getAll(key).length && params.getAll(key).every(value => /^\d{1,5}$/.test(value))) params.delete(key);
-  }
-  params.sort();
-  return (sku ? imageFilename(url) : url.origin + url.pathname) + "?" + params.toString();
-}
 type ImageHints = Map<string, string[]>;
 function candidateIdentity(value: string, page: URL): string | null {
   try {
     const retailer = retailerUrl(page.href)?.retailer;
     if (!retailer || !value || value.length > 2048) return null;
     const allowed = retailerUrl(new URL(value, page).href, retailer, true);
-    if(!allowed)return null;
+    if(!allowed||invalidImageSizing(allowed.url))return null;
     return (retailer==="jbc"?jbcPhotoAsset(allowed.url,page)?.href:
       retailer==="as"?asosPhotoAsset(allowed.url,page)?.href:
       retailer==="brooklyn"?brooklynPhotoSource(allowed.url,page)?.href:
@@ -506,11 +493,6 @@ function collectImageHints(page: URL, candidates: string[], objects: unknown[] =
   return hints;
 }
 
-function imageResolution(url: URL): number {
-  const width = Number(url.searchParams.get("sw") ?? url.searchParams.get("width") ?? url.searchParams.get("w") ?? 0);
-  const height = Number(url.searchParams.get("sh") ?? url.searchParams.get("height") ?? url.searchParams.get("h") ?? 0);
-  return Math.max(Number.isFinite(width) ? width : 0, Number.isFinite(height) ? height : 0);
-}
 // Reverse only the documented Charles Tyrwhitt Salesforce DIS wrapper for
 // the same observed static source path. No new filename, host, SKU or
 // content-selecting query parameters are guessed. Prefer the actual original;
@@ -658,10 +640,7 @@ export function explicitThumbnail(url:URL):boolean{
   for(const key of qualityKeys){
     if(url.searchParams.getAll(key).some(value=>/^\d{1,3}$/.test(value)&&Number(value)<35))return true;
   }
-  for(const key of ["sw","sh","width","height","w","h"]){
-    if(url.searchParams.getAll(key).some(value=>/^\d{1,5}$/.test(value)&&Number(value)>0&&Number(value)<MIN_PHOTO_SHORT_SIDE))return true;
-  }
-  return false;
+  return rejectedImageSizing(url);
 }
 function originalStatic(url:URL):boolean{
   return /^\/on\/demandware\.static\/-\/Sites-ctshirts-master\/default\//i.test(url.pathname)&&!url.search;
@@ -942,7 +921,7 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
     try {
       const url = new URL(value, page);
       const allowed = retailerUrl(url.href, retailer, true);
-      if (!allowed) continue;
+      if (!allowed || invalidImageSizing(allowed.url)) continue;
       if(retailer==="gant"&&gantProductKey(page)&&gantStudioPath(allowed.url)&&!gantPhotoAsset(allowed.url,page))continue;
       if(allowed.url.hostname==="checkout.selected.com"&&!selectedPhotoAsset(allowed.url,page))continue;
       if (sku && !skuMatchesImage(allowed.url, sku)) continue;
@@ -1008,10 +987,7 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
   // rendition of the exact same asset. The binary gate, not the URL's
   // dimensions, decides acceptance. Do not invent a URL or increase budgets.
   const renditions=new Map<string,typeof ranked>();
-  const explicitSize=(url:URL)=>{
-    const entries=[...url.searchParams].filter(([key])=>["sw","sh","width","height","w","h"].includes(key));
-    return entries.length>0&&entries.every(([key,value])=>url.searchParams.getAll(key).length===1&&/^[1-9]\d{0,4}$/.test(value)&&Number(value)>=MIN_PHOTO_SHORT_SIDE);
-  };
+  const explicitSize=explicitFullSizeRendition;
   for (const entry of ranked) {
     // SKU galleries can publish the same file with several sizing URLs.
     const source=retailer==="brooklyn"?brooklynPhotoSource(entry.url,page):null;

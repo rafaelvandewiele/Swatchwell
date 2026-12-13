@@ -83,5 +83,26 @@ describe("PUMA swatch and New Balance style identity",()=>{
    expect(normalizePrivateImportRequestUrl(url)).toBeNull();
    expect(edgeNormalize(url)).toBeNull();
   }
+  // Invalid scoped selectors must also fail the stored-source normalizer.
+  for(const url of [puma+"?swatch=02&color=blue",puma+"?swatch=002",nb+"?"+key+"=ML574BGR",nb+"?"+key+"=U574BGR&variant=2"]){
+   expect(normalizeProductSourceUrl(url)).toBeNull();
+   expect(productSourceUrl(url)).toBeNull();
+  }
  });
+});
+
+// The two codes in Next's exact Belgian product path are both meaningful.
+// Real public pages share a parent model but describe different articles.
+it("preserves Next article identity without fabricating a category or photo from opaque IDs",()=>{
+ const white="https://www.nextdirect.com/be/en/style/su354724/e88486";
+ const blue="https://www.nextdirect.com/be/en/style/su354724/912494";
+ for(const source of [white,blue]){
+  expect(normalizeProductSourceUrl(source+"?utm_source=fixture")).toBe(source);
+  expect(normalizePrivateImportRequestUrl(source)).toBe(source);
+  expect(edgeNormalize(source)).toBe(source);
+  expect(suggestProductFromLink(source)).toBeNull();
+  expect(isActiveImportUrl(source)).toBe(false);
+ }
+ expect(sameProductSourceUrl(white,blue)).toBe(false);
+ expect(productLinkRelation([blue],new URL(white))).not.toBe("exact");
 });

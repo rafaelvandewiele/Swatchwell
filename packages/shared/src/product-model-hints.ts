@@ -22,7 +22,8 @@ export function observedModelLinkHint(url:URL):ModelHint|null{
   const lacoste=host==="lacoste.com"?path.match(/^\/(?:be\/(?:nl|fr)|nl)\/lacoste\/(?:[a-z0-9][a-z0-9-]{0,80}\/){1,6}polos\/short-sleeves\/([a-z]{1,2}\d{4})-00(?:-([a-z0-9]{3,4}))?\.html$/i):null;
   if(lacoste){
     const query=url.searchParams.get("color");
-    if([...url.searchParams.keys()].some(key=>key!=="color")||url.searchParams.getAll("color").length>1||
+    const keys:string[]=[];url.searchParams.forEach((_value,key)=>keys.push(key));
+    if(keys.some(key=>key!=="color")||url.searchParams.getAll("color").length>1||
        query!==null&&!/^[a-z0-9]{3,4}$/i.test(query)||lacoste[2]&&query!==null&&lacoste[2].toUpperCase()!==query.toUpperCase()||
        !lacoste[2]&&!query)return null;
     return {name:lacoste[1].toUpperCase()+" polo shirt",category:"Polo shirts",brand:"Lacoste"};
