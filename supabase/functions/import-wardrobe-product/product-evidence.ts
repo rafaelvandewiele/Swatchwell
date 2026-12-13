@@ -1,4 +1,5 @@
 // Pure helpers: no network requests and no retailer-script execution.
+import {denimPrimarkArticle,denimMerchNavigation} from "./denim-primark-photo.ts";
 export type ProductLinkRelation = "exact" | "path" | "unrelated" | "unknown";
 
 export const isProductVariantParameter = (key: string) =>
@@ -132,8 +133,12 @@ function zalandoSizeNavigation(url:URL,key:string):boolean{
   return !!zalandoArticleSku(url)&&key==="size"&&url.searchParams.getAll(key).length===1&&/^(?:[1-9]\d{0,2}(?:\.5)?|XS|S|M|L|XL|XXS|XXL|XXXL|[2-6]XL)$/.test(url.searchParams.get(key)??"");
 }
 
+function denimArticlePath(url:URL):string|null{
+  const article=denimPrimarkArticle(url);
+  return article&&article.retailer!=="primark"?"/be-nl/article/"+article.article:null;
+}
 function navigationParameter(url:URL,key:string):boolean{
-  if(zalandoSizeNavigation(url,key))return true;
+  if(zalandoSizeNavigation(url,key)||denimMerchNavigation(url,key))return true;
   const values=url.searchParams.getAll(key);
   if(values.length!==1)return false;
   if(bossProductPath(url)&&key.toLowerCase()==="tduid"&&/^[a-f0-9]{32}$/i.test(values[0]))return true;
@@ -173,7 +178,7 @@ export function productLinkRelation(
   let hasLink = false;
   let samePath = false;
   const host = (url: URL) => zalandoComparisonHost(url);
-  const path = (url: URL) => olympArticlePath(url) ?? zaraArticlePath(url) ?? footLockerArticlePath(url) ?? zalandoArticleSku(url) ?? url.pathname.replace(/\/$/, "");
+  const path = (url: URL) => olympArticlePath(url) ?? zaraArticlePath(url) ?? footLockerArticlePath(url) ?? denimArticlePath(url) ?? zalandoArticleSku(url) ?? url.pathname.replace(/\/$/, "");
   const query = relevantQuery(page, ignoreParameter);
   for (const raw of links) {
     if (typeof raw !== "string" || !raw.trim() || raw.trim().startsWith("#")) continue;

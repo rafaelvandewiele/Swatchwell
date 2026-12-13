@@ -1,6 +1,7 @@
 // Narrow historical PDP and media contracts, extracted from the individual
 // #117 source records. No fetching, URL synthesis, or new release permission.
-export type ExtraRetailer="next"|"levis"|"diesel"|"vans"|"timberland"|"clarks"|"footlocker"|"converse"|"only";
+import {denimPrimarkArticle,denimPrimarkMediaRetailer,denimPrimarkPublishedAsset,denimPrimarkPhotoLabel,type DenimPrimarkRetailer} from "./denim-primark-photo.ts";
+export type ExtraRetailer=DenimPrimarkRetailer|"next"|"levis"|"diesel"|"vans"|"timberland"|"clarks"|"footlocker"|"converse"|"only";
 export type ExtraArticle={retailer:ExtraRetailer;article:string};
 export type ExtraAsset={retailer:ExtraRetailer;article:string;key:string;width:number|null;height:number|null;packshot:boolean;view:string;version?:string;family?:string};
 const safe=(u:URL)=>u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&!u.hash&&!/%(?:2f|5c|00|2e)/i.test(u.pathname);
@@ -8,6 +9,8 @@ const host=(u:URL)=>u.hostname.replace(/^www\./,"");
 const dim=(s:string|null):number|null=>s!==null&&/^[1-9]\d{0,3}$/.test(s)&&Number(s)<=5760?Number(s):null;
 export function extraArticle(page:URL):ExtraArticle|null{
   if(!safe(page)||page.pathname.length>500||page.pathname.split("/").some(part=>/^(?:account|cart|checkout|login|search|blog|wishlist)$/i.test(part)))return null;
+  const denimPrimark=denimPrimarkArticle(page);
+  if(denimPrimark)return denimPrimark;
   let m:RegExpMatchArray|null;
   switch(host(page)){
     case "footlocker.be":
@@ -52,6 +55,8 @@ export function extraSku(retailer:ExtraRetailer,sku:unknown):string|null{
   if(typeof sku!=="string")return null;
   const raw=sku.trim().toUpperCase();
   switch(retailer){
+    case "lee":case "wrangler":return /^\d{9}$/.test(raw)?raw:null;
+    case "primark":return /^\d{12}$/.test(raw)?raw:null;
     case "footlocker":return /^\d{12}$/.test(raw)?raw:null;
     case "only":return /^\d{8}(?:_\d{1,5}(?:_\d{6,8})?)?$/.test(raw)?raw:null;
     case "converse":return /^[A-Z0-9]{5,12}(?:_\d{3})?$/.test(raw)?raw:null;
@@ -64,6 +69,8 @@ export function extraSku(retailer:ExtraRetailer,sku:unknown):string|null{
   }
 }
 export function extraMediaRetailer(u:URL):ExtraRetailer|null{
+  const denimPrimark=denimPrimarkMediaRetailer(u);
+  if(denimPrimark)return denimPrimark;
   if(u.hostname==="assets.footlocker.com")return "footlocker";
   if(u.hostname==="images.only.com")return "only";
   if(host(u)==="converse.com"&&u.pathname.includes("/Sites-cnv-master-catalog-we/"))return "converse";
@@ -77,6 +84,7 @@ export function extraMediaRetailer(u:URL):ExtraRetailer|null{
 export function extraPublishedAsset(u:URL):ExtraAsset|null{
   const retailer=extraMediaRetailer(u);
   if(!retailer||!safe(u)||[...u.searchParams.keys()].some(k=>u.searchParams.getAll(k).length!==1))return null;
+  if(retailer==="lee"||retailer==="wrangler"||retailer==="primark")return denimPrimarkPublishedAsset(u);
   const key=u.origin+u.pathname;
   if(retailer==="footlocker"){
     const m=u.pathname.match(/^\/is\/image\/FLDM\/(\d{12})_(\d{2})$/);
@@ -157,6 +165,7 @@ export function extraPublishedAsset(u:URL):ExtraAsset|null{
 // Only individually inspected historical views, not a general numerical
 // convention. No model-free claim for Levi's or unknown Next products.
 export function extraPublishedLabel(asset:ExtraAsset,page:URL):string{
+  if(asset.retailer==="lee"||asset.retailer==="wrangler"||asset.retailer==="primark")return denimPrimarkPhotoLabel({...asset,retailer:asset.retailer},page);
   if(asset.retailer==="converse"&&asset.article==="M7652C"&&extraArticle(page)?.article==="M7652C_120"){
     if(asset.key.endsWith("/dw0e0d9210/images/a_107/M7652C_A_107X1.jpg")||asset.key.endsWith("/dw21b31ca9/images/a_08/M7652C_A_08X1.jpg"))return "product only side view";
     if(asset.key.endsWith("/dw6c727d8e/images/f_08/M7652C_F_08X1.jpg"))return "product only rear view";

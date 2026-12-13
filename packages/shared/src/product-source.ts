@@ -128,8 +128,20 @@ function zalandoSizeNavigation(url:URL,key:string):boolean{
   return !!zalandoArticleSku(url)&&key==="size"&&url.searchParams.getAll(key).length===1&&/^(?:[1-9]\d{0,2}(?:\.5)?|XS|S|M|L|XL|XXS|XXL|XXXL|[2-6]XL)$/.test(url.searchParams.get(key)??"");
 }
 
+// Mirror the Edge denim article and navigation contract without importing server code.
+function denimArticlePath(page:URL):string|null{
+  if(page.protocol!=="https:"||page.username||page.password||page.port||page.hash||
+     !["eu.lee.com","eu.wrangler.com"].includes(page.hostname)||page.pathname.length>500||
+     /%(?:2f|5c|00|2e)/i.test(page.pathname)||page.pathname.split("/").some(s=>/^(?:account|login|search|cart|checkout)$/i.test(s)))return null;
+  const m=page.pathname.match(/^\/be-nl\/shop\/(?:[a-z0-9][a-z0-9-]{0,100}\/){1,6}[a-z0-9][a-z0-9-]{1,140}-jean-in-[a-z0-9][a-z0-9-]{0,80}-(\d{9})\.html$/i);
+  return m?"/be-nl/article/"+m[1]:null;
+}
+function denimMerchNavigation(page:URL,key:string):boolean{
+  const values=page.searchParams.getAll(key);
+  return !!denimArticlePath(page)&&key==="merchCategory"&&values.length===1&&/^(?:c\d{6}|slot)$/.test(values[0]);
+}
 function navigationParameter(url:URL,key:string):boolean{
-  if(zalandoSizeNavigation(url,key))return true;
+  if(zalandoSizeNavigation(url,key)||denimMerchNavigation(url,key))return true;
   const values=url.searchParams.getAll(key);
   if(values.length!==1)return false;
   if(bossProductPath(url)&&key.toLowerCase()==="tduid"&&/^[a-f0-9]{32}$/i.test(values[0]))return true;
@@ -203,7 +215,7 @@ export function sameProductSourceUrl(a:unknown,b:unknown):boolean {
     const query=new URLSearchParams(url.search);
     for(const key of queryKeys(url))if(redundantProductParameter(url,key))query.delete(key);
     query.sort();
-    return zalandoComparisonHost(url)+(olympArticlePath(url)??zaraArticlePath(url)??footLockerArticlePath(url)??zalandoArticleSku(url)??url.pathname.replace(/\/$/,""))+"?"+query.toString();
+    return zalandoComparisonHost(url)+(olympArticlePath(url)??zaraArticlePath(url)??footLockerArticlePath(url)??denimArticlePath(url)??zalandoArticleSku(url)??url.pathname.replace(/\/$/,""))+"?"+query.toString();
   };
   return canonical(left)===canonical(right);
 }
