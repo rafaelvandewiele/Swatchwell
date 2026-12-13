@@ -25,7 +25,10 @@ export function initialInvoicePaymentState(invoice,subscription,livemode){
      (modern??legacy)!==subscriptionId)return "unverified";
   if(![invoice.amount_due,invoice.amount_paid,invoice.amount_remaining].every(x=>Number.isSafeInteger(x)&&x>=0))return "unverified";
   const paidAt=invoice.status_transitions?.paid_at;
-  if(invoice.status==="paid")return invoice.amount_remaining===0&&Number.isSafeInteger(paidAt)&&paidAt>0?"paid":"unverified";
+  // A settled invoice must not claim a zero outstanding balance while its
+  // recorded payment is below the final amount due. Credit/discount-adjusted
+  // zero-due invoices and overpayments remain valid settlement evidence.
+  if(invoice.status==="paid")return invoice.amount_remaining===0&&invoice.amount_paid>=invoice.amount_due&&Number.isSafeInteger(paidAt)&&paidAt>0?"paid":"unverified";
   if(["draft","open","uncollectible","void"].includes(invoice.status)&&paidAt==null)return "pending";
   return "unverified";
 }
