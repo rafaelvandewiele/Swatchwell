@@ -1563,7 +1563,13 @@ export function parseShopifyProduct(value: unknown, page: URL) {
   const type = clean(product.type);
   const category = inferCategory(type) ?? inferCategory(title);
   if (isNonClothing(title, category)) return null;
-  const variants = list(product.variants).slice(0, 250).map(record).filter((entry): entry is RecordValue => !!entry);
+  const rawVariants=list(product.variants);
+  const variants = rawVariants.slice(0, 250).map(record).filter((entry): entry is RecordValue => !!entry);
+  const variantKey=(id:unknown):string|null=>typeof id==="number"&&Number.isSafeInteger(id)&&id>0||typeof id==="string"&&/^[1-9]\d{0,19}$/.test(id)?String(id):null;
+  // Truncated, malformed or duplicate variant IDs cannot prove a selection
+  // or an image-to-variant association, including a selection by SKU/colour.
+  const variantKeys=variants.map(entry=>variantKey(entry.id));
+  const completeVariantIdentity=rawVariants.length===variants.length&&variantKeys.every(key=>key!==null)&&new Set(variantKeys).size===variantKeys.length;
   // A product URL can carry a selector even when the Ajax endpoint itself
   // is unqualified. Never treat an unresolved explicit selector as a bare
   // product URL (especially when the default photo is another colour).
@@ -1593,8 +1599,7 @@ export function parseShopifyProduct(value: unknown, page: URL) {
   // they establish one exact published colour label; similar inferred hex
   // values (or repeated/conflicting variant IDs) are not equivalent.
   const matchedLabels=new Set(matchingVariants.map(entry=>normalize(variantColor(entry)??"").trim()));
-  const uniqueVariantId=variantId===null||variants.filter(entry=>String(entry.id)===variantId).length===1;
-  const explicitVariant=uniqueVariantId&&(matchingVariants.length===1||
+  const explicitVariant=completeVariantIdentity&&(matchingVariants.length===1||
     variantId===null&&matchingVariants.length>1&&matchedLabels.size===1&&!matchedLabels.has(""))
     ? matchingVariants.find(entry=>!!imageValue(entry.featured_image))??matchingVariants[0]:undefined;
   const unknownVariant=hasSelection&&!explicitVariant;
@@ -1608,11 +1613,14 @@ export function parseShopifyProduct(value: unknown, page: URL) {
   const variant=explicitVariant??(defaults.length&&defaultColors.size===1&&!defaultColors.has("")?defaults[0]:undefined);
   const selectedColor = variantColor(variant);
   const titleColors = inferTitleColors(title);
-  const colors = unknownVariant ? [] : selectedColor ? inferColors(selectedColor) :
+  // Without a variant colour label, a parent title or gallery may describe
+  // another option. Only a sole variant with no colour option is unambiguous.
+  const selectionWithoutColourProof=hasSelection&&!selectedColor&&(variants.length>1||!!colorOption);
+  const colors = unknownVariant||selectionWithoutColourProof ? [] : selectedColor ? inferColors(selectedColor) :
     colorValues.length > 1 ? [] : colorValues.length === 1 ? inferColors(colorValues[0]) :
       titleColors.length ? titleColors : inferColors(product.handle.replace(/-/g, " "));
   const variantImage = imageValue(variant?.featured_image);
-  const ambiguous = colorValues.length > 1 || unknownVariant || (!!colorOption && variants.some(entry => !variantColor(entry)));
+  const ambiguous = colorValues.length > 1 || unknownVariant || selectionWithoutColourProof || (!!colorOption && variants.some(entry => !variantColor(entry)));
   const imageObjects = [product.featured_image, ...list(product.images)];
   // Some storefronts supply additional image descriptions in media entries.
   // They may enrich a known image, never introduce unrelated colour variants.
@@ -1629,22 +1637,26 @@ export function parseShopifyProduct(value: unknown, page: URL) {
   // ID belongs to the selected colour; reject conflicting assignments.
   const allowedVariantIds=new Set((selectedColor?sameColorVariants:variant?[variant]:[]).map(entry=>String(entry.id)));
   const associations=new Map<string,{url:string;ids:Set<string>;valid:boolean}>();
-  for(const entry of [...imageObjects,...mediaObjects]){
-    const object=record(entry),ids=object?.variant_ids??object?.variantIds;
-    if(!Array.isArray(ids)||!ids.length)continue;
+  for(const entry of [...imageObjects,...mediaObjects,...variants.map(variant=>variant.featured_image)]){
+    const object=record(entry),mappings=[object?.variant_ids,object?.variantIds].filter(ids=>ids!==undefined);
+    if(!mappings.some(ids=>!Array.isArray(ids)||ids.length>0))continue;
     const url=imageValue(entry),key=candidateIdentity(url,page);
     if(!key)continue;
     const prior=associations.get(key)??{url,ids:new Set<string>(),valid:true};
-    for(const id of ids){
-      if((typeof id!=="number"&&typeof id!=="string")||!/^\d+$/.test(String(id)))prior.valid=false;
-      else prior.ids.add(String(id));
+    for(const ids of mappings){
+      if(!Array.isArray(ids)){prior.valid=false;continue;}
+      for(const id of ids){
+        const variant=variantKey(id);
+        if(!variant)prior.valid=false;
+        else prior.ids.add(variant);
+      }
     }
     associations.set(key,prior);
   }
   const otherImages=new Set(variants.filter(entry=>!allowedVariantIds.has(String(entry.id))).map(entry=>candidateIdentity(imageValue(entry.featured_image),page)).filter(Boolean));
   const associatedViews=[...associations.entries()].filter(([key,entry])=>entry.valid&&entry.ids.size>0&&!otherImages.has(key)&&[...entry.ids].every(id=>allowedVariantIds.has(id))).map(([,entry])=>entry.url);
   const productImages = [primary, ...imageObjects.map(imageValue), ...mediaObjects.map(imageValue)];
-  const selectedFamily=shopId==="dstrezzed"&&!unknownVariant?dstrezzedGalleryFamily(!hasSelection?primary:variantImage,page):null;
+  const selectedFamily=shopId==="dstrezzed"&&!unknownVariant&&!selectionWithoutColourProof?dstrezzedGalleryFamily(!hasSelection?primary:variantImage,page):null;
   // Do not admit an explicitly contradictory colour or variant association,
   // even when a filename appears to match the selected article family.
   const familyConflict=!!selectedFamily&&(selectedColor?
@@ -1654,7 +1666,7 @@ export function parseShopifyProduct(value: unknown, page: URL) {
     if(dstrezzedGalleryFamily(value,page)!==selectedFamily)return false;
     const key=candidateIdentity(value,page);
     const association=key?associations.get(key):undefined;
-    return !association||(association.valid&&allowedVariantIds.size>0&&[...association.ids].every(id=>allowedVariantIds.has(id)));
+    return !!key&&!otherImages.has(key)&&(!association||(association.valid&&allowedVariantIds.size>0&&[...association.ids].every(id=>allowedVariantIds.has(id))));
   }):[];
   // Even a featured variant image is not evidence when the same file is
   // explicitly assigned to another colour or to contradictory variant IDs.
@@ -1663,8 +1675,15 @@ export function parseShopifyProduct(value: unknown, page: URL) {
     const association=key?associations.get(key):undefined;
     return !!key&&!otherImages.has(key)&&(!association||association.valid&&allowedVariantIds.size>0&&[...association.ids].every(id=>allowedVariantIds.has(id)));
   });
+  // Even a positively single-colour gallery cannot override explicit
+  // contradictory variant associations. An unassigned gallery view is
+  // eligible only when no unresolved colour ambiguity remains.
+  const selectedGallery=[variantImage,...productImages].filter(value=>{
+    const key=candidateIdentity(value,page),association=key?associations.get(key):undefined;
+    return !!key&&!otherImages.has(key)&&(!association||association.valid&&[...association.ids].every(id=>allowedVariantIds.has(id)));
+  });
   const rawImages = unknownVariant ? [] : ambiguous
-    ? [...provenVariantViews,...associatedViews,...exactFamilyViews] : [variantImage, ...productImages];
+    ? [...provenVariantViews,...associatedViews,...exactFamilyViews] : hasSelection?selectedGallery:[variantImage,...productImages];
   // Use only the ordered images of the exact one-colour product. A
   // conflicting media order or variant association disables the preference.
   const ordered=list(product.images).map(imageValue);
