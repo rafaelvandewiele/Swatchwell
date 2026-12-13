@@ -27,7 +27,7 @@ const categories:readonly [RegExp,ProductLinkHints["category"]][]=[
   [/\b(?:blazers?|jackets?|coats?|overcoats?|parkas?|overshirts?|jassen?|jas|mantels?|manteaux?|vestes?|jacken?)\b/i,"Outerwear"],
   [/\b(?:sneakers?|shoes?|loafers?|boots?|trainers?|(?:heren|dames|kinder|sport|hardloop|voetbal|basketbal|wandel|trailrunning)?schoen(?:en)?|chaussures|schuhe|sandalen)\b/i,"Shoes"],
   [/\b(?:ties?|belts?|scarves|scarf|hats?|caps?|socks?|(?:thermo)?sokken|stropdas|sjaal|riem)\b/i,"Accessories"],
-  [/\b(?:shirts?|(?:jeans|denim)hemd(?:en)?|hemden?|hemd|overhemden?|overhemd|chemises?|blouses?|camisas?)\b/i,"Shirts"]
+  [/\b(?:shirts?|(?:jeans|denim)hemd(?:en)?|hemden?|hemd|overhemden?|overhemd|chemises?|blouses?|camisas?|camici[ae])\b/i,"Shirts"]
 ];
 const colors:readonly [RegExp,string][]=[
   [/^(?:navy(?: blue)?|marine(?: blue| blauw)?|donkerblauw|bleu marine|dunkelblau)$/i,"#172D50"],
