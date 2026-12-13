@@ -1,9 +1,11 @@
 // Narrow historical PDP and media contracts, extracted from the individual
 // #117 source records. No fetching, URL synthesis, or new release permission.
 import {denimPrimarkArticle,denimPrimarkMediaRetailer,denimPrimarkPublishedAsset,denimPrimarkPhotoLabel,type DenimPrimarkRetailer} from "./denim-primark-photo.ts";
-export type ExtraRetailer=DenimPrimarkRetailer|"next"|"levis"|"diesel"|"vans"|"timberland"|"clarks"|"footlocker"|"converse"|"only";
+import {selectedRetailerSku,type SelectedRetailer} from "./selected-retailer-article.ts";
+import {selectedRetailerMediaHost,selectedRetailerPhoto} from "./selected-retailer-photo.ts";
+export type ExtraRetailer=SelectedRetailer|DenimPrimarkRetailer|"next"|"levis"|"diesel"|"vans"|"timberland"|"clarks"|"footlocker"|"converse"|"only";
 export type ExtraArticle={retailer:ExtraRetailer;article:string};
-export type ExtraAsset={retailer:ExtraRetailer;article:string;key:string;width:number|null;height:number|null;packshot:boolean;view:string;version?:string;family?:string};
+export type ExtraAsset={retailer:ExtraRetailer;article:string;key:string;width:number|null;height:number|null;packshot:boolean;view:string;version?:string;family?:string;market?:string};
 const safe=(u:URL)=>u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&!u.hash&&!/%(?:2f|5c|00|2e)/i.test(u.pathname);
 const host=(u:URL)=>u.hostname.replace(/^www\./,"");
 const dim=(s:string|null):number|null=>s!==null&&/^[1-9]\d{0,3}$/.test(s)&&Number(s)<=5760?Number(s):null;
@@ -55,6 +57,7 @@ export function extraSku(retailer:ExtraRetailer,sku:unknown):string|null{
   if(typeof sku!=="string")return null;
   const raw=sku.trim().toUpperCase();
   switch(retailer){
+    case "lacoste":case "thenorthface":case "columbia":return selectedRetailerSku(retailer,sku);
     case "lee":case "wrangler":return /^\d{9}$/.test(raw)?raw:null;
     case "primark":return /^\d{12}$/.test(raw)?raw:null;
     case "footlocker":return /^\d{12}$/.test(raw)?raw:null;
@@ -69,6 +72,8 @@ export function extraSku(retailer:ExtraRetailer,sku:unknown):string|null{
   }
 }
 export function extraMediaRetailer(u:URL):ExtraRetailer|null{
+  const selected=selectedRetailerMediaHost(u);
+  if(selected)return selected;
   const denimPrimark=denimPrimarkMediaRetailer(u);
   if(denimPrimark)return denimPrimark;
   if(u.hostname==="assets.footlocker.com")return "footlocker";
@@ -84,6 +89,7 @@ export function extraMediaRetailer(u:URL):ExtraRetailer|null{
 export function extraPublishedAsset(u:URL):ExtraAsset|null{
   const retailer=extraMediaRetailer(u);
   if(!retailer||!safe(u)||[...u.searchParams.keys()].some(k=>u.searchParams.getAll(k).length!==1))return null;
+  if(retailer==="lacoste"||retailer==="thenorthface"||retailer==="columbia")return selectedRetailerPhoto(u);
   if(retailer==="lee"||retailer==="wrangler"||retailer==="primark")return denimPrimarkPublishedAsset(u);
   const key=u.origin+u.pathname;
   if(retailer==="footlocker"){

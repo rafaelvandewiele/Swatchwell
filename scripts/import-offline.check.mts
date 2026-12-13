@@ -1,4 +1,4 @@
-import {scopedExtraImageFixtures} from "../supabase/functions/import-wardrobe-product/extra-image-fixtures.ts";
+import {scopedExtraImageFixture} from "../supabase/functions/import-wardrobe-product/extra-image-fixtures.ts";
 import { jpegFixture } from "../supabase/functions/import-wardrobe-product/image-fixtures.ts";
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,7 +21,7 @@ for (const [id, shop] of Object.entries(retailers)) {
       assert.equal(retailerUrl('https://'+host+'.example.org/item'),null);
       assert.equal(retailerUrl('https://'+host+':444/item'),null);
     }
-    for (const host of shop.images) assert.equal(retailerUrl(scopedExtraImageFixtures[host]??(host==="media.mango.com"?"https://media.mango.com/is/image/punto/27085939-99-001?wid=1200":host==="checkout.selected.com"?"https://checkout.selected.com/dw/image/v2/BDTC_PRD/on/demandware.static/-/Sites-pim-catalog/default/dw42e93f21/pim-static/SL/16101696/16101696_ChocolateChip_1310601_003.jpg?sm=fit&strip=false&sw=1730":host==="cdn.media.amplience.net"?"https://cdn.media.amplience.net/i/carhartt_wip/I034525_01_35-ST-01?%24ST%24=&fmt=auto&qlt=default&w=3840":host==="assets.digitalcontent.marksandspencer.app"?"https://assets.digitalcontent.marksandspencer.app/images/w_2560%2Cq_auto%2Cf_auto/SD_01_T38_5324_FS_X_EC_0/Embellished-Funnel-Neck-Knitted-Top":'https://'+host+'/image.jpg'),id,true)?.retailer,id);
+    for (const host of shop.images) assert.equal(retailerUrl(scopedExtraImageFixture(host,id)??(host==="media.mango.com"?"https://media.mango.com/is/image/punto/27085939-99-001?wid=1200":host==="checkout.selected.com"?"https://checkout.selected.com/dw/image/v2/BDTC_PRD/on/demandware.static/-/Sites-pim-catalog/default/dw42e93f21/pim-static/SL/16101696/16101696_ChocolateChip_1310601_003.jpg?sm=fit&strip=false&sw=1730":host==="cdn.media.amplience.net"?"https://cdn.media.amplience.net/i/carhartt_wip/I034525_01_35-ST-01?%24ST%24=&fmt=auto&qlt=default&w=3840":host==="assets.digitalcontent.marksandspencer.app"?"https://assets.digitalcontent.marksandspencer.app/images/w_2560%2Cq_auto%2Cf_auto/SD_01_T38_5324_FS_X_EC_0/Embellished-Funnel-Neck-Knitted-Top":'https://'+host+'/image.jpg'),id,true)?.retailer,id);
     if (id === 'mango') assert.equal(retailerUrl('https://media.mango.com/item',id,true),null);
     const page = new URL('https://'+shop.pages[0]+'/product');
     const product = parseProduct(jsonld(garment()),page);
