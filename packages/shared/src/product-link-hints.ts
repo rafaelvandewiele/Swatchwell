@@ -25,7 +25,7 @@ const categories:readonly [RegExp,ProductLinkHints["category"]][]=[
   [/\b(?:sweaters?|sweatshirts?|hoodies?|jumpers?|pullovers?|cardigans?|knitted tops?|knitwear|trui(?:en)?|pulls?|strickjacke|rollneck|turtleneck)\b/i,"Sweaters"],
   [/\b(?:trousers?|pants|chinos?|jeans|shorts|broeken?|broek|pantalons?|hosen?)\b/i,"Trousers"],
   [/\b(?:blazers?|jackets?|coats?|overcoats?|parkas?|overshirts?|jassen?|jas|mantels?|manteaux?|vestes?|jacken?)\b/i,"Outerwear"],
-  [/\b(?:sneakers?|shoes?|loafers?|boots?|trainers?|schoenen|chaussures|schuhe|sandalen)\b/i,"Shoes"],
+  [/\b(?:sneakers?|shoes?|loafers?|boots?|trainers?|(?:heren|dames|kinder|sport|hardloop|voetbal|basketbal|wandel|trailrunning)?schoen(?:en)?|chaussures|schuhe|sandalen)\b/i,"Shoes"],
   [/\b(?:ties?|belts?|scarves|scarf|hats?|caps?|socks?|(?:thermo)?sokken|stropdas|sjaal|riem)\b/i,"Accessories"],
   [/\b(?:shirts?|(?:jeans|denim)hemd(?:en)?|hemden?|hemd|overhemden?|overhemd|chemises?|blouses?|camisas?)\b/i,"Shirts"]
 ];

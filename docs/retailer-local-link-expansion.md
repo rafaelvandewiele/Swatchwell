@@ -1,6 +1,6 @@
 # Retailer-specific local link expansion — 13 December 2026
 
-This release adds 20 retailer-specific local path recognisers on top of the existing Shopify and other route recognisers. It is not a new automatic import grant or a photo test. Every recogniser uses only text already in the pasted URL. Opaque variant IDs stay opaque. Multi-brand retailers do not become the garment's brand. Links that cannot identify a garment can still be retained manually. No retailer page or CDN is contacted by these new rules.
+This release adds 21 retailer-specific local path recognisers on top of the existing Shopify and other route recognisers. It is not a new automatic import grant or a photo test. Every recogniser uses only text already in the pasted URL. Opaque variant IDs stay opaque. Multi-brand retailers do not become the garment's brand. Links that cannot identify a garment can still be retained manually. No retailer page or CDN is contacted by these new rules.
 
 The existing ten provisional automatic import retailers and their Edge quota, transport and rights checks remain unchanged. The other 96 remain paused for automatic import; the existing history includes Zalando HTTP 403. Do not retry refusals through proxies or claim live photo support based on a URL fixture.
 
@@ -26,6 +26,10 @@ The existing ten provisional automatic import retailers and their Edge quota, tr
 | e5 | https://www.e5.be/nl/matinique-blauw-hemd-regular-fit-30205626-8337249 | Existing recorded product route in retailer QA fixtures | Shirts |
 | A.S.Adventure | https://www.asadventure.com/nl/p/fynch-hatton-hemd-16098780-A12BCB1024.html | Existing recorded product route in retailer QA fixtures | Shirts |
 | Marks & Spencer | https://www.marksandspencer.com/embellished-funnel-neck-knitted-top-with-wool/p/clp61248223 | Existing recorded product route in retailer QA fixtures | Sweaters |
+
+| Nike | https://www.nike.com/be/t/air-force-1-07-lv8-herenschoenen-QyX8jhR0/IM5751-100 | Direct product link published on the official Belgian category page; product detail retrieval unavailable | Shoes |
+
+The Nike P-6000 route also has an individual fixture. Its opaque article/colour code is not translated into a colour. The web and native wardrobe editors now show the local link action as the primary action when automatic import is unavailable; no unnecessary private-use checkbox or disabled automatic action in that mode. This is a local suggestion/manual fallback, not an expanded automatic directory. Web messages are localised in the existing four languages.
 
 Sources: existing `retailer-coverage.test.ts`, `retailer-source-variants.test.ts`, `retailers.test.ts` under `supabase/functions/import-wardrobe-product`; current public Ralph Lauren and Jack & Jones product URL results. These are URL observations, not captured retailer content or a new live integration result. All new rules reject impostor hosts, navigation pages, opaque colour guesses and token propagation. The automatic allowlist remains separately tested.
 

@@ -5,6 +5,8 @@
 type PathHint = {slug:string;brand?:string;opaqueColour?:boolean};
 type Route = {hosts:readonly string[];pattern:RegExp;brand?:string;opaqueColour?:boolean};
 const routes:readonly Route[] = [
+  // Nike: published product links use a route token and exact article/colour ID.
+  {hosts:["nike.com"],pattern:/^\/[a-z]{2}(?:-[a-z]{2})?\/t\/([a-z0-9-]{3,180})-[a-z0-9]{6,12}\/[a-z]{2}\d{4}-\d{3}\/?$/i,opaqueColour:true},
   // Ralph Lauren
   {hosts:["ralphlauren.be","ralphlauren.nl","ralphlauren.eu","ralphlauren.com"],pattern:/^\/[a-z]{2}(?:-[a-z]{2})?\/([a-z0-9-]{3,180})-\d{6,10}\.html$/i,brand:"Ralph Lauren"},
   // Jack & Jones

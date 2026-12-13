@@ -174,6 +174,18 @@ describe("observed product links, one regression per new retailer",()=>{
     expect(suggestProductFromLink(examples[7][1])?.color).toBeUndefined();
     expect(suggestProductFromLink(examples[9][1])?.pattern).toBe("striped");
   });
+  it("recognises Nike's published direct product links, not its collection pages or opaque colour IDs",()=>{
+    for(const link of [
+      "https://www.nike.com/be/t/air-force-1-07-lv8-herenschoenen-QyX8jhR0/IM5751-100",
+      "https://www.nike.com/be/t/p-6000-schoen-Z6nJN4Ea/CN0149-001"
+    ]){
+      expect(suggestProductFromLink(link)).toMatchObject({sourceUrl:link,category:"Shoes"});
+      expect(suggestProductFromLink(link)?.color).toBeUndefined();
+      expect(suggestProductFromLink(link.replace("www.nike.com","www.nike.com.example.org"))).toBeNull();
+      expect(isActiveImportUrl(link)).toBe(false);
+    }
+    expect(suggestProductFromLink("https://www.nike.com/be/w/heren-schoenen-nik1zy7ok")).toBeNull();
+  });
   it("keeps Zalando fallback and exact article identity without claiming its photo is available",()=>{
     const link="https://www.zalando.be/jack-and-jones-premium-hawaii-hemd-relaxed-fit-hawaii-hemd-overhemd-faded-denim-jam22d0gm-k11.html";
     expect(suggestProductFromLink(link)).toMatchObject({sourceUrl:link,category:"Shirts"});

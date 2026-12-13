@@ -338,3 +338,8 @@ h1 em { color: #a48a6b; font-weight: 400; }
   .dashboard-website { font-size:10px; }
 }
 
+
+/* Lazy route loading stays within the authenticated workspace shell. */
+.route-content-status { min-height:48vh; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:16px; text-align:center; color:var(--navy); font-size:14px; line-height:1.6; overflow-wrap:anywhere; }
+.route-content-status p { margin:0; max-width:32rem; }
+.route-content-status .primary-button { min-height:44px; }
