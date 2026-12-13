@@ -39,14 +39,24 @@ describe("atomic billing boundary",()=>{
     const rpc=vi.fn().mockResolvedValue({data:{status:"applied",updated_at:"2026-12-05T01:00:00.123456Z",subscription_entitled:true},error:null});
     const admin={rpc,from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:previous,error:null})})})})};
     const customer={object:"customer",id:"cus_a",livemode:false,metadata:{user_id:"u_a"}};
-    const active={object:"subscription",id:"sub_new",customer:"cus_a",livemode:false,metadata:{user_id:"u_a"},created:101,status:"active",cancel_at_period_end:false,items:{object:"list",has_more:false,data:[{quantity:1,price:{object:"price",livemode:false,id:"price_a",currency:"eur",unit_amount:299,type:"recurring",billing_scheme:"per_unit",recurring:{interval:"month",interval_count:1,usage_type:"licensed"}},current_period_start:1799990000,current_period_end:1802590000}]}};
+    const active={object:"subscription",id:"sub_new",customer:"cus_a",livemode:false,latest_invoice:"in_new",metadata:{user_id:"u_a"},created:101,status:"active",cancel_at_period_end:false,items:{object:"list",has_more:false,data:[{quantity:1,price:{object:"price",livemode:false,id:"price_a",currency:"eur",unit_amount:299,type:"recurring",billing_scheme:"per_unit",recurring:{interval:"month",interval_count:1,usage_type:"licensed"}},current_period_start:1799990000,current_period_end:1802590000}]}};
     const old={...active,id:"sub_old",created:100,status:"canceled"};
-    const request=()=>vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(JSON.stringify(customer))).mockResolvedValueOnce(new Response(JSON.stringify({object:"list",has_more:false,data:[old,active]})));
+    const invoice={object:"invoice",id:"in_new",livemode:false,customer:"cus_a",currency:"eur",collection_method:"charge_automatically",billing_reason:"subscription_create",parent:{type:"subscription_details",subscription_details:{subscription:"sub_new"}},status:"paid",amount_due:299,amount_paid:299,amount_remaining:0,status_transitions:{paid_at:1799990001}};
+    const request=(bill:unknown=invoice)=>vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(JSON.stringify(customer))).mockResolvedValueOnce(new Response(JSON.stringify({object:"list",has_more:false,data:[old,active]}))).mockResolvedValueOnce(new Response(JSON.stringify(bill)));
     const read=request();
     expect((await reconcileBilling(admin,"sk_test_fixture","u_a","cus_a","sub_old","price_a",read)).stripe_subscription_id).toBe("sub_new");
     expect(rpc.mock.calls[0][1].p_projection.status).toBe("active");
     expect(rpc.mock.calls[0][1].p_expected_updated_at).toBe(previous.updated_at);
     expect(read.mock.calls[0][1]?.redirect).toBe("error");
+    expect(read.mock.calls[2][0]).toBe("https://api.stripe.com/v1/invoices/in_new");
+    // A provider invoice can remain open even though the subscription is active.
+    rpc.mockResolvedValueOnce({data:{status:"applied",updated_at:"2026-12-05T01:00:00.123456Z",subscription_entitled:false},error:null});
+    const pending=await reconcileBilling(admin,"sk_test_fixture","u_a","cus_a","sub_old","price_a",request({...invoice,status:"open",amount_paid:0,amount_remaining:299,status_transitions:{paid_at:null}}));
+    expect(pending.status).toBe("incomplete");expect(pending.entitled).toBe(false);
+    expect(rpc.mock.calls.at(-1)?.[1].p_projection.status).toBe("incomplete");
+    const priorCalls=rpc.mock.calls.length;
+    await expect(reconcileBilling(admin,"sk_test_fixture","u_a","cus_a","sub_old","price_a",request({...invoice,livemode:true}))).rejects.toThrow("initial_invoice_unverified");
+    expect(rpc.mock.calls).toHaveLength(priorCalls);
     rpc.mockResolvedValueOnce({data:{status:"conflict"},error:null});
     await expect(reconcileBilling(admin,"sk_test_fixture","u_a","cus_a","sub_old","price_a",request())).rejects.toThrow("projection_conflict_retry");
   });

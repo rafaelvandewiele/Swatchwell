@@ -43,8 +43,9 @@ function providerFixture(){
     session.payment_status="paid";session.customer_details={email:customers.get(session.customer)?.email};
     const paidAt=Math.max(epoch(),session.created);
     session.invoice="in_fixture_"+next;
+    Object.assign(sub,{latest_invoice:session.invoice});
     invoices.set(session.invoice,{object:"invoice",id:session.invoice,livemode:false,customer:session.customer,
-      parent:{type:"subscription_details",subscription_details:{subscription:id,metadata:{...sub.metadata}}},status:"paid",currency:"eur",billing_reason:"subscription_create",subtotal:299,total:299,amount_due:299,amount_paid:299,amount_remaining:0,
+      parent:{type:"subscription_details",subscription_details:{subscription:id,metadata:{...sub.metadata}}},status:"paid",currency:"eur",collection_method:"charge_automatically",billing_reason:"subscription_create",subtotal:299,total:299,amount_due:299,amount_paid:299,amount_remaining:0,
       status_transitions:{paid_at:paidAt},lines:{object:"list",has_more:false,data:[{currency:"eur",quantity:1,amount:299,pricing:{type:"price_details",price_details:{price:testPrice}},parent:{type:"subscription_item_details",subscription_item_details:{subscription:id,proration:false}},period:{start,end:start+30*86400}}]}});
 
     return sub;
@@ -235,6 +236,28 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION!=="1")("authenticated b
       const subA=provider.complete(sessionA.id);
       expect((await sendEvent("customer.subscription.created",subA,false)).status).toBe(400);
       expect(await billing(a.id)).toBeNull();
+      // Real Stripe delayed-payment methods can report an active subscription
+      // before the initial invoice is paid. Persist a local incomplete state
+      // so the customer can still manage/cancel it, but never grant Premium.
+      const firstInvoice=provider.invoices.get(sessionA.invoice)!;
+      const settled={...firstInvoice};
+      sessionA.payment_status="unpaid";
+      Object.assign(firstInvoice,{status:"open",amount_paid:0,amount_remaining:299,status_transitions:{paid_at:null}});
+      const beforePendingMail=contractEmails().length;
+      expect((await sendEvent("customer.subscription.created",subA)).status).toBe(200);
+      expect((await billing(a.id))?.status).toBe("incomplete");
+      expect((await paid(a.id))?.is_premium).toBe(false);
+      expect((await sendEvent("checkout.session.completed",sessionA)).status).toBe(200);
+      expect(contractEmails()).toHaveLength(beforePendingMail);
+      subA.status="past_due";
+      expect((await sendEvent("invoice.payment_failed",firstInvoice)).status).toBe(200);
+      expect((await billing(a.id))?.status).toBe("incomplete");
+      expect((await paid(a.id))?.is_premium).toBe(false);
+      expect((await requestCheckout(a)).status).toBe(409);
+      expect((await status(await portal(post({expectedUserId:a.id},a.token)),200)).url).toBe("https://billing.stripe.com/p/session?secret=test_fixture");
+      subA.status="active";
+      sessionA.payment_status="paid";
+      Object.assign(firstInvoice,settled);
       const pre=contractEmails().length,eventId="evt_fixture_missing_resend";
       // Persist the confirmation even when mail configuration is unavailable.
       // Paid entitlement must not be held hostage by a mail outage.

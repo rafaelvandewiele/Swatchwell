@@ -1,4 +1,5 @@
 import { chooseCurrentSubscription, subscriptionProjection, record, stripeKeyMode, stripeId, reviewedPremiumPrices, verifiedBillingCustomer } from "./billing-reconcile.mjs";
+import { needsInitialPaymentCheck, initialInvoicePaymentState, pendingInitialProjection } from "./initial-payment.mjs";
 
 export async function stripeJson(stripeKey, path, request = fetch, options = {}) {
   if (stripeKeyMode(stripeKey) === null) throw new Error("invalid_stripe_key_mode");
@@ -54,7 +55,20 @@ export async function applyBillingSnapshot(admin,snapshot) {
 }
 
 export async function reconcileBilling(admin,stripeKey,userId,customerId,eventSubscriptionId,configuredPrice=null,request=fetch) {
-  return await applyBillingSnapshot(admin,await readBillingSnapshot(admin,stripeKey,userId,customerId,eventSubscriptionId,configuredPrice,request));
+  const snapshot=await readBillingSnapshot(admin,stripeKey,userId,customerId,eventSubscriptionId,configuredPrice,request);
+  // Only the first access-granting transition of a subscription requires
+  // payment proof; a later failed renewal keeps its existing grace policy.
+  // Read before applying the CAS projection and while the caller owns its
+  // billing lease. Never authorize access from the webhook's old payload.
+  if(needsInitialPaymentCheck(snapshot.current,snapshot.previous)){
+    const invoiceId=stripeId(snapshot.current.latest_invoice,"in_");
+    if(!invoiceId)throw new Error("initial_invoice_unavailable");
+    const invoice=await stripeJson(stripeKey,"invoices/"+encodeURIComponent(invoiceId),request);
+    const state=initialInvoicePaymentState(invoice,snapshot.current,stripeKeyMode(stripeKey));
+    if(state==="unverified")throw new Error("initial_invoice_unverified");
+    if(state==="pending")snapshot.projection=pendingInitialProjection(snapshot.projection);
+  }
+  return await applyBillingSnapshot(admin,snapshot);
 }
 
 export function isStripePortalUrl(value) {

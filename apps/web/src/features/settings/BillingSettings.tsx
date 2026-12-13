@@ -165,6 +165,7 @@ export default function BillingSettings({accountId}:{accountId:string}) {
   }
 
   const manageExisting=Boolean(subscription&&hasNonterminalSubscription(subscription.status))
+  const paymentPending={en:'Initial payment pending',nl:'Eerste betaling in behandeling',fr:'Premier paiement en attente',de:'Erste Zahlung ausstehend'}[language]
 
   if (loading) return <section className="settings-card"><p>{c.loading}</p></section>
   if (!signedIn) return <section className="settings-card"><h2>{c.title}</h2><p role="alert">{error||c.signIn}</p><button type="button" className="settings-secondary" disabled={busy} onClick={()=>{setError('');setLoading(true);void refresh()}}>{retryText[language]}</button></section>
@@ -178,7 +179,7 @@ export default function BillingSettings({accountId}:{accountId:string}) {
       {role !== 'admin' && (premium||manageExisting) && <button type="button" className="settings-primary" disabled={busy} onClick={() => void openPortal()}>{c.manage}</button>}
     </div>
     {subscription && <div className="billing-status">
-      <p>{subscription.status === 'active' ? c.active : subscription.status === 'past_due' ? c.pastDue : subscription.status === 'canceled' ? c.cancelled : subscription.status}</p>
+      <p>{subscription.status === 'active' ? c.active : subscription.status === 'past_due' ? c.pastDue : subscription.status === 'canceled' ? c.cancelled : subscription.status === 'incomplete' ? paymentPending : subscription.status}</p>
       {subscription.cancel_at_period_end && subscription.current_period_end && <p>{c.cancelAt} {new Date(subscription.current_period_end).toLocaleDateString(language)}</p>}
       {role !== 'admin' && <button type="button" className="settings-secondary" disabled={busy} onClick={() => void openPortal()}>{c.manage}</button>}
     </div>}
