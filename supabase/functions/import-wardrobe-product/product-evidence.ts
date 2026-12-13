@@ -106,7 +106,7 @@ function conflictingRetailerSelectors(url:URL):boolean{
 
 // Zalando article URLs encode the selected colour in the full article SKU.
 // A single ordinary clothing-size selector does not change the wardrobe's colour identity.
-function zalandoArticleSku(url:URL):string|null{
+export function zalandoArticleSku(url:URL):string|null{
   if(url.protocol!=="https:"||url.username||url.password||url.port||
     !(url.hostname==="fr.zalando.be"||/^(?:www\.)?zalando\.(?:be|nl|de|fr|com)$/.test(url.hostname)))return null;
   return url.pathname.match(/^\/[a-z0-9][a-z0-9-]{2,220}-([a-z0-9]{9}-[a-z0-9]{3})\.html$/i)?.[1]?.toUpperCase()??null;
