@@ -27,7 +27,7 @@ describe("Zalando exact SKU and published packshot variants",()=>{
  it("selects only anchored images, preferring the published larger packshot",()=>{
   const gallery='<img srcset="'+zfront.replace("&","&amp;")+'&amp;imwidth=800 800w, '+zfront+'&amp;imwidth=1800 1800w"><img src="'+zmodel.replace("cccc","dddd")+'?imwidth=1800">';
   const result=parseProduct(ld(zdata)+gallery,new URL(zalando+"?size=S"));
-  expect(result).toMatchObject({name:zdata.name,brand:"Polo Ralph Lauren",category:"Accessories",colors:["#172D50"],imageUrls:[zfront+"&imwidth=1800",zfront+"&imwidth=800",zmodel+"?imwidth=1800"]});
+  expect(result).toMatchObject({name:zdata.name,brand:"Polo Ralph Lauren",category:"Accessories",colors:["#416A9B"],imageUrls:[zfront+"&imwidth=1800",zfront+"&imwidth=800",zmodel+"?imwidth=1800"]});
   expect(clientCategory(zdata.name)).toBe(edgeCategory(zdata.name));
  });
  it("refuses a conflicting full SKU or a different explicit product link",()=>{
@@ -79,11 +79,15 @@ describe("New Balance selected 574 style and exact product gallery",()=>{
    expect(isProductPhotoResponse(new URL(url),new URL(nb),new URL(nfront))).toBe(false);
  });
 });
-describe("three independent controlled provider photo flows",()=>{
+const adidasPage="https://www.adidas.be/nl/samba-og-schoenen/JR8848.html";
+const adidasFront="https://assets.adidas.com/images/w_1200,f_auto,q_auto/0123456789abcdef0123456789abcdef_9366/Samba_OG_JR8848_01_standard.jpg";
+const adata={"@type":"Product",url:adidasPage,sku:"JR8848",name:"Samba OG schoenen",category:"Shoes",color:"Black",image:[adidasFront]};
+describe("four independent controlled provider photo flows",()=>{
  const examples=[
   ["zalando",zalando,ld({...zdata,image:[zfront+"&imwidth=1800"]}),zfront+"&imwidth=1800"],
   ["mango",mango,ld({...mdata,image:[mfront]}),mfront],
-  ["newbalance",nb,ld(ndata),nfront]
+  ["newbalance",nb,ld(ndata),nfront],
+  ["adidas",adidasPage,ld(adata),adidasFront]
  ] as const;
  it.each(examples)("%s validates a published selected raster and stops on provider refusal",async(id,page,html,photo)=>{
   const target=retailerUrl(page,id)!;expect(target).toBeTruthy();

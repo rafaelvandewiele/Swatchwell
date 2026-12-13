@@ -3,7 +3,7 @@
 // In particular an opaque image URL does not itself establish membership.
 import {zalandoArticleSku,productLinkRelation,normalizePrivateImportRequestUrl} from "./product-evidence.ts";
 import {MIN_PHOTO_SHORT_SIDE,MIN_PHOTO_LONG_SIDE} from "./image-quality.ts";
-export type ArticlePhotoRoute={retailer:"zalando"|"mango"|"newbalance";article:string|null};
+export type ArticlePhotoRoute={retailer:"zalando"|"mango"|"adidas"|"newbalance";article:string|null};
 export type ArticlePhoto={key:string;width:number|null;height:number|null;packshot:boolean};
 
 function safe(url:URL):boolean{
@@ -15,6 +15,24 @@ function mangoArticle(page:URL):string|null{
   const match=page.pathname.match(/^\/[a-z]{2}\/[a-z]{2}\/p\/(?:[a-z0-9][a-z0-9-]{0,100}\/){1,6}(\d{8})\/(\d{2})\/\d{2}\/?$/i);
   return match?match[1]+"-"+match[2]:null;
 }
+export function adidasProductArticle(page:URL):string|null{
+  if(page.protocol!=="https:"||page.username||page.password||page.port||!/^(?:www\.)?adidas\.(?:be|nl|com)$/.test(page.hostname))return null;
+  return page.pathname.match(/^\/(?:nl|fr|en|de)\/[a-z0-9][a-z0-9-]{2,180}\/((?:[a-z]\d{5}|[a-z]{2}\d{4}))\.html$/i)?.[1]?.toUpperCase()??null;
+}
+// The official product page publishes a width transformation and opaque
+// directory. Never synthesize a larger URL or equate two view directories.
+export function adidasPhotoAsset(url:URL):(ArticlePhoto&{article:string;view:string})|null{
+  if(url.hostname!=="assets.adidas.com"||url.protocol!=="https:"||url.username||url.password||url.port||url.hash||url.search)return null;
+  const parts=url.pathname.split("/");
+  if(parts.length!==5||parts[1]!=="images"||!/^\w{32}_\d{4}$/.test(parts[3])||!(/^[a-f0-9]{32}_\d{4}$/i.test(parts[3])))return null;
+  let transform:string;
+  try{transform=decodeURIComponent(parts[2]);}catch{return null;}
+  const size=transform.match(/^w_([1-9]\d{0,3}),f_auto,q_auto$/);
+  const file=parts[4].match(/^[a-z0-9_-]{1,180}_((?:[a-z]\d{5}|[a-z]{2}\d{4}))_(\d{2})(?:_\d{2})?_standard(?:_hover)?\.jpg$/i);
+  if(!size||Number(size[1])>5760||!file)return null;
+  return {key:url.origin+"/images/f_auto,q_auto/"+parts[3]+"/"+parts[4],width:Number(size[1]),article:file[1].toUpperCase(),view:file[2],height:null,packshot:false};
+}
+
 function nbRoute(page:URL):ArticlePhotoRoute|null{
   if(!safe(page)||!["www.newbalance.be","newbalance.be"].includes(page.hostname))return null;
   const match=page.pathname.match(/^\/(?:fr|nl|en)\/pd\/574\/((?:U|ML|WL)574)(?:V2-(\d{5})|([A-Z0-9]{2,5})-[A-Z]{1,2}-\d{2,3})\.html$/);
@@ -35,19 +53,23 @@ export function observedArticlePhotoRoute(page:URL):ArticlePhotoRoute|null{
   if(zalando)return {retailer:"zalando",article:normalized&&!target.search?zalando:null};
   const mango=mangoArticle(page);
   if(mango)return {retailer:"mango",article:normalized&&!target.search?mango:null};
+  const adidas=adidasProductArticle(page);
+  if(adidas)return {retailer:"adidas",article:normalized&&!target.search?adidas:null};
   const nb=nbRoute(target);
   return nb&&{...nb,article:normalized?nb.article:null};
 }
 // Exact link declarations must agree. A matching offer never excuses a
 // conflicting structured product URL. A Zalando full SKU can establish
-// identity when there is no explicit link; other opaque codes cannot.
+// identity when there is no explicit link; exact Mango/adidas article codes
+// may do likewise. New Balance requires a matching explicit selected URL.
 export function observedArticleRelation(links:readonly unknown[],sku:unknown,page:URL,route:ArticlePhotoRoute):"exact"|"unrelated"{
   if(!route.article)return "unrelated";
-  const fullSku=route.retailer==="zalando"&&typeof sku==="string"&&/^[a-z0-9]{9}-[a-z0-9]{3}$/i.test(sku.trim())?sku.trim().toUpperCase():null;
+  const shape=route.retailer==="mango"?/^\d{8}-\d{2}$/:route.retailer==="adidas"?/^(?:[a-z]\d{5}|[a-z]{2}\d{4})$/i:route.retailer==="newbalance"?/^(?:U|ML|WL)574[A-Z0-9]{2,5}$/i:/^[a-z0-9]{9}-[a-z0-9]{3}$/i;
+  const fullSku=typeof sku==="string"&&shape.test(sku.trim())?sku.trim().toUpperCase():null;
   if(fullSku&&fullSku!==route.article)return "unrelated";
   const explicit=links.filter(link=>link!==undefined&&link!==null&&link!=="");
   if(explicit.length)return explicit.every(link=>productLinkRelation([link],page)==="exact")?"exact":"unrelated";
-  return fullSku===route.article?"exact":"unrelated";
+  return route.retailer!=="newbalance"&&fullSku===route.article?"exact":"unrelated";
 }
 
 const boundedDimension=(value:string|null):number|null=>value!==null&&/^[1-9]\d{0,3}$/.test(value)&&Number(value)<=5760?Number(value):null;
@@ -87,7 +109,7 @@ export function newBalancePublishedPhoto(url:URL):(ArticlePhoto&{article:string}
 export function observedArticlePhoto(url:URL,route:ArticlePhotoRoute):ArticlePhoto|null{
   if(!route.article)return null;
   if(route.retailer==="zalando")return zalandoPublishedPhoto(url);
-  const asset=route.retailer==="mango"?mangoPublishedPhoto(url):newBalancePublishedPhoto(url);
+  const asset=route.retailer==="mango"?mangoPublishedPhoto(url):route.retailer==="adidas"?adidasPhotoAsset(url):newBalancePublishedPhoto(url);
   return asset?.article===route.article?asset:null;
 }
 export function eligibleArticlePhoto(asset:ArticlePhoto):boolean{

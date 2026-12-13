@@ -4,7 +4,7 @@ import { isProductVariantParameter, productLinkRelation, selectStructuredProduct
 import { classifyPhoto } from "./image-view.ts";
 import {imageFilename,imageIdentity,imageResolution,rejectedImageSizing,explicitFullSizeRendition,invalidImageSizing} from "./image-rendition.ts";
 import { MIN_PHOTO_SHORT_SIDE, MIN_PHOTO_LONG_SIDE } from "./image-quality.ts";
-import {observedArticlePhotoRoute,observedArticleRelation,observedArticlePhoto,eligibleArticlePhoto,isZalandoPublishedMedia,zalandoPublishedPhoto,mangoPublishedPhoto,isNewBalancePublishedMedia,newBalancePublishedPhoto} from "./observed-article-photo.ts";
+import {observedArticlePhotoRoute,observedArticleRelation,observedArticlePhoto,eligibleArticlePhoto,isZalandoPublishedMedia,zalandoPublishedPhoto,mangoPublishedPhoto,isNewBalancePublishedMedia,newBalancePublishedPhoto,adidasPhotoAsset} from "./observed-article-photo.ts";
 import {zalandoCategoryHint} from "./zalando-category.ts";
 
 // Amplience is a shared CDN: accept only the observed Carhartt WIP tenant,
@@ -53,6 +53,7 @@ function legacyBestsellerPdp(page:URL):boolean{
   return /^\/[a-z]{2}-[a-z]{2}\/[a-z0-9-]{1,220}-(?:\d{8}_[a-z0-9]{1,60}(?:_\d{6,8})?|\d{13})\.html$/i.test(page.pathname);
 }
 function scopedRetailerImage(url:URL,retailer:string):boolean{
+  if(url.hostname==="assets.adidas.com"&&url.pathname.startsWith("/images/"))return retailer==="adidas"&&!!adidasPhotoAsset(url);
   if(url.hostname==="media.mango.com")return retailer==="mango"&&!!mangoPublishedPhoto(url);
   if(isZalandoPublishedMedia(url))return retailer==="zalando"&&!!zalandoPublishedPhoto(url);
   if(isNewBalancePublishedMedia(url))return retailer==="newbalance"&&!!newBalancePublishedPhoto(url);
@@ -1369,6 +1370,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const exactOgProduct = ogProduct && !!ogTitle && (strictArticle?strictPageEvidence:productLinkRelation([meta.get("og:url")], page, ignoreParameter) === "exact");
   // A list or an unrelated product is not proof of this page's garment.
   if (!product && candidates.length && !skuFallback && !exactOgProduct && !asicsFallback) return null;
+  if(strictArticle&&(selection.ambiguous||!(product?selection.relation==="exact":!candidates.length&&exactOgProduct)))return null;
   const zaraVersion=zaraVariantParameter(page,"v1");
   if(zaraVersion&&(selection.ambiguous||!(product?selection.relation==="exact":!candidates.length&&exactOgProduct)))return null;
   const trustMicro = !strictArticle&&(candidates.length === 0 || !!product);
@@ -1392,7 +1394,7 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
   const retailer = shops[shopId ?? ""];
   const props = list(product?.additionalProperty).map(record).filter((entry): entry is RecordValue => !!entry);
   const property = (names: RegExp) => props.find(entry => names.test(normalize(clean(entry.name ?? entry.propertyID))))?.value;
-  const ownMetadataOnly = selection.matchedVariant||(zaraVersion&&!!product);
+  const ownMetadataOnly = selection.matchedVariant||((zaraVersion||!!strictArticle)&&!!product);
   const microValue = (key: string) => trustMicro && !ownMetadataOnly ? micro.get(key) : undefined;
   const metaValue = (key: string) => !ownMetadataOnly&&strictPageEvidence ? meta.get(key) : undefined;
   const brandValue = product?.brand ?? group?.brand ?? microValue("brand") ?? metaValue("product:brand") ?? property(/^(brand|merk|marque|marke|marca)$/) ?? skuFallback?.brand ?? asicsFallback?.brand;
