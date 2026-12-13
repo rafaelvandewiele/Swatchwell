@@ -1,5 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {parseProduct,retailerUrl} from '../supabase/functions/import-wardrobe-product/product.ts';
+import {fetchRetailerProduct} from '../supabase/functions/import-wardrobe-product/fetch-product.ts';
+import {createActiveImportHandler,userDirectedRetailerAccess} from '../supabase/functions/import-wardrobe-product/handler.ts';
+import {jpegFixture} from '../supabase/functions/import-wardrobe-product/image-fixtures.ts';
 import {observedArticlePhotoRoute,observedArticleRelation,observedArticlePhoto,eligibleArticlePhoto} from '../supabase/functions/import-wardrobe-product/observed-article-photo.ts';
 import {extraPublishedAsset,extraPublishedLabel} from '../supabase/functions/import-wardrobe-product/extra-article-photo.ts';
 import {isFullSizeProductPhoto} from '../supabase/functions/import-wardrobe-product/image-quality.ts';
@@ -63,3 +67,74 @@ test('Historic standalone labels are confined to individually reviewed assets',(
   assert.equal(extraPublishedLabel(asset,new URL(rows[0].page)),'');
  }
 });
+
+// Run the actual parser and bounded transport together for each individually
+// documented route. All HTTP responses and image bytes are local fixtures.
+const html=(data:unknown)=>new Response('<script type="application/ld+json">'+JSON.stringify(data)+'</script>',{headers:{'content-type':'text/html'}});
+const fixtureConfig={projectUrl:'https://fixture.invalid',anonKey:'fixture-anon',serviceKey:'fixture-service'};
+const authResponse=()=>Response.json({id:'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',email_confirmed_at:'2026-01-01T00:00:00Z'});
+const request=(url:string)=>new Request('https://fixture.invalid/import',{method:'POST',headers:{Authorization:'Bearer fixture-user','Content-Type':'application/json'},body:JSON.stringify({url,purpose:'private-wardrobe-v1',privateUse:true,includePhoto:true})});
+const chainRows=[
+ ...rows.map(row=>({
+  ...row,
+  title:row.id==='lee'||row.id==='wrangler'?'Straight blue jeans':row.id==='lacoste'?'Blue polo shirt':row.id==='thenorthface'||row.id==='columbia'?'Blue outdoor jacket':row.id==='sarenza'?'Blue sneakers':row.id==='clarks'?'Blue desert boots':'Blue Oxford shirt',
+  category:row.id==='lee'||row.id==='wrangler'?'Trousers':row.id==='lacoste'?'Polo shirts':row.id==='thenorthface'||row.id==='columbia'?'Outerwear':row.id==='sarenza'||row.id==='clarks'?'Shoes':'Shirts',
+  wrongPhoto:row.id==='brooksbrothers'?row.photo.replace('100199963','100199964'):row.photo.replace(row.sku,row.wrong),opaque:false,
+ })),
+ // Additional previously documented routes from the priority/extra/footwear
+ // Vitest suites. For opaque galleries only the exact anchored asset is
+ // supplied; URL shape alone cannot prove which opaque asset is correct.
+ {id:'mango',page:'https://shop.mango.com/be/nl/p/heren/overhemden/linnen/100-linnen-regular-fit-overhemd/27085939/99/00',sku:'27085939-99',title:'Linen shirt',category:'Shirts',photo:'https://media.mango.com/is/image/punto/27085939-99-001?wid=1200',wrongPhoto:'https://media.mango.com/is/image/punto/27085939-07-001?wid=1200',opaque:false},
+ {id:'adidas',page:'https://www.adidas.be/nl/samba-og-schoenen/JR8848.html',sku:'JR8848',title:'Samba OG shoes',category:'Shoes',photo:'https://assets.adidas.com/images/w_1200,f_auto,q_auto/0123456789abcdef0123456789abcdef_9366/Samba_OG_JR8848_01_standard.jpg',wrongPhoto:'https://assets.adidas.com/images/w_1200,f_auto,q_auto/0123456789abcdef0123456789abcdef_9366/Samba_OG_LB0965_01_standard.jpg',opaque:false},
+ {id:'zalando',page:'https://www.zalando.be/polo-ralph-lauren-pet-dark-blue-po254b03r-k11.html',sku:'PO254B03R-K11',title:'Polo Ralph Lauren cap',category:'Accessories',photo:'https://img01.ztat.net/article/spp-media-p1/0123456789abcdef0123456789abcdef/abcdef0123456789abcdef0123456789.jpg?imwidth=1200&filter=packshot',wrongPhoto:'https://img01.ztat.net/article/spp-media-p1/0123456789abcdef0123456789abcdef/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg?imwidth=1200&filter=packshot',opaque:true},
+ {id:'newbalance',page:'https://www.newbalance.be/fr/pd/574/U574V2-51505.html?dwvar_U574V2-51505_style=U574BGR',sku:'U574BGR',title:'574 sneakers',category:'Shoes',photo:'https://nb.scene7.com/is/image/NB/u574bgr_nb_02_i?$pdpflexf2$&hei=1800&wid=1800',wrongPhoto:'https://nb.scene7.com/is/image/NB/u574bgb_nb_02_i?$pdpflexf2$&hei=1800&wid=1800',opaque:false},
+ {id:'next',page:'https://www.nextdirect.com/be/en/style/su620384/f30002',sku:'F30-002',title:'Regular Fit Oxford Shirt',category:'Shirts',photo:'https://xcdn.next.co.uk/common/items/default/default/itemimages/3_4Ratio/product/lge/F30002s7.jpg?im=Resize,width=1200',wrongPhoto:'https://xcdn.next.co.uk/common/items/default/default/itemimages/3_4Ratio/product/lge/F30003s7.jpg?im=Resize,width=1200',opaque:false},
+ {id:'levis',page:'https://www.levi.com/BE/nl_BE/kleding/heren/jeans/501-levis-original-jeans/p/005010165',sku:'00501-0165',title:'501 Original Jeans',category:'Trousers',photo:'https://lscoglobal.scene7.com/is/image/lscoglobal/MB_00501-0165_LSE_CM_D1?fit=crop,1&fmt=jpeg&op_usm=0.6,0.6,8&qlt=70&resMode=sharp2&wid=1200&hei=1600',wrongPhoto:'https://lscoglobal.scene7.com/is/image/lscoglobal/MB_00501-0166_LSE_CM_D1?fit=crop,1&fmt=jpeg&op_usm=0.6,0.6,8&qlt=70&resMode=sharp2&wid=1200&hei=1600',opaque:false},
+ {id:'diesel',page:'https://be.diesel.com/en/slim/slim-jeans-2019-d-strukt-0adbl-blue/A035580ADBL01.html',sku:'A03558_0ADBL_01',title:'2019 D-Strukt Slim Jeans',category:'Trousers',photo:'https://be.diesel.com/dw/image/v2/BBLG_PRD/on/demandware.static/-/Sites-diesel-master-catalog/default/dw1234abcd/images/large/A03558_0ADBL_01_F.jpg?q=80',wrongPhoto:'https://be.diesel.com/dw/image/v2/BBLG_PRD/on/demandware.static/-/Sites-diesel-master-catalog/default/dw1234abcd/images/large/A03558_0ADBL_02_F.jpg?q=80',opaque:false},
+ {id:'vans',page:'https://www.vans.com/nl-be/p/old-skool-schoenen-VN000D3HY28',sku:'VN000D3HY28',title:'Old Skool Shoes',category:'Shoes',photo:'https://assets.vans.eu/images/t_img/c_fill,g_center,f_auto,h_2500,w_2000/v1712345678/VN000D3HY28-HERO/Old-Skool-HERO.jpg',wrongPhoto:'https://assets.vans.eu/images/t_img/c_fill,g_center,f_auto,h_2500,w_2000/v1712345678/VN000D3HY29-HERO/Old-Skool-HERO.jpg',opaque:false},
+ {id:'timberland',page:'https://www.timberland.com/nl-be/p/heren-10029/timberland-premium-waterdichte-6-inch-boot-voor-heren-in-geel-TB110061713',sku:'TB110061713',title:'Premium 6 Inch Boots',category:'Shoes',photo:'https://assets.timberland.eu/images/t_img/f_auto,h_1300,e_sharpen:60,w_1300/dpr_2.0/v1712583859/TB110061713-ALT4/Boot-ALT4.png',wrongPhoto:'https://assets.timberland.eu/images/t_img/f_auto,h_1300,e_sharpen:60,w_1300/dpr_2.0/v1712583859/TB110061714-ALT4/Boot-ALT4.png',opaque:false},
+ {id:'footlocker',page:'https://www.footlocker.be/nl/product/nike-air-max-tuned-1-heren-schoenen/314206535404.html',sku:'314206535404',title:'Nike Air Max Tuned 1 shoes',category:'Shoes',photo:'https://assets.footlocker.com/is/image/FLDM/314206535404_01?bfc=on&fmt=webp-alpha&wid=1600&hei=1600',wrongPhoto:'https://assets.footlocker.com/is/image/FLDM/314206535405_01?bfc=on&fmt=webp-alpha&wid=1600&hei=1600',opaque:false},
+ {id:'only',page:'https://www.only.com/nl-be/product/15401078_127_1378573/regular-fit-overhemd-kraag-verlaagde-schoudernaden-overhemd',sku:'15401078',title:'ONLLAXY Overhemd',category:'Shirts',photo:'https://images.only.com/15401078/5310018/002/only-onllaxyl-sstringdetailshirtwvnex-grijs.jpg?bg-color=%23f5f5f5&format=auto&key=productTile_mainImage-DESKTOP&metadata=c2p&quality=90&v=7e9b4073497c3d59a59d5c95a63422b8&width=700',wrongPhoto:'https://images.only.com/15401078/5310019/002/only-onllaxyl-sstringdetailshirtwvnex-grijs.jpg?bg-color=%23f5f5f5&format=auto&key=productTile_mainImage-DESKTOP&metadata=c2p&quality=90&v=7e9b4073497c3d59a59d5c95a63422b8&width=700',opaque:true},
+ {id:'converse',page:'https://www.converse.com/fr/shop/p/chuck-taylor-all-star-classic-unisexe/M7652C_120.html',sku:'M7652C_120',title:'Chuck Taylor sneakers',category:'Shoes',photo:'https://www.converse.com/dw/image/v2/BJJF_PRD/on/demandware.static/-/Sites-cnv-master-catalog-we/default/dw0e0d9210/images/a_107/M7652C_A_107X1.jpg?strip=false&sw=964',wrongPhoto:'https://www.converse.com/dw/image/v2/BJJF_PRD/on/demandware.static/-/Sites-cnv-master-catalog-we/default/dw0e0d9210/images/a_107/M7653C_A_107X1.jpg?strip=false&sw=964',opaque:false},
+];
+for(const row of chainRows){
+ const page=new URL(row.page),target=retailerUrl(row.page)!;
+ const {title,category,wrongPhoto}=row;
+ const product={ '@type':'Product',url:row.page,sku:row.sku,name:title,category,brand:{name:'Fixture manufacturer'},color:'Blue',image:row.opaque?[row.photo]:[wrongPhoto,row.photo] };
+ test(row.id+' full parser and transport retain only the matching published image',async()=>{
+  const parsed=parseProduct('<script type="application/ld+json">'+JSON.stringify(product)+'</script>',page);
+  assert.ok(parsed);assert.equal(parsed.category,category);assert.deepEqual(parsed.imageUrls,[row.photo]);
+  const calls:string[]=[];
+  const result=await fetchRetailerProduct(target,async(input,init)=>{
+   const url=String(input);calls.push(url);
+   assert.equal(init?.credentials,'omit');assert.equal(new Headers(init?.headers).get('authorization'),null);
+   if(url===row.page)return html(product);
+   if(url===row.photo)return new Response(jpegFixture(1200,1800),{headers:{'content-type':'image/jpeg'}});
+   throw Error('Unexpected fixture request '+url);
+  },userDirectedRetailerAccess);
+  assert.equal(result.photoStatus,'imported');assert.equal(result.brand,'Fixture manufacturer');assert.equal(result.category,category);assert.deepEqual(result.photoDimensions,{width:1200,height:1800});
+  assert.deepEqual(calls,[row.page,row.photo]);
+ });
+ test(row.id+' full transport rejects unrelated image redirects and undersized bytes',async()=>{
+  for(const mode of ['redirect','small'] as const){
+   const calls:string[]=[];
+   const result=await fetchRetailerProduct(target,async(input)=>{
+    const url=String(input);calls.push(url);
+    if(url===row.page)return html(product);
+    if(url===row.photo)return mode==='redirect'?new Response(null,{status:302,headers:{location:wrongPhoto}}):new Response(jpegFixture(200,300),{headers:{'content-type':'image/jpeg'}});
+    throw Error('Unexpected fixture request '+url);
+   },userDirectedRetailerAccess);
+   assert.equal(result.image,null);assert.equal(result.photoStatus,'quality_rejected');assert.deepEqual(calls,[row.page,row.photo]);
+  }
+ });
+ test(row.id+' remains blocked by the production release gate before quota or retailer access',async()=>{
+  const calls:string[]=[];
+  const handler=createActiveImportHandler(fixtureConfig,async(input)=>{
+   const url=String(input);calls.push(url);
+   if(url===fixtureConfig.projectUrl+'/auth/v1/user')return authResponse();
+   throw Error('Unexpected fixture request '+url);
+  });
+  const result=await handler(request(row.page));
+  assert.equal(result.status,400);assert.deepEqual(await result.json(),{error:'unsupported_retailer'});assert.deepEqual(calls,[fixtureConfig.projectUrl+'/auth/v1/user']);
+ });
+}
