@@ -71,7 +71,26 @@ export function zaraVariantParameter(url:URL,key:string):boolean{
   return !!zaraArticlePath(url)&&key==="v1"&&url.searchParams.getAll(key).length===1&&/^[1-9]\d{5,11}$/.test(url.searchParams.get(key)??"");
 }
 
+// Zalando article URLs encode the selected colour in the full article SKU.
+// A single ordinary clothing-size selector does not change the wardrobe's colour identity.
+function zalandoArticleSku(url:URL):string|null{
+  if(url.protocol!=="https:"||url.username||url.password||url.port||
+    !(url.hostname==="fr.zalando.be"||/^(?:www\.)?zalando\.(?:be|nl|de|fr|com)$/.test(url.hostname)))return null;
+  return url.pathname.match(/^\/[a-z0-9][a-z0-9-]{2,220}-([a-z0-9]{9}-[a-z0-9]{3})\.html$/i)?.[1]?.toUpperCase()??null;
+}
+// The Belgian storefront publishes the same colour-specific SKU in Dutch
+// and French. Compare only exact Belgian article routes; never rewrite a
+// request URL, switch country, or retry a refusal via another language.
+function zalandoComparisonHost(url:URL):string{
+  const host=url.hostname.replace(/^www\./, "");
+  return host==="fr.zalando.be"&&zalandoArticleSku(url)?"zalando.be":host;
+}
+function zalandoSizeNavigation(url:URL,key:string):boolean{
+  return !!zalandoArticleSku(url)&&key==="size"&&url.searchParams.getAll(key).length===1&&/^(?:[1-9]\d{0,2}(?:\.5)?|XS|S|M|L|XL|XXS|XXL|XXXL|[2-6]XL)$/.test(url.searchParams.get(key)??"");
+}
+
 function navigationParameter(url:URL,key:string):boolean{
+  if(zalandoSizeNavigation(url,key))return true;
   const values=url.searchParams.getAll(key);
   if(values.length!==1)return false;
   if(bossProductPath(url)&&key.toLowerCase()==="tduid"&&/^[a-f0-9]{32}$/i.test(values[0]))return true;
@@ -110,8 +129,8 @@ export function productLinkRelation(
 ): ProductLinkRelation {
   let hasLink = false;
   let samePath = false;
-  const host = (url: URL) => url.hostname.replace(/^www\./, "");
-  const path = (url: URL) => olympArticlePath(url) ?? zaraArticlePath(url) ?? url.pathname.replace(/\/$/, "");
+  const host = (url: URL) => zalandoComparisonHost(url);
+  const path = (url: URL) => olympArticlePath(url) ?? zaraArticlePath(url) ?? zalandoArticleSku(url) ?? url.pathname.replace(/\/$/, "");
   const query = relevantQuery(page, ignoreParameter);
   for (const raw of links) {
     if (typeof raw !== "string" || !raw.trim() || raw.trim().startsWith("#")) continue;
