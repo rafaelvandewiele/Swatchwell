@@ -1,3 +1,4 @@
+import {zalandoKnownLocalArticle} from "./zalando-link-policy.ts";
 import { normalizeProductSourceUrl, normalizePrivateImportRequestUrl } from "./product-source";
 import { observedProductPathHint } from "./product-path-hints";
 import { observedModelLinkHint } from "./product-model-hints";
@@ -55,6 +56,8 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
   if(model)return {sourceUrl,...model,name:model.name.charAt(0).toUpperCase()+model.name.slice(1,70)};
   const zalando=["zalando.be","fr.zalando.be","zalando.nl","zalando.de","zalando.fr","zalando.com"].includes(host);
   if(host==="fr.zalando.be"&&url.hostname!==host)return null;
+  const knownZalando=zalandoKnownLocalArticle(url);
+  if(knownZalando)return {sourceUrl,...knownZalando};
   if(host==="asics.com"){
     // GEL and GT numbered shoe lines are recognisable from ASICS's exact
     // article route. The numeric colour code is opaque: never guess a colour.

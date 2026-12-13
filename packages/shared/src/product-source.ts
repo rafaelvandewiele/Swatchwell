@@ -1,3 +1,4 @@
+import {zalandoArticleSku,zalandoSizeNavigation,invalidBelgianZalandoSelection} from "./zalando-link-policy.ts";
 import {invalidStorefrontSelection,storefrontSizeNavigation,storefrontComparisonPath} from "./storefront-selection.ts";
 import {invalidReviewedRetailerSelection,reviewedRetailerNavigation,reviewedRetailerComparisonPath} from "./reviewed-retailer-paths.ts";
 import {invalidSelectedRetailer,selectedRetailerSizeNavigation,selectedRetailerComparisonPath,selectedRetailerComparisonParameter} from "./selected-retailer-article.ts";
@@ -115,20 +116,12 @@ function footLockerArticlePath(url:URL):string|null{
   return m?"/"+m[1].toLowerCase()+"/product/"+m[2]+".html":null;
 }
 
-function zalandoArticleSku(url:URL):string|null{
-  if(url.protocol!=="https:"||url.username||url.password||url.port||
-    !(url.hostname==="fr.zalando.be"||/^(?:www\.)?zalando\.(?:be|nl|de|fr|com)$/.test(url.hostname)))return null;
-  return url.pathname.match(/^\/[a-z0-9][a-z0-9-]{2,220}-([a-z0-9]{9}-[a-z0-9]{3})\.html$/i)?.[1]?.toUpperCase()??null;
-}
 // The Belgian storefront publishes the same colour-specific SKU in Dutch
 // and French. Compare only exact Belgian article routes; never rewrite a
 // request URL, switch country, or retry a refusal via another language.
 function zalandoComparisonHost(url:URL):string{
   const host=url.hostname.replace(/^www\./, "");
   return host==="fr.zalando.be"&&zalandoArticleSku(url)?"zalando.be":host;
-}
-function zalandoSizeNavigation(url:URL,key:string):boolean{
-  return !!zalandoArticleSku(url)&&key==="size"&&url.searchParams.getAll(key).length===1&&/^(?:[1-9]\d{0,2}(?:\.5)?|XS|S|M|L|XL|XXS|XXL|XXXL|[2-6]XL)$/.test(url.searchParams.get(key)??"");
 }
 
 // Mirror the Edge denim article and navigation contract without importing server code.
@@ -167,7 +160,7 @@ export function normalizeProductSourceUrl(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 2048) return null;
   try {
     const source = new URL(value.trim());
-    if (source.protocol !== "https:" || source.username || source.password || source.port || invalidPumaSwatch(source) || conflictingRetailerSelectors(source) || invalidSelectedRetailer(source) || invalidReviewedRetailerSelection(source) || invalidStorefrontSelection(source)) return null;
+    if (source.protocol !== "https:" || source.username || source.password || source.port || invalidPumaSwatch(source) || conflictingRetailerSelectors(source) || invalidSelectedRetailer(source) || invalidReviewedRetailerSelection(source) || invalidStorefrontSelection(source) || invalidBelgianZalandoSelection(source)) return null;
     const keys: string[] = [];
     source.searchParams.forEach((_value,key) => keys.push(key));
     for (const key of keys) {
@@ -188,7 +181,7 @@ export function normalizePrivateImportRequestUrl(value: unknown): string | null 
   try {
     const url=new URL(value.trim());
     if(url.protocol!=="https:"||url.username||url.password||url.port||
-       url.hash&&url.hash!=="#"||/%(?:2f|5c|00|2e)/i.test(url.pathname)||conflictingRetailerSelectors(url)||invalidSelectedRetailer(url)||invalidReviewedRetailerSelection(url)||invalidStorefrontSelection(url))return null;
+       url.hash&&url.hash!=="#"||/%(?:2f|5c|00|2e)/i.test(url.pathname)||conflictingRetailerSelectors(url)||invalidSelectedRetailer(url)||invalidReviewedRetailerSelection(url)||invalidStorefrontSelection(url)||invalidBelgianZalandoSelection(url))return null;
     const keys:string[]=[];
     url.searchParams.forEach((_value,key)=>keys.push(key));
     const selectors=new Set<string>();
