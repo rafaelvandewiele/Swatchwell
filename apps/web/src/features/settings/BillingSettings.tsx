@@ -3,6 +3,8 @@ import { verifiedAccountToken, hostedBillingUrl, hasNonterminalSubscription, typ
 import { supabase, accountDataClient } from '../../lib/supabase'
 import { useI18n } from '../../lib/i18n'
 import WithdrawalReviewPanel,{withdrawalReviewEnabled} from './WithdrawalReviewPanel'
+import ContractReviewPanel,{contractReviewEnabled} from './ContractReviewPanel'
+import ContractRecoveryPanel,{contractRecoveryEnabled} from './ContractRecoveryPanel'
 import {WithdrawalLink} from '../legal/WithdrawalPage'
 
 type Subscription = {
@@ -27,6 +29,12 @@ const copy = {
   de: { title:'Swatchwell Premium', intro:'Schalte geführte Farbkombinationen und kommende Premium-Funktionen frei.', free:'Kostenloser Tarif', premium:'Premium', price:'2,99 € / Monat', subscribe:'Abonnieren', manage:'Abonnement und Rechnungen verwalten', admin:'Administratorzugriff beinhaltet immer Premium.', cancelAt:'Die Verlängerung wurde deaktiviert. Dein Zugang bleibt bis zum', loading:'Abrechnungsdaten werden geladen…', signIn:'Melde dich an, um dein Abonnement zu verwalten.', error:'Die Zahlung konnte nicht gestartet werden. Bitte versuche es erneut.', grantSuccess:'Der Premium-Zugang wurde aktualisiert.', grantFailure:'Der Premium-Zugang konnte nicht aktualisiert werden: ', migrationMissing:'Die Premium-Admin-Datenbankfunktion ist nicht installiert. Wende die Stripe-Migration in Supabase an und versuche es erneut.', users:'Benutzerzugriff verwalten', grant:'Premium gewähren', revoke:'Premium entziehen', source:'Zugriffsquelle', active:'Aktiv', pastDue:'Zahlung überfällig', cancelled:'Gekündigt', noSubscription:'Kein aktives Abonnement.', cancelNow:'Sofort kündigen', cancelEnd:'Zum Periodenende kündigen', resume:'Verlängerung fortsetzen' },
 } as const
 const retryText={en:'Try again',nl:'Opnieuw proberen',fr:'Réessayer',de:'Erneut versuchen'} as const
+const contractCopy={
+  en:{pending:"Check your email for the contract information. Once it has been delivered, select Subscribe again. No payment has been made.",failed:"The contract information could not be delivered. Contact support before subscribing.",recovery:"Contact support to review your previous contract information before trying to subscribe again."},
+  nl:{pending:"Controleer je e-mail voor de contractinformatie. Klik opnieuw op Abonneren zodra die is bezorgd. Er is nog geen betaling uitgevoerd.",failed:"De contractinformatie kon niet worden bezorgd. Contacteer support voordat je abonneert.",recovery:"Contacteer support om je eerdere contractinformatie te controleren voordat je opnieuw probeert te abonneren."},
+  fr:{pending:"Consultez votre e-mail pour les informations contractuelles. Après leur livraison, cliquez à nouveau sur S’abonner. Aucun paiement n’a été effectué.",failed:"Les informations contractuelles n’ont pas pu être livrées. Contactez l’assistance avant de vous abonner.",recovery:"Contactez l’assistance pour vérifier vos informations contractuelles précédentes avant de réessayer."},
+  de:{pending:"Prüfe deine E-Mails auf die Vertragsinformationen. Wähle nach der Zustellung erneut Abonnieren. Es wurde noch keine Zahlung ausgeführt.",failed:"Die Vertragsinformationen konnten nicht zugestellt werden. Kontaktiere vor dem Abonnieren den Support.",recovery:"Kontaktiere den Support, um die bisherigen Vertragsinformationen vor einem erneuten Abonnementversuch zu prüfen."}
+} as const
 
 export default function BillingSettings({accountId}:{accountId:string}) {
   const { language } = useI18n()
@@ -90,7 +98,7 @@ export default function BillingSettings({accountId}:{accountId:string}) {
   async function openBilling(destination:BillingDestination){
     const client=supabase
     if(!client||operation.current||!signedIn||role==='admin')return
-    operation.current=true;setBusy(true);setError('')
+    operation.current=true;setBusy(true);setError('');setNotice('')
     try{
       const token=await verifiedAccountToken(client.auth,accountId,current)
       const scoped=accountDataClient(token)
@@ -103,6 +111,14 @@ export default function BillingSettings({accountId}:{accountId:string}) {
       const actionToken=await verifiedAccountToken(client.auth,accountId,current)
       const name=destination==='checkout'?'create-checkout-session':'create-billing-portal'
       const {data,error:invokeError}=await client.functions.invoke(name,{body:{expectedUserId:accountId},headers:{Authorization:'Bearer '+actionToken}})
+      if(!invokeError&&destination==='checkout'&&(data?.status==='awaiting_contract_delivery'||data?.status==='contract_delivery_failed'||data?.status==='contract_recovery_required')){
+        await verifiedAccountToken(client.auth,accountId,current)
+        if(current()){
+          if(data.status==='awaiting_contract_delivery')setNotice(contractCopy[language].pending)
+          else setError(data.status==='contract_recovery_required'?contractCopy[language].recovery:contractCopy[language].failed)
+        }
+        return
+      }
       const url=hostedBillingUrl(data?.url,destination)
       if(invokeError||!url)throw new Error('Billing unavailable')
       await verifiedAccountToken(client.auth,accountId,current)
@@ -149,6 +165,7 @@ export default function BillingSettings({accountId}:{accountId:string}) {
   }
 
   const manageExisting=Boolean(subscription&&hasNonterminalSubscription(subscription.status))
+  const paymentPending={en:'Initial payment pending',nl:'Eerste betaling in behandeling',fr:'Premier paiement en attente',de:'Erste Zahlung ausstehend'}[language]
 
   if (loading) return <section className="settings-card"><p>{c.loading}</p></section>
   if (!signedIn) return <section className="settings-card"><h2>{c.title}</h2><p role="alert">{error||c.signIn}</p><button type="button" className="settings-secondary" disabled={busy} onClick={()=>{setError('');setLoading(true);void refresh()}}>{retryText[language]}</button></section>
@@ -162,7 +179,7 @@ export default function BillingSettings({accountId}:{accountId:string}) {
       {role !== 'admin' && (premium||manageExisting) && <button type="button" className="settings-primary" disabled={busy} onClick={() => void openPortal()}>{c.manage}</button>}
     </div>
     {subscription && <div className="billing-status">
-      <p>{subscription.status === 'active' ? c.active : subscription.status === 'past_due' ? c.pastDue : subscription.status === 'canceled' ? c.cancelled : subscription.status}</p>
+      <p>{subscription.status === 'active' ? c.active : subscription.status === 'past_due' ? c.pastDue : subscription.status === 'canceled' ? c.cancelled : subscription.status === 'incomplete' ? paymentPending : subscription.status}</p>
       {subscription.cancel_at_period_end && subscription.current_period_end && <p>{c.cancelAt} {new Date(subscription.current_period_end).toLocaleDateString(language)}</p>}
       {role !== 'admin' && <button type="button" className="settings-secondary" disabled={busy} onClick={() => void openPortal()}>{c.manage}</button>}
     </div>}
@@ -171,6 +188,8 @@ export default function BillingSettings({accountId}:{accountId:string}) {
     {role !== 'admin' && <WithdrawalLink className="settings-secondary"/>}
     {role === 'admin' && <div className="billing-admin">
       {withdrawalReviewEnabled&&<WithdrawalReviewPanel key={accountId} accountId={accountId}/>}
+      {contractReviewEnabled&&<ContractReviewPanel key={"contract-"+accountId} accountId={accountId}/>}
+      {contractRecoveryEnabled&&<ContractRecoveryPanel key={"contract-recovery-"+accountId} accountId={accountId}/>}
       <h3>{c.users}</h3>
       {users.filter(user => user.role !== 'admin').map(user => <div className="billing-user" key={user.id}>
         <div><strong>{user.email}</strong><small>{c.source}: {user.premium_source}</small></div>
