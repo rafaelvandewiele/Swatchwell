@@ -48,7 +48,7 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
   // A percent-encoded separator is not a trusted product route.
   if(/%2f|%5c|%00|%2e/i.test(url.pathname))return null;
   let slug:string|undefined,brand:string|undefined;
-  let opaqueColour=false;
+  let opaqueColour=false,articleEvidence=false;
   const path=url.pathname;
   const model=normalizePrivateImportRequestUrl(input)?observedModelLinkHint(url):null;
   if(model)return {sourceUrl,...model,name:model.name.charAt(0).toUpperCase()+model.name.slice(1,70)};
@@ -85,14 +85,14 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
     slug=path.match(/^\/([a-z0-9-]{3,220})-[a-z0-9]{9}-[a-z0-9]{3}\.html$/i)?.[1];
   }else{
     const hint=observedProductPathHint(url.hostname,path);
-    if(hint){slug=hint.slug;brand=hint.brand;opaqueColour=hint.opaqueColour===true;}
+    if(hint){slug=hint.slug;brand=hint.brand;opaqueColour=hint.opaqueColour===true;articleEvidence=hint.articleEvidence===true;}
   }
   if(!slug)return null;
   const words=slug.replace(/[-_/]+/g," ").trim();
   if(words.length<3||!/[a-z]/i.test(words)||/\b(?:gift card|size guide|privacy policy|terms|collection|shop all)\b/i.test(words))return null;
   const category=zalando?zalandoCategoryHint(words):categories.find(([rule])=>rule.test(fold(words)))?.[1];
   // A category-only slug is not evidence of a particular garment.
-  if(!category||words.split(/\s+/).length<2)return null;
+  if(!category||(!articleEvidence&&words.split(/\s+/).length<2))return null;
   const explicit:string[]=[];
   let unresolved=normalizePrivateImportRequestUrl(input)===null;
   url.searchParams.forEach((value,key)=>{

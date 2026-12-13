@@ -70,7 +70,10 @@ export function observedArticleRelation(links:readonly unknown[],sku:unknown,pag
   const isExtra=!(["mango","adidas","newbalance","zalando"] as readonly string[]).includes(route.retailer);
   const shape=route.retailer==="mango"?/^\d{8}-\d{2}$/:route.retailer==="adidas"?/^(?:[a-z]\d{5}|[a-z]{2}\d{4})$/i:route.retailer==="newbalance"?/^(?:U|ML|WL)574[A-Z0-9]{2,5}$/i:/^[a-z0-9]{9}-[a-z0-9]{3}$/i;
   const fullSku=isExtra?extraSku(route.retailer as ExtraRetailer,sku):typeof sku==="string"&&shape.test(sku.trim())?sku.trim().toUpperCase():null;
-  if(fullSku&&fullSku!==route.article)return "unrelated";
+  // The explicitly matched Product URL still has to prove the whole selected
+  // article. A matching parent SKU is not enough on its own.
+  const parent=(route.retailer==="only"||route.retailer==="converse")?route.article.split("_")[0]:null;
+  if(fullSku&&fullSku!==route.article&&fullSku!==parent)return "unrelated";
   const explicit=links.filter(link=>link!==undefined&&link!==null&&link!=="");
   if(explicit.length)return explicit.every(link=>productLinkRelation([link],page)==="exact")?"exact":"unrelated";
   return !isExtra&&route.retailer!=="newbalance"&&fullSku===route.article?"exact":"unrelated";
@@ -115,7 +118,8 @@ export function observedArticlePhoto(url:URL,route:ArticlePhotoRoute):ArticlePho
   if(route.retailer==="zalando")return zalandoPublishedPhoto(url);
   if(!(["mango","adidas","newbalance"] as readonly string[]).includes(route.retailer)){
     const extra=extraPublishedAsset(url);
-    return extra?.retailer===route.retailer&&extra.article===route.article?extra:null;
+    const expected=route.retailer==="only"||route.retailer==="converse"?route.article.split("_")[0]:route.article;
+    return extra?.retailer===route.retailer&&extra.article===expected?extra:null;
   }
   const asset=route.retailer==="mango"?mangoPublishedPhoto(url):route.retailer==="adidas"?adidasPhotoAsset(url):newBalancePublishedPhoto(url);
   return asset?.article===route.article?asset:null;

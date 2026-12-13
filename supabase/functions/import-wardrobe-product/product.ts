@@ -6,7 +6,7 @@ import {imageFilename,imageIdentity,imageResolution,rejectedImageSizing,explicit
 import { MIN_PHOTO_SHORT_SIDE, MIN_PHOTO_LONG_SIDE } from "./image-quality.ts";
 import {observedArticlePhotoRoute,observedArticleRelation,observedArticlePhoto,eligibleArticlePhoto,isZalandoPublishedMedia,zalandoPublishedPhoto,mangoPublishedPhoto,isNewBalancePublishedMedia,newBalancePublishedPhoto,adidasPhotoAsset} from "./observed-article-photo.ts";
 import {zalandoCategoryHint} from "./zalando-category.ts";
-import {extraMediaRetailer,extraPublishedAsset,extraPublishedLabel} from "./extra-article-photo.ts";
+import {extraMediaRetailer,extraPublishedAsset,extraPublishedLabel,coherentOnlyPhotoAnchors} from "./extra-article-photo.ts";
 
 // Amplience is a shared CDN: accept only the observed Carhartt WIP tenant,
  // article/colour/view identifier and sizing/format parameters.
@@ -811,7 +811,7 @@ function retailerPhotoLabel(url:URL,page:URL):string{
   const strict=observedArticlePhotoRoute(page);
   if(strict&&observedArticlePhoto(url,strict)?.packshot)return "packshot";
   const extra=extraPublishedAsset(url);
-  if(extra&&strict?.retailer===extra.retailer&&strict.article===extra.article){const label=extraPublishedLabel(extra,page);if(label)return label;}
+  if(extra&&strict?.retailer===extra.retailer&&observedArticlePhoto(url,strict)){const label=extraPublishedLabel(extra,page);if(label)return label;}
   const massimo=auditedMassimoAsset(url,page);
   if(massimo==="front")return "product only front view";
   if(massimo==="model")return "on model";
@@ -1493,8 +1493,9 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
     (product?imageValues:images).some(value=>{try{return !!auditedMassimoAsset(new URL(value,page),page);}catch{return false;}})
     ?galleryImageValues(html).filter(value=>{try{return !!auditedMassimoAsset(new URL(value,page),page);}catch{return false;}}):[];
   const extraImageValues=[...extraViews.map(imageValue),...auditedMassimoGallery];
-  const rawImages = selection.ambiguous ? [] : strictArticle ? (product?imageValues:images) : zaraVersion ? (product?imageValues:images) : matchedVariant ? [...imageValues,...extraImageValues] : unresolvedVariant ? gallery :
+  let rawImages = selection.ambiguous ? [] : strictArticle ? (product?imageValues:images) : zaraVersion ? (product?imageValues:images) : matchedVariant ? [...imageValues,...extraImageValues] : unresolvedVariant ? gallery :
     [...imageValues, ...(skuFallback?.images ?? []), ...(asicsFallback?.images??[]), ...gallery, ...extraImageValues, ...exactGallery, ...(trustMicro ? microImages : []), ...images];
+  if(strictArticle?.retailer==="only"&&!coherentOnlyPhotoAnchors(rawImages,page))rawImages=[];
   const acceptedIdentities=new Set(rawImages.map(value=>candidateIdentity(value,page)).filter(Boolean));
   const responsive=galleryImageValues(html).filter(value=>{const key=candidateIdentity(value,page);return !!key&&acceptedIdentities.has(key);});
   const sizedImages=[...rawImages,...responsive];

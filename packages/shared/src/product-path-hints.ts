@@ -2,8 +2,8 @@
 // These routes do not permit any network request, photo retrieval or automatic
 // import; those use the separate release gate and exact provider evidence.
 // Each rule has a matching documented product-link regression fixture.
-type PathHint = {slug:string;brand?:string;opaqueColour?:boolean};
-type Route = {hosts:readonly string[];pattern:RegExp;brand?:string;opaqueColour?:boolean};
+type PathHint = {slug:string;brand?:string;opaqueColour?:boolean;articleEvidence?:boolean};
+type Route = {hosts:readonly string[];pattern:RegExp;brand?:string;opaqueColour?:boolean;articleEvidence?:boolean};
 const routes:readonly Route[] = [
   // ABOUT YOU: the maker and product description are separate URL segments.
   // Never guess a garment brand from the marketplace's name.
@@ -37,7 +37,7 @@ const routes:readonly Route[] = [
   // Paprika
   {hosts:["paprika-shopping.be"],pattern:/^\/(?:nl|fr)\/products\/([a-z0-9][a-z0-9-]{2,180})-[a-z]\d{2}[a-z]\d{6}\/?$/i,brand:"Paprika",opaqueColour:true},
   // ONLY
-  {hosts:["only.com"],pattern:/^\/[a-z]{2}-[a-z]{2}\/product\/\d{8}_\d{1,5}_\d{6,8}\/([a-z0-9][a-z0-9-]{2,180})\/?$/i,brand:"ONLY",opaqueColour:true},
+  {hosts:["only.com"],pattern:/^\/[a-z]{2}-[a-z]{2}\/product\/\d{8}_\d{1,5}(?:_\d{6,8})?\/([a-z0-9][a-z0-9-]{2,180})\/?$/i,opaqueColour:true},
   // Vero Moda
   {hosts:["veromoda.com"],pattern:/^\/[a-z]{2}-[a-z]{2}\/product\/\d{8}_\d{1,5}_\d{6,8}\/([a-z0-9][a-z0-9-]{2,180})\/?$/i,brand:"Vero Moda",opaqueColour:true},
   // NAME IT
@@ -111,11 +111,11 @@ const routes:readonly Route[] = [
   // Ralph Lauren
   {hosts:["ralphlauren.be","ralphlauren.nl","ralphlauren.eu","ralphlauren.com"],pattern:/^\/[a-z]{2}(?:-[a-z]{2})?\/([a-z0-9-]{3,180})-\d{6,10}\.html$/i,brand:"Ralph Lauren"},
   // Jack & Jones
-  {hosts:["jackjones.com"],pattern:/^\/[a-z]{2}-[a-z]{2}\/product\/\d{8}_\d{1,8}_\d{5,10}\/([a-z0-9-]{3,180})\/?$/i,brand:"Jack & Jones",opaqueColour:true},
+  {hosts:["jackjones.com"],pattern:/^\/[a-z]{2}-[a-z]{2}\/product\/\d{8}_\d{1,8}(?:_\d{5,10})?\/([a-z0-9-]{3,180})\/?$/i,brand:"Jack & Jones",opaqueColour:true},
   // Selected
   {hosts:["selected.com"],pattern:/^\/[a-z]{2}-[a-z]{2}\/p\/([a-z0-9-]{3,180})\/\d{8}_[a-z0-9]{2,40}(?:_\d{5,10})?\/?$/i,brand:"Selected",opaqueColour:true},
   // VILA
-  {hosts:["vila.com"],pattern:/^\/[a-z]{2}-[a-z]{2}\/([a-z0-9-]{3,180})-(?:\d{8}_[a-z0-9]{2,40}(?:_\d{5,10})?|\d{13})\.html$/i,brand:"VILA",opaqueColour:true},
+  {hosts:["vila.com"],pattern:/^\/[a-z]{2}-[a-z]{2}\/([a-z0-9-]{3,180})-(?:\d{8}_[a-z0-9]{2,40}(?:_\d{5,10})?|\d{13})\.html$/i,brand:"VILA",opaqueColour:true,articleEvidence:true},
   // PIECES
   {hosts:["pieces.com"],pattern:/^\/[a-z]{2}-[a-z]{2}\/([a-z0-9-]{3,180})-(?:\d{8}_[a-z0-9]{2,40}(?:_\d{5,10})?|\d{13})\.html$/i,brand:"PIECES",opaqueColour:true},
   // JBC
@@ -159,7 +159,7 @@ export function observedProductPathHint(hostname:string,path:string):PathHint|nu
     // Regional storefront subdomains must match exactly; never invent www aliases.
     if(!route.hosts.includes(host)||(host.split(".").length>2&&hostname!==host))continue;
     const slug=path.match(route.pattern)?.[1];
-    if(slug)return {slug,brand:route.brand,opaqueColour:route.opaqueColour};
+    if(slug)return {slug,brand:route.brand,opaqueColour:route.opaqueColour,articleEvidence:route.articleEvidence};
   }
   return null;
 }
