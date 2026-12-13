@@ -76,6 +76,10 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
     slug=path.match(/\/([a-z0-9-]{3,180})\/[a-z]\d{3,8}[a-z0-9]*\.html$/i)?.[1];brand="Suitsupply";
   }else if(host==="massimodutti.com"){
     slug=path.match(/\/([a-z0-9-]{3,180})-l\d{7,10}\/?$/i)?.[1];brand="Massimo Dutti";
+    if(!slug){
+      const hint=observedProductPathHint(url.hostname,path);
+      if(hint){slug=hint.slug;opaqueColour=hint.opaqueColour===true;articleEvidence=hint.articleEvidence===true;}
+    }
   }else if(host==="zara.com"){
     slug=path.match(/\/([a-z0-9-]{3,180})-p\d{6,10}\.html$/i)?.[1];brand="Zara";
   }else if(host==="pme-legend.com"){

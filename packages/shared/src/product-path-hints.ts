@@ -1,3 +1,4 @@
+import {storefrontPathHint} from "./storefront-selection";
 // Observed, retailer-specific product paths for LOCAL suggestions only.
 // These routes do not permit any network request, photo retrieval or automatic
 // import; those use the separate release gate and exact provider evidence.
@@ -157,6 +158,8 @@ export function observedProductPathHint(hostname:string,path:string):PathHint|nu
   // Reject account/navigation segments even when the tail resembles an article.
   if(path.length>500||/%(?:2f|5c|00|2e)/i.test(path)||
      path.split("/").some(part=>/^(?:account|cart|checkout|login|search|wishlist|help|contact|privacy|terms|gift-cards?)$/i.test(part)))return null;
+  const storefront=storefrontPathHint(hostname,path);
+  if(storefront)return storefront;
   const reviewed=reviewedRetailerPathHint(hostname,path);
   if(reviewed)return reviewed;
   const local=localShopPathHint(hostname,path);
