@@ -323,3 +323,20 @@ it("checks each image redirect against its original identity, even after a valid
  expect(await fetchRetailerProduct(target,get)).toMatchObject({name:"Blue shirt",image:null,photoStatus:"quality_rejected"});
  expect(get.mock.calls.map(call=>String(call[0]))).toEqual([target.url.href,"https://www.brooklyn.be/opaque-a.jpg","https://www.brooklyn.be/opaque-a.jpg?width=1800"]);
 });
+
+it("Uniqlo never downloads a generic fallback after the selected colour image fails",async()=>{
+ const url="https://www.uniqlo.com/be/en/products/E486578-000/00?colorDisplayCode=65";
+ const target=retailerUrl(url)!;
+ const root="https://image.uniqlo.com/UQ/ST3/eu/imagesgoods/486578/item/";
+ const photo=root+"eugoods_65_486578_3x4.jpg";
+ const opaque=root+"packshot_front.jpg";
+ const markup=()=>new Response('<script type="application/ld+json">'+JSON.stringify({"@type":"Product",url,name:"Oxford shirt",image:[opaque,photo]})+'</script>',{headers:{"content-type":"text/html"}});
+ for(const response of [new Response(null,{status:404}),new Response(null,{status:302,headers:{location:opaque}}),new Response(null,{status:302,headers:{location:photo.replace("_65_","_01_")}})]){
+  const get=vi.fn<typeof fetch>().mockResolvedValueOnce(markup()).mockResolvedValueOnce(response);
+  expect(await importWithRights(target,get,()=>true)).toMatchObject({name:"Oxford shirt",image:null});
+  expect(get.mock.calls.map(call=>String(call[0]))).toEqual([url,photo]);
+ }
+ const get=vi.fn<typeof fetch>().mockResolvedValueOnce(markup()).mockResolvedValueOnce(new Response(null,{status:302,headers:{location:photo+"?width=1800"}})).mockResolvedValueOnce(new Response(jpegFixture(1200,1800),{headers:{"content-type":"image/jpeg"}}));
+ expect(await importWithRights(target,get,()=>true)).toMatchObject({photoStatus:"imported",photoDimensions:{width:1200,height:1800}});
+ expect(get.mock.calls.map(call=>String(call[0]))).toEqual([url,photo,photo+"?width=1800"]);
+});

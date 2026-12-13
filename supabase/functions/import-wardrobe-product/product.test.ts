@@ -238,11 +238,11 @@ describe("model-free product photo preference", () => {
   it("treats a contradictory model label conservatively", () => {
     expect(parseProduct(ld([{url:prefix+"MODEL_FRONT.jpg",caption:"Packshot"},{url:prefix+"FOLDED.jpg"}]),page)?.imageUrls[0]).toBe(absolute(prefix+"FOLDED.jpg"));
   });
-  it("prioritises a proven UNIQLO colour over an unlabelled-colour packshot", () => {
+  it("rejects unproved UNIQLO colour fallback even if the opaque packshot ranks higher", () => {
     const u=new URL("https://www.uniqlo.com/be/en/products/E486578-000/00?colorDisplayCode=65");
     const root="https://image.uniqlo.com/UQ/ST3/eu/imagesgoods/486578/item/";
     const html=ld([root+"goods_01_486578.jpg",root+"packshot_front.jpg",root+"goods_65_model_front.jpg"]);
-    expect(parseProduct(html,u)?.imageUrls[0]).toBe(root+"goods_65_model_front.jpg");
+    expect(parseProduct(html,u)?.imageUrls).toEqual([root+"goods_65_model_front.jpg"]);
   });
 });
 
@@ -421,8 +421,11 @@ describe("UNIQLO exact article original resolution",()=>{
   it("prefers the original published file over its 600px rendition",()=>{
     expect(parseProduct(ld([source+"?width=600",root+"eugoods_01_486578_3x4.jpg?width=600"]),page)?.imageUrls).toEqual([source]);
   });
-  it("does not remove unknown content selectors or change the colour and article",()=>{
-    expect(parseProduct(ld([source+"?width=600&view=1"]),page)?.imageUrls).toEqual([source+"?width=600&view=1"]);
+  it("rejects unknown content selectors rather than guessing the selected article or colour",()=>{
+    expect(parseProduct(ld([source+"?width=600&view=1"]),page)?.imageUrls).toEqual([]);
+  });
+  it("keeps product metadata but omits an image if every candidate lacks the exact selected colour and article",()=>{
+    expect(parseProduct(ld([root+"packshot_front.jpg",source.replace("_65_","_01_"),source.replace("_486578_","_486579_")]),page)?.imageUrls).toEqual([]);
   });
 });
 

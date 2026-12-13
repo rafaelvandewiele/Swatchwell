@@ -1,3 +1,4 @@
+import {uniqloPhotoSelection,matchesUniqloPhotoSelection} from "./uniqlo-photo.ts";
 import {e5ArticleRoute} from "./storefront-selection.ts";
 import {e5PublishedPhoto,e5PhotoResponse,isE5NestedMediaPath,isE5PublishedMediaPath} from "./e5-photo.ts";
 // Pure product parsing and URL policy. Never execute scripts from retailer pages.
@@ -346,6 +347,8 @@ function candidateIdentity(value: string, page: URL): string | null {
     const retailer = retailerUrl(page.href)?.retailer;
     if (!retailer || !value || value.length > 2048) return null;
     const raw=new URL(value,page);
+    const uniqloSelection=uniqloPhotoSelection(page);
+    if(uniqloSelection&&!matchesUniqloPhotoSelection(raw,uniqloSelection))return null;
     const candidate=retailer==="e5"&&(isE5NestedMediaPath(raw)||e5ArticleRoute(page)&&isE5PublishedMediaPath(raw))?e5PublishedPhoto(raw,page):raw;
     if(!candidate)return null;
     const allowed = retailerUrl(candidate.href, retailer, true);
@@ -850,6 +853,8 @@ export function needsScotchPhotoGallery(imageUrls:readonly string[],page:URL):bo
   });
 }
 export function isProductPhotoResponse(url:URL,page:URL,requested:URL):boolean{
+  const uniqloSelection=uniqloPhotoSelection(page);
+  if(uniqloSelection&&(!matchesUniqloPhotoSelection(requested,uniqloSelection)||!matchesUniqloPhotoSelection(url,uniqloSelection)))return false;
   if(explicitThumbnail(url))return false;
   const strict=observedArticlePhotoRoute(page);
   if(strict){
@@ -944,6 +949,7 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
   if (!retailer) return [];
   const strict=observedArticlePhotoRoute(page);
   const sku = exactSku(page);
+  const selectedUniqloPhoto=uniqloPhotoSelection(page);
   const uniqloId = retailer === "uniqlo" ? page.pathname.match(/\/products\/E(\d{5,})/i)?.[1] : undefined;
   const requestedCode = uniqloId ? page.searchParams.get("colorDisplayCode") : null;
   const uniqloCode = requestedCode && /^\d{2}$/.test(requestedCode) ? requestedCode : null;
@@ -954,6 +960,7 @@ function rankProductImages(raw: string[], page: URL, hints: ImageHints = new Map
     if (!value) continue;
     try {
       const rawUrl = new URL(value, page);
+      if(selectedUniqloPhoto&&!matchesUniqloPhotoSelection(rawUrl,selectedUniqloPhoto))continue;
       const url=retailer==="e5"&&(isE5NestedMediaPath(rawUrl)||e5ArticleRoute(page)&&isE5PublishedMediaPath(rawUrl))?e5PublishedPhoto(rawUrl,page):rawUrl;
       if(!url)continue;
       const allowed = retailerUrl(url.href, retailer, true);
@@ -1458,6 +1465,8 @@ export function parseProduct(html: string, page: URL, options: { requireExplicit
       // Do not collect arbitrary unrelated page images. For UNIQLO the
       // gallery must be a CDN asset of the exact product on the pasted URL.
       if (uniqlo) {
+        const selected=uniqloPhotoSelection(page);
+        if(selected)return matchesUniqloPhotoSelection(link,selected);
         const id = page.pathname.match(/\/products\/E(\d{5,})/i)?.[1];
         const code = page.searchParams.get("colorDisplayCode");
         return !!id && !!code && /^\d{2}$/.test(code) && link.hostname === "image.uniqlo.com" &&
