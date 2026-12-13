@@ -5,6 +5,9 @@
 type PathHint = {slug:string;brand?:string;opaqueColour?:boolean};
 type Route = {hosts:readonly string[];pattern:RegExp;brand?:string;opaqueColour?:boolean};
 const routes:readonly Route[] = [
+  // ABOUT YOU: the maker and product description are separate URL segments.
+  // Never guess a garment brand from the marketplace's name.
+  {hosts:["aboutyou.be","aboutyou.nl","aboutyou.de","aboutyou.com"],pattern:/^\/p\/([a-z0-9][a-z0-9-]{0,100}\/[a-z0-9][a-z0-9-]{2,180})-\d{6,10}\/?$/i,opaqueColour:true},
   // Mango
   {hosts:["shop.mango.com"],pattern:/^\/[a-z]{2}\/[a-z]{2}\/p\/(?:[a-z0-9][a-z0-9-]{0,100}\/){1,5}([a-z0-9][a-z0-9-]{2,180})\/\d{8}\/\d{2}\/\d{2}\/?$/i,brand:"Mango",opaqueColour:true},
   // adidas

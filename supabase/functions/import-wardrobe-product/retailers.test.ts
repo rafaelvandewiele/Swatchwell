@@ -1,3 +1,4 @@
+import {scopedExtraImageFixtures,genericFixtureImageHost} from "./extra-image-fixtures.ts";
 import { describe, expect, it } from "vitest";
 import { retailers } from "./retailers";
 import { CATALOG_RETAILER_NAMES, IMPORT_RETAILER_NAMES, normalizeProductSourceUrl } from "@swatchwell/shared";
@@ -37,8 +38,9 @@ describe("Belgian retailer catalog", () => {
     expect(parseProduct(html,page)).toMatchObject({name:"Blue striped Oxford shirt",brand:"Sample brand",category:"Shirts",colors:["#A9C9E9","#FFFFFF"],pattern:"striped",imageUrls:[new URL("/product-front.jpg",page).href]});
     for (const cdn of shop.images) {
       if (!shop.pages.includes(cdn)) expect(retailerUrl("https://"+cdn+"/item",key)).toBeNull();
-      expect(retailerUrl(cdn==="checkout.selected.com"?"https://checkout.selected.com/dw/image/v2/BDTC_PRD/on/demandware.static/-/Sites-pim-catalog/default/dw42e93f21/pim-static/SL/16101696/16101696_ChocolateChip_1310601_003.jpg?sm=fit&strip=false&sw=1730":cdn==="cdn.media.amplience.net"?"https://cdn.media.amplience.net/i/carhartt_wip/I034525_01_35-ST-01?%24ST%24=&fmt=auto&qlt=default&w=3840":cdn==="assets.digitalcontent.marksandspencer.app"?"https://assets.digitalcontent.marksandspencer.app/images/w_2560%2Cq_auto%2Cf_auto/SD_01_T38_5324_FS_X_EC_0/Embellished-Funnel-Neck-Knitted-Top":"https://"+cdn+"/item",key,true)?.retailer).toBe(key);
+      expect(retailerUrl(scopedExtraImageFixtures[cdn]??(cdn==="checkout.selected.com"?"https://checkout.selected.com/dw/image/v2/BDTC_PRD/on/demandware.static/-/Sites-pim-catalog/default/dw42e93f21/pim-static/SL/16101696/16101696_ChocolateChip_1310601_003.jpg?sm=fit&strip=false&sw=1730":cdn==="cdn.media.amplience.net"?"https://cdn.media.amplience.net/i/carhartt_wip/I034525_01_35-ST-01?%24ST%24=&fmt=auto&qlt=default&w=3840":cdn==="media.mango.com"?"https://media.mango.com/is/image/punto/27085939-99-001?wid=1200":cdn==="assets.digitalcontent.marksandspencer.app"?"https://assets.digitalcontent.marksandspencer.app/images/w_2560%2Cq_auto%2Cf_auto/SD_01_T38_5324_FS_X_EC_0/Embellished-Funnel-Neck-Knitted-Top":"https://"+cdn+"/item"),key,true)?.retailer).toBe(key);
     }
+    if(key==="mango")expect(retailerUrl("https://media.mango.com/item",key,true)).toBeNull();
     expect(retailerUrl("https://127.0.0.1/image.jpg",key,true)).toBeNull();
     expect(retailerUrl("https://unknown.example/image.jpg",key,true)).toBeNull();
   });
@@ -58,7 +60,7 @@ describe("Belgian retailer catalog", () => {
 describe("model-free product gallery preference for the entire supported catalog",()=>{
   it.each(Object.entries(retailers))("discovers an explicitly related studio image for %s without importing another colour",(_key,shop)=>{
     const page=new URL("https://"+shop.pages[0]+"/shirt");
-    const host=shop.images.find(host=>!["cdn.media.amplience.net","assets.digitalcontent.marksandspencer.app"].includes(host))??shop.pages[0];
+    const host=shop.images.find(genericFixtureImageHost)??shop.pages[0];
     const root="https://"+host+"/gallery/";
     const model=root+"ART123456_blue_model_front_01.jpg";
     const front=root+"ART123456_blue_packshot_front_02.jpg";
