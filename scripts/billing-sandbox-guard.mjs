@@ -44,6 +44,23 @@ export async function verifySandboxProvider(key, request = fetch) {
 
 // Validate the transport again at every provider call. The real Stripe
 // handlers use a separate injected mail fixture; Resend is never contacted.
+export function matchesCompletedSandboxCheckout(session, expected) {
+  return session?.object === 'checkout.session' &&
+    /^cs_test_[A-Za-z0-9_]+$/.test(session.id ?? '') &&
+    session.id === expected.sessionId &&
+    session.customer === expected.customerId &&
+    session.subscription === expected.subscriptionId &&
+    session.client_reference_id === expected.userId &&
+    session.livemode === false &&
+    session.mode === 'subscription' &&
+    session.status === 'complete' &&
+    session.payment_status === 'paid' &&
+    session.currency === 'eur' &&
+    session.amount_total === 299 &&
+    session.consent_collection?.terms_of_service === 'required' &&
+    session.consent?.terms_of_service === 'accepted';
+}
+
 export function isSandboxStripeRequest(input, init, key) {
   try {
     if (!/^(sk|rk)_test_[A-Za-z0-9_]{16,240}$/.test(key)) return false;

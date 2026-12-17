@@ -13,7 +13,7 @@ import {createAccountDeletionHandler} from '../supabase/functions/account-deleti
 import {createWithdrawalDeliveryHandler} from '../supabase/functions/_shared/withdrawal-delivery.mjs';
 import {verifyStripeSignature} from '../supabase/functions/_shared/stripe-signature.ts';
 import {eventTarget} from '../supabase/functions/_shared/billing-reconcile.mjs';
-import {SANDBOX_PRICE,SANDBOX_ORIGIN,sandboxSettings,verifySandboxProvider,isSandboxStripeRequest} from './billing-sandbox-guard.mjs';
+import {SANDBOX_PRICE,SANDBOX_ORIGIN,sandboxSettings,verifySandboxProvider,isSandboxStripeRequest,matchesCompletedSandboxCheckout} from './billing-sandbox-guard.mjs';
 
 const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
 const ok=(value,message)=>{if(!value)throw Error(message);};
@@ -51,6 +51,8 @@ async function run(){
   const profile={name:'Synthetic test business',legalForm:'Fixture legal form',address:'Test street, Belgium',enterpriseNumber:'0000000196',vatStatus:'registered',vatNumber:'BE0000000196',email:'operator@example.invalid',phone:'+32 000 00 00 00',effectiveDate:'2026-12-08',approvalRevision:'2026-12-08',tax:words,paymentMethods:words,compatibility:words,transfers:words,retention:words,deviceStorage:words};
   const envs={SUPABASE_URL:c.localUrl,SUPABASE_ANON_KEY:c.anon,SUPABASE_SERVICE_ROLE_KEY:c.service,STRIPE_SECRET_KEY:c.key,STRIPE_WEBHOOK_SECRET:c.signingSecret,STRIPE_PREMIUM_PRICE_ID:SANDBOX_PRICE,STRIPE_CHECKOUT_PRICE_ID:SANDBOX_PRICE,STRIPE_SANDBOX_RETURN_ORIGIN:SANDBOX_ORIGIN,STRIPE_CHECKOUT_TERMS_REVISION:'2026-12-08',STRIPE_CONTRACT_PROFILE:JSON.stringify(profile),RESEND_API_KEY:mailKey,WITHDRAWAL_RESEND_WEBHOOK_SECRET:'whsec_'+mailSecret.toString('base64')};
   const env=name=>envs[name];
+  const checkoutPostStarted=Promise.withResolvers();
+  const allowCheckoutPost=Promise.withResolvers();
   const provider=async(input,init)=>{
     const u=new URL(String(input)),h=new Headers(init?.headers),method=init?.method??'GET';
     if(u.href==='https://api.resend.com/emails'){
@@ -67,7 +69,11 @@ async function run(){
     }else if(method==='POST'&&['/v1/checkout/sessions','/v1/billing_portal/sessions'].includes(u.pathname)){
       ok(fixtureCustomer&&form.get('customer')===fixtureCustomer,'foreign_customer_mutation');
       if(u.pathname==='/v1/checkout/sessions'){
-        ok(form.get('client_reference_id')===fixtureUser&&form.get('line_items[0][price]')===SANDBOX_PRICE&&form.get('success_url')===SANDBOX_ORIGIN+'/settings?billing=success'&&form.get('cancel_url')===SANDBOX_ORIGIN+'/settings?billing=cancelled','invalid_checkout_binding');checkoutPosts++;
+        ok(form.get('client_reference_id')===fixtureUser&&form.get('line_items[0][price]')===SANDBOX_PRICE&&form.get('success_url')===SANDBOX_ORIGIN+'/settings?billing=success'&&form.get('cancel_url')===SANDBOX_ORIGIN+'/settings?billing=cancelled','invalid_checkout_binding');
+        ok(checkoutPosts===0,'duplicate_checkout_provider_post');
+        checkoutPosts++;
+        checkoutPostStarted.resolve();
+        await allowCheckoutPost.promise;
       }else ok(form.get('return_url')===SANDBOX_ORIGIN+'/settings','invalid_portal_return');
     }else if(method==='DELETE')ok(fixtureCustomer&&u.pathname==='/v1/customers/'+fixtureCustomer,'foreign_customer_deletion');
     else if(method==='POST')ok(sessions.has(u.pathname.split('/')[4]),'foreign_checkout_expiry');
@@ -133,12 +139,42 @@ async function run(){
   ok(!created.error&&created.data.user,'local_auth_creation_failed');fixtureUser=created.data.user.id;
   const client=createClient(c.localUrl,c.anon,options),signed=await client.auth.signInWithPassword({email,password});
   ok(!signed.error&&signed.data.session,'local_auth_login_failed');token=signed.data.session.access_token;
-  const call=async(handler,body)=>{const r=await handler(new Request(SANDBOX_ORIGIN+'/fixture',{method:'POST',headers:{Authorization:'Bearer '+token,Origin:SANDBOX_ORIGIN,'Content-Type':'application/json'},body:JSON.stringify(body)}));ok(r.status===200,'handler_status_'+r.status);return r.json();};
+  const send=(handler,body)=>handler(new Request(SANDBOX_ORIGIN+'/fixture',{
+    method:'POST',
+    headers:{Authorization:'Bearer '+token,Origin:SANDBOX_ORIGIN,'Content-Type':'application/json'},
+    body:JSON.stringify(body),
+  }));
+  const call=async(handler,body)=>{
+    const response=await send(handler,body);
+    ok(response.status===200,'handler_status_'+response.status);
+    return response.json();
+  };
   const expected={expectedUserId:fixtureUser};
   assert.deepEqual(await call(checkout,expected),{status:'awaiting_contract_delivery'});
   ok(checkoutPosts===0&&mail.size===1,'precontract_gate_failed');await deliverMail();
-  const first=await call(checkout,expected);ok(typeof first.url==='string'&&sessions.size===1&&checkoutPosts===1,'real_checkout_failed');
-  assert.deepEqual(await call(checkout,expected),first);ok(checkoutPosts===1,'duplicate_checkout');
+  // Hold the first provider POST so the second request arrives while its account lease is held.
+  const opening=call(checkout,expected);
+  try{
+    const deadline=AbortSignal.timeout(15000);
+    await Promise.race([
+      checkoutPostStarted.promise,
+      opening.then(()=>{throw Error('checkout_completed_before_overlap_probe');}),
+      new Promise((_,reject)=>deadline.addEventListener(
+        'abort',()=>reject(Error('checkout_provider_post_missing')),{once:true},
+      )),
+    ]);
+    const overlapping=await send(checkout,expected);
+    ok(overlapping.status===409,'parallel_checkout_not_rejected');
+    ok((await overlapping.json()).error==='Another billing operation is in progress. Please retry.','parallel_checkout_not_blocked_by_lease');
+  }finally{
+    allowCheckoutPost.resolve();
+    await opening.catch(()=>{});
+  }
+  const first=await opening;
+  ok(typeof first.url==='string'&&sessions.size===1&&checkoutPosts===1,'real_checkout_failed');
+  assert.deepEqual(await call(checkout,expected),first);
+  ok(checkoutPosts===1,'duplicate_checkout');
+  console.log('PASS: overlapping checkout blocked and the open session reused on retry.');
   console.log('REAL STRIPE TEST CHECKOUT — use Stripe test-card details only. Do not use a real card.');
   console.log(first.url);
   await rl.question('Complete the hosted sandbox checkout, then press Enter. ',{signal:AbortSignal.any([AbortSignal.timeout(600000),interrupted.signal])});
@@ -149,7 +185,15 @@ async function run(){
   };
   await waitFor(async()=>{const {p,s,healthy}=await snapshot();return p?.is_premium===true&&p.premium_source==='subscription'&&s?.status==='active'&&healthy===true&&delivered.size===2&&(successfulEvents.has('checkout.session.completed')||successfulEvents.has('invoice.paid')||successfulEvents.has('invoice.payment_succeeded'));},'real_payment_projection_or_confirmation_missing');
   fixtureSubscription=(await snapshot()).s?.stripe_subscription_id;ok(/^sub_[A-Za-z0-9_]+$/.test(fixtureSubscription??''),'subscription_identity_missing');
-  console.log('PASS: real signed Stripe payment event, Premium projection and synthetic contract confirmation.');
+  const [sessionId]=sessions;
+  const paidSession=await provider('https://api.stripe.com/v1/checkout/sessions/'+sessionId,{
+    headers:{Authorization:'Bearer '+c.key},redirect:'error',signal:AbortSignal.timeout(12000),
+  });
+  const expectedPayment={sessionId,customerId:fixtureCustomer,subscriptionId:fixtureSubscription,userId:fixtureUser};
+  ok(paidSession.ok&&matchesCompletedSandboxCheckout(await paidSession.json(),expectedPayment),'sandbox_payment_or_consent_unverified');
+  const paidRetry=await send(checkout,expected);
+  ok(paidRetry.status===409&&checkoutPosts===1,'checkout_allowed_after_payment');
+  console.log('PASS: real signed Stripe payment event, accepted Checkout terms, Premium projection and synthetic contract confirmation.');
   const p=await call(portal,expected);ok(typeof p.url==='string','real_portal_unavailable');
   console.log('Open the sandbox portal and cancel at the end of the billing period.');console.log(p.url);
   await rl.question('After scheduling cancellation, press Enter. ',{signal:AbortSignal.any([AbortSignal.timeout(600000),interrupted.signal])});

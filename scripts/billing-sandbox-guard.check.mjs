@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {SANDBOX_ACCOUNT,SANDBOX_PRICE,SANDBOX_PRODUCT,sandboxSettings,verifySandboxProvider,isSandboxStripeRequest} from './billing-sandbox-guard.mjs';
+import {SANDBOX_ACCOUNT,SANDBOX_PRICE,SANDBOX_PRODUCT,sandboxSettings,verifySandboxProvider,isSandboxStripeRequest,matchesCompletedSandboxCheckout} from './billing-sandbox-guard.mjs';
 const key='sk_test_fixture_abcdefghijklmnop';
 const env={SWATCHWELL_SANDBOX_ACK:'test-only',SWATCHWELL_SANDBOX_STRIPE_KEY:key,SWATCHWELL_SANDBOX_WEBHOOK_SECRET:'whsec_fixture_abcdefghijklmnop',SWATCHWELL_LOCAL_URL:'http://127.0.0.1:54321',SWATCHWELL_LOCAL_ANON_KEY:'fixture-anon',SWATCHWELL_LOCAL_SERVICE_KEY:'fixture-service'};
 const account={object:'account',id:SANDBOX_ACCOUNT};
@@ -37,4 +37,23 @@ test('rejects live checkout IDs, unexpected operations, unrelated hosts, and wro
   assert.equal(isSandboxStripeRequest(u,{...init,headers:{Authorization:'Bearer other'}},key),false);
   assert.equal(isSandboxStripeRequest(u,init,'sk_live_abcdefghijklmnop'),false);
   assert.equal(isSandboxStripeRequest('https://api.stripe.com/v1/customers/cus_fixture?x=1',{...init,method:'DELETE'},key),false);
+});
+
+test('confirms that the exact hosted sandbox checkout paid and records terms acceptance',()=>{
+  const expected={sessionId:'cs_test_fixture',customerId:'cus_fixture',subscriptionId:'sub_fixture',userId:'fixture-user'};
+  const session={
+    object:'checkout.session',id:expected.sessionId,customer:expected.customerId,subscription:expected.subscriptionId,
+    client_reference_id:expected.userId,livemode:false,mode:'subscription',status:'complete',
+    payment_status:'paid',currency:'eur',amount_total:299,
+    consent_collection:{terms_of_service:'required'},consent:{terms_of_service:'accepted'},
+  };
+  assert.equal(matchesCompletedSandboxCheckout(session,expected),true);
+  const variants=[
+    {livemode:true}, {id:'cs_live_fixture'}, {id:'cs_test_other'}, {customer:'cus_other'},
+    {subscription:'sub_other'}, {client_reference_id:'other'}, {mode:'payment'},
+    {status:'open'}, {payment_status:'unpaid'}, {currency:'usd'}, {amount_total:399},
+    {consent_collection:{terms_of_service:'none'}}, {consent:{terms_of_service:'declined'}}, {consent:null},
+  ];
+  for(const variant of variants)assert.equal(matchesCompletedSandboxCheckout({...session,...variant},expected),false);
+  assert.equal(matchesCompletedSandboxCheckout(null,expected),false);
 });
