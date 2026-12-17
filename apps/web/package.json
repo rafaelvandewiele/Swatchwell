@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "prebuild": "node scripts/generate-sitemap.mjs",
+    "prebuild": "node ../../scripts/refresh-vite-release-lock.cjs && node scripts/generate-sitemap.mjs",
     "postbuild": "node scripts/prepare-public-metadata.mjs"
   },
   "dependencies": {
