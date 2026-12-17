@@ -1,7 +1,7 @@
 import { useI18n } from "../../lib/i18n";
 import { Icon } from "../../components/Icon";
 import { LEGAL_LINKS, getLegalDocument, type LegalKind } from "./legal-copy";
-import { LEGAL_DETAILS, LEGAL_TEXT_REVISION, legalFieldLabel, legalReady, operatorFields, visibleLegalFields, type LegalField } from "./operator-details";
+import { LEGAL_DETAILS, LEGAL_TEXT_REVISION, legalFieldLabel, legalPoliciesPublished, operatorFields, visibleLegalFields, type LegalField } from "./operator-details";
 import {WithdrawalLink} from "./WithdrawalPage";
 import {PrivacySettingsLink} from "../../components/DevicePrivacy";
 import "./LegalPage.css";
@@ -19,7 +19,8 @@ const ui={
     "gdpr": "General Data Protection Regulation",
     "consumer": "Consumer withdrawal information",
     "cookieGuide": "Cookie guidance (Belgium)",
-    "date": "Effective date"
+    "date": "Effective date",
+    "version": "Version"
   },
   "nl": {
     "draft": "Ontwerp · nog niet van kracht",
@@ -33,7 +34,8 @@ const ui={
     "gdpr": "Algemene verordening gegevensbescherming",
     "consumer": "Informatie over herroepingsrecht",
     "cookieGuide": "Cookierichtlijnen (België)",
-    "date": "Ingangsdatum"
+    "date": "Ingangsdatum",
+    "version": "Versie"
   },
   "fr": {
     "draft": "Projet · pas encore en vigueur",
@@ -47,7 +49,8 @@ const ui={
     "gdpr": "Règlement général sur la protection des données",
     "consumer": "Information sur la rétractation",
     "cookieGuide": "Conseils relatifs aux cookies (Belgique)",
-    "date": "Date d’entrée en vigueur"
+    "date": "Date d’entrée en vigueur",
+    "version": "Version"
   },
   "de": {
     "draft": "Entwurf · noch nicht in Kraft",
@@ -61,7 +64,8 @@ const ui={
     "gdpr": "Datenschutz-Grundverordnung",
     "consumer": "Information zum Widerrufsrecht",
     "cookieGuide": "Cookie-Hinweise (Belgien)",
-    "date": "Gültig ab"
+    "date": "Gültig ab",
+    "version": "Fassung"
   }
 } as const;
 const extraFields:Record<LegalKind,readonly LegalField[]>={
@@ -78,7 +82,7 @@ export default function LegalPage({kind}:{kind:LegalKind}){
   const fields=visibleLegalFields([...operatorFields,...extraFields[kind]]);
   return <article className="site-container legal-document">
     <header className="legal-document-header"><a className="site-text-link" href="/"><Icon name="arrow-left"/> {c.back}</a><span className="site-kicker">SWATCHWELL / LEGAL</span><h1>{doc.title}</h1><p>{doc.intro}</p>
-      {!legalReady()?<div className="legal-draft" role="note"><strong>{c.draft} · {LEGAL_TEXT_REVISION}</strong><p>{c.draftBody}</p></div>:<small>{c.date}: {LEGAL_DETAILS.effectiveDate}</small>}
+      {!legalPoliciesPublished()?<div className="legal-draft" role="note"><strong>{c.draft} · {LEGAL_TEXT_REVISION}</strong><p>{c.draftBody}</p></div>:<small>{c.date} · <time dateTime={LEGAL_DETAILS.effectiveDate}>{LEGAL_DETAILS.effectiveDate}</time> · {c.version} {LEGAL_TEXT_REVISION}</small>}
     </header>
     <div className="legal-document-layout">
       <aside className="legal-toc"><nav aria-label={c.onThis}><h2>{c.onThis}</h2><ol>{doc.sections.map(section=><li key={section.id}><a href={"#"+section.id}>{section.title}</a></li>)}<li><a href="#operator-details">{c.details}</a></li></ol></nav></aside>

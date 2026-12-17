@@ -21,7 +21,7 @@ import LegalPage from "./features/legal/LegalPage";
 import WithdrawalPage,{WithdrawalLink} from "./features/legal/WithdrawalPage";
 import {withdrawalCopy} from "../../../supabase/functions/_shared/withdrawal.mjs";
 import { LEGAL_LINKS, getLegalDocument, legalKindForPage } from "./features/legal/legal-copy";
-import { legalReady } from "./features/legal/operator-details";
+import { legalPoliciesPublished } from "./features/legal/operator-details";
 import {PrivacySettingsLink} from "./components/DevicePrivacy";
 import { supabase, initialAuthLink, accountDataClient } from "./lib/supabase";
 import { profileInitialFrom } from "./features/settings/profile-settings";
@@ -297,7 +297,7 @@ function App() {
     document.documentElement.lang = language;
     let robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
     if (!robots) { robots = document.createElement("meta"); robots.name = "robots"; document.head.appendChild(robots); }
-    robots.content = publicPage && page!=="Withdraw contract" && (!policy || legalReady()) ? "index,follow" : "noindex,nofollow";
+    robots.content = publicPage && page!=="Withdraw contract" && (!policy || legalPoliciesPublished()) ? "index,follow" : "noindex,nofollow";
     let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (publicPage) {
       if (!canonical) { canonical = document.createElement("link"); canonical.rel = "canonical"; document.head.appendChild(canonical); }

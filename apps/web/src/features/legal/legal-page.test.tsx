@@ -1,13 +1,13 @@
-import { describe,it,expect } from "vitest";
+import { describe,it,expect,vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { I18nProvider } from "../../lib/i18n";
 import { ROUTES, isPublicPage, pageFromPath, safeReturnPath } from "../../lib/routes";
 import LegalPage from "./LegalPage";
 import { LEGAL_LINKS, getLegalDocument, legalKindForPage } from "./legal-copy";
-import { legalReady, LEGAL_DETAILS, operatorFields, legalFieldLabel, readLegalDetails, visibleLegalFields, LEGAL_TEXT_REVISION } from "./operator-details";
+import { legalPoliciesPublished, legalReady, LEGAL_DETAILS, operatorFields, legalFieldLabel, readLegalDetails, visibleLegalFields, LEGAL_TEXT_REVISION } from "./operator-details";
 
-describe("legal policy drafts",()=>{
+describe("legal policy publication",()=>{
   it("provides all six distinct policies and maps them to public routes",()=>{
     expect(LEGAL_LINKS).toHaveLength(6);
     expect(new Set(LEGAL_LINKS.map(link=>link.href)).size).toBe(6);
@@ -54,13 +54,39 @@ describe("legal policy drafts",()=>{
     expect(readLegalDetails({}).enterpriseNumber).toBe("");
     for(const link of LEGAL_LINKS){
       const html=renderToStaticMarkup(createElement(I18nProvider,{children:createElement(LegalPage,{kind:link.kind})}));
-      expect(html).toContain("Draft");
+      if (legalPoliciesPublished()) {
+        expect(html).not.toContain("Draft");
+        expect(html.toLowerCase()).toContain(`datetime="${LEGAL_DETAILS.effectiveDate}"`);
+      } else {
+        expect(html).toContain("Draft");
+      }
       expect(html).toContain(LEGAL_TEXT_REVISION);
       expect(html).toContain('id="operator-details"');
       expect(html).toContain('href="#operator-details"');
       if(LEGAL_DETAILS.email)expect(html).toContain('mailto:'+LEGAL_DETAILS.email);
       if(!LEGAL_DETAILS.enterpriseNumber)expect(html).not.toContain("Belgian enterprise number");
       if(!LEGAL_DETAILS.vatNumber)expect(html).not.toContain("VAT identification or confirmed non-applicability");
+    }
+  });
+  it("publishes approved texts on their configured date even when registration IDs are omitted",()=>{
+    const fixture=readLegalDetails({
+      VITE_LEGAL_OPERATOR_NAME:"Example Operator",
+      VITE_LEGAL_OPERATOR_ADDRESS:"Example business address, Belgium",
+      VITE_LEGAL_CONTACT_EMAIL:"support@example.test",
+      VITE_LEGAL_EFFECTIVE_DATE:"2026-12-17",
+    });
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-16T22:59:59Z"));
+      expect(legalPoliciesPublished(fixture)).toBe(false);
+      vi.setSystemTime(new Date("2026-12-16T23:00:00Z"));
+      expect(legalPoliciesPublished(fixture)).toBe(true);
+      expect(legalReady()).toBe(false);
+      expect(legalPoliciesPublished({...fixture,effectiveDate:"2026-02-30"})).toBe(false);
+      expect(legalPoliciesPublished({...fixture,effectiveDate:""})).toBe(false);
+      expect(legalPoliciesPublished({...fixture,address:""})).toBe(false);
+    } finally {
+      vi.useRealTimers();
     }
   });
   it("distinguishes withdrawal and cancellation without falsely claiming a live online function",()=>{
