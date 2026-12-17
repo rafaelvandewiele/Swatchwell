@@ -26,7 +26,7 @@ const image=()=>new Blob([bytes],{type:"image/png"});
 function providerFixture(){
   const customers=new Map<string,Row>(),sessions=new Map<string,Row>(),subscriptions=new Map<string,Row>(),idem=new Map<string,Row>();
   const emails:Row[]=[],mutations:string[]=[],checkoutKeys:string[]=[],invoices=new Map<string,Row>();
-  let next=0,lostCheckout=false,failExpire=false;
+  let next=0,lostCheckout=false,failExpire=false,subscriptionReads=0;
   let entered:(()=>void)|null=null,release:Promise<void>|null=null;
   const price={object:"price",id:testPrice,livemode:false,active:true,currency:"eur",unit_amount:299,type:"recurring",billing_scheme:"per_unit",custom_unit_amount:null,transform_quantity:null,recurring:{interval:"month",interval_count:1,usage_type:"licensed",meter:null},product:{object:"product",id:"prod_test_swatchwell",name:"Swatchwell Premium",active:true,livemode:false}};
   const open=(customerId:string,owner:string)=>{
@@ -108,7 +108,10 @@ function providerFixture(){
       if(row.status!=="open")return reply({error:{code:"not_open"}},400);
       row.status="expired";row.url=null;mutations.push("expire_checkout");return reply(row);
     }
-    if(path==="subscriptions"&&method==="GET")return list([...subscriptions.values()].filter(s=>s.customer===url.searchParams.get("customer")));
+    if(path==="subscriptions"&&method==="GET"){
+      subscriptionReads++;
+      return list([...subscriptions.values()].filter(s=>s.customer===url.searchParams.get("customer")));
+    }
     if(path.startsWith("subscriptions/")){
       const row=subscriptions.get(path.slice(14));if(!row)return missing();
       if(method==="GET")return reply(row);
@@ -129,6 +132,7 @@ function providerFixture(){
     throw Error("unexpected local provider route");
   };
   return {request,customers,sessions,subscriptions,invoices,emails,mutations,checkoutKeys,open,complete,
+    get subscriptionReads(){return subscriptionReads;},
     loseNextCheckout:()=>{lostCheckout=true;},failNextExpiry:()=>{failExpire=true;},
     holdNextCheckout:()=>{let resume!:()=>void;const reached=new Promise<void>(resolve=>{entered=resolve;});release=new Promise<void>(resolve=>{resume=resolve;});return {reached,resume};}};
 }
@@ -250,6 +254,13 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION!=="1")("authenticated b
       expect((await sendEvent("checkout.session.completed",sessionA)).status).toBe(200);
       expect(contractEmails()).toHaveLength(beforePendingMail);
       subA.status="past_due";
+      const beforeFailedCheckout=provider.subscriptionReads;
+      expect((await sendEvent("checkout.session.async_payment_failed",{...sessionA,subscription:null})).status).toBe(200);
+      expect(provider.subscriptionReads).toBe(beforeFailedCheckout);
+      expect((await sendEvent("checkout.session.async_payment_failed",sessionA)).status).toBe(200);
+      expect(provider.subscriptionReads).toBe(beforeFailedCheckout+1);
+      expect(contractEmails()).toHaveLength(beforePendingMail);
+      expect((await paid(a.id))?.is_premium).toBe(false);
       expect((await sendEvent("invoice.payment_failed",firstInvoice)).status).toBe(200);
       expect((await billing(a.id))?.status).toBe("incomplete");
       expect((await paid(a.id))?.is_premium).toBe(false);
@@ -285,6 +296,7 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION!=="1")("authenticated b
       expect((await operator.client.rpc("admin_contract_cases",{p_actor:operator.id})).data).toEqual([]);
       // An older Checkout snapshot can arrive after the signed settlement event.
       expect((await sendEvent("checkout.session.completed",{...sessionA,payment_status:"unpaid"})).status).toBe(200);
+      expect((await sendEvent("checkout.session.async_payment_failed",{...sessionA,payment_status:"unpaid"})).status).toBe(200);
       expect(contractEmails()).toHaveLength(pre+1);
       expect((await paid(a.id))?.premium_source).toBe("subscription");
       expect((await billing(a.id))?.stripe_subscription_id).toBe(subA.id);

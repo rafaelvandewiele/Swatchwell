@@ -14,7 +14,7 @@ Use a trusted local copy of this exact review branch, Node.js 22.16 or later, np
 
 1. In terminal A, authenticate Stripe CLI to **Swatchwell sandbox** (not the live account), check `stripe listen --help`, then start:
    ```sh
-   stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,invoice.paid,invoice.payment_succeeded,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted --forward-to http://127.0.0.1:5174/stripe-webhook
+   stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,invoice.paid,invoice.payment_succeeded,invoice.payment_failed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted --forward-to http://127.0.0.1:5174/stripe-webhook
    ```
    Never pass `--live`. Use the listener's actual `whsec_...` signing secret. Do not paste it into chat, GitHub, a shared log or a source file. The listener is needed only during this local session; stop it afterward.
 2. In terminal B, from the reviewed repository:

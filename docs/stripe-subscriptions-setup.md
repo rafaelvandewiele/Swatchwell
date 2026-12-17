@@ -27,12 +27,14 @@ Use Stripe test mode first. Do not paste secret keys into GitHub, source files, 
 
 ## 3. Configure webhook
 
-Deploy stripe-webhook with JWT verification disabled. In Stripe Developers → Webhooks, add this endpoint:
+Deploy stripe-webhook with JWT verification disabled. For local sandbox testing, use the Stripe CLI listener in the [sandbox instructions](billing-sandbox-smoke.md). For production, update the existing Stripe webhook destination:
 
 https://uafuoobiouxscsqkkcep.supabase.co/functions/v1/stripe-webhook
 
 Subscribe to:
 - checkout.session.completed
+- checkout.session.async_payment_succeeded
+- checkout.session.async_payment_failed
 - customer.subscription.created
 - customer.subscription.updated
 - customer.subscription.deleted
@@ -46,7 +48,7 @@ Copy the endpoint's signing secret. Store it as the Supabase Edge Function secre
 
 Set these secrets in the Supabase project (never in Vite or Expo public environment variables):
 
-- STRIPE_SECRET_KEY — Stripe test secret key for test mode; replace with the live secret only at launch.
+- STRIPE_SECRET_KEY — use a key from the Swatchwell sandbox in the isolated test environment and a live-mode key in production. Keep each environment's webhook signing secret with its corresponding Stripe destination.
 - STRIPE_WEBHOOK_SECRET — webhook endpoint signing secret.
 - RESEND_API_KEY — existing verified Resend key used for Swatchwell email.
 - BILLING_CRON_SECRET — a newly generated long random secret used only by the scheduled dunning function.
@@ -75,4 +77,6 @@ Use Stripe test cards and verify:
 
 ## 7. Go-live checklist
 
-Switch Stripe to live mode, replace the test secret and webhook signing secret in Supabase, create a live-mode webhook with the same event list, verify the legal business/tax details, test one real low-risk transaction, then enable public checkout. Keep test and live secrets separate.
+Complete the [genuine Stripe sandbox smoke test](billing-sandbox-smoke.md) against the release candidate. The database and signed webhook must demonstrate checkout, confirmation, Premium access, cancellation and account deletion before the live cutover.
+
+Keep the existing production Stripe configuration in place during testing. At cutover, inspect the existing live webhook destination and make its configured event list match section 3 after the new receiver is deployed. Keep previously supported events enabled. Verify the approved operator and tax configuration and complete the controlled production verification before promoting public Checkout.

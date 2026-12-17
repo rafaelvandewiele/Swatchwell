@@ -8,9 +8,13 @@ export function stripeId(value,prefix){const id=typeof value==="string"?value:re
 export function eventTarget(event){
   const o=record(event?.data?.object);
   if(!o||typeof event?.type!=="string")throw new Error("invalid_event");
+  const failedCheckout=event.type==="checkout.session.async_payment_failed";
+  const checkoutEvent=failedCheckout||["checkout.session.completed","checkout.session.async_payment_succeeded"].includes(event.type);
   let subscription;
-  if(["checkout.session.completed","checkout.session.async_payment_succeeded"].includes(event.type)){
-    if(o.mode!=="subscription")return null;
+  if(checkoutEvent){
+    // A failed Checkout can have no subscription to reconcile. Later subscription
+    // and invoice events still use Stripe's current state when one exists.
+    if(o.mode!=="subscription"||(failedCheckout&&o.subscription==null))return null;
     subscription=stripeId(o.subscription,"sub_");
   }else if(["invoice.paid","invoice.payment_succeeded","invoice.payment_failed"].includes(event.type)){
     const legacy=o.subscription;
@@ -24,7 +28,7 @@ export function eventTarget(event){
   const customerId=stripeId(o.customer,"cus_");
   if(!subscription||!customerId)throw new Error("missing_billing_identity");
   let checkoutAccount=null;
-  if(["checkout.session.completed","checkout.session.async_payment_succeeded"].includes(event.type)){
+  if(checkoutEvent){
     const reference=o.client_reference_id??null,owner=record(o.metadata)?.user_id??null;
     if((reference!==null&&(typeof reference!=="string"||!reference))||(owner!==null&&(typeof owner!=="string"||!owner))||(reference!==null&&owner!==null&&reference!==owner))throw new Error("conflicting_checkout_owner");
     checkoutAccount=reference??owner;

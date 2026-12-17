@@ -112,6 +112,15 @@ describe("current Stripe subscription reconciliation",()=>{
     expect(()=>chooseCurrentSubscription(list(row),"u_a","cus_a","sub_new",null,true)).toThrow("mode");
     expect(()=>eventTarget({type:"checkout.session.completed",data:{object:{mode:"subscription",subscription:"sub_a",customer:"cus_a",client_reference_id:"u_a",metadata:{user_id:"u_b"}}}})).toThrow("owner");
   });
+  it("only reconciles a failed delayed Checkout when a subscription exists and its ownership agrees",()=>{
+    const failed=(object:unknown)=>eventTarget({type:"checkout.session.async_payment_failed",data:{object}});
+    const session={mode:"subscription",subscription:"sub_a",customer:"cus_a",client_reference_id:"u_a",metadata:{user_id:"u_a"}};
+    expect(failed(session)).toEqual({customerId:"cus_a",subscriptionId:"sub_a",checkoutAccount:"u_a"});
+    expect(failed({...session,subscription:null})).toBeNull();
+    expect(failed({...session,mode:"payment"})).toBeNull();
+    expect(()=>failed({...session,subscription:"bad"})).toThrow("missing_billing_identity");
+    expect(()=>failed({...session,metadata:{user_id:"u_b"}})).toThrow("owner");
+  });
   it("distinguishes live and sandbox secret keys",()=>{
     expect(stripeKeyMode("sk_test_example")).toBe(false);expect(stripeKeyMode("rk_live_example")).toBe(true);expect(stripeKeyMode("other")).toBeNull();
   });
