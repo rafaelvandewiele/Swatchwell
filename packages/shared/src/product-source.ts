@@ -1,3 +1,8 @@
+import {invalidOpaqueModelSelection,opaqueModelComparisonPath} from "./opaque-retailer-models.ts";
+import {zalandoArticleSku,zalandoSizeNavigation,invalidBelgianZalandoSelection} from "./zalando-link-policy.ts";
+import {invalidStorefrontSelection,storefrontSizeNavigation,storefrontComparisonPath} from "./storefront-selection.ts";
+import {invalidReviewedRetailerSelection,reviewedRetailerNavigation,reviewedRetailerComparisonPath} from "./reviewed-retailer-paths.ts";
+import {invalidSelectedRetailer,selectedRetailerSizeNavigation,selectedRetailerComparisonPath,selectedRetailerComparisonParameter} from "./selected-retailer-article.ts";
 // An optional source reference for manual or automatic wardrobe entry.
 // This function does not fetch the link and is not a server-side allowlist.
 // Narrowly scoped, observed retailer product URLs. Ignore only navigation
@@ -112,11 +117,6 @@ function footLockerArticlePath(url:URL):string|null{
   return m?"/"+m[1].toLowerCase()+"/product/"+m[2]+".html":null;
 }
 
-function zalandoArticleSku(url:URL):string|null{
-  if(url.protocol!=="https:"||url.username||url.password||url.port||
-    !(url.hostname==="fr.zalando.be"||/^(?:www\.)?zalando\.(?:be|nl|de|fr|com)$/.test(url.hostname)))return null;
-  return url.pathname.match(/^\/[a-z0-9][a-z0-9-]{2,220}-([a-z0-9]{9}-[a-z0-9]{3})\.html$/i)?.[1]?.toUpperCase()??null;
-}
 // The Belgian storefront publishes the same colour-specific SKU in Dutch
 // and French. Compare only exact Belgian article routes; never rewrite a
 // request URL, switch country, or retry a refusal via another language.
@@ -124,12 +124,21 @@ function zalandoComparisonHost(url:URL):string{
   const host=url.hostname.replace(/^www\./, "");
   return host==="fr.zalando.be"&&zalandoArticleSku(url)?"zalando.be":host;
 }
-function zalandoSizeNavigation(url:URL,key:string):boolean{
-  return !!zalandoArticleSku(url)&&key==="size"&&url.searchParams.getAll(key).length===1&&/^(?:[1-9]\d{0,2}(?:\.5)?|XS|S|M|L|XL|XXS|XXL|XXXL|[2-6]XL)$/.test(url.searchParams.get(key)??"");
-}
 
+// Mirror the Edge denim article and navigation contract without importing server code.
+function denimArticlePath(page:URL):string|null{
+  if(page.protocol!=="https:"||page.username||page.password||page.port||page.hash||
+     !["eu.lee.com","eu.wrangler.com"].includes(page.hostname)||page.pathname.length>500||
+     /%(?:2f|5c|00|2e)/i.test(page.pathname)||page.pathname.split("/").some(s=>/^(?:account|login|search|cart|checkout)$/i.test(s)))return null;
+  const m=page.pathname.match(/^\/be-nl\/shop\/(?:[a-z0-9][a-z0-9-]{0,100}\/){1,6}[a-z0-9][a-z0-9-]{1,140}-jean-in-[a-z0-9][a-z0-9-]{0,80}-(\d{9})\.html$/i);
+  return m?"/be-nl/article/"+m[1]:null;
+}
+function denimMerchNavigation(page:URL,key:string):boolean{
+  const values=page.searchParams.getAll(key);
+  return !!denimArticlePath(page)&&key==="merchCategory"&&values.length===1&&/^(?:c\d{6}|slot)$/.test(values[0]);
+}
 function navigationParameter(url:URL,key:string):boolean{
-  if(zalandoSizeNavigation(url,key))return true;
+  if(zalandoSizeNavigation(url,key)||denimMerchNavigation(url,key)||selectedRetailerSizeNavigation(url,key)||reviewedRetailerNavigation(url,key)||storefrontSizeNavigation(url,key))return true;
   const values=url.searchParams.getAll(key);
   if(values.length!==1)return false;
   if(bossProductPath(url)&&key.toLowerCase()==="tduid"&&/^[a-f0-9]{32}$/i.test(values[0]))return true;
@@ -152,7 +161,7 @@ export function normalizeProductSourceUrl(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 2048) return null;
   try {
     const source = new URL(value.trim());
-    if (source.protocol !== "https:" || source.username || source.password || source.port || invalidPumaSwatch(source) || conflictingRetailerSelectors(source)) return null;
+    if (source.protocol !== "https:" || source.username || source.password || source.port || invalidPumaSwatch(source) || conflictingRetailerSelectors(source) || invalidSelectedRetailer(source) || invalidReviewedRetailerSelection(source) || invalidStorefrontSelection(source) || invalidBelgianZalandoSelection(source) || invalidOpaqueModelSelection(source)) return null;
     const keys: string[] = [];
     source.searchParams.forEach((_value,key) => keys.push(key));
     for (const key of keys) {
@@ -173,7 +182,7 @@ export function normalizePrivateImportRequestUrl(value: unknown): string | null 
   try {
     const url=new URL(value.trim());
     if(url.protocol!=="https:"||url.username||url.password||url.port||
-       url.hash&&url.hash!=="#"||/%(?:2f|5c|00|2e)/i.test(url.pathname)||conflictingRetailerSelectors(url))return null;
+       url.hash&&url.hash!=="#"||/%(?:2f|5c|00|2e)/i.test(url.pathname)||conflictingRetailerSelectors(url)||invalidSelectedRetailer(url)||invalidReviewedRetailerSelection(url)||invalidStorefrontSelection(url)||invalidBelgianZalandoSelection(url)||invalidOpaqueModelSelection(url))return null;
     const keys:string[]=[];
     url.searchParams.forEach((_value,key)=>keys.push(key));
     const selectors=new Set<string>();
@@ -201,9 +210,9 @@ export function sameProductSourceUrl(a:unknown,b:unknown):boolean {
   const left=new URL(x),right=new URL(y);
   const canonical=(url:URL)=>{
     const query=new URLSearchParams(url.search);
-    for(const key of queryKeys(url))if(redundantProductParameter(url,key))query.delete(key);
+    for(const key of queryKeys(url))if(redundantProductParameter(url,key)||selectedRetailerComparisonParameter(url,key))query.delete(key);
     query.sort();
-    return zalandoComparisonHost(url)+(olympArticlePath(url)??zaraArticlePath(url)??footLockerArticlePath(url)??zalandoArticleSku(url)??url.pathname.replace(/\/$/,""))+"?"+query.toString();
+    return zalandoComparisonHost(url)+(olympArticlePath(url)??zaraArticlePath(url)??footLockerArticlePath(url)??denimArticlePath(url)??selectedRetailerComparisonPath(url)??reviewedRetailerComparisonPath(url)??storefrontComparisonPath(url)??opaqueModelComparisonPath(url)??zalandoArticleSku(url)??url.pathname.replace(/\/$/,""))+"?"+query.toString();
   };
   return canonical(left)===canonical(right);
 }

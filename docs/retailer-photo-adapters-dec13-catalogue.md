@@ -1,0 +1,14 @@
+# Four independently scoped storefronts — 13 December 2026
+
+This batch extends the staged #152 candidate. It does not activate a retailer, change the ten-candidate production allowlist, download live retailer images, bypass refusals or establish any content-use permission.
+
+| Retailer | Documented product and photo contract |
+| --- | --- |
+| Dickies | Belgian EU storefront confirmed by indexed official product pages https://dickies.eu/en-be/products/hickory-long-sleeve-work-shirt-dk0a889sri21-blue and https://dickies.eu/en-be/products/247-garment-dye-work-shirt-dk0a88n9blk1-black . Distinct complete colour articles; trailing 1 on product code is not part of the observed gallery filename. Exact same-store versioned gallery path only; reject crop/unknown transforms and do not invent URLs. |
+| Sarenza | Historical Belgian source https://www.sarenza.com/be/nl/lage-sneakers-mr530-wit/PCID_596890.html and https://cdn.sarenza.cloud/_img/productsv4/0000226179/0000226179_596890_09.jpg . Full PCID, matching repeated directory reference, exact view; no marketplace-brand inference. |
+| Brooks Brothers | Historical NL-EU reference https://www.brooksbrothers.eu/en-nl/men/clothing/casual-shirts/regular-fit-oxford-non-iron-button-down-shirt-light-blue-1000095299US100199963.html . Full style/colour identity and exact versioned fit rendition. Historical 375×516 image is insufficient; larger rendition is synthetic test data only. Belgian availability remains unverified. |
+| Clarks | Historical https://www.clarks.com/en-be/desert-boot/26188312-p and https://cdn.media.amplience.net/i/clarks/26188312_GW_4?fmt=auto&img404=imageNotFound&qlt=75&w=2088 . Narrow tenant, article, width code and view; preserve cache identity and reject thumbnail. No assertion that current retailer returns the same image or never returns a placeholder. |
+
+Historical evidence originates in #117 at 8e43ac6d7e5597c61b98951c5870fae0508611e8, docs/retailer-qa-ledger.md and the catalog/media check files. Public search returned indexed Dickies pages in this review, not live importer success. No other fresh product retrieval was established. No image bytes downloaded. The pre-request redirect guard from #152 applies, plus the existing binary dimension gate. Same-origin observed media routes now fail as product URLs and require their own exact media shape; the multi-tenant CDN is isolated. The new Sarenza image host is scoped only to its documented media route.
+
+Local validation: 9/9 independent Node tests passed on catalogue-photo.ts (exact blob ec2238c2eeaa5d5da14d204508e0c0ca78589a15), and strict TypeScript for this helper passed. Integrated Vitest tests are committed for each individual store; the full suite/build has not run. Local GitHub DNS and unverified remaining CI credits still prevent end-to-end validation. #116 remains open; 10 provisional active, 96 paused.

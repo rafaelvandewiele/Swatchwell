@@ -114,3 +114,40 @@ test('active store homepages are not products',async()=>{
   }
   assert.ok(checked.size>=20);
 });
+
+// Every individually recognised active category fails before quota/transport.
+test('known active catalogue pages are not garment imports',async()=>{
+ const urls=[
+  'https://www.amiparis.com/en-be/collections/men-shirts',
+  'https://arte-antwerp.com/collections/shirts',
+  'https://bellerose.com/collections/men-shirts',
+  'https://www.brooklyn.be/nl/heren/hemden',
+  'https://www.charlestyrwhitt.com/eu/en_IE/mens-shirts/',
+  'https://colorfulstandard.com/collections/tees',
+  'https://danjohn.com/en-de/collections',
+  'https://www.e5.be/nl/heren/herenkleding/hemden',
+  'https://no-excess.com/collections/shirts',
+  'https://www.uniqlo.com/be/en/men/shirts-and-polos',
+ ];
+ for(const url of urls){
+  const calls:string[]=[];
+  const handler=createActiveImportHandler(config,async input=>{
+   calls.push(String(input));if(String(input)===auth)return Response.json(user);
+   throw Error('Catalogue page used quota or upstream access');
+  });
+  const result=await handler(request(url+'?utm_source=fixture'));
+  assert.equal(result.status,400,url);
+  assert.deepEqual(await result.json(),{error:'not_a_product'},url);
+  assert.deepEqual(calls,[auth],url);
+ }
+ // Unknown catalogue filter parameters fail even earlier at URL validation.
+ const calls:string[]=[];
+ const handler=createActiveImportHandler(config,async input=>{
+  calls.push(String(input));if(String(input)===auth)return Response.json(user);
+  throw Error('Filtered catalogue used quota or upstream access');
+ });
+ const filtered=await handler(request('https://danjohn.com/en-de/collections?page=2'));
+ assert.equal(filtered.status,400);
+ assert.deepEqual(await filtered.json(),{error:'invalid_url'});
+ assert.deepEqual(calls,[auth]);
+});
