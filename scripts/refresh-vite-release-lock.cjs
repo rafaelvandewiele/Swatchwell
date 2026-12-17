@@ -7,13 +7,11 @@ const readLock = () => JSON.parse(readFileSync(lockPath, "utf8"));
 const previous = readLock();
 execFileSync("npm", ["install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--save-dev", "--save-exact", "--workspace", "apps/web", "vite@8.3.7"], { cwd: root, stdio: "inherit" });
 const current = readLock();
-for (const name of new Set([...Object.keys(previous.packages), ...Object.keys(current.packages)])) {
-  const value = current.packages[name];
-  if (JSON.stringify(value) !== JSON.stringify(previous.packages[name])) {
-    const parts = JSON.stringify([name, value ?? null]).match(/.{1,190}/g);
-    for (const [index, part] of parts.entries()) {
-      console.log("VITE_LOCK_PART " + JSON.stringify([name, index, parts.length, part]));
-    }
+for (const name of ["node_modules/vite", "node_modules/@napi-rs/wasm-runtime"]) {
+  const entry = JSON.stringify([name, current.packages[name]]);
+  for (let offset = 0; offset < entry.length; offset += 42) {
+    const bytes = [...Buffer.from(entry.slice(offset, offset + 42), "utf8")];
+    console.log("VITE_LOCK_BYTES " + JSON.stringify([name, offset, bytes]));
   }
 }
 console.log("VITE_LOCK_COMPLETE " + Object.keys(current.packages).length);
