@@ -10,8 +10,12 @@ const current = readLock();
 for (const name of new Set([...Object.keys(previous.packages), ...Object.keys(current.packages)])) {
   const value = current.packages[name];
   if (JSON.stringify(value) !== JSON.stringify(previous.packages[name])) {
-    console.log("VITE_LOCK_CHANGE " + JSON.stringify([name, value ?? null]));
+    const parts = JSON.stringify([name, value ?? null]).match(/.{1,190}/g);
+    for (const [index, part] of parts.entries()) {
+      console.log("VITE_LOCK_PART " + JSON.stringify([name, index, parts.length, part]));
+    }
   }
 }
 console.log("VITE_LOCK_COMPLETE " + Object.keys(current.packages).length);
+console.log("VITE_LOCK_SHA " + require("node:crypto").createHash("sha256").update(readFileSync(lockPath)).digest("hex"));
 execFileSync("npm", ["ci", "--no-audit"], { cwd: root, stdio: "inherit" });
