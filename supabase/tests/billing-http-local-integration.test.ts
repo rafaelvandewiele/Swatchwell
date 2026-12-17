@@ -259,10 +259,11 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION!=="1")("authenticated b
       sessionA.payment_status="paid";
       Object.assign(firstInvoice,settled);
       const pre=contractEmails().length,eventId="evt_fixture_missing_resend";
+      const paidCheckoutEvent="checkout.session.async_payment_succeeded";
       // Persist the confirmation even when mail configuration is unavailable.
       // Paid entitlement must not be held hostage by a mail outage.
       delete values.RESEND_API_KEY;
-      expect((await sendEvent("checkout.session.completed",sessionA,true,eventId)).status).toBe(503);
+      expect((await sendEvent(paidCheckoutEvent,sessionA,true,eventId)).status).toBe(503);
       expect(contractEmails()).toHaveLength(pre);
       expect((await paid(a.id))?.premium_source).toBe("subscription");
       expect((await admin.rpc("contract_notice_health")).data).toBe(false);
@@ -279,9 +280,11 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION!=="1")("authenticated b
       const confirmation=contractEmails().at(-1)!;expect(confirmation.text).toContain("in_fixture_");
       expect(confirmation.text).toContain(sessionA.id);expect(confirmation.to).toEqual([a.email]);
       await deliver(confirmation);
-      expect((await sendEvent("checkout.session.completed",sessionA,true,eventId)).status).toBe(200);
+      expect((await sendEvent(paidCheckoutEvent,sessionA,true,eventId)).status).toBe(200);
       expect((await admin.rpc("contract_notice_health")).data).toBe(true);
       expect((await operator.client.rpc("admin_contract_cases",{p_actor:operator.id})).data).toEqual([]);
+      // An older Checkout snapshot can arrive after the signed settlement event.
+      expect((await sendEvent("checkout.session.completed",{...sessionA,payment_status:"unpaid"})).status).toBe(200);
       expect(contractEmails()).toHaveLength(pre+1);
       expect((await paid(a.id))?.premium_source).toBe("subscription");
       expect((await billing(a.id))?.stripe_subscription_id).toBe(subA.id);
