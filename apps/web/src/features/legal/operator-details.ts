@@ -29,6 +29,16 @@ export function readLegalDetails(env:LegalEnvironment):Details{
   };
 }
 export const LEGAL_DETAILS=readLegalDetails(import.meta.env);
+
+// The project owner approved publication of this revision on 12 December 2026.
+export function legalPoliciesPublished(details: Details = LEGAL_DETAILS): boolean {
+  const { address, effectiveDate, email, name } = details;
+  if (!name || !address || !email || !/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate)) return false;
+  const parsed = new Date(`${effectiveDate}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== effectiveDate) return false;
+  const publicationDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Brussels" }).format(new Date());
+  return effectiveDate <= publicationDay;
+}
 export const LEGAL_TEXT_REVISION="2026-12-08";
 export type LegalField=keyof typeof LEGAL_DETAILS;
 const labels={
@@ -126,5 +136,5 @@ export function visibleLegalFields(fields:readonly LegalField[],details:Details=
 }
 export function legalFieldLabel(key:LegalField,language:Language):string{return localized(labels[key],language);}
 export const LEGAL_REVIEW_COMPLETE=false;
-// Flip only after docs/legal-release-checklist.md is completed and approved.
+// Commercial compliance remains a separate checklist from publication of the policy text.
 export function legalReady():boolean{return LEGAL_REVIEW_COMPLETE && Object.values(LEGAL_DETAILS).every(value=>value.trim().length>0);}
