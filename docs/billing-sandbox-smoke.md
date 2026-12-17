@@ -25,9 +25,21 @@ Use a trusted local copy of this exact review branch, Node.js 22.16 or later, np
 3. Follow the terminal prompts. Open only the generated hosted **test** Checkout URL; use the official Stripe test-card details (see https://docs.stripe.com/testing), accept the terms, then press Enter. Open the generated sandbox billing portal and schedule cancellation at period end, then press Enter. Before opening Checkout, the script holds its first Stripe request and verifies that a concurrent request is blocked by the account lease. Retrying once the first request finishes must reuse that open Checkout. After payment, it verifies the signed events and Premium projection, reads the exact session back from Stripe to check the EUR 2.99 payment and accepted terms, and verifies that the paid account cannot start another Checkout. The portal step checks that cancellation retains access for the paid period. Contract and deletion emails are intercepted by a local synthetic provider fixture, and only the synthetic contract deliveries are signed with a local fixture secret. No real mail is sent.
 4. Cleanup runs through the actual account-deletion handler for the single generated test user, verifies the sandbox customer tombstone, verifies cancellation of the identified test subscription and removal of the local profile, and stops only the uniquely named disposable stack. The current deletion email link may contain a production hostname; the script extracts the token locally and never opens that link. If cleanup is not verified, inspect only the exact sandbox fixture customer printed to the terminal. Abrupt termination or an uncertain provider response can leave a test object. Do not delete other test objects or any live customer. Close the Stripe listener afterward.
 
+## Separate sandbox refund and cancellation
+
+Run the standard smoke first for Checkout, portal cancellation and account deletion. Start a fresh fixture for the refund scenario:
+
+```sh
+bash scripts/start-billing-sandbox.sh --test-only --refund-test
+```
+
+The test key also needs permission to read invoice payments and refunds. After the new hosted sandbox payment settles, the script reads back the first invoice and its single linked PaymentIntent. In the **Swatchwell sandbox** dashboard, refund the full EUR 2.99 on the exact PaymentIntent printed by the script and cancel the displayed subscription immediately. Leave the local account in place for the test. The script checks the completed refund and the real signed subscription cancellation event, then verifies that the local account no longer has Premium. It performs the existing account cleanup afterward. No refund request is made automatically.
+
+This checks the provider-side handling of a manual refund and termination. A complete withdrawal test still requires a genuine web submission, confirmation delivery and processing in the operator queue.
+
 ## What this proves and what it does not
 
-A complete successful run proves the actual Stripe sandbox backend checkout, real signed provider webhook, local account projection, portal cancellation, and sandbox deletion flow for the exact reviewed candidate. It is not a full browser test of the deployed application (the local return page is intentionally minimal), nor genuine Resend signed delivery, refund/withdrawal, fiscal setup, provider retry configuration, or production cutover evidence. Those gates remain separate. Do not turn on production checkout or the recovery admin flag based on this utility alone.
+A complete successful run proves the actual Stripe sandbox backend checkout, real signed provider webhook, local account projection, portal cancellation, and sandbox deletion flow for the exact reviewed candidate. It is not a full browser test of the deployed application (the local return page is intentionally minimal), nor genuine Resend signed delivery, the full withdrawal flow, fiscal setup, provider retry configuration, or production cutover evidence. Those gates remain separate. Do not turn on production checkout or the recovery admin flag based on this utility alone.
 
 Official references: https://supabase.com/docs/reference/cli/introduction ; https://supabase.com/docs/guides/local-development ; https://docs.stripe.com/cli/listen ; https://docs.stripe.com/testing .
 

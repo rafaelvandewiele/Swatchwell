@@ -61,6 +61,39 @@ export function matchesCompletedSandboxCheckout(session, expected) {
     session.consent?.terms_of_service === 'accepted';
 }
 
+export function sandboxInvoicePaymentIntent(invoice, expected) {
+  const subscription = invoice?.parent?.subscription_details?.subscription ?? invoice?.subscription;
+  const payments = invoice?.payments;
+  if (invoice?.object !== 'invoice' || invoice.id !== expected.invoiceId ||
+      invoice.livemode !== false || invoice.customer !== expected.customerId ||
+      subscription !== expected.subscriptionId ||
+      (invoice.subscription != null && invoice.subscription !== expected.subscriptionId) ||
+      invoice.billing_reason !== 'subscription_create' || invoice.status !== 'paid' ||
+      invoice.currency !== 'eur' || invoice.amount_paid !== 299 ||
+      payments?.object !== 'list' || payments.has_more !== false ||
+      !Array.isArray(payments.data) || payments.data.length !== 1) return null;
+  const payment = payments.data[0];
+  const intent = payment?.payment?.payment_intent;
+  if (payment?.object !== 'invoice_payment' || payment.invoice !== invoice.id ||
+      payment.livemode !== false || payment.status !== 'paid' ||
+      payment.currency !== 'eur' || payment.amount_paid !== 299 ||
+      payment.payment?.type !== 'payment_intent' ||
+      typeof intent !== 'string' || !/^pi_[A-Za-z0-9_]+$/.test(intent)) return null;
+  return intent;
+}
+
+export function matchesSandboxRefund(page, paymentIntent) {
+  if (typeof paymentIntent !== 'string' || !/^pi_[A-Za-z0-9_]+$/.test(paymentIntent) ||
+      page?.object !== 'list' || page.has_more !== false ||
+      !Array.isArray(page.data) || page.data.length !== 1) return false;
+  const refund = page.data[0];
+  return refund?.object === 'refund' &&
+    (refund.livemode === undefined || refund.livemode === false) &&
+    refund.payment_intent === paymentIntent &&
+    typeof refund.charge === 'string' && /^ch_[A-Za-z0-9_]+$/.test(refund.charge) &&
+    refund.status === 'succeeded' && refund.currency === 'eur' && refund.amount === 299;
+}
+
 export function isSandboxStripeRequest(input, init, key) {
   try {
     if (!/^(sk|rk)_test_[A-Za-z0-9_]{16,240}$/.test(key)) return false;

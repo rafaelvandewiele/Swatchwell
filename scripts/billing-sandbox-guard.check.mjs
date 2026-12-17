@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {SANDBOX_ACCOUNT,SANDBOX_PRICE,SANDBOX_PRODUCT,sandboxSettings,verifySandboxProvider,isSandboxStripeRequest,matchesCompletedSandboxCheckout} from './billing-sandbox-guard.mjs';
+import {SANDBOX_ACCOUNT,SANDBOX_PRICE,SANDBOX_PRODUCT,sandboxSettings,verifySandboxProvider,isSandboxStripeRequest,matchesCompletedSandboxCheckout,sandboxInvoicePaymentIntent,matchesSandboxRefund} from './billing-sandbox-guard.mjs';
 const key='sk_test_fixture_abcdefghijklmnop';
 const env={SWATCHWELL_SANDBOX_ACK:'test-only',SWATCHWELL_SANDBOX_STRIPE_KEY:key,SWATCHWELL_SANDBOX_WEBHOOK_SECRET:'whsec_fixture_abcdefghijklmnop',SWATCHWELL_LOCAL_URL:'http://127.0.0.1:54321',SWATCHWELL_LOCAL_ANON_KEY:'fixture-anon',SWATCHWELL_LOCAL_SERVICE_KEY:'fixture-service'};
 const account={object:'account',id:SANDBOX_ACCOUNT};
@@ -56,4 +56,35 @@ test('confirms that the exact hosted sandbox checkout paid and records terms acc
   ];
   for(const variant of variants)assert.equal(matchesCompletedSandboxCheckout({...session,...variant},expected),false);
   assert.equal(matchesCompletedSandboxCheckout(null,expected),false);
+});
+
+test('resolves a single paid PaymentIntent from the exact first sandbox invoice',()=>{
+  const expected={invoiceId:'in_fixture',customerId:'cus_fixture',subscriptionId:'sub_fixture'};
+  const payment={object:'invoice_payment',invoice:expected.invoiceId,livemode:false,status:'paid',
+    currency:'eur',amount_paid:299,payment:{type:'payment_intent',payment_intent:'pi_fixture'}};
+  const payments={object:'list',has_more:false,data:[payment]};
+  const invoice={object:'invoice',id:expected.invoiceId,livemode:false,customer:expected.customerId,
+    parent:{subscription_details:{subscription:expected.subscriptionId}},
+    billing_reason:'subscription_create',status:'paid',currency:'eur',amount_paid:299,payments};
+  assert.equal(sandboxInvoicePaymentIntent(invoice,expected),'pi_fixture');
+  for(const variant of [
+    {id:'in_other'}, {customer:'cus_other'}, {livemode:true}, {amount_paid:300},
+    {billing_reason:'subscription_cycle'}, {subscription:'sub_other'}, {parent:null},
+    {payments:{...payments,has_more:true}}, {payments:{...payments,data:[payment,payment]}},
+    {payments:{...payments,data:[{...payment,status:'open'}]}},
+    {payments:{...payments,data:[{...payment,invoice:'in_other'}]}},
+    {payments:{...payments,data:[{...payment,payment:{type:'charge',charge:'ch_other'}}]}},
+  ])assert.equal(sandboxInvoicePaymentIntent({...invoice,...variant},expected),null);
+});
+
+test('requires a completed full refund linked to the exact sandbox invoice payment',()=>{
+  const paymentIntent='pi_fixture';
+  const refund={object:'refund',payment_intent:paymentIntent,charge:'ch_fixture',status:'succeeded',currency:'eur',amount:299};
+  const list={object:'list',has_more:false,data:[refund]};
+  assert.equal(matchesSandboxRefund(list,paymentIntent),true);
+  assert.equal(matchesSandboxRefund({...list,has_more:true},paymentIntent),false);
+  assert.equal(matchesSandboxRefund({...list,data:[refund,refund]},paymentIntent),false);
+  for(const variant of [{amount:200},{currency:'usd'},{payment_intent:'pi_other'},{status:'pending'},{charge:null},{livemode:true}]){
+    assert.equal(matchesSandboxRefund({...list,data:[{...refund,...variant}]},paymentIntent),false);
+  }
 });

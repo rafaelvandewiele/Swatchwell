@@ -13,7 +13,7 @@ import {createAccountDeletionHandler} from '../supabase/functions/account-deleti
 import {createWithdrawalDeliveryHandler} from '../supabase/functions/_shared/withdrawal-delivery.mjs';
 import {verifyStripeSignature} from '../supabase/functions/_shared/stripe-signature.ts';
 import {eventTarget} from '../supabase/functions/_shared/billing-reconcile.mjs';
-import {SANDBOX_PRICE,SANDBOX_ORIGIN,sandboxSettings,verifySandboxProvider,isSandboxStripeRequest,matchesCompletedSandboxCheckout} from './billing-sandbox-guard.mjs';
+import {SANDBOX_PRICE,SANDBOX_ORIGIN,sandboxSettings,verifySandboxProvider,isSandboxStripeRequest,matchesCompletedSandboxCheckout,sandboxInvoicePaymentIntent,matchesSandboxRefund} from './billing-sandbox-guard.mjs';
 
 const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
 const ok=(value,message)=>{if(!value)throw Error(message);};
@@ -190,10 +190,45 @@ async function run(){
     headers:{Authorization:'Bearer '+c.key},redirect:'error',signal:AbortSignal.timeout(12000),
   });
   const expectedPayment={sessionId,customerId:fixtureCustomer,subscriptionId:fixtureSubscription,userId:fixtureUser};
-  ok(paidSession.ok&&matchesCompletedSandboxCheckout(await paidSession.json(),expectedPayment),'sandbox_payment_or_consent_unverified');
+  const completedSession=await paidSession.json();
+  ok(paidSession.ok&&matchesCompletedSandboxCheckout(completedSession,expectedPayment),'sandbox_payment_or_consent_unverified');
   const paidRetry=await send(checkout,expected);
   ok(paidRetry.status===409&&checkoutPosts===1,'checkout_allowed_after_payment');
   console.log('PASS: real signed Stripe payment event, accepted Checkout terms, Premium projection and synthetic contract confirmation.');
+
+  if(process.env.SWATCHWELL_SANDBOX_REFUND_TEST==='1'){
+    const invoiceId=completedSession.invoice;
+    ok(typeof invoiceId==='string'&&/^in_[A-Za-z0-9_]+$/.test(invoiceId),'refund_invoice_identity_missing');
+    const readOptions=()=>({headers:{Authorization:'Bearer '+c.key},redirect:'error' as const,signal:AbortSignal.timeout(12000)});
+    const invoiceResponse=await provider('https://api.stripe.com/v1/invoices/'+invoiceId+'?expand%5B%5D=payments',readOptions());
+    ok(invoiceResponse.ok,'sandbox_invoice_read_failed');
+    const paymentIntent=sandboxInvoicePaymentIntent(await invoiceResponse.json(),{...expectedPayment,invoiceId});
+    ok(paymentIntent,'sandbox_invoice_payment_mismatch');
+
+    const refundUrl=new URL('https://api.stripe.com/v1/refunds');
+    refundUrl.searchParams.set('payment_intent',paymentIntent);
+    refundUrl.searchParams.set('limit','2');
+    const readRefunds=async()=>{
+      const response=await fetch(refundUrl,readOptions());
+      ok(response.ok,'sandbox_refund_read_failed');
+      return response.json();
+    };
+    const beforeRefund=await readRefunds();
+    ok(beforeRefund?.object==='list'&&beforeRefund.has_more===false&&Array.isArray(beforeRefund.data)&&beforeRefund.data.length===0,'sandbox_payment_already_refunded');
+    console.log('SWATCHWELL SANDBOX ONLY: refund all EUR 2.99 of payment '+paymentIntent+' and cancel subscription '+fixtureSubscription+' immediately.');
+    await rl.question('Confirm the sandbox refund and immediate cancellation, then press Enter. ',{
+      signal:AbortSignal.any([AbortSignal.timeout(600000),interrupted.signal]),
+    });
+    await waitFor(async()=>{
+      const {p,s}=await snapshot();
+      if(p?.is_premium!==false||s?.stripe_subscription_id!==fixtureSubscription||s?.status!=='canceled'||
+         !successfulEvents.has('customer.subscription.deleted'))return false;
+      return matchesSandboxRefund(await readRefunds(),paymentIntent);
+    },'real_refund_or_revoked_premium_unverified');
+    console.log('PASS: full Stripe sandbox refund, real signed cancellation event and Premium removed from the local account.');
+    return;
+  }
+
   const p=await call(portal,expected);ok(typeof p.url==='string','real_portal_unavailable');
   console.log('Open the sandbox portal and cancel at the end of the billing period.');console.log(p.url);
   await rl.question('After scheduling cancellation, press Enter. ',{signal:AbortSignal.any([AbortSignal.timeout(600000),interrupted.signal])});

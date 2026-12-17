@@ -3,10 +3,12 @@
 set +x
 set -euo pipefail
 umask 077
-if [ "${1:-}" != '--test-only' ] || [ "$#" -ne 1 ] || [ ! -t 0 ]; then
-  echo 'Usage (interactive terminal): bash scripts/start-billing-sandbox.sh --test-only' >&2
+if [ "${1:-}" != '--test-only' ] || [ "$#" -gt 2 ] || { [ "$#" -eq 2 ] && [ "$2" != '--refund-test' ]; } || [ ! -t 0 ]; then
+  echo 'Usage (interactive terminal): bash scripts/start-billing-sandbox.sh --test-only [--refund-test]' >&2
   exit 2
 fi
+refund_test=0
+if [ "${2:-}" = '--refund-test' ]; then refund_test=1; fi
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 for cmd in node supabase docker git; do command -v "$cmd" >/dev/null || { echo "Missing $cmd" >&2; exit 1; }; done
 node -e 'if(Number(process.versions.node.split(".")[0])<22)process.exit(1)'
@@ -88,6 +90,7 @@ source "$tmp/local.env"
 set +a
 cd "$repo"
 SWATCHWELL_SANDBOX_ACK=test-only \
+SWATCHWELL_SANDBOX_REFUND_TEST="$refund_test" \
 SWATCHWELL_SANDBOX_STRIPE_KEY="$sandbox_key" \
 SWATCHWELL_SANDBOX_WEBHOOK_SECRET="$webhook_secret" \
 SWATCHWELL_LOCAL_URL="$API_URL" \
