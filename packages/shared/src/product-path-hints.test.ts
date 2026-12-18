@@ -163,7 +163,12 @@ describe("observed product links, one regression per new retailer",()=>{
     const unknown=link+(link.includes("?")?"&":"?")+"variant=123&token=private";
     expect(suggestProductFromLink(unknown)?.color).toBeUndefined();
     expect(normalizePrivateImportRequestUrl(unknown)).toBeNull();
-    expect(suggestProductFromLink(unknown)?.sourceUrl).not.toContain("token=");
+    if(_shop==="e5"){
+      expect(normalizeProductSourceUrl(unknown)).toBeNull();
+      expect(suggestProductFromLink(unknown)).toBeNull();
+    }else{
+      expect(suggestProductFromLink(unknown)?.sourceUrl).not.toContain("token=");
+    }
     // Local hints must not accidentally enable a previously paused retailer.
     expect(isActiveImportUrl(normalizePrivateImportRequestUrl(link))).toBe(_shop==="e5");
   });

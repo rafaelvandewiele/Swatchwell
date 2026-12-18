@@ -4,7 +4,8 @@
 import {zalandoArticleSku,productLinkRelation,normalizePrivateImportRequestUrl} from "./product-evidence.ts";
 import {MIN_PHOTO_SHORT_SIDE,MIN_PHOTO_LONG_SIDE} from "./image-quality.ts";
 import {extraArticle,extraSku,extraPublishedAsset,type ExtraRetailer} from "./extra-article-photo.ts";
-export type ArticlePhotoRoute={retailer:"zalando"|"mango"|"adidas"|"newbalance"|ExtraRetailer;article:string|null};
+import {selectedRetailerRoute,selectedRetailerArticle} from "./selected-retailer-article.ts";
+export type ArticlePhotoRoute={retailer:"zalando"|"mango"|"adidas"|"newbalance"|ExtraRetailer;article:string|null;parent?:string;market?:string};
 export type ArticlePhoto={key:string;width:number|null;height:number|null;packshot:boolean};
 
 function safe(url:URL):boolean{
@@ -56,6 +57,11 @@ export function observedArticlePhotoRoute(page:URL):ArticlePhotoRoute|null{
   if(mango)return {retailer:"mango",article:normalized&&!target.search?mango:null};
   const adidas=adidasProductArticle(page);
   if(adidas)return {retailer:"adidas",article:normalized&&!target.search?adidas:null};
+  const selectedRoute=selectedRetailerRoute(page);
+  if(selectedRoute){
+    const selected=normalized?selectedRetailerArticle(target):null;
+    return {retailer:selectedRoute.retailer,article:selected?.article??null,parent:selectedRoute.style,market:selectedRoute.market};
+  }
   const extra=extraArticle(page);
   if(extra)return {...extra,article:normalized&&!target.search?extra.article:null};
   const nb=nbRoute(target);
@@ -72,7 +78,7 @@ export function observedArticleRelation(links:readonly unknown[],sku:unknown,pag
   const fullSku=isExtra?extraSku(route.retailer as ExtraRetailer,sku):typeof sku==="string"&&shape.test(sku.trim())?sku.trim().toUpperCase():null;
   // The explicitly matched Product URL still has to prove the whole selected
   // article. A matching parent SKU is not enough on its own.
-  const parent=(route.retailer==="only"||route.retailer==="converse")?route.article.split("_")[0]:null;
+  const parent=route.parent??((route.retailer==="only"||route.retailer==="converse")?route.article.split("_")[0]:null);
   if(fullSku&&fullSku!==route.article&&fullSku!==parent)return "unrelated";
   const explicit=links.filter(link=>link!==undefined&&link!==null&&link!=="");
   if(explicit.length)return explicit.every(link=>productLinkRelation([link],page)==="exact")?"exact":"unrelated";
@@ -119,7 +125,7 @@ export function observedArticlePhoto(url:URL,route:ArticlePhotoRoute):ArticlePho
   if(!(["mango","adidas","newbalance"] as readonly string[]).includes(route.retailer)){
     const extra=extraPublishedAsset(url);
     const expected=route.retailer==="only"||route.retailer==="converse"?route.article.split("_")[0]:route.article;
-    return extra?.retailer===route.retailer&&extra.article===expected?extra:null;
+    return extra?.retailer===route.retailer&&extra.article===expected&&(route.retailer!=="lacoste"||extra.market===route.market)?extra:null;
   }
   const asset=route.retailer==="mango"?mangoPublishedPhoto(url):route.retailer==="adidas"?adidasPhotoAsset(url):newBalancePublishedPhoto(url);
   return asset?.article===route.article?asset:null;

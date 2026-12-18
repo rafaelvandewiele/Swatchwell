@@ -60,9 +60,11 @@ export class RetailerHttpError extends Error {
   constructor(public readonly status: number) { super("Retailer unavailable"); }
 }
 
+class ProductPhotoIdentityError extends Error {}
+
 // Fixed HTTPS retailer/CDN allowlists and checked redirect hops prevent arbitrary URL fetching.
 // No cookies, user tokens or API keys are forwarded to external sites.
-export async function getRetailerResponse(url: URL, retailer: string, image: boolean, signal: AbortSignal, fetcher: typeof fetch, accept?: string, access: RetailerAccess = reviewedRetailerAccess) {
+export async function getRetailerResponse(url: URL, retailer: string, image: boolean, signal: AbortSignal, fetcher: typeof fetch, accept?: string, access: RetailerAccess = reviewedRetailerAccess, photoPage?:URL) {
   let next = url;
   for (let hop = 0; hop <= 3; hop++) {
     if (!retailerUrl(next.href, retailer, image)) throw new Error("Unsupported host");
@@ -70,6 +72,9 @@ export async function getRetailerResponse(url: URL, retailer: string, image: boo
     // A broad reviewed route must not make a redirect to another article
     // or colour variant acceptable. Permit canonical same-resource redirects.
     if(!image&&hop>0&&productLinkRelation([next.href],url)!=="exact")throw new ProductImportError("not_a_product");
+    // The final-response check alone would already have requested an unrelated
+    // article or view. Prove every image hop against the original candidate.
+    if(image&&hop>0&&photoPage&&!isProductPhotoResponse(next,photoPage,url))throw new ProductPhotoIdentityError();
     const response = await fetcher(next.href, {
       redirect: "manual", credentials:"omit",referrerPolicy:"no-referrer",signal,
       headers: { Accept: accept ?? (image ? "image/jpeg,image/png,image/webp" : "text/html,application/xhtml+xml") },
@@ -197,7 +202,7 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
     for (const candidate of candidates) {
       if(signal.aborted){photoStatus="timed_out";break;}
       try {
-        const response = await getRetailerResponse(new URL(candidate), target.retailer, true, signal, fetcher,undefined,access);
+        const response = await getRetailerResponse(new URL(candidate), target.retailer, true, signal, fetcher,undefined,access,pageUrl);
         if(!isProductPhotoResponse(response.url,pageUrl,new URL(candidate))){
           await response.response.body?.cancel();photoStatus="quality_rejected";continue;
         }
@@ -222,7 +227,7 @@ export async function fetchRetailerProduct(target: { url: URL; retailer: string 
         if(signal.aborted||error instanceof Error&&["TimeoutError","AbortError"].includes(error.name)){
           photoStatus="timed_out";break;
         }
-        if(error instanceof Error&&error.message==="Response too large")photoStatus="quality_rejected";
+        if(error instanceof ProductPhotoIdentityError||error instanceof Error&&error.message==="Response too large")photoStatus="quality_rejected";
         else if(photoStatus!=="quality_rejected")photoStatus="unavailable";
       }
     }

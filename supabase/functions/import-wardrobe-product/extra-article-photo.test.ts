@@ -120,13 +120,18 @@ it("Levi's preserves the crop ratio and Diesel preserves the complete view and c
  expect(isProductPhotoResponse(new URL(d.photo.replace("dw1234abcd","dw1234abce")),new URL(d.page),new URL(d.photo))).toBe(false);
  expect(isProductPhotoResponse(new URL(d.photo.replace("_F.jpg","_R.jpg")),new URL(d.page),new URL(d.photo))).toBe(false);
 });
-it("Clarks validates the exact article but never imports an unverified fallback image",()=>{
+it("Clarks validates the exact article and published photo without admitting unrelated fallback images",()=>{
  const page="https://www.clarks.com/en-be/desert-boot/26188312-p",u=new URL(page);
  const image="https://cdn.media.amplience.net/i/clarks/26188312_GW_4?fmt=auto&img404=imageNotFound&qlt=75&w=2088";
  const data={"@type":"Product",url:page,sku:"26188312",name:"Desert Boot",category:"Shoes",image};
- expect(parseProduct(ld(data),u)).toMatchObject({name:"Desert Boot",category:"Shoes",imageUrls:[]});
+ expect(parseProduct(ld(data),u)).toMatchObject({name:"Desert Boot",category:"Shoes",imageUrls:[image]});
+ const wrong=image.replace("26188312","26188313");
+ expect(parseProduct(ld({...data,image:wrong}),u)?.imageUrls).toEqual([]);
+ expect(parseProduct(ld({...data,image:wrong})+'<img src="'+image+'">',u)?.imageUrls).toEqual([]);
  expect(parseProduct(ld({...data,sku:"26188313"}),u)).toBeNull();
  expect(parseProduct(ld({...data,url:undefined}),u)).toBeNull();
- expect(isProductPhotoResponse(new URL(image),u,new URL(image))).toBe(false);
+ expect(isProductPhotoResponse(new URL(image),u,new URL(image))).toBe(true);
+ expect(isProductPhotoResponse(new URL(wrong),u,new URL(image))).toBe(false);
+ expect(isProductPhotoResponse(new URL(image.replace("w=2088","w=500")),u,new URL(image))).toBe(false);
  expect(isActiveImportUrl(page)).toBe(false);
 });

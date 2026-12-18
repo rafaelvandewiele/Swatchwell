@@ -1,8 +1,9 @@
-import { normalizeProductSourceUrl, normalizePrivateImportRequestUrl } from "./product-source";
-import { observedProductPathHint } from "./product-path-hints";
-import { observedModelLinkHint } from "./product-model-hints";
-import { zalandoCategoryHint } from "./zalando-category";
-import { foldProductLinkText as fold, productLinkColour as color, productLinkSuffixColour as suffixColor } from "./product-link-colour";
+import {zalandoKnownLocalArticle} from "./zalando-link-policy.ts";
+import { normalizeProductSourceUrl, normalizePrivateImportRequestUrl } from "./product-source.ts";
+import { observedProductPathHint } from "./product-path-hints.ts";
+import { observedModelLinkHint } from "./product-model-hints.ts";
+import { zalandoCategoryHint } from "./zalando-category.ts";
+import { foldProductLinkText as fold, productLinkColour as color, productLinkSuffixColour as suffixColor } from "./product-link-colour.ts";
 
 export type ProductLinkHints = {
   sourceUrl: string;
@@ -35,7 +36,7 @@ const categories:readonly [RegExp,ProductLinkHints["category"]][]=[
 function pattern(value:string):ProductLinkHints["pattern"]{
   if(/\b(?:houndstooth|pepita|hahnentritt)\b/i.test(value))return "houndstooth";
   if(/\b(?:herringbone|visgraat|fischgrat)\b/i.test(value))return "herringbone";
-  if(/\b(?:striped|pinstripe|gestreept|strepen|streeppatroon|krijtstrepen|raye|streifen|righe)\b/i.test(value))return "striped";
+  if(/\b(?:striped|stripes?|pinstripe|gestreept|strepen|streeppatroon|krijtstrepen|raye|streifen|righe)\b/i.test(value))return "striped";
   if(/\b(?:checked|check|gingham|plaid|geruit|ruit|ruitpatroon|ruitenprint|karriert|carreaux)\b/i.test(value))return "checked";
   if(/\b(?:dotted|polka dot|gestipt|gepunktet)\b/i.test(value))return "dotted";
   if(/\bpaisley\b/i.test(value))return "paisley";
@@ -48,12 +49,15 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
   // A percent-encoded separator is not a trusted product route.
   if(/%2f|%5c|%00|%2e/i.test(url.pathname))return null;
   let slug:string|undefined,brand:string|undefined;
-  let opaqueColour=false,articleEvidence=false;
+  let opaqueColour=false,articleEvidence=false,colourLabel:string|undefined;
+  let categoryHint:ProductLinkHints["category"]|undefined;
   const path=url.pathname;
   const model=normalizePrivateImportRequestUrl(input)?observedModelLinkHint(url):null;
   if(model)return {sourceUrl,...model,name:model.name.charAt(0).toUpperCase()+model.name.slice(1,70)};
   const zalando=["zalando.be","fr.zalando.be","zalando.nl","zalando.de","zalando.fr","zalando.com"].includes(host);
   if(host==="fr.zalando.be"&&url.hostname!==host)return null;
+  const knownZalando=zalandoKnownLocalArticle(url);
+  if(knownZalando)return {sourceUrl,...knownZalando};
   if(host==="asics.com"){
     // GEL and GT numbered shoe lines are recognisable from ASICS's exact
     // article route. The numeric colour code is opaque: never guess a colour.
@@ -75,6 +79,10 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
     slug=path.match(/\/([a-z0-9-]{3,180})\/[a-z]\d{3,8}[a-z0-9]*\.html$/i)?.[1];brand="Suitsupply";
   }else if(host==="massimodutti.com"){
     slug=path.match(/\/([a-z0-9-]{3,180})-l\d{7,10}\/?$/i)?.[1];brand="Massimo Dutti";
+    if(!slug){
+      const hint=observedProductPathHint(url.hostname,path);
+      if(hint){slug=hint.slug;opaqueColour=hint.opaqueColour===true;articleEvidence=hint.articleEvidence===true;}
+    }
   }else if(host==="zara.com"){
     slug=path.match(/\/([a-z0-9-]{3,180})-p\d{6,10}\.html$/i)?.[1];brand="Zara";
   }else if(host==="pme-legend.com"){
@@ -85,12 +93,12 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
     slug=path.match(/^\/([a-z0-9-]{3,220})-[a-z0-9]{9}-[a-z0-9]{3}\.html$/i)?.[1];
   }else{
     const hint=observedProductPathHint(url.hostname,path);
-    if(hint){slug=hint.slug;brand=hint.brand;opaqueColour=hint.opaqueColour===true;articleEvidence=hint.articleEvidence===true;}
+    if(hint){slug=hint.slug;brand=hint.brand;opaqueColour=hint.opaqueColour===true;articleEvidence=hint.articleEvidence===true;colourLabel=hint.colourLabel;categoryHint=hint.category;}
   }
   if(!slug)return null;
   const words=slug.replace(/[-_/]+/g," ").trim();
   if(words.length<3||!/[a-z]/i.test(words)||/\b(?:gift card|size guide|privacy policy|terms|collection|shop all)\b/i.test(words))return null;
-  const category=zalando?zalandoCategoryHint(words):categories.find(([rule])=>rule.test(fold(words)))?.[1];
+  const category=categoryHint??(zalando?zalandoCategoryHint(words):categories.find(([rule])=>rule.test(fold(words)))?.[1]);
   // A category-only slug is not evidence of a particular garment.
   if(!category||(!articleEvidence&&words.split(/\s+/).length<2))return null;
   const explicit:string[]=[];
@@ -102,7 +110,17 @@ export function suggestProductFromLink(input:unknown):ProductLinkHints|null{
     }else unresolved=true; // opaque variant/sku/colour code is not a colour
   });
   const unique=[...new Set(explicit)];
-  const guessedColor=unresolved||unique.length>1?undefined:(opaqueColour?undefined:unique[0]??suffixColor(words,true));
+  // A separately selected path colour is not interchangeable with a query
+  // selector. Give a colour hint only for one unambiguous readable label.
+  const guessedColor=unresolved||unique.length>1?undefined:
+    colourLabel!==undefined?(!url.search?color(colourLabel):undefined):
+      (opaqueColour?undefined:unique[0]??suffixColor(words,true));
   const name=words.charAt(0).toUpperCase()+words.slice(1);
-  return {sourceUrl,name:name.slice(0,70),brand,category,color:guessedColor,pattern:unresolved?undefined:pattern(fold(words))};
+  // Some shops put the selected pattern in the separate colour path rather
+  // than the product title. Keep this editable hint only if both agree.
+  const titlePattern=pattern(fold(words));
+  const selectedPattern=colourLabel===undefined?undefined:pattern(fold(colourLabel));
+  const guessedPattern=unresolved||colourLabel!==undefined&&!!url.search||
+    titlePattern&&selectedPattern&&titlePattern!==selectedPattern?undefined:selectedPattern??titlePattern;
+  return {sourceUrl,name:name.slice(0,70),brand,category,color:guessedColor,pattern:guessedPattern};
 }
