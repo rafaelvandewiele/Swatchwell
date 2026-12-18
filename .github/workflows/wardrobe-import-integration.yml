@@ -173,3 +173,24 @@ jobs:
             cd "$RUNNER_TEMP/swatchwell-import"
             supabase stop --no-backup
           fi
+
+  free-onboarding:
+    if: github.event_name == 'pull_request' && github.event.label.name == 'verify-free-onboarding' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: sengi-basic-4-ubuntu-2404
+    timeout-minutes: 12
+    steps:
+      - name: Confirm external runner
+        run: test "$RUNNER_ENVIRONMENT" = self-hosted
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 2.84.2
+      - name: Verify two free accounts in Chromium with local Auth and local mail
+        run: bash scripts/free-onboarding.check.sh
