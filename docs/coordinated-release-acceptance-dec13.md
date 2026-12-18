@@ -33,3 +33,15 @@ Zalando, still deferred: https://www.zalando.be/polo-ralph-lauren-custom-fit-gar
 2. **Genuine sandbox flow:** existing operator-only procedure in docs/billing-sandbox-smoke.md with disposable local Supabase, Stripe CLI listener and test-only credentials; no actual new hosted Checkout or verified signed callback to this candidate yet. No production key, hosted project, real email or card.
 3. **Live store acceptance:** current authenticated private-use import/save/reload per approved store, with correct article, colour and decoded image; no bulk diagnostics or restrictions bypass. Exact sources, result metadata and rights evidence remain required before activation/marketing. The web index review and fixtures do not meet that gate.
 4. Existing operator/legal, contract receipt, administrative review and coordinated migration/Edge/UI rollout gates remain as documented. Keep #116/#130/#137 open. No green light yet.
+
+## Stripe production preflight — 18 December
+
+Read-only checks against the live Stripe account and Swatchwell Supabase project confirmed:
+
+- Live catalogue price `Swatchwell Premium` is active at EUR 2.99/month. The account can accept charges and pay out. One active live subscription was present during inspection; it was not changed.
+- The live Stripe webhook is enabled at the production Supabase endpoint. Its seven configured events include Checkout completion, subscription create/update/delete, and paid/failed invoice events. It does **not** yet include `checkout.session.async_payment_succeeded` or `checkout.session.async_payment_failed`, which the coordinated candidate handles. Keep both new events gated on deploying the compatible webhook candidate and completing its signed sandbox test.
+- Live card retries are enabled with Smart Retries, up to 8 attempts within 2 weeks. Stripe leaves the subscription past due after the first failed renewal and cancels after all retries fail. An additional Revenue Recovery automation is not configured; the dashboard's day-28/day-30 automation is only a creation example.
+- The live project has the existing `billing-dunning` function at version 11, and no active scheduler for daily Swatchwell reminders. Version 11 can cancel from stored failure dates. The candidate instead re-reads the Stripe subscription before taking recovery action. Do not schedule the old production function.
+- A candidate regression set an old local failure timestamp while the provider reported the subscription active. The candidate reconciled to active, cleared the failure marker, retained Premium, sent no extra reminder and made no cancellation request. The disposable Supabase integration run on this branch passed 12 dependency-free checks, 2 database/HTTP suites, 17 targeted tests and the web build.
+
+This preflight does not certify new customer checkout, a signed Stripe event from the candidate, tax handling, or legal/operator readiness. Those gates remain open, and this PR stays draft.
