@@ -336,7 +336,22 @@ describe.skipIf(process.env.SWATCHWELL_LOCAL_INTEGRATION!=="1")("authenticated b
       expect((await billing(a.id))?.last_dunning_email_at).toBeTruthy();
       await status(await dunning(post({},cronSecret)),200);
       expect(ordinaryEmails()).toHaveLength(1);
-      subA.status="active";expect((await sendEvent("customer.subscription.updated",subA)).status).toBe(200);
+      // Payment recovered at Stripe, but the recovery webhook has not arrived.
+      // The persisted six-day failure would have triggered the old cancellation logic.
+      const staleAt = new Date(Date.now() - 6 * 86400000).toISOString();
+      const staleRow = await admin.from("billing_subscriptions").update({failed_at: staleAt})
+        .eq("user_id", a.id).eq("stripe_subscription_id", subA.id).select("status").single();
+      expect(staleRow.error).toBeNull();
+      expect(staleRow.data?.status).toBe("past_due");
+      subA.status = "active";
+      const mutationsBeforeRecovery = [...provider.mutations];
+      const recovered = await status(await dunning(post({},cronSecret)),200);
+      expect(recovered).toMatchObject({reconciled:1, reminders:0, failures:0});
+      expect(provider.mutations).toEqual(mutationsBeforeRecovery);
+      expect(ordinaryEmails()).toHaveLength(1);
+      expect(await billing(a.id)).toMatchObject({stripe_subscription_id:subA.id, status:"active", failed_at:null});
+      expect((await paid(a.id))?.is_premium).toBe(true);
+      expect((await sendEvent("customer.subscription.updated",subA)).status).toBe(200);
       expect((await billing(a.id))?.failed_at).toBeNull();
       await status(await manage(post({...mutation,action:"cancel_now"},operator.token)),200);
       expect((await paid(a.id))?.is_premium).toBe(false);

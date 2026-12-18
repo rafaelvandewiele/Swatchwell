@@ -14,7 +14,7 @@ Use Stripe test mode first. Do not paste secret keys into GitHub, source files, 
 2. Open Product catalogue → Add product.
 3. Name it Swatchwell Premium.
 4. Add a recurring price of €2.99 every month.
-5. Save the product. The Checkout function currently creates the same monthly price inline, so a Stripe Price ID is not required by the code.
+5. Set `STRIPE_CHECKOUT_PRICE_ID` to the recurring sandbox price in the isolated sandbox environment. The candidate looks up the price and its product before creating a session. In live mode it accepts the reviewed Swatchwell Premium catalogue price only. Leave existing subscriptions on their original prices.
 6. In Settings → Billing → Customer portal, enable subscription cancellation at the end of the current billing period, payment-method updates and invoice history. Do not configure immediate cancellation for normal customer-requested cancellations.
 
 ## 2. Configure Stripe invoice emails and PDFs
@@ -51,17 +51,20 @@ Set these secrets in the Supabase project (never in Vite or Expo public environm
 - STRIPE_SECRET_KEY — use a key from the Swatchwell sandbox in the isolated test environment and a live-mode key in production. Keep each environment's webhook signing secret with its corresponding Stripe destination.
 - STRIPE_WEBHOOK_SECRET — webhook endpoint signing secret.
 - RESEND_API_KEY — existing verified Resend key used for Swatchwell email.
+- STRIPE_CHECKOUT_TERMS_REVISION — the approved revision expected by the candidate.
+- STRIPE_CONTRACT_PROFILE — the approved merchant details used for the pre-contract document and order confirmation. The candidate requires a valid Belgian enterprise number. For a registered VAT operator it also requires the matching VAT number. The separate confirmed VAT-inapplicable setting still requires the enterprise number. Keep the synthetic profile in the sandbox.
 - BILLING_CRON_SECRET — a newly generated long random secret used only by the scheduled dunning function.
 
 Supabase already supplies SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY to Edge Functions.
 
 ## 5. Deploy functions and migration
 
-1. Apply supabase/migrations/20261111000100_stripe_subscriptions.sql.
+1. Compare the target migration ledger with the tested candidate. The original billing tables, operation guards, durable contract evidence and `20261212195445_contract_checkout_recovery.sql` are dependencies. Apply missing migrations in order and verify the corresponding integration checks.
 2. Deploy create-checkout-session and create-billing-portal with normal JWT verification.
 3. Deploy stripe-webhook with --no-verify-jwt.
 4. Deploy billing-dunning with --no-verify-jwt.
-5. Schedule billing-dunning once per day using Supabase Cron / pg_cron or an external scheduler. Send POST with Authorization: Bearer BILLING_CRON_SECRET. Never expose this secret to the browser.
+5. Verify the deployed `billing-dunning` uses `reconcileBilling` to re-read Stripe and leaves final cancellation to Stripe. The older function sends a Stripe cancellation after five days based on the stored status. Activating a scheduler against that older version can cancel a recovered subscription.
+6. After verification, check for an existing scheduler and configure one daily authenticated POST to `billing-dunning`. Store `BILLING_CRON_SECRET` in the scheduler’s secure credentials. Confirm an actual successful run and monitor failures and deferred accounts.
 
 ## 6. Test before live mode
 
@@ -71,7 +74,7 @@ Use Stripe test cards and verify:
 - Admin accounts retain Premium regardless of Stripe state.
 - Cancelling in the customer portal sets cancel_at_period_end; access remains until the paid-through date.
 - A successful invoice clears the failed-payment timer.
-- Failed invoices trigger daily localised reminders; after five days the subscription is cancelled and Premium access is revoked.
+- An overdue account receives eligible localised reminders during the five-day grace period. Verify that a recovered payment clears the timer before a reminder, an overdue account loses subscription-based access when its grace expires, and final cancellation follows the Stripe recovery settings. Check the actual retry schedule and final action in the correct Stripe account.
 - The customer portal shows invoices and allows PDF downloads.
 - Admin manual Premium grants and revocations update profiles.is_premium immediately.
 
