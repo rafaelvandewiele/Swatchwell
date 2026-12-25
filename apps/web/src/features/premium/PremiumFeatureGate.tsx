@@ -4,6 +4,7 @@ import { useI18n } from "../../lib/i18n";
 import { supabase } from "../../lib/supabase";
 import { PREMIUM_FEATURES, premiumCheckoutUrl, type PremiumAccess, type PremiumFeature } from "./premium-access";
 import "./PremiumFeatureGate.css";
+import { NEW_SUBSCRIPTIONS_AVAILABLE,newSubscriptionCopy } from "./new-subscription-availability";
 
 interface Props {
   feature: PremiumFeature;
@@ -19,7 +20,8 @@ interface Props {
  * App keys this component by feature, account generation and access state.
  */
 export default function PremiumFeatureGate({ feature, access, accountId, onSignIn, onRetry, children }: Props) {
-  const { t } = useI18n();
+  const { t,language } = useI18n();
+  const availability=newSubscriptionCopy[language];
   const [busy, setBusy] = useState(false);
   const [checkoutError, setCheckoutError] = useState(false);
   const mounted = useRef(false);
@@ -31,7 +33,7 @@ export default function PremiumFeatureGate({ feature, access, accountId, onSignI
 
   async function subscribe() {
     const client = supabase;
-    if (access !== "locked" || !accountId || !client || inFlight.current) return;
+    if (!NEW_SUBSCRIPTIONS_AVAILABLE || access !== "locked" || !accountId || !client || inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
     setCheckoutError(false);
@@ -80,12 +82,12 @@ export default function PremiumFeatureGate({ feature, access, accountId, onSignI
         <h1 id="premium-feature-title">{t("Swatchwell Premium")}</h1>
         <h2>{t(feature)}</h2>
         <p className="premium-feature-description">{t(PREMIUM_FEATURES[feature])}</p>
-        <strong className="premium-feature-price">{t("€2.99 per month")}</strong>
+        {NEW_SUBSCRIPTIONS_AVAILABLE?<strong className="premium-feature-price">{t("€2.99 per month")}</strong>:<><p role="status">{availability.paused}</p><p>{availability.existing}</p></>}
         <div className="premium-feature-action">
           {checking ? <p role="status">{t("Checking your Premium access...")}</p> :
             failed ? <><p role="alert">{t("Your Premium access could not be verified. Please try again.")}</p><button className="primary-button" type="button" onClick={onRetry}>{t("Retry access check")}</button></> :
             access === "signedout" ? <button className="primary-button" type="button" onClick={onSignIn}>{t("Sign in")} <span aria-hidden="true"><Icon name="arrow-right"/></span></button> :
-            <button className="primary-button" type="button" disabled={busy || !accountId || !supabase} onClick={() => void subscribe()}>{busy ? t("Opening secure checkout...") : t("Subscribe to Premium")} <span aria-hidden="true"><Icon name="arrow-right"/></span></button>}
+            NEW_SUBSCRIPTIONS_AVAILABLE?<button className="primary-button" type="button" disabled={busy || !accountId || !supabase} onClick={() => void subscribe()}>{busy ? t("Opening secure checkout...") : t("Subscribe to Premium")} <span aria-hidden="true"><Icon name="arrow-right"/></span></button>:<a className="primary-button" href="/wardrobe">{t("My wardrobe")} <span aria-hidden="true"><Icon name="arrow-right"/></span></a>}
           {checkoutError && !checking && !failed && <p className="premium-feature-error" role="alert">{t("Premium checkout could not be started. Please try again.")}</p>}
         </div>
       </section>

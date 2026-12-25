@@ -19,10 +19,12 @@ describe("Premium page consistency", () => {
         expect(html).toContain('class="page-content premium-feature-page"');
         expect(html).toContain('class="premium-feature-card"');
         expect(html).toContain("Swatchwell Premium");
-        expect(html).toContain("€2.99 per month");
+        expect(html).not.toContain("€2.99 per month");
+        expect(html).toContain("New Premium subscriptions are temporarily unavailable.");
+        expect(html).toContain("Existing Premium members");
         expect(html).toContain(feature);
-        expect(html).toContain(access === "signedout" ? "Sign in" : "Subscribe to Premium");
-        expect(html).not.toContain(access === "signedout" ? "Subscribe to Premium" : "Sign in");
+        expect(html).toContain(access === "signedout" ? "Sign in" : 'href="/wardrobe"');
+        expect(html).not.toContain("Subscribe to Premium");
         expect(html).not.toContain("Private premium workspace");
       }
       expect(render(feature,"allowed")).toContain("Private premium workspace");

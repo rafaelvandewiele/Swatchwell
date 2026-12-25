@@ -296,3 +296,9 @@
 .site-footer .site-brand--full{margin-bottom:14px}
 .site-footer .site-brand--full .brand-lockup{width:min(230px,100%)}
 @media(max-width:600px){.site-header .site-brand--full .brand-lockup,.auth-page-header .site-brand--full .brand-lockup{width:clamp(132px,34vw,180px)}}
+
+/* Free-first availability is visible without interrupting navigation. */
+.site-subscription-status { padding-block: 0.75rem; }
+.site-subscription-status p { margin: 0; font-size: 0.875rem; line-height: 1.6; }
+
+.site-price-unavailable > strong { font-size: clamp(20px, 2.4vw, 28px); line-height: 1.25; letter-spacing: 0; white-space: normal; overflow-wrap: anywhere; }

@@ -6,6 +6,7 @@ import { Icon } from "../../components/Icon";
 import { LayeredOutfitIllustration, useGarmentVectors } from "../../components/OutfitIllustration";
 import { useI18n } from "../../lib/i18n";
 import { marketingText } from "./marketing-copy";
+import {NEW_SUBSCRIPTIONS_AVAILABLE} from "../premium/new-subscription-availability";
 import { changeDemoColour, DEMO_GARMENTS, demoOptions, demoPresets, initialDemoCombination } from "./marketing-demo";
 
 export default function MarketingDemo({ interactive = true, signedIn = false }: { interactive?: boolean; signedIn?: boolean }) {
@@ -44,7 +45,7 @@ export default function MarketingDemo({ interactive = true, signedIn = false }: 
     <figcaption className="site-demo-caption">
       <div><span className="site-demo-check" aria-hidden="true">✓</span><strong>{marketingText(language, "demoGuide")}</strong></div>
       <p className="site-sr-only" aria-live="polite" aria-atomic="true">{DEMO_GARMENTS.map(garment => t(combination[garment].name)).join(" · ")}</p>
-      {interactive && <div className="site-demo-upgrade"><p>{marketingText(language,"demoLimited")}</p><a className="site-button" href={signedIn?"/colour-combinations":authHref("Create account","/colour-combinations")}>{marketingText(language,signedIn?"demoOpen":"demoUnlock")} <Icon name="arrow-right"/></a></div>}
+      {interactive && <div className="site-demo-upgrade"><p>{marketingText(language,"demoLimited")}</p><a className="site-button" href={NEW_SUBSCRIPTIONS_AVAILABLE?(signedIn?"/colour-combinations":authHref("Create account","/colour-combinations")):(signedIn?"/dashboard":"/register")}>{marketingText(language,NEW_SUBSCRIPTIONS_AVAILABLE?(signedIn?"demoOpen":"demoUnlock"):(signedIn?"openDashboard":"startFree"))} <Icon name="arrow-right"/></a></div>}
     </figcaption>
   </figure>;
 }

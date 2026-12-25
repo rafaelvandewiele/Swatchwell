@@ -1,3 +1,4 @@
+import { NEW_SUBSCRIPTIONS_AVAILABLE,newSubscriptionCopy } from "../premium/new-subscription-availability";
 import type { Language } from "../../lib/i18n";
 type Row = readonly [string,string,string,string];
 const rows = {
@@ -191,7 +192,25 @@ const rows = {
   website: ["Website","Website","Site web","Website"],
 } as const satisfies Record<string,Row>;
 export type MarketingKey=keyof typeof rows;
+const pausedRows:Partial<Record<MarketingKey,Row>>={
+  homePlansTitle:["Start with the free essentials.","Begin met de gratis basis.","Commencez avec les outils gratuits.","Starte mit den kostenlosen Grundlagen."],
+  pricingBody:["Use your free wardrobe, personal colour analysis and outfit suggestions. New paid subscriptions are temporarily paused.","Gebruik je gratis garderobe, persoonlijke kleuranalyse en outfitsuggesties. Nieuwe betaalde abonnementen zijn tijdelijk gepauzeerd.","Utilisez gratuitement votre garde-robe, votre analyse couleur et vos suggestions de tenues. Les nouveaux abonnements payants sont temporairement suspendus.","Nutze deine kostenlose Garderobe, Farbanalyse und Outfitvorschläge. Neue kostenpflichtige Abonnements sind vorübergehend pausiert."],
+  productBody:["Build a digital wardrobe, discover your personal colours and coordinate the pieces you own.","Bouw een digitale garderobe, ontdek je persoonlijke kleuren en combineer je eigen kleding.","Créez une garde-robe numérique, découvrez vos couleurs et coordonnez vos pièces.","Baue eine digitale Garderobe auf, entdecke deine Farben und kombiniere deine Kleidung."],
+  q9:["How can existing members manage Premium?","Hoe beheren bestaande leden Premium?","Comment les membres actuels gèrent-ils Premium ?","Wie verwalten bestehende Mitglieder Premium?"],
+  a9:["New subscriptions are paused. Existing members can manage or cancel in account settings. See the subscription policy for withdrawal information.","Nieuwe abonnementen zijn gepauzeerd. Bestaande leden kunnen hun abonnement beheren of stopzetten in de instellingen. Zie het abonnementsbeleid voor herroeping.","Les nouveaux abonnements sont suspendus. Les membres actuels peuvent gérer ou résilier leur abonnement dans les paramètres. Consultez la politique d’abonnement pour la rétractation.","Neue Abonnements sind pausiert. Bestehende Mitglieder können ihr Abo in den Einstellungen verwalten oder kündigen. Informationen zum Widerruf stehen in der Abo-Richtlinie."],
+  premiumFit:["Premium includes planning, colour combinations, purchase checks and travel tools. New subscriptions are not available during this phase.","Premium omvat planning, kleurcombinaties, aankoopchecks en reisfuncties. Nieuwe abonnementen zijn tijdens deze fase niet beschikbaar.","Premium comprend le planning, les combinaisons de couleurs, les achats et les voyages. Aucun nouvel abonnement n’est disponible pendant cette phase.","Premium umfasst Planung, Farbkombinationen, Kaufprüfung und Reisen. Neue Abonnements sind in dieser Phase nicht verfügbar."],
+  billingTitle:["Manage your existing subscription.","Beheer je bestaande abonnement.","Gérez votre abonnement existant.","Verwalte dein bestehendes Abonnement."],
+  manage:["Manage existing subscription","Beheer bestaand abonnement","Gérer l’abonnement existant","Bestehendes Abo verwalten"],
+  supportPricing:["See available features and subscription status.","Bekijk beschikbare functies en de abonnementsstatus.","Consultez les fonctions disponibles et le statut des abonnements.","Verfügbare Funktionen und Abostatus ansehen."],
+  demoLimited:["Try this small public colour preview. Create a free account for your wardrobe, colour analysis and outfits.","Probeer deze publieke kleurpreview. Maak een gratis account voor je garderobe, kleuranalyse en outfits.","Essayez cet aperçu couleur public. Créez un compte gratuit pour votre garde-robe, votre analyse couleur et vos tenues.","Probiere diese öffentliche Farbvorschau. Erstelle ein kostenloses Konto für deine Garderobe, Farbanalyse und Outfits."]
+};
 const languageIndex: Record<Language,number>={en:0,nl:1,fr:2,de:3};
 export function marketingText(language: Language,key:MarketingKey): string {
+  if(!NEW_SUBSCRIPTIONS_AVAILABLE){
+    if(key==="billing"||key==="billingBody")return newSubscriptionCopy[language].existing;
+    if(key==="premiumPrice")return newSubscriptionCopy[language].short;
+    const override=pausedRows[key];
+    if(override)return override[languageIndex[language]];
+  }
   return rows[key][languageIndex[language]];
 }
