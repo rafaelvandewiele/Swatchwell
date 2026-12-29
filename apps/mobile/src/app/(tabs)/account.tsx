@@ -129,7 +129,7 @@ export default function AccountScreen(){
 
   function confirmDeletion(){
     if(!accountId||!accountReady||operation.current)return;
-    Alert.alert('Request account deletion?','We will send a confirmation link to your account email. If you have a paid subscription, cancel its renewal separately before confirming deletion. This action does not itself cancel billing.',[
+    Alert.alert('Request account deletion?','We will send a confirmation link to your account email. Requesting this email does not cancel billing. The subsequent confirmation requests permanent account deletion and termination of any verified recurring subscription. Statutory withdrawal and refund rights remain unaffected.',[
       {text:'Cancel',style:'cancel'},
       {text:'Send confirmation email',style:'destructive',onPress:()=>void requestDeletion(accountId)},
     ]);
