@@ -55,7 +55,7 @@ describe.skipIf(!enabled)("local withdrawal intake and receipt concurrency",()=>
         sendAttempts++;expect(new Headers(init?.headers).get("authorization")).toBe("Bearer "+env.SENDER_API_TOKEN);
         const body=String(init?.body);expect(JSON.parse(body).to).toEqual({email:payload.email});bodies.push(body);
         idempotency.push(new Headers(init?.headers).get("idempotency-key")??"");
-        return Response.json(providerAvailable?{success:true,message:"Email sent",emailId:"ep2W4y-7pn8o21-YPpLY9PR5Jy9-x7GYQ"}:{success:false,message:"synthetic outage"},{status:providerAvailable?200:503});
+        return Response.json(providerAvailable?{success:true,message:"Email sent",emailId:providerId}:{success:false,message:"synthetic outage"},{status:providerAvailable?200:503});
       }
       throw Error("Unexpected external request in isolated fixture");
     };
@@ -140,7 +140,7 @@ describe.skipIf(!enabled)("local withdrawal intake and receipt concurrency",()=>
     expect(await claim(writer,changed,exact)).toEqual({status:"conflict"});
     // Expire only this synthetic lease, then run the actual shared sender.
     expect((await admin.from("withdrawal_requests").update({receipt_claimed_at:new Date(Date.now()-61000).toISOString()}).eq("id",payload.id)).error).toBeNull();
-    let sends=0;
+    let sends=0;const providerId="ep2W4y-"+crypto.randomUUID();
     const fakeProvider:typeof fetch=async(input,init)=>{
       sends++;
       expect(String(input)).toBe("https://api.sender.net/v2/message/send");
@@ -153,7 +153,7 @@ describe.skipIf(!enabled)("local withdrawal intake and receipt concurrency",()=>
     const deliveries=await Promise.all([sendWithdrawalAcknowledgement(admin,"fixture-only-sender-token",payload,a.submitted_at,fakeProvider),sendWithdrawalAcknowledgement(writer,"fixture-only-sender-token",payload,a.submitted_at,fakeProvider)]);
     expect(deliveries).toContain("accepted");expect(sends).toBe(1);
     expect((await admin.rpc("finish_withdrawal_receipt",{p_id:payload.id,p_claim:first.claim,p_provider_id:"stale"})).data).toBe(false);
-    expect(await read()).toMatchObject({receipt_status:"accepted",receipt_provider_id:"ep2W4y-7pn8o21-YPpLY9PR5Jy9-x7GYQ",receipt_body:frozen,receipt_attempts:2,submitted_at:a.submitted_at});
+    expect(await read()).toMatchObject({receipt_status:"accepted",receipt_provider_id:providerId,receipt_body:frozen,receipt_attempts:2,submitted_at:a.submitted_at});
     expect(await record(admin,payload)).toMatchObject({status:"recorded",submitted_at:a.submitted_at,receipt_status:"accepted"});
     expect(await sendWithdrawalAcknowledgement(writer,"fixture-only-sender-token",payload,a.submitted_at,fakeProvider)).toBe("accepted");
     expect(sends).toBe(1);
