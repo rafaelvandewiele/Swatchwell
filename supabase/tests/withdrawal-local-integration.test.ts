@@ -55,7 +55,7 @@ describe.skipIf(!enabled)("local withdrawal intake and receipt concurrency",()=>
         sendAttempts++;expect(new Headers(init?.headers).get("authorization")).toBe("Bearer "+env.SENDER_API_TOKEN);
         const body=String(init?.body);expect(JSON.parse(body).to).toEqual({email:payload.email});bodies.push(body);
         idempotency.push(new Headers(init?.headers).get("idempotency-key")??"");
-        return Response.json(providerAvailable?{success:true,message:"Email sent",emailId:providerId}:{success:false,message:"synthetic outage"},{status:providerAvailable?200:503});
+        return Response.json(providerAvailable?{success:true,message:"Email sent",emailId:"ep2W4y-7pn8o21-YPpLY9PR5Jy9-x7GYQ"}:{success:false,message:"synthetic outage"},{status:providerAvailable?200:503});
       }
       throw Error("Unexpected external request in isolated fixture");
     };
@@ -148,7 +148,7 @@ describe.skipIf(!enabled)("local withdrawal intake and receipt concurrency",()=>
       expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer fixture-only-sender-token");
       expect(new Headers(init?.headers).get("Idempotency-Key")).toBe("swatchwell-withdrawal-"+payload.id);
       expect(init?.body).toBe(frozen);
-      return new Response(JSON.stringify({success:true,message:"Email sent",emailId:"ep2W4y-7pn8o21-YPpLY9PR5Jy9-x7GYQ"}),{status:200});
+      return new Response(JSON.stringify({success:true,message:"Email sent",emailId:providerId}),{status:200});
     };
     const deliveries=await Promise.all([sendWithdrawalAcknowledgement(admin,"fixture-only-sender-token",payload,a.submitted_at,fakeProvider),sendWithdrawalAcknowledgement(writer,"fixture-only-sender-token",payload,a.submitted_at,fakeProvider)]);
     expect(deliveries).toContain("accepted");expect(sends).toBe(1);
