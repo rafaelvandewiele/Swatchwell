@@ -87,6 +87,9 @@ jobs:
             docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/supabase/review/contract-notices.test.sql"
           fi
           cd "$GITHUB_WORKSPACE"
+          if [ "$SWATCHWELL_WITHDRAWAL_ONLY" = "true" ]; then
+            npm test -- supabase/functions/_shared/sender-api.test.ts supabase/functions/_shared/contract-outbox.test.ts supabase/functions/_shared/withdrawal-outbox.test.ts supabase/functions/_shared/withdrawal-scheduler.test.ts infra/withdrawal-monitor/worker.test.ts
+          fi
           export SWATCHWELL_LOCAL_INTEGRATION=1 SWATCHWELL_LOCAL_URL="$API_URL" SWATCHWELL_LOCAL_ANON_KEY="$ANON_KEY" SWATCHWELL_LOCAL_SERVICE_KEY="$SERVICE_ROLE_KEY"
           if [ "$SWATCHWELL_WITHDRAWAL_ONLY" = "true" ]; then
             # The scheduler fixture starts with an empty withdrawal queue.
