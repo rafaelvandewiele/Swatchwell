@@ -33,8 +33,16 @@ begin
  end if;
 end;$receipt$;
 reset role;
+update public.withdrawal_requests set submitted_at=clock_timestamp()-interval '6 minutes'
+where id='a1752211-9c86-4f4d-8ed7-5c0f5dd9c70a';
+
 do $watchdog$
 begin
- perform withdrawal_ops.assert_delivery_health();
+ begin
+  perform withdrawal_ops.assert_delivery_health();
+  raise exception 'unconfirmed Sender receipt was not flagged for manual review';
+ exception when others then
+  if sqlerrm not like 'Withdrawal delivery watchdog:%' then raise;end if;
+ end;
 end;$watchdog$;
 rollback;

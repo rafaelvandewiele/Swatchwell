@@ -24,18 +24,25 @@ Each Sender retry reuses the same frozen request body and idempotency key. Autom
 
 This implementation does not consume Sender delivery webhooks. An API success means Sender accepted/queued the request; it does not prove mailbox delivery. Check Sender Transactional email logs and the test inbox for the controlled test.
 
+## Manual unconfirmed-delivery review
+
+Primary owner: Rafael Van de Wiele, Swatchwell project owner/operator. The existing `swatchwell-withdrawal-monitor` schedule runs every two minutes. Health checks flag an unresolved Sender confirmation or withdrawal receipt that remains unconfirmed for more than five minutes; the Worker sends its generic alert to the configured operator mailbox, with its existing one-hour cooldown. An alert acceptance is not proof that the alert arrived.
+
+For each alert, review the oldest cases in the verified-admin withdrawal review panel and the authenticated contract case queue (`public.admin_contract_cases`). Compare the Sender Transactional log with recipient confirmation. Do not label an API-accepted message as delivered. If delivery cannot be independently confirmed, arrange the required durable acknowledgement through a verified route and keep the case open until that action is complete; record the evidence through the admin resolution flow. Never replay an ambiguous attempt or a legacy Resend row. Automatic retries remain capped at 55 minutes; anything unresolved after that stays for manual follow-up. The panel must be enabled and the alert recipient verified before release. This uses the existing free services and adds no cost.
+
 ## Verification order
 
 1. Run the normal unit suite and disposable Supabase integration suite. No live mailbox or real customer record is used by these automated tests.
 2. Run the migration on a disposable Supabase database. Confirm old attempted/accepted rows are labelled resend_legacy, fresh rows default to sender, and candidates never contain legacy rows.
-3. Deploy the new code and database migration in the controlled Swatchwell release window, with SENDER_API_TOKEN configured in both secret stores first. Keep public withdrawal intake and scheduled jobs in their current states during staging.
+3. Before any release, confirm the exact production Supabase Edge Function secret list and the exact `swatchwell-withdrawal-monitor` Worker secret list contain `SENDER_API_TOKEN`. Check names only: never reveal, copy or rotate a token. Also verify the Sender Auth SMTP settings and the operator-mailbox alert route. On 29 December 2026, the two production secret names were confirmed present without opening their values.
 4. Send one explicit test message to the owner's test mailbox from the Sender API and check Sender Transactional email logs plus mailbox receipt.
 5. Use a disposable Swatchwell test account to exercise signup verification, password reset and resend/verification paths through Supabase Auth SMTP. Check Sender logs and inbox; never use a real customer's address.
 6. Exercise the app-controlled transactional paths with isolated/synthetic test records and a stubbed Stripe test API: account-deletion request without confirming deletion, dunning reminder/cancellation branches without changing a real subscription, precontract and contract notices, and withdrawal receipt. Confirm each exact intended recipient, From address, Sender log, and single-send behavior.
 7. Test a Sender 429/error and a network timeout after an accepted request. Confirm the same idempotency key/body is reused, the retry cutoff is 55 minutes, and no path re-sends a legacy or uncertain old Resend row.
 8. Test the monitor's unhealthy, cooldown, recovery, missing KV and ambiguous Sender response cases. An unavailable KV must stop email dispatch rather than risk a duplicate.
 9. Keep the existing Resend webhook and WITHDRAWAL_RESEND_WEBHOOK_SECRET for delivery events tied to legacy Resend message IDs. Do not remove or disable them during this cutover. Leave the old RESEND_API_KEY untouched until a later explicit cleanup or rollback decision. Do not alter any other project or shared Resend configuration.
-10. After cutover, inspect Sender logs and Supabase/Cloudflare health for a full day. A missing Sender API acceptance is an operational failure; do not infer delivery from an accepted response.
+10. Do not deploy the migration or application code until the normal full CI passes with the audit gate enabled, the lockfile is verified, production secret names and Auth SMTP settings are confirmed, the controlled non-AutoConfirm signup succeeds, and the relevant manual-review alert path is verified. Keep public withdrawal intake and scheduled jobs in their current states during staging.
+11. After an approved cutover, inspect Sender logs and Supabase/Cloudflare health for a full day. A missing Sender API acceptance is an operational failure; do not infer delivery from an accepted response.
 
 ## Rollback
 

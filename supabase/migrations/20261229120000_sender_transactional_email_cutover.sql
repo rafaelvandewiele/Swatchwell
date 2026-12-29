@@ -155,6 +155,9 @@ returns void language plpgsql security invoker set search_path='' as $$
 begin
   if exists(select 1 from public.withdrawal_requests w where
       (w.receipt_provider='sender' and w.receipt_status='pending' and w.submitted_at<clock_timestamp()-interval '5 minutes')
+      or (w.receipt_provider='sender' and w.receipt_status='accepted'
+          and w.receipt_delivery_status in ('unconfirmed','delayed') and w.review_status<>'resolved'
+          and w.submitted_at<clock_timestamp()-interval '5 minutes')
       or (w.receipt_provider='resend_legacy' and w.receipt_status='accepted' and
         ((w.receipt_delivery_status='failed' and w.receipt_delivery_followup_at is null and
           (w.review_status<>'resolved' or w.receipt_delivery_changed_at>w.resolved_at))
@@ -282,6 +285,8 @@ $$;
 create or replace function public.contract_notice_health() returns boolean language sql security invoker set search_path='' as $$
  select current_user='service_role' and not exists(select 1 from contract_ops.notices n
    where ((n.provider='sender' and n.provider_id is null and n.created_at<clock_timestamp()-interval '5 minutes')
+      or (n.provider='sender' and n.kind='confirmation' and n.provider_id is not null
+          and n.delivery in ('unconfirmed','delayed') and n.created_at<clock_timestamp()-interval '5 minutes')
       or (n.provider='resend_legacy' and n.kind='confirmation' and (n.delivery='failed' or
           (n.delivery<>'delivered' and n.created_at<clock_timestamp()-interval '5 minutes'))))
    and not exists(select 1 from contract_ops.resolutions a where a.kind='notice' and a.case_id=n.id and a.case_version=n.case_version))
@@ -305,6 +310,8 @@ begin
      case when n.provider='sender' and n.provider_id is null then 'pending'::text else n.delivery end as state,n.session_id as reference,n.recipient
    from contract_ops.notices n where
      ((n.provider='sender' and n.provider_id is null and n.created_at<clock_timestamp()-interval '5 minutes')
+        or (n.provider='sender' and n.kind='confirmation' and n.provider_id is not null
+            and n.delivery in ('unconfirmed','delayed') and n.created_at<clock_timestamp()-interval '5 minutes')
         or (n.provider='resend_legacy' and n.kind='confirmation' and (n.delivery='failed' or
           (n.delivery<>'delivered' and n.created_at<clock_timestamp()-interval '5 minutes'))))
   union all

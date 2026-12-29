@@ -69,7 +69,8 @@ begin
  if public.record_contract_delivery(provider2,addr,sender,subject,'email.bounced')<>'ignored' then raise exception 'Sender bounce must not be fabricated';end if;
  if public.record_contract_delivery(provider2,addr,sender,subject,'email.delivered')<>'ignored' then raise exception 'Sender delivery must not be fabricated';end if;
  if public.claim_contract_notice(order_id)->>'delivery'<>'unconfirmed' then raise exception 'Sender API acceptance changed delivery state';end if;
- if not public.contract_notice_health() then raise exception 'accepted Sender email incorrectly reported unhealthy';end if;
+ update contract_ops.notices set created_at=clock_timestamp()-interval '6 minutes' where id=order_id;
+ if public.contract_notice_health() then raise exception 'unconfirmed Sender confirmation was not flagged for manual review';end if;
  if not public.record_contract_payment_incident(false,'evt_fixture','cus_fixture','sub_fixture',false) or not public.record_contract_payment_incident(false,'evt_fixture','cus_fixture','sub_fixture',false) then raise exception 'incident recording failed';end if;
  if public.record_contract_payment_incident(false,'evt_fixture','cus_other','sub_fixture',true) then raise exception 'foreign incident resolution allowed';end if;
  if (select count(*) from contract_ops.payment_incidents)<>1 or not exists(select 1 from contract_ops.payment_incidents where resolved_at is null) then raise exception 'incident replay changed or duplicated';end if;
@@ -93,13 +94,19 @@ do $admin$
 declare r record; actor uuid:='73b05ab6-bfc2-492f-8571-12c98a459dfb';
 begin
  if not public.is_admin() then raise exception 'fixture admin unverified';end if;
- select * into r from public.admin_contract_cases(actor);
- if not found or r.kind<>'incident' or r.state<>'unverified_payment' or r.recipient is not null or r.reference<>'sub_fixture' or r.livemode then raise exception 'wrong queue case';end if;
+ select * into r from public.admin_contract_cases(actor) where kind='notice' limit 1;
+ if not found or r.id<>order_id or r.state<>'unconfirmed' or r.recipient<>addr then raise exception 'unconfirmed confirmation missing from manual queue';end if;
+ if public.admin_resolve_contract_case(actor,r.kind,r.id,r.version-interval '1 second','CASE-DELIVERY-001',true)<>'conflict' then raise exception 'stale delivery follow-up allowed';end if;
+ begin perform public.admin_resolve_contract_case(actor,r.kind,r.id,r.version,'CASE-DELIVERY-001',false);raise exception 'unconfirmed delivery follow-up';exception when invalid_parameter_value then null;end;
+ if public.admin_resolve_contract_case(actor,r.kind,r.id,r.version,'CASE-DELIVERY-001',true)<>'updated' then raise exception 'delivery follow-up failed';end if;
+ if public.admin_resolve_contract_case(actor,r.kind,r.id,r.version,'CASE-DELIVERY-001',true)<>'conflict' then raise exception 'duplicate delivery follow-up';end if;
+ select * into r from public.admin_contract_cases(actor) where kind='incident' limit 1;
+ if not found or r.state<>'unverified_payment' or r.recipient is not null or r.reference<>'sub_fixture' or r.livemode then raise exception 'wrong incident case';end if;
  if public.admin_resolve_contract_case(actor,r.kind,r.id,r.version-interval '1 second','CASE-001',true)<>'conflict' then raise exception 'stale manual resolution allowed';end if;
  begin perform public.admin_resolve_contract_case(actor,r.kind,r.id,r.version,'CASE-001',false);raise exception 'unconfirmed manual resolution';exception when invalid_parameter_value then null;end;
  if public.admin_resolve_contract_case(actor,r.kind,r.id,r.version,'CASE-001',true)<>'updated' then raise exception 'manual resolution failed';end if;
  if public.admin_resolve_contract_case(actor,r.kind,r.id,r.version,'CASE-001',true)<>'conflict' then raise exception 'duplicate manual resolution';end if;
- if exists(select 1 from public.admin_contract_cases(actor)) then raise exception 'resolved case still open';end if;
+ if exists(select 1 from public.admin_contract_cases(actor)) then raise exception 'resolved cases still open';end if;
 end;$admin$;
 reset role;
 set local role service_role;
