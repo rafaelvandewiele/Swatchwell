@@ -145,17 +145,17 @@ describe.skipIf(!enabled)("local withdrawal intake and receipt concurrency",()=>
       sends++;
       expect(String(input)).toBe("https://api.sender.net/v2/message/send");
       expect(init?.method).toBe("POST");
-      expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer fixture-only");
+      expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer fixture-only-sender-token");
       expect(new Headers(init?.headers).get("Idempotency-Key")).toBe("swatchwell-withdrawal-"+payload.id);
       expect(init?.body).toBe(frozen);
       return new Response(JSON.stringify({success:true,message:"Email sent",emailId:"ep2W4y-7pn8o21-YPpLY9PR5Jy9-x7GYQ"}),{status:200});
     };
-    const deliveries=await Promise.all([sendWithdrawalAcknowledgement(admin,"fixture-only",payload,a.submitted_at,fakeProvider),sendWithdrawalAcknowledgement(writer,"fixture-only",payload,a.submitted_at,fakeProvider)]);
+    const deliveries=await Promise.all([sendWithdrawalAcknowledgement(admin,"fixture-only-sender-token",payload,a.submitted_at,fakeProvider),sendWithdrawalAcknowledgement(writer,"fixture-only-sender-token",payload,a.submitted_at,fakeProvider)]);
     expect(deliveries).toContain("accepted");expect(sends).toBe(1);
     expect((await admin.rpc("finish_withdrawal_receipt",{p_id:payload.id,p_claim:first.claim,p_provider_id:"stale"})).data).toBe(false);
     expect(await read()).toMatchObject({receipt_status:"accepted",receipt_provider_id:"ep2W4y-7pn8o21-YPpLY9PR5Jy9-x7GYQ",receipt_body:frozen,receipt_attempts:2,submitted_at:a.submitted_at});
     expect(await record(admin,payload)).toMatchObject({status:"recorded",submitted_at:a.submitted_at,receipt_status:"accepted"});
-    expect(await sendWithdrawalAcknowledgement(writer,"fixture-only",payload,a.submitted_at,fakeProvider)).toBe("accepted");
+    expect(await sendWithdrawalAcknowledgement(writer,"fixture-only-sender-token",payload,a.submitted_at,fakeProvider)).toBe("accepted");
     expect(sends).toBe(1);
   },90000);
   it("keeps a durable declaration pending when per-recipient acknowledgement quota is exhausted",async()=>{
@@ -252,7 +252,7 @@ describe.skipIf(!enabled)("local withdrawal intake and receipt concurrency",()=>
     const provider=crypto.randomUUID();
     const eventArgs={p_provider_id:provider,p_email:declaration.email,p_sender:"swatchwell@veyca.dev",p_subject:JSON.parse(frozen).subject,p_event:"email.bounced"};
     expect((await admin.rpc("record_withdrawal_delivery",eventArgs)).data).toBe("ignored");
-    const senderProviderId="ep2W4y-7pn8o21-YPpLY9PR5Jy9-x7GYQ";
+    const senderProviderId="ep2W4y-"+crypto.randomUUID();
     expect((await admin.rpc("finish_withdrawal_receipt",{p_id:declaration.id,p_claim:lease.claim,p_provider_id:senderProviderId})).data).toBe(true);
     expect((await admin.rpc("record_withdrawal_delivery",{...eventArgs,p_provider_id:senderProviderId})).data).toBe("ignored");
     const senderAccepted=await admin.from("withdrawal_requests").select("receipt_provider,receipt_delivery_status,receipt_delivery_changed_at").eq("id",declaration.id).single();
