@@ -13,6 +13,8 @@ const fake = vi.hoisted(() => ({
   user: { id: 'account-a', email_confirmed_at: '2026-01-01' } as { id: string; email_confirmed_at: string } | null,
   listeners: new Set<(event: string, session: {user: {id:string;email_confirmed_at:string}}|null) => void>(),
   emitInitial: false,
+  autoJoin: true,
+  pendingJoins: [] as Array<(status:string)=>void>,
   getUser: vi.fn(),
   writes: [] as { userId: string; patch: any }[],
   profiles: new Map<string, any>(),
@@ -31,7 +33,13 @@ vi.mock('../apps/web/src/lib/supabase.ts', () => ({
         return { data: { subscription: { unsubscribe: () => fake.listeners.delete(listener) } } };
       },
     },
-    channel: () => {const channel={on:()=>channel,subscribe:()=>channel};return channel;},
+    channel: () => {
+      const channel={on:()=>channel,subscribe:(listener?:(status:string)=>void)=>{
+        if(listener){if(fake.autoJoin)listener('SUBSCRIBED');else fake.pendingJoins.push(listener);}
+        return channel;
+      }};
+      return channel;
+    },
     removeChannel: async()=>{},
     from: (table: string) => {
       if (table !== 'user_style_data') throw new Error('Unexpected table: ' + table);
@@ -94,6 +102,8 @@ beforeEach(() => {
   fake.user = { id: 'account-a', email_confirmed_at: '2026-01-01' };
   fake.listeners.clear();
   fake.emitInitial=false;
+  fake.autoJoin=true;
+  fake.pendingJoins.length=0;
   fake.writes.length = 0;
   fake.pendingWrite = null;
   fake.profiles.clear();
@@ -258,7 +268,8 @@ describe('colour profile account isolation using the actual component and storag
     expect(fake.writes).toEqual([]);
   });
 
-  it('preserves a draft when the same account has saved a different cloud profile',async()=>{
+  it.each([true,false])('preserves a draft when the same account has saved a different cloud profile (realtime joined immediately: %s)',async(autoJoin)=>{
+    fake.autoJoin=autoJoin;
     await mount();await completeWizard();
     const newer=createColorProfile({undertone:'cool',value:'deep',chroma:'clear',contrast:'high'});
     fake.profiles.get('account-a').color_profile=newer;
@@ -271,7 +282,17 @@ describe('colour profile account isolation using the actual component and storag
     expect(container.textContent).toContain('Save colour profile');
     dom.window.confirm=()=>true;
     await click('Discard unsaved changes');
+    if(!autoJoin){
+      // The first join deliberately has not been acknowledged. The actual
+      // read gate must wait, without writing the discarded draft.
+      expect(container.textContent).toContain('Loading your account colour profile');
+      expect(fake.writes).toEqual([]);
+      expect(fake.pendingJoins).toHaveLength(1);
+      await act(async()=>{for(const joined of fake.pendingJoins.splice(0))joined('SUBSCRIBED');});
+    }
     expect(container.textContent).toContain('YOUR CURRENT PROFILE');
+    expect(container.querySelector('[role=alert]')).toBeNull();
+    expect(fake.writes).toEqual([]);
     expect(fake.profiles.get('account-a').color_profile).toEqual(newer);
   });
   it('refuses to reset a newer cloud profile and allows cancelling the confirmation',async()=>{

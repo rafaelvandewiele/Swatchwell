@@ -11,11 +11,15 @@ concurrency:
   cancel-in-progress: true
 jobs:
   local-supabase:
-    if: github.event_name == 'workflow_dispatch' || ((github.event.label.name == 'run-local-supabase' || github.event.label.name == 'run-local-withdrawal') && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository)
+    # A single explicit billing-only label may validate a same-repo draft
+    # without opening it for merge or triggering ordinary CI.
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && ((github.event.label.name == 'run-local-billing' || github.event.label.name == 'run-local-billing-package') || (!github.event.pull_request.draft && (github.event.label.name == 'run-local-supabase' || github.event.label.name == 'run-local-withdrawal'))))
     runs-on: sengi-basic-4-ubuntu-2404
     timeout-minutes: 12
     env:
       SWATCHWELL_WITHDRAWAL_ONLY: ${{ github.event_name == 'pull_request' && github.event.label.name == 'run-local-withdrawal' }}
+      SWATCHWELL_BILLING_ONLY: ${{ github.event_name == 'pull_request' && (github.event.label.name == 'run-local-billing' || github.event.label.name == 'run-local-billing-package') }}
+      SWATCHWELL_PACKAGE_RECOVERY: ${{ github.event_name == 'pull_request' && github.event.label.name == 'run-local-billing-package' }}
     steps:
       - name: Confirm external runner
         shell: bash
@@ -61,11 +65,53 @@ jobs:
             cp "$GITHUB_WORKSPACE/supabase/review/withdrawal-scheduler.fixtures.sql" supabase/migrations/20261209000002_scheduler_test_fixtures.sql
             cp "$GITHUB_WORKSPACE/supabase/review/withdrawal-delivery.sql" supabase/migrations/20261209000003_delivery_review.sql
             cp "$GITHUB_WORKSPACE/supabase/review/withdrawal-monitor.sql" supabase/migrations/20261209000004_monitor_review.sql
-            cmp "$GITHUB_WORKSPACE/supabase/review/contract-notices.sql" "$GITHUB_WORKSPACE/supabase/migrations/20261212145824_private_durable_contract_evidence.sql"
-            cp "$GITHUB_WORKSPACE/supabase/migrations/20261212145824_private_durable_contract_evidence.sql" supabase/migrations/
+          else
+            # Exact migrations already applied in production; this is a disposable local stack only.
+            for migration in 20261106000300_profile_names.sql 20261107000100_profile_language_and_settings.sql 20261108000100_account_deletion_requests.sql 20261111000100_stripe_subscriptions.sql 20261205160228_require_existing_profile_for_wardrobe_storage.sql 20261205160438_atomic_billing_projection.sql 20261205160727_guard_billing_reminder_marker.sql 20261206091351_require_verified_email_for_admin_privileges.sql 20261208124942_billing_operation_guard.sql 20261208153730_synchronize_account_profile_metadata.sql; do
+              cp "$GITHUB_WORKSPACE/supabase/migrations/$migration" supabase/migrations/
+            done
+            cp "$GITHUB_WORKSPACE/supabase/migrations/20261208131552_protected_withdrawal_intake_and_review.sql" supabase/migrations/
+            printf "%s\n" "insert into private.admin_allowlist(email) values ('withdrawal-admin-fixture@example.invalid');" > supabase/migrations/20261208000000_withdrawal_test_admin.sql
+            printf "%s\n" "create extension if not exists pg_net with schema extensions;" > supabase/migrations/20261209000000_scheduler_test_pg_net.sql
+            for pair in withdrawal-scheduler:01 withdrawal-scheduler.fixtures:02 withdrawal-delivery:03 withdrawal-monitor:04; do
+              name="${pair%:*}"; suffix="${pair#*:}"
+              cp "$GITHUB_WORKSPACE/supabase/review/$name.sql" "supabase/migrations/202612090000${suffix}_review.sql"
+            done
+          fi
+          cmp "$GITHUB_WORKSPACE/supabase/review/contract-notices.sql" "$GITHUB_WORKSPACE/supabase/migrations/20261212145824_private_durable_contract_evidence.sql"
+          cp "$GITHUB_WORKSPACE/supabase/migrations/20261212145824_private_durable_contract_evidence.sql" supabase/migrations/
+          # Package the already reviewed SQL using the actual CLI, only in
+          # this unlinked, disposable directory. No generated filename is guessed.
+          if [ "$SWATCHWELL_PACKAGE_RECOVERY" = "true" ]; then
+            test ! -f supabase/.temp/project-ref
+            grep -Fx 'project_id = "swatchwell-import"' supabase/config.toml >/dev/null
+            supabase migration new --help >/dev/null
+            supabase migration list --help | grep -q -- '--local'
+            # A committed migration may already exist after packaging. It must
+            # be unique and byte-for-byte identical to the validated review.
+            shopt -s nullglob
+            packaged=("$GITHUB_WORKSPACE"/supabase/migrations/*_contract_checkout_recovery.sql)
+            test "${#packaged[@]}" -le 1
+            if [ "${#packaged[@]}" -eq 1 ]; then
+              migration="$(basename "${packaged[0]}")"
+              cp "${packaged[0]}" "supabase/migrations/$migration"
+            else
+              supabase migration new contract_checkout_recovery
+              generated=(supabase/migrations/*_contract_checkout_recovery.sql)
+              test "${#generated[@]}" -eq 1
+              migration="$(basename "${generated[0]}")"
+              cp "$GITHUB_WORKSPACE/supabase/review/contract-recovery.sql" "supabase/migrations/$migration"
+            fi
+            [[ "$migration" =~ ^[0-9]{14}_contract_checkout_recovery\.sql$ ]]
+            version="${migration%%_*}"
+            [[ "$version" > 20261212145824 ]]
+            cmp "supabase/migrations/$migration" "$GITHUB_WORKSPACE/supabase/review/contract-recovery.sql"
+            printf '%s\n' "$version" > "$RUNNER_TEMP/swatchwell-recovery-version"
+            printf 'RECOVERY_MIGRATION=%s\n' "$migration"
+            printf 'RECOVERY_SQL_BLOB=%s\n' "$(git hash-object "supabase/migrations/$migration")"
           fi
           supabase start
-      - name: Test local Auth, storage, shortlist and style profile ownership
+      - name: Test local Auth, storage, billing, travel and withdrawal
         shell: bash
         run: |
           cd "$RUNNER_TEMP/swatchwell-import"
@@ -73,8 +119,8 @@ jobs:
           set -a
           source "$RUNNER_TEMP/swatchwell-local.env"
           set +a
-          if [ "$SWATCHWELL_WITHDRAWAL_ONLY" = "true" ]; then
-            # SQL assertions run only inside the disposable local Docker DB.
+          # SQL assertions run only inside the disposable local Docker DB.
+          (
             project_id="$(sed -nE 's/^project_id = "([^"]+)"$/\1/p' supabase/config.toml)"
             test "$project_id" = "swatchwell-import"
             db_container="supabase_db_$project_id"
@@ -83,15 +129,41 @@ jobs:
             docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/supabase/review/withdrawal-delivery.test.sql"
             docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/supabase/review/withdrawal-monitor.test.sql"
             docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/supabase/review/contract-notices.test.sql"
-          fi
+            if [ "$SWATCHWELL_WITHDRAWAL_ONLY" != "true" ]; then
+              # Apply review SQL only inside this disposable database; never linked production.
+              if [ "$SWATCHWELL_PACKAGE_RECOVERY" = "true" ]; then
+                version="$(cat "$RUNNER_TEMP/swatchwell-recovery-version")"
+                [[ "$version" =~ ^[0-9]{14}$ ]]
+                # This time the SQL was applied by the migration engine, not
+                # psql. Assert the exact version exists in the local history.
+                applied="$(docker exec "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -Atc "select count(*) from supabase_migrations.schema_migrations where version='$version'")"
+                test "$applied" = 1
+                supabase migration list --local
+                printf 'RECOVERY_MIGRATION_APPLIED=%s\n' "$version"
+              else
+                docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -1 < "$GITHUB_WORKSPACE/supabase/review/contract-recovery.sql"
+              fi
+              docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/supabase/review/contract-recovery.test.sql"
+              docker exec "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c "NOTIFY pgrst, 'reload schema';"
+            fi
+          )
           cd "$GITHUB_WORKSPACE"
+          node --test supabase/functions/_shared/contract-recovery.check.mjs supabase/functions/_shared/billing-return-origin.check.mjs
           export SWATCHWELL_LOCAL_INTEGRATION=1 SWATCHWELL_LOCAL_URL="$API_URL" SWATCHWELL_LOCAL_ANON_KEY="$ANON_KEY" SWATCHWELL_LOCAL_SERVICE_KEY="$SERVICE_ROLE_KEY"
           if [ "$SWATCHWELL_WITHDRAWAL_ONLY" = "true" ]; then
             # The scheduler fixture starts with an empty withdrawal queue.
             SWATCHWELL_LOCAL_WITHDRAWAL=1 npm test -- supabase/tests/withdrawal-scheduler-local-integration.test.ts
             SWATCHWELL_LOCAL_WITHDRAWAL=1 npm test -- supabase/tests/withdrawal-local-integration.test.ts
+          elif [ "$SWATCHWELL_BILLING_ONLY" = "true" ]; then
+            # One disposable stack, focused real Auth/SQL/HTTP tests. Provider
+            # requests are fixtures; no production payment or mail credentials.
+            npm test -- supabase/tests/billing-guard-local-integration.test.ts supabase/tests/billing-http-local-integration.test.ts
+            npm test -- supabase/functions/_shared/contract-checkout.test.ts supabase/functions/_shared/contract-order.test.ts supabase/functions/_shared/contract-outbox.test.ts apps/web/src/features/settings/contract-recovery-model.test.ts
+            npm run build:web
           else
-            npm test -- supabase/functions/import-wardrobe-product/local-integration.test.ts supabase/tests/shopping-local-integration.test.ts supabase/tests/style-profiles-local-integration.test.ts supabase/tests/colour-sync-local-integration.test.ts supabase/tests/travel-shopping-sync-local-integration.test.ts
+            SWATCHWELL_LOCAL_WITHDRAWAL=1 npm test -- supabase/tests/withdrawal-scheduler-local-integration.test.ts
+            SWATCHWELL_LOCAL_WITHDRAWAL=1 npm test -- supabase/tests/withdrawal-local-integration.test.ts
+            npm test -- supabase/functions/import-wardrobe-product/local-integration.test.ts supabase/tests/shopping-local-integration.test.ts supabase/tests/style-profiles-local-integration.test.ts supabase/tests/colour-sync-local-integration.test.ts supabase/tests/travel-shopping-sync-local-integration.test.ts supabase/tests/billing-guard-local-integration.test.ts supabase/tests/billing-http-local-integration.test.ts
           fi
       - name: Stop disposable stack
         if: always()
