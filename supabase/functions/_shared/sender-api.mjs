@@ -1,7 +1,7 @@
 const endpoint="https://api.sender.net/v2/message/send";
 const emailPattern=/^[^@\s]+@[^@\s]+$/;
-const idPattern=/^[A-Za-z0-9._-]{8,150}$/;
-export const senderFrom=Object.freeze({email:"no-reply@swatchwell.app",name:"Swatchwell"});
+const idPattern=/^[A-Za-z0-9._-]{1,150}$/;
+export const senderFrom=Object.freeze({email:"noreply@swatchwell.app",name:"Swatchwell"});
 export function createSenderBody({to,subject,text,html}){
   const body={from:senderFrom,to:{email:to},subject};
   if(text!==undefined)body.text=text;

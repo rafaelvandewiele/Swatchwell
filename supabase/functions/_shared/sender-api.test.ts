@@ -13,9 +13,13 @@ describe("Sender transactional transport",()=>{
       headers:expect.objectContaining({Authorization:"Bearer "+token,"Content-Type":"application/json","Accept":"application/json","Idempotency-Key":"swatchwell-test-fixture"})
     }));
   });
+  it("accepts short opaque Sender email ids without changing the saved body",async()=>{
+    const request=vi.fn(async()=>Response.json({success:true,emailId:"x"}));
+    expect(await dispatchSenderEmail(token,message,"short-id-fixture",request)).toBe("x");
+  });
   it("builds a fixed authenticated sender with exactly one recipient",()=>{
     const value=JSON.parse(message);
-    expect(value.from).toEqual({email:"no-reply@swatchwell.app",name:"Swatchwell"});
+    expect(value.from).toEqual({email:"noreply@swatchwell.app",name:"Swatchwell"});
     expect(value.to).toEqual({email:recipient});
     expect(validSenderBody(message,recipient)).toBe(true);
     expect(validSenderBody(message,"another@example.invalid")).toBe(false);
@@ -23,7 +27,7 @@ describe("Sender transactional transport",()=>{
   it("supports HTML confirmation messages with the same validated Sender envelope",()=>{
     const html=createSenderBody({to:recipient,subject:"Confirm",html:"<p>Confirm</p>"});
     expect(validSenderBody(html,recipient)).toBe(true);
-    expect(JSON.parse(html)).toEqual({from:{email:"no-reply@swatchwell.app",name:"Swatchwell"},to:{email:recipient},subject:"Confirm",html:"<p>Confirm</p>"});
+    expect(JSON.parse(html)).toEqual({from:{email:"noreply@swatchwell.app",name:"Swatchwell"},to:{email:recipient},subject:"Confirm",html:"<p>Confirm</p>"});
   });
   it("rejects malformed and extra-field message bodies before network access",async()=>{
     const request=vi.fn();

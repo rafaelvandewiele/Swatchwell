@@ -19,7 +19,7 @@ WHERE provider_id IS NOT NULL OR attempts>0 OR claim_at IS NOT NULL;
 ALTER TABLE contract_ops.notices DROP CONSTRAINT notices_provider_id_check;
 ALTER TABLE contract_ops.notices
   ADD CONSTRAINT notices_provider_id_check
-  CHECK (provider_id IS NULL OR provider_id ~ '^[A-Za-z0-9._-]{8,150}$');
+  CHECK (provider_id IS NULL OR provider_id ~ '^[A-Za-z0-9._-]{1,150}$');
 
 DROP INDEX IF EXISTS contract_ops.contract_notice_work;
 CREATE INDEX contract_notice_work ON contract_ops.notices(kind,created_at)
@@ -57,7 +57,7 @@ begin
     exception when invalid_text_representation then return jsonb_build_object('status','pending');end;
     if jsonb_typeof(proposed) is distinct from 'object' then return jsonb_build_object('status','pending');end if;
     if proposed-array['from','to','subject','text'] is distinct from '{}'::jsonb
-      or proposed->'from' is distinct from jsonb_build_object('email','no-reply@swatchwell.app','name','Swatchwell')
+      or proposed->'from' is distinct from jsonb_build_object('email','noreply@swatchwell.app','name','Swatchwell')
       or proposed->'to' is distinct from jsonb_build_object('email',r.acknowledgement_email)
       or jsonb_typeof(proposed->'subject') is distinct from 'string' or length(proposed->>'subject') not between 1 and 200
       or proposed->>'subject' ~ E'[\r\n]'
@@ -111,7 +111,7 @@ begin
     -- Request provider retry only for a matching in-flight frozen receipt.
     if exists(select 1 from public.withdrawal_requests w
        where w.receipt_provider='resend_legacy' and w.receipt_status='pending' and w.acknowledgement_email=p_email
-       and w.first_receipt_attempt_at>clock_timestamp()-interval '55 minutes'
+       and w.first_receipt_attempt_at>clock_timestamp()-interval '23 hours'
        and w.receipt_body::jsonb->>'subject'=p_subject) then return 'retry';end if;
     return 'ignored';
   end if;
@@ -196,7 +196,7 @@ begin
       or length(p_text)<=length(parent.message_body::jsonb->>'text') then return jsonb_build_object('status','conflict');end if;
  end if;
  ident:=encode(sha256(convert_to(p_livemode::text||':'||p_attempt||':'||p_kind,'UTF8')),'hex');
- frozen:=jsonb_build_object('from',jsonb_build_object('email','no-reply@swatchwell.app','name','Swatchwell'),'to',jsonb_build_object('email',p_recipient),'subject',p_subject,'text',p_text)::text;
+ frozen:=jsonb_build_object('from',jsonb_build_object('email','noreply@swatchwell.app','name','Swatchwell'),'to',jsonb_build_object('email',p_recipient),'subject',p_subject,'text',p_text)::text;
  if octet_length(frozen)>150000 then return jsonb_build_object('status','invalid');end if;
  insert into contract_ops.notices(id,attempt,livemode,kind,user_id,customer_id,session_id,recipient,language,revision,packet_sha256,message_body)
  values(ident,p_attempt,p_livemode,p_kind,p_user,p_customer,p_session,p_recipient,p_language,p_revision,p_packet_sha256,frozen)
@@ -226,9 +226,9 @@ begin
  -- this attempt; manual remediation is required. Existing paid access is not touched.
  if exists(select 1 from contract_ops.notices n where n.attempt=r.attempt and n.livemode=r.livemode and n.recipient=r.recipient and n.delivery='failed') then
    return jsonb_build_object('status','pending');end if;
- -- Count distinct messages, not retries; reserve half the initial daily
- -- budget for contract confirmations. Never claim these limits are total
- -- account-wide Resend quotas. Independent alerts must cover pending jobs.
+ -- Count distinct messages, not retries; reserve half the application's initial
+ -- daily budget for contract confirmations. These local safeguards are not
+ -- Sender's account-wide limits. Independent alerts must cover pending jobs.
  if r.first_attempt_at is null and (
    (select count(*) from contract_ops.notices n where n.first_attempt_at>=stamp-interval '24 hours')>=20
    or (r.kind='precontract' and (select count(*) from contract_ops.notices n where n.kind='precontract' and n.first_attempt_at>=stamp-interval '24 hours')>=10)
@@ -237,12 +237,11 @@ begin
  update contract_ops.notices set claim_at=stamp,first_attempt_at=coalesce(first_attempt_at,stamp),attempts=attempts+1 where id=r.id;
  return jsonb_build_object('status','claimed','claim',stamp,'recipient',r.recipient,'body',r.message_body);
 end;$$;
-
 create or replace function public.finish_contract_notice(p_id text,p_claim timestamptz,p_provider_id text)
 returns boolean language plpgsql security invoker set search_path='' as $$
 begin
  if current_user<>'service_role' then raise exception 'service role required' using errcode='42501';end if;
- if p_provider_id is null or p_provider_id !~ '^[A-Za-z0-9._-]{8,150}$' then return false;end if;
+ if p_provider_id is null or p_provider_id !~ '^[A-Za-z0-9._-]{1,150}$' then return false;end if;
  update contract_ops.notices set provider_id=p_provider_id,accepted_at=clock_timestamp()
  where id=p_id and claim_at=p_claim and provider_id is null and provider='sender';
  return found;
@@ -259,7 +258,7 @@ begin
  select * into r from contract_ops.notices where provider_id=p_provider_id for update;
  if not found then
    if exists(select 1 from contract_ops.notices n where n.provider_id is null and lower(n.recipient)=lower(p_email)
-      and n.provider='resend_legacy' and n.message_body::jsonb->>'subject'=p_subject and n.first_attempt_at>clock_timestamp()-interval '55 minutes') then return 'retry';end if;
+      and n.provider='resend_legacy' and n.message_body::jsonb->>'subject'=p_subject and n.first_attempt_at>clock_timestamp()-interval '23 hours') then return 'retry';end if;
    return 'ignored';
  end if;
  if r.provider<>'resend_legacy' or lower(r.recipient) is distinct from lower(p_email) or r.message_body::jsonb->>'subject' is distinct from p_subject then return 'ignored';end if;

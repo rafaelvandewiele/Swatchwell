@@ -1,7 +1,7 @@
 import {describe,it,expect,vi} from "vitest";
 import {contractAttemptDigest,dispatchContractNotice} from "./contract-outbox.mjs";
 const id="a".repeat(64),recipient="fixture@example.invalid",claim="2026-12-12T12:00:00.123456Z",provider="ep2W4y-7pn8o21-YPpLY9PR5Jy9-x7GYQ";
-const body=JSON.stringify({from:{email:"no-reply@swatchwell.app",name:"Swatchwell"},to:{email:recipient},subject:"Fixture",text:"Exact immutable text\n"});
+const body=JSON.stringify({from:{email:"noreply@swatchwell.app",name:"Swatchwell"},to:{email:recipient},subject:"Fixture",text:"Exact immutable text\n"});
 const lease={data:{status:"claimed",recipient,claim,body},error:null};
 describe("contract outbox dispatch",()=>{
  it("binds a deterministic checkout attempt without accepting arbitrary keys",async()=>{

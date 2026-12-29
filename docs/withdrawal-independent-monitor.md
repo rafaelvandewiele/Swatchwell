@@ -1,18 +1,18 @@
 # Independent withdrawal monitoring — review candidate
 
-> **Current code status (29 December 2026):** The Sender version is a code candidate and has not been deployed. The earlier Resend webhook and Cloudflare Email setup below is retained as historical evidence only. Follow `docs/sender-transactional-email-cutover.md` for current setup and safe retry rules.
+> **Current code status (29 December 2026):** The Sender version is a code candidate and has not been deployed. The Resend webhook remains available for legacy Resend message IDs; it does not process new Sender messages. The older Cloudflare Email setup below is retained as historical evidence. Follow `docs/sender-transactional-email-cutover.md` for current setup and safe retry rules.
 
 ## Current Sender candidate
 
 - The monitor calls the private `withdrawal-monitor-health` endpoint with `MONITOR_TOKEN`. A network failure, non-200 response or malformed health payload is unhealthy.
-- The scheduled Worker sends a fixed, generic alert or recovery message from `no-reply@swatchwell.app` to the operator mailbox. It has no public send route and does not include consumer or contract data.
+- The scheduled Worker sends a fixed, generic alert or recovery message from `noreply@swatchwell.app` to the operator mailbox. It has no public send route and does not include consumer or contract data.
 - The Worker stores the exact pending event slot in `ALERT_STATE` before sending. It reuses the same body and Sender idempotency key after an uncertain response, retries only inside a 55-minute window, and sends nothing when KV state is missing, invalid or unavailable.
 - A successful Sender API response means accepted/queued. This implementation does not treat it as mailbox delivery or consume a delivery webhook.
 - Do not activate the schedule or replace the existing Worker configuration until the candidate has passed CI, controlled Sender API tests, safe-state tests and the credential setup in the Sender cutover runbook.
 
-## Historical Resend / Cloudflare Email implementation
+## Resend legacy delivery webhook and prior Cloudflare Email implementation
 
-The following deployment notes describe the 12 December implementation only. They are retained as audit history and are not instructions for the Sender candidate. The earlier public intake gates remain separate from this email-provider change.
+The 12 December deployment notes below are retained as audit history. Keep the Resend webhook and signing secret for legacy Resend IDs; new Sender email IDs are not passed to it. The earlier public intake gates remain separate from this email-provider change.
 
 ## Live prerequisites verified — 12 December
 

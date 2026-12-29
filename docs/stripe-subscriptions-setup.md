@@ -55,7 +55,7 @@ Supabase already supplies SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_R
 
 ## 4a. Configure Sender SMTP for Supabase Auth
 
-In Sender, create a dedicated SMTP user under Transactional emails → Setup instructions → SMTP. Save its password when Sender shows it. In Supabase Authentication → SMTP Settings, enable custom SMTP and configure smtp.sender.net, port 587, STARTTLS, and that SMTP username and password. Use no-reply@swatchwell.app as the sender address and Swatchwell as the sender name. Keep the SMTP password in Supabase Auth settings; it is not an Edge Function secret.
+In Sender, create a dedicated SMTP user under Transactional emails → Setup instructions → SMTP. Save its password when Sender shows it. In Supabase Authentication → SMTP Settings, enable custom SMTP and configure smtp.sender.net, port 587, STARTTLS, and that SMTP username and password. Use noreply@swatchwell.app as the sender address and Swatchwell as the sender name. Keep the SMTP password in Supabase Auth settings; it is not an Edge Function secret.
 
 ## 5. Deploy functions and migration
 

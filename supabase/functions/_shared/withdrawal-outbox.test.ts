@@ -3,7 +3,7 @@ import {sendWithdrawalAcknowledgement,declarationFromRow,withdrawalArgs} from ".
 import {receiptText,withdrawalCopy} from "./withdrawal.mjs";
 const payload={id:"12d708f0-c353-4ec1-9af0-47f81c2f115e",language:"nl",name:"Test Consumer",contract:"INV-001",email:"test@example.invalid",confirmed:true};
 const stamp="2026-12-05T12:00:00.000Z";
-const receiptBody=JSON.stringify({from:{email:"no-reply@swatchwell.app",name:"Swatchwell"},to:{email:payload.email},subject:withdrawalCopy.nl.subject,text:receiptText(payload,stamp,withdrawalCopy)});
+const receiptBody=JSON.stringify({from:{email:"noreply@swatchwell.app",name:"Swatchwell"},to:{email:payload.email},subject:withdrawalCopy.nl.subject,text:receiptText(payload,stamp,withdrawalCopy)});
 const claimed={status:"claimed",claim:"2026-12-05T12:00:01.123456Z",receipt_body:receiptBody};
 describe("withdrawal outbox",()=>{
   it("uses the same receipt timestamp, provider idempotency key and exact claim",async()=>{

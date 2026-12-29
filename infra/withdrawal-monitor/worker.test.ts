@@ -64,7 +64,7 @@ describe("independent Sender withdrawal monitor",()=>{
    const sent=t.calls.filter(([url])=>url===SENDER_URL).concat(recovery.calls.filter(([url])=>url===SENDER_URL));
    expect(sent).toHaveLength(3);
    const payload=JSON.parse(sent[0][1].body);
-   expect(payload).toMatchObject({from:{email:"no-reply@swatchwell.app",name:"Swatchwell"},to:{email:"swatchwell@veyca.dev"}});
+   expect(payload).toMatchObject({from:{email:"noreply@swatchwell.app",name:"Swatchwell"},to:{email:"swatchwell@veyca.dev"}});
    expect(new Headers(sent[0][1].headers).get("Idempotency-Key")).toContain("swatchwell-monitor-unhealthy-");
    expect(f.put).toHaveBeenCalledTimes(6);
    expect(JSON.stringify(sent)).not.toContain(token);

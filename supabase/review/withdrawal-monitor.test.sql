@@ -32,7 +32,7 @@ begin
  update public.withdrawal_requests set submitted_at=clock_timestamp()-interval '6 minutes' where id=ident;
  if public.withdrawal_monitor_health() then raise exception 'overdue receipt missed';end if;
  lease:=public.claim_withdrawal_receipt(ident,'en','Monitor Fixture','TEST ONLY',destination,
-   jsonb_build_object('from',jsonb_build_object('email','no-reply@swatchwell.app','name','Swatchwell'),
+   jsonb_build_object('from',jsonb_build_object('email','noreply@swatchwell.app','name','Swatchwell'),
      'to',jsonb_build_object('email',destination),'subject',subject,'text','fixture')::text);
  if lease->>'status'<>'claimed' then raise exception 'fixture lease failed';end if;
  if not public.finish_withdrawal_receipt(ident,(lease->>'claim')::timestamptz,provider) then raise exception 'fixture finish failed';end if;
@@ -41,7 +41,7 @@ begin
    raise exception 'Sender acceptance was misreported as delivery';
  end if;
  if not public.withdrawal_monitor_health() then raise exception 'accepted Sender receipt incorrectly flagged unhealthy';end if;
- if public.record_withdrawal_delivery(provider,destination,'no-reply@swatchwell.app',subject,'email.delivered')<>'ignored' then
+ if public.record_withdrawal_delivery(provider,destination,'noreply@swatchwell.app',subject,'email.delivered')<>'ignored' then
    raise exception 'Sender API acceptance must not fabricate a delivery event';
  end if;
  if not exists(select 1 from public.withdrawal_requests where id=ident and receipt_delivery_status='unconfirmed'

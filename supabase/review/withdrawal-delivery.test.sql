@@ -18,7 +18,7 @@ declare ident uuid:='a1752211-9c86-4f4d-8ed7-5c0f5dd9c70a'; provider text:='b3ca
 begin
  declaration:=public.record_withdrawal_request(ident,'en','Fixture Consumer','TEST ONLY',destination);
  lease:=public.claim_withdrawal_receipt(ident,'en','Fixture Consumer','TEST ONLY',destination,
-   jsonb_build_object('from',jsonb_build_object('email','no-reply@swatchwell.app','name','Swatchwell'),'to',jsonb_build_object('email',destination),'subject',subject,'text','fixture')::text);
+   jsonb_build_object('from',jsonb_build_object('email','noreply@swatchwell.app','name','Swatchwell'),'to',jsonb_build_object('email',destination),'subject',subject,'text','fixture')::text);
  if lease->>'status'<>'claimed' then raise exception 'fixture lease failed';end if;
  if public.record_withdrawal_delivery(provider,destination,sender,subject,'email.delivered')<>'ignored' then raise exception 'Sender event must not be treated as delivery proof';end if;
  if public.record_withdrawal_delivery(provider,'foreign@example.invalid',sender,subject,'email.delivered')<>'ignored' then raise exception 'unrelated event not ignored';end if;

@@ -2,9 +2,9 @@
 // no consumer records, no Sender credential is logged, and no service-role key.
 const HEALTH_URL="https://uafuoobiouxscsqkkcep.supabase.co/functions/v1/withdrawal-monitor-health";
 const SENDER_URL="https://api.sender.net/v2/message/send";
-const FROM={email:"no-reply@swatchwell.app",name:"Swatchwell"},TO={email:"swatchwell@veyca.dev"},STATE_KEY="withdrawal-monitor-v1";
+const FROM={email:"noreply@swatchwell.app",name:"Swatchwell"},TO={email:"swatchwell@veyca.dev"},STATE_KEY="withdrawal-monitor-v1";
 const secretPattern=/^[a-f0-9]{64}$/;
-const emailIdPattern=/^[A-Za-z0-9._-]{8,150}$/;
+const emailIdPattern=/^[A-Za-z0-9._-]{1,150}$/;
 const HOUR=3600000,SAFE_RETRY_MS=55*60000;
 async function readHealth(env,fetcher){
   try{

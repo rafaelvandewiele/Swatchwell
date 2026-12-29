@@ -21,7 +21,7 @@ function fixture(email="withdrawal-"+crypto.randomUUID()+"@example.invalid"){
   return payload;
 }
 function body(payload:ReturnType<typeof fixture>,submittedAt:string,subject=withdrawalCopy.en.subject){
-  return JSON.stringify({from:{email:"no-reply@swatchwell.app",name:"Swatchwell"},to:{email:payload.email},subject,text:receiptText(payload,submittedAt,withdrawalCopy)});
+  return JSON.stringify({from:{email:"noreply@swatchwell.app",name:"Swatchwell"},to:{email:payload.email},subject,text:receiptText(payload,submittedAt,withdrawalCopy)});
 }
 type Client=ReturnType<typeof createClient>;
 async function record(client:Client,payload:ReturnType<typeof fixture>){
