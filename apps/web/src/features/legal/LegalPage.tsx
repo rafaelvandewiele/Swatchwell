@@ -91,7 +91,7 @@ export default function LegalPage({kind}:{kind:LegalKind}){
         <div className="legal-reference-links">
           {kind==="privacy"&&<><a href="https://www.gegevensbeschermingsautoriteit.be/">{c.authority}</a><a href="https://eur-lex.europa.eu/eli/reg/2016/679/oj">{c.gdpr}</a></>}
           {kind==="cookies"&&<><PrivacySettingsLink/><a href="https://www.gegevensbeschermingsautoriteit.be/professioneel/thema-s/internet/cookies">{c.cookieGuide}</a></>}
-          {(kind==="privacy"||kind==="cookies")&&<><a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a><a href="https://supabase.com/privacy">Supabase</a><a href="https://stripe.com/privacy">Stripe</a><a href="https://resend.com/legal/privacy-policy">Resend</a></>}
+          {(kind==="privacy"||kind==="cookies")&&<><a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a><a href="https://supabase.com/privacy">Supabase</a><a href="https://stripe.com/privacy">Stripe</a><a href="https://www.sender.net/privacy-policy/">Sender</a></>}
           {(kind==="terms"||kind==="subscription"||kind==="notice")&&<><a href="https://consumentenombudsdienst.be/">{c.mediation}</a><a href="https://economie.fgov.be/nl/themas/verkoop/reglementering/herroepingstermijnen/herroepingsrecht-bij-aankoop">{c.consumer}</a></>}
         </div>
       </div>

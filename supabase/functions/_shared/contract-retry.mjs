@@ -2,8 +2,8 @@
 // withdrawal acknowledgements have had priority. No new public send route.
 import {dispatchContractNotice} from "./contract-outbox.mjs";
 const id=/^[a-f0-9]{64}$/;
-export async function retryContractNotices(admin,resendKey,request=fetch,deadline=Date.now()+25000,clock=Date.now){
- if(typeof resendKey!=="string"||!resendKey||!Number.isFinite(deadline))return {ok:false,attempted:0};
+export async function retryContractNotices(admin,senderKey,request=fetch,deadline=Date.now()+25000,clock=Date.now){
+ if(typeof senderKey!=="string"||!senderKey||!Number.isFinite(deadline))return {ok:false,attempted:0};
  try{
    const {data,error}=await admin.rpc("list_contract_notice_candidates");
    if(error||!Array.isArray(data)||data.length>10||
@@ -15,7 +15,7 @@ export async function retryContractNotices(admin,resendKey,request=fetch,deadlin
    // webhook/worker contention safe; uncertainty remains pending and monitored.
    for(const row of data){
      if(attempted>=2||clock()+13000>deadline)break;
-     await dispatchContractNotice(admin,row.id,resendKey,request);
+     await dispatchContractNotice(admin,row.id,senderKey,request);
      attempted++;
    }
    return {ok:true,attempted};

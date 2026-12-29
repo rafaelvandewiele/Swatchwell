@@ -43,7 +43,7 @@ jobs:
           cd "$RUNNER_TEMP/swatchwell-import"
           supabase init
           mkdir -p supabase/migrations
-          for migration in 20261104000100_user_profiles_and_admin.sql 20261105000100_user_style_data.sql 20261106000100_shared_wardrobe_storage.sql 20261106000200_color_profile_storage.sql 20261120000100_premium_travel_plans.sql 20261205123102_wardrobe_import_daily_quota.sql 20261205141946_premium_shopping_shortlist.sql 20261205143213_premium_style_profiles_atomic.sql 20261205143505_bind_style_profile_save_to_account.sql; do
+          for migration in 20261104000100_user_profiles_and_admin.sql 20261105000100_user_style_data.sql 20261106000100_shared_wardrobe_storage.sql 20261106000200_color_profile_storage.sql 20261108000100_account_deletion_requests.sql 20261120000100_premium_travel_plans.sql 20261205123102_wardrobe_import_daily_quota.sql 20261205141946_premium_shopping_shortlist.sql 20261205143213_premium_style_profiles_atomic.sql 20261205143505_bind_style_profile_save_to_account.sql; do
             cp "$GITHUB_WORKSPACE/supabase/migrations/$migration" supabase/migrations/
           done
           if [ "$SWATCHWELL_WITHDRAWAL_ONLY" = "true" ]; then
@@ -63,6 +63,7 @@ jobs:
             cp "$GITHUB_WORKSPACE/supabase/review/withdrawal-monitor.sql" supabase/migrations/20261209000004_monitor_review.sql
             cmp "$GITHUB_WORKSPACE/supabase/review/contract-notices.sql" "$GITHUB_WORKSPACE/supabase/migrations/20261212145824_private_durable_contract_evidence.sql"
             cp "$GITHUB_WORKSPACE/supabase/migrations/20261212145824_private_durable_contract_evidence.sql" supabase/migrations/
+            cp "$GITHUB_WORKSPACE/supabase/migrations/20261229120000_sender_transactional_email_cutover.sql" supabase/migrations/
           fi
           supabase start
       - name: Test local Auth, storage, shortlist and style profile ownership
@@ -81,6 +82,7 @@ jobs:
             docker ps --format '{{.Names}}' | grep -Fx "$db_container" >/dev/null
             docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/supabase/review/withdrawal-scheduler.test.sql"
             docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/supabase/review/withdrawal-delivery.test.sql"
+            docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/supabase/review/account-deletion-email.test.sql"
             docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/supabase/review/withdrawal-monitor.test.sql"
             docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$GITHUB_WORKSPACE/supabase/review/contract-notices.test.sql"
           fi

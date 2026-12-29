@@ -1,3 +1,5 @@
+> **Historical release notes.** This Resend webhook deployment guide describes the December 2026 setup and is superseded by docs/sender-transactional-email-cutover.md. Do not re-enable the old webhook or use its Resend secret instructions.
+
 # Withdrawal delivery follow-up — release candidate
 Issue #130. On 12 December the operator created the missing inbound mailbox, explicitly approved removal of the bounce suppression, and the actual production receipt worker then sent a synthetic Dutch acknowledgement to the repaired support mailbox. Resend reported delivered on the first attempt. The test record was removed by exact fixture predicates; zero customer declarations and one active subscription remained. Worker enabled; intake and recurring jobs disabled.
 

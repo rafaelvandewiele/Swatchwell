@@ -6,7 +6,7 @@ export function parseWithdrawalSchedulerTicket(value){
 }
 export function withdrawalWorkerConfigured(env){
   return typeof env("WITHDRAWAL_WORKER_SECRET")==="string"&&env("WITHDRAWAL_WORKER_SECRET").length>=32&&
-    !!env("WITHDRAWAL_TURNSTILE_SECRET")&&!!env("RESEND_API_KEY")&&
+    !!env("WITHDRAWAL_TURNSTILE_SECRET")&&!!env("SENDER_API_TOKEN")&&
     ["true","false"].includes(env("WITHDRAWAL_ENABLED"))&&["true","false"].includes(env("WITHDRAWAL_WORKER_ENABLED"));
 }
 export function parseWithdrawalQueueHealth(data){
