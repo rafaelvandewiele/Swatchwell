@@ -25,6 +25,7 @@ import { legalPoliciesPublished } from "./features/legal/operator-details";
 import {PrivacySettingsLink} from "./components/DevicePrivacy";
 import { supabase, initialAuthLink, accountDataClient } from "./lib/supabase";
 import { profileInitialFrom } from "./features/settings/profile-settings";
+import { initializeAuthOnce, resolveAuthCallbackFeedback, type AuthCallbackFeedback } from "./lib/auth-callback";
 import { loadUserStyleData } from "./lib/user-style-data";
 import { reconcileSavedOutfits } from "./features/outfits/saved-outfits";
 import { useStyleDataConnection, useStyleDataRefresh } from "./lib/use-style-data-refresh";
@@ -96,6 +97,7 @@ function App() {
   const [recoveryMode, setRecoveryMode] = useState(initialAuthLink.recovery);
   const [callbackReady, setCallbackReady] = useState(!initialAuthLink.callback || !supabase);
   const [callbackError, setCallbackError] = useState(initialAuthLink.error);
+  const [callbackFeedback, setCallbackFeedback] = useState<AuthCallbackFeedback>(initialAuthLink.error ? "error" : initialAuthLink.callback ? "pending" : "idle");
   const [profileInitial, setProfileInitial] = useState("S");
   const profileInitialVersion=useRef(0);
 
@@ -144,6 +146,10 @@ function App() {
       if (!active) return;
 
       const nextUserId = session?.user.email_confirmed_at ? session.user.id : null;
+      if (initialAuthLink.callback && !initialAuthLink.error && nextUserId) {
+        setCallbackError(false);
+        setCallbackFeedback("complete");
+      }
       if (authenticatedUserIdRef.current !== nextUserId || event === 'SIGNED_OUT') {
         authenticatedUserIdRef.current = nextUserId;
         updateProfileInitial(nextUserId?session:null);
@@ -189,27 +195,39 @@ function App() {
       handleSession(session, event);
     });
 
-    // The SDK already performs URL initialization; awaiting its initialization
-    // result on a callback also detects a failed code exchange when an earlier
-    // session happens to exist. Do not manually exchange the same code again.
+    // The SDK initializes and exchanges the PKCE code itself. Share its one
+    // initialization promise across React effect replays; never exchange code manually.
     void (async () => {
+      let initializationError: unknown = null;
       try {
         if (initialAuthLink.callback) {
-          const { error } = await client.auth.initialize();
-          if (active && error) setCallbackError(true);
+          const { error } = await initializeAuthOnce(client.auth);
+          initializationError = error ?? null;
         }
         const requestedAt = eventVersion;
         const { data: sessionData, error } = await client.auth.getSession();
         if (!active || requestedAt !== eventVersion) return;
+        if (initialAuthLink.callback) {
+          const feedback = resolveAuthCallbackFeedback(
+            initialAuthLink,
+            Boolean(sessionData.session?.user.email_confirmed_at),
+            error ?? initializationError,
+          );
+          setCallbackFeedback(feedback);
+          setCallbackError(feedback === "error" || feedback === "confirmed_no_session" || feedback === "recovery_no_session");
+        }
         if (error) {
-          if (initialAuthLink.callback) setCallbackError(true);
           setAuthReady(true);
           return;
         }
         handleSession(sessionData.session, 'INITIAL_SESSION');
-      } catch {
+      } catch (error) {
         if (active) {
-          if (initialAuthLink.callback) setCallbackError(true);
+          if (initialAuthLink.callback) {
+            const feedback = resolveAuthCallbackFeedback(initialAuthLink, Boolean(authenticatedUserIdRef.current), error ?? initializationError);
+            setCallbackFeedback(feedback);
+            setCallbackError(feedback === "error" || feedback === "confirmed_no_session" || feedback === "recovery_no_session");
+          }
           setAuthReady(true);
         }
       } finally {
@@ -257,6 +275,7 @@ function App() {
     setPage(name);
     setRecoveryMode(false);
     setCallbackError(false);
+    setCallbackFeedback("idle");
     window.scrollTo(0, 0);
   }
 
@@ -270,7 +289,8 @@ function App() {
       setPage(link.callback ? "Auth callback" : pageFromPath(window.location.pathname));
       // Never restore a consumed recovery link from browser history.
       setRecoveryMode(false);
-      setCallbackError(link.callback);
+      setCallbackError(link.error);
+      setCallbackFeedback(link.error ? "error" : link.callback ? "pending" : "idle");
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
@@ -377,6 +397,7 @@ function App() {
     return <AuthPanel key={"recovery:" + accountViewVersion} mode="update" accountId={authenticatedUserId} onLanguage={changeLanguage} onRecoveryComplete={() => {
       setRecoveryMode(false);
       setCallbackError(false);
+      setCallbackFeedback("complete");
       window.history.replaceState({}, "", ROUTES.Overview);
       setPage("Overview");
     }}/>;
@@ -391,7 +412,7 @@ function App() {
   if (isAuthPage(page)) {
     const mode = page === "Auth callback" ? "callback" : page === "Create account" ? "register" : page === "Forgot password" ? "forgot" : page === "Account" && authenticatedUserId ? "account" : "login";
     return <AuthPanel key={mode + ":" + accountViewVersion} mode={mode} accountId={authenticatedUserId}
-      returnPath={returnPathFromSearch(window.location.search)} onLanguage={changeLanguage}
+      returnPath={returnPathFromSearch(window.location.search)} callbackFeedback={callbackFeedback} onLanguage={changeLanguage}
       onSignOut={() => { window.history.replaceState({}, "", ROUTES.Home); setPage("Home"); }}/>;
   }
 

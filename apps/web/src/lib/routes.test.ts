@@ -19,9 +19,9 @@ describe("public site and legacy app routing",()=>{
   });
   it("keeps email links and recovery distinct from normal landing pages",()=>{
     const callback=(pathname:string,search="",hash="")=>readAuthLink({pathname,search,hash});
-    expect(callback("/")).toEqual({callback:false,recovery:false,error:false});
-    expect(callback("/auth/callback","?code=x")).toEqual({callback:true,recovery:false,error:false});
-    expect(callback("/auth/callback","?code=x&type=recovery")).toEqual({callback:true,recovery:true,error:false});
+    expect(callback("/")).toEqual({callback:false,recovery:false,error:false,hasCode:false});
+    expect(callback("/auth/callback","?code=x")).toEqual({callback:true,recovery:false,error:false,hasCode:true});
+    expect(callback("/auth/callback","?code=x&type=recovery")).toEqual({callback:true,recovery:true,error:false,hasCode:true});
     expect(callback("/","#bad","#access_token=x&type=recovery").recovery).toBe(true);
     expect(callback("/auth/callback","?type=recovery").recovery).toBe(false);
     expect(callback("/auth/callback","","#error=access_denied").error).toBe(true);

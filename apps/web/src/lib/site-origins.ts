@@ -3,9 +3,12 @@ export const PRIMARY_SITE_ORIGIN = "https://swatchwell.app";
 export const LEGACY_SITE_ORIGIN = "https://swatchwell.veyca.dev";
 export const PRODUCTION_SITE_ORIGINS = [PRIMARY_SITE_ORIGIN, LEGACY_SITE_ORIGIN] as const;
 
-/** PKCE must finish on the origin that stored the verifier.
- * Preserve the existing non-production callback fallback; never accept an arbitrary redirect target. */
+/** Exact origins permitted by Supabase Auth URL Configuration. Unknown origins fail closed so PKCE never crosses origins. */
+export const AUTH_CALLBACK_ORIGINS = [...PRODUCTION_SITE_ORIGINS, "http://localhost:5173"] as const;
+
 export function authCallbackUrl(origin: string, recovery = false): string {
-  const base = origin === PRIMARY_SITE_ORIGIN ? PRIMARY_SITE_ORIGIN : LEGACY_SITE_ORIGIN;
-  return base + "/auth/callback" + (recovery ? "?type=recovery" : "");
+  if (!(AUTH_CALLBACK_ORIGINS as readonly string[]).includes(origin)) {
+    throw new Error("Unsupported authentication callback origin.");
+  }
+  return origin + "/auth/callback" + (recovery ? "?type=recovery" : "");
 }
