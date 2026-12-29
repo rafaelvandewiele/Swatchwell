@@ -56,8 +56,8 @@ begin
  if not public.finish_contract_notice(first_id,(claimed->>'claim')::timestamptz,provider) then raise exception 'finish failed';end if;
  if public.record_contract_delivery(provider,'other@example.invalid',sender,subject,'email.delivered')<>'ignored' then raise exception 'foreign delivery accepted';end if;
  if public.record_contract_delivery(provider,addr,sender,subject,'email.delivered')<>'ignored' then raise exception 'Sender acceptance must not claim delivery';end if;
- if not exists(select 1 from contract_ops.notices where id=first_id and provider='sender'
-   and delivery='unconfirmed' and delivery_changed_at is null and attempts=1) then raise exception 'Sender acceptance was misreported as delivery';end if;
+ if not exists(select 1 from contract_ops.notices n where n.id=first_id and n.provider='sender'
+   and n.delivery='unconfirmed' and n.delivery_changed_at is null and n.attempts=1) then raise exception 'Sender acceptance was misreported as delivery';end if;
  if public.stage_contract_notice(attempt,false,'confirmation',actor,'cus_fixture','cs_live_fixture',addr,'nl','2026-12-08',digest,subject,'Order '||packet)->>'status'<>'invalid' then raise exception 'mixed provider mode accepted';end if;
  if public.stage_contract_notice(attempt,false,'confirmation',actor,'cus_fixture','cs_test_fixture',addr,'nl','2026-12-08',digest,subject,'Order wrong text')->>'status'<>'conflict' then raise exception 'changed packet accepted';end if;
  staged:=public.stage_contract_notice(attempt,false,'confirmation',actor,'cus_fixture','cs_test_fixture',addr,'nl','2026-12-08',digest,subject,'Order '||packet);
