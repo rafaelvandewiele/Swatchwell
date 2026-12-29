@@ -9,7 +9,7 @@ describe("withdrawal outbox",()=>{
   it("uses the same receipt timestamp, provider idempotency key and exact claim",async()=>{
     const rpc=vi.fn().mockResolvedValueOnce({data:claimed,error:null}).mockResolvedValueOnce({data:true,error:null});
     const request=vi.fn().mockResolvedValue({ok:true,json:async()=>({success:true,message:"Email sent",emailId:"ep2W4y-7pn8o21-YPpLY9PR5Jy9-x7GYQ"})});
-    expect(await sendWithdrawalAcknowledgement({rpc},"test_key",payload,stamp,request)).toBe("accepted");
+    expect(await sendWithdrawalAcknowledgement({rpc},"fixture-sender-token",payload,stamp,request)).toBe("accepted");
     expect(rpc.mock.calls[0]).toEqual(["claim_withdrawal_receipt",{...withdrawalArgs(payload),p_receipt_body:receiptBody}]);
     const options=request.mock.calls[0][1];
     expect(options.headers["Idempotency-Key"]).toBe("swatchwell-withdrawal-"+payload.id);
@@ -21,7 +21,7 @@ describe("withdrawal outbox",()=>{
     const storedBody=JSON.stringify({...JSON.parse(receiptBody),subject:"Previously saved subject",text:"Previously saved receipt"});
     const rpc=vi.fn().mockResolvedValueOnce({data:{...claimed,receipt_body:storedBody},error:null}).mockResolvedValueOnce({data:true,error:null});
     const request=vi.fn().mockResolvedValue({ok:true,json:async()=>({success:true,message:"Email sent",emailId:"ep2W4y-7pn8o21-YPpLY9PR5Jy9-x7GYQ"})});
-    expect(await sendWithdrawalAcknowledgement({rpc},"test_key",payload,stamp,request)).toBe("accepted");
+    expect(await sendWithdrawalAcknowledgement({rpc},"fixture-sender-token",payload,stamp,request)).toBe("accepted");
     expect(rpc.mock.calls[0][1].p_receipt_body).toBe(receiptBody);
     expect(request.mock.calls[0][1].body).toBe(storedBody);
     expect(request.mock.calls[0][1].headers["Idempotency-Key"]).toBe("swatchwell-withdrawal-"+payload.id);
@@ -33,21 +33,21 @@ describe("withdrawal outbox",()=>{
       JSON.stringify({...JSON.parse(receiptBody),subject:"invalid\nsubject"})]){
       const request=vi.fn();
       const rpc=vi.fn().mockResolvedValue({data:{...claimed,receipt_body:body},error:null});
-      expect(await sendWithdrawalAcknowledgement({rpc},"test_key",payload,stamp,request)).toBe("pending");
+      expect(await sendWithdrawalAcknowledgement({rpc},"fixture-sender-token",payload,stamp,request)).toBe("pending");
       expect(request).not.toHaveBeenCalled();
     }
   });
   it("never sends an email when already accepted or no lease is obtained",async()=>{
     for(const status of ["accepted","pending","conflict"]){
       const request=vi.fn();
-      expect(await sendWithdrawalAcknowledgement({rpc:vi.fn().mockResolvedValue({data:{status},error:null})},"test_key",payload,stamp,request)).toBe(status==="accepted"?"accepted":"pending");
+      expect(await sendWithdrawalAcknowledgement({rpc:vi.fn().mockResolvedValue({data:{status},error:null})},"fixture-sender-token",payload,stamp,request)).toBe(status==="accepted"?"accepted":"pending");
       expect(request).not.toHaveBeenCalled();
     }
   });
   it("keeps the original declaration pending on a network or marker error",async()=>{
     const rpc=vi.fn().mockResolvedValueOnce({data:claimed,error:null}).mockResolvedValueOnce({data:false,error:null});
-    expect(await sendWithdrawalAcknowledgement({rpc},"test_key",payload,stamp,vi.fn().mockResolvedValue({ok:true,json:async()=>({success:true,message:"Email sent",emailId:"ep2W4y-7pn8o21-YPpLY9PR5Jy9-x7GYQ"})}))).toBe("pending");
-    expect(await sendWithdrawalAcknowledgement({rpc:vi.fn().mockResolvedValue({data:claimed,error:null})},"test_key",payload,stamp,vi.fn().mockRejectedValue(new Error()))).toBe("pending");
+    expect(await sendWithdrawalAcknowledgement({rpc},"fixture-sender-token",payload,stamp,vi.fn().mockResolvedValue({ok:true,json:async()=>({success:true,message:"Email sent",emailId:"ep2W4y-7pn8o21-YPpLY9PR5Jy9-x7GYQ"})}))).toBe("pending");
+    expect(await sendWithdrawalAcknowledgement({rpc:vi.fn().mockResolvedValue({data:claimed,error:null})},"fixture-sender-token",payload,stamp,vi.fn().mockRejectedValue(new Error()))).toBe("pending");
   });
   it("refuses malformed stored rows without contacting providers",()=>{
     const row={id:payload.id,language:payload.language,consumer_name:payload.name,contract_reference:payload.contract,acknowledgement_email:payload.email,submitted_at:stamp};

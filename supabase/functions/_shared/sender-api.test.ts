@@ -25,11 +25,11 @@ describe("Sender transactional transport",()=>{
     expect(validSenderBody(html,recipient)).toBe(true);
     expect(JSON.parse(html)).toEqual({from:{email:"no-reply@swatchwell.app",name:"Swatchwell"},to:{email:recipient},subject:"Confirm",html:"<p>Confirm</p>"});
   });
-  it("rejects malformed, misaddressed and extra-field message bodies before network access",async()=>{
+  it("rejects malformed and extra-field message bodies before network access",async()=>{
     const request=vi.fn();
+    expect(validSenderBody(JSON.stringify({...JSON.parse(message),to:{email:"other@example.invalid"}}),recipient)).toBe(false);
     const bad=[
       "not json",
-      JSON.stringify({...JSON.parse(message),to:{email:"other@example.invalid"}}),
       JSON.stringify({...JSON.parse(message),bcc:[recipient]}),
       JSON.stringify({...JSON.parse(message),from:{email:"other@example.invalid",name:"Swatchwell"}}),
       JSON.stringify({...JSON.parse(message),subject:"invalid\nsubject"})

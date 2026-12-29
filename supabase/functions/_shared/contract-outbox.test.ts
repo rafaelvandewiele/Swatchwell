@@ -14,7 +14,7 @@ describe("contract outbox dispatch",()=>{
  it("sends the exact frozen bytes once with a deterministic idempotency key and lease",async()=>{
    const rpc=vi.fn().mockResolvedValueOnce(lease).mockResolvedValueOnce({data:true,error:null});
    const request=vi.fn(async()=>Response.json({success:true,message:"Email sent",emailId:provider}));
-   expect(await dispatchContractNotice({rpc},id,"fixture-key",request)).toBe("accepted");
+   expect(await dispatchContractNotice({rpc},id,"fixture-sender-token",request)).toBe("accepted");
    expect(request).toHaveBeenCalledWith("https://api.sender.net/v2/message/send",expect.objectContaining({body,method:"POST",redirect:"error",headers:expect.objectContaining({"Idempotency-Key":"swatchwell-contract-"+id})}));
    expect(rpc.mock.calls[1]).toEqual(["finish_contract_notice",{p_id:id,p_claim:claim,p_provider_id:provider}]);
  });
@@ -27,7 +27,7 @@ describe("contract outbox dispatch",()=>{
      [{...lease.data,body:JSON.stringify({...JSON.parse(body),from:{email:"other@example.invalid",name:"Other"}})},"pending"]
    ] as const){
      const rpc=vi.fn().mockResolvedValue({data,error:null}),request=vi.fn();
-     expect(await dispatchContractNotice({rpc},id,"fixture-key",request)).toBe(expected);expect(request).not.toHaveBeenCalled();
+     expect(await dispatchContractNotice({rpc},id,"fixture-sender-token",request)).toBe(expected);expect(request).not.toHaveBeenCalled();
    }
  });
  it("leaves uncertain outcomes pending, rather than fabricating proof of delivery",async()=>{
@@ -37,9 +37,9 @@ describe("contract outbox dispatch",()=>{
      [()=>Response.json({success:true,message:"Email sent",emailId:provider}),{data:false,error:null}]
    ] as const){
      const rpc=vi.fn().mockResolvedValueOnce(lease).mockResolvedValueOnce(finish);
-     expect(await dispatchContractNotice({rpc},id,"fixture-key",vi.fn(async()=>response()))).toBe("pending");
+     expect(await dispatchContractNotice({rpc},id,"fixture-sender-token",vi.fn(async()=>response()))).toBe("pending");
    }
    const rpc=vi.fn().mockResolvedValue(lease);
-   expect(await dispatchContractNotice({rpc},id,"fixture-key",vi.fn(async()=>{throw Error("offline")}))).toBe("pending");
+   expect(await dispatchContractNotice({rpc},id,"fixture-sender-token",vi.fn(async()=>{throw Error("offline")}))).toBe("pending");
  });
 });

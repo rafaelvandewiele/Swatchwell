@@ -66,7 +66,7 @@ describe("independent Sender withdrawal monitor",()=>{
    const payload=JSON.parse(sent[0][1].body);
    expect(payload).toMatchObject({from:{email:"no-reply@swatchwell.app",name:"Swatchwell"},to:{email:"swatchwell@veyca.dev"}});
    expect(new Headers(sent[0][1].headers).get("Idempotency-Key")).toContain("swatchwell-monitor-unhealthy-");
-   expect(f.put).toHaveBeenCalledTimes(5);
+   expect(f.put).toHaveBeenCalledTimes(6);
    expect(JSON.stringify(sent)).not.toContain(token);
  });
  it("treats malformed, unauthorized and unreachable health as failure",async()=>{

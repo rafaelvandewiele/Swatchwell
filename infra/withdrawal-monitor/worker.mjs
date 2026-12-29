@@ -71,6 +71,10 @@ export async function runWithdrawalMonitor(env,fetcher=fetch,now=Date.now()){
   }
 
   if(healthy){
+    if(previous===null){
+      await env.ALERT_STATE.put(STATE_KEY,JSON.stringify({healthy:true,lastAlertAt:null}));
+      return "healthy";
+    }
     if(previous?.healthy===true)return "healthy";
     const slot=Math.floor(now/HOUR)*HOUR;
     await env.ALERT_STATE.put(STATE_KEY,JSON.stringify(pendingFailure(previous?.lastAlertAt??now,"recovered",slot,now)));
