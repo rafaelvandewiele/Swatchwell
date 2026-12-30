@@ -1,23 +1,18 @@
 # Independent withdrawal monitoring — review candidate
 
-The public intake must remain disabled until independent alert delivery and real signed Resend events have been tested. The previous receipt-worker readiness and repaired support mailbox are not substitutes for this monitor.
+> **Current code status (29 December 2026):** The Sender version is a code candidate and has not been deployed. The Resend webhook remains available for legacy Resend message IDs; it does not process new Sender messages. The older Cloudflare Email setup below is retained as historical evidence. Follow `docs/sender-transactional-email-cutover.md` for current setup and safe retry rules.
 
-## Architecture
-- The read-only service-role RPC reuses both private withdrawal watchdogs, adds a 24-hour operational threshold for unresolved manual review, and returns only true/false. A database or worker outage is unhealthy. It does not expose a consumer's data, contract or count.
-- A separate Supabase GET endpoint requires a new 64-character lowercase hexadecimal secret, WITHDRAWAL_MONITOR_SECRET, and uses the internal service role only after authentication. It returns a non-cacheable boolean with no failure details.
-- A Cloudflare scheduled Worker fetches the exact owned endpoint without redirects. Any network, status or malformed-result failure is unhealthy. It sends fixed generic alerts and recovery notices independently of Resend using the outbound-only subdomain alerts.swatchwell.app.
-- A small dedicated KV namespace stores only the health and last-alert timestamp. It writes on changes or hourly repeated warnings, not every heartbeat. KV eventual consistency can occasionally duplicate alerts; the system prioritizes not suppressing a real failure. If storage is unavailable, the scheduled monitor records an error and attempts a generic alert only on a 30-minute boundary. A failed email send is not marked as sent.
-- A schedule of */2 * * * * means 720 checks/day, far below the Workers/KV Free daily read and invocation limits in isolation. Shared account quotas must still be checked. There is no public HTTP send route. Verified-destination Cloudflare Email Sending is free; do not upgrade or allow arbitrary recipients.
+## Current Sender candidate
 
-## Deployment gates
-1. Run the new unit tests and disposable monitor SQL tests together with withdrawal checks. Apply only the reviewed SQL and record the actual production migration version.
-2. Deploy withdrawal-monitor-health fail closed, generate a fresh independent 32-byte random hexadecimal token and configure WITHDRAWAL_MONITOR_SECRET in Supabase and MONITOR_TOKEN as a Cloudflare Worker secret. Never store it in source, SQL queues or conversation.
-3. Create a dedicated Cloudflare Worker and KV namespace. Bind ALERT_STATE to that namespace and EMAIL to the verified recipient swatchwell@veyca.dev; restrict its sender to monitor@alerts.swatchwell.app if the account API supports that restriction. Use exactly the tested worker source; do not enable a public route or schedule until the bindings are verified.
-4. Confirm the Cloudflare destination verification email. Sending DNS for the outbound-only subdomain already reports ready; no root MX or existing mail provider changes are needed.
-5. Controlled test with public intake disabled: first an unhealthy check (no scheduler heartbeat) must send an actual independent warning, then configure the receipt cron, verify fresh healthy runs and send a recovery notice. Check provider delivery and operator receipt, plus fail-closed invalid token and invalid HTTP method. Test state outage and provider failure. A successful send API response is not proof of receipt.
-6. Only after actual monitoring, signed delivery events, genuine Turnstile/browser acceptance, staffed manual handling and retention are verified may public intake be enabled. Existing billing and subscription remain untouched.
+- The monitor calls the private `withdrawal-monitor-health` endpoint with `MONITOR_TOKEN`. A network failure, non-200 response or malformed health payload is unhealthy.
+- The scheduled Worker sends a fixed, generic alert or recovery message from `noreply@swatchwell.app` to the operator mailbox. It has no public send route and does not include consumer or contract data.
+- The Worker stores the exact pending event slot in `ALERT_STATE` before sending. It reuses the same body and Sender idempotency key after an uncertain response, retries only inside a 55-minute window, and sends nothing when KV state is missing, invalid or unavailable.
+- A successful Sender API response means accepted/queued. This implementation does not treat it as mailbox delivery or consume a delivery webhook.
+- Do not activate the schedule or replace the existing Worker configuration until the candidate has passed CI, controlled Sender API tests, safe-state tests and the credential setup in the Sender cutover runbook.
 
-References: https://developers.cloudflare.com/workers/runtime-apis/handlers/scheduled/ ; https://developers.cloudflare.com/kv/platform/limits/ ; https://developers.cloudflare.com/kv/concepts/how-kv-works/ ; https://developers.cloudflare.com/changelog/post/2026-11-24-email-sending-workers-free/ .
+## Resend legacy delivery webhook and prior Cloudflare Email implementation
+
+The 12 December deployment notes below are retained as audit history. Keep the Resend webhook and signing secret for legacy Resend IDs; new Sender email IDs are not passed to it. The earlier public intake gates remain separate from this email-provider change.
 
 ## Live prerequisites verified — 12 December
 

@@ -1,3 +1,5 @@
+> **Legacy delivery tracking.** The Resend webhook remains available for status events tied to messages sent before the Sender cutover. Keep the endpoint and its signing secret while legacy Resend IDs may still receive events. New Sender messages do not use this webhook; their delivery remains unconfirmed until manually checked.
+
 # Withdrawal delivery follow-up — release candidate
 Issue #130. On 12 December the operator created the missing inbound mailbox, explicitly approved removal of the bounce suppression, and the actual production receipt worker then sent a synthetic Dutch acknowledgement to the repaired support mailbox. Resend reported delivered on the first attempt. The test record was removed by exact fixture predicates; zero customer declarations and one active subscription remained. Worker enabled; intake and recurring jobs disabled.
 

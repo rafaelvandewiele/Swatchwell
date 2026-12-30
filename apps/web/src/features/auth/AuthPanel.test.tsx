@@ -3,7 +3,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { I18nProvider } from "../../lib/i18n";
 import AuthPanel,{type AuthMode} from "./AuthPanel";
-const render=(mode:AuthMode,accountId:string|null=null,returnPath="/weekly-planner")=>renderToStaticMarkup(createElement(I18nProvider,{children:createElement(AuthPanel,{mode,accountId,returnPath,onLanguage:()=>{}})}));
+import type { AuthCallbackFeedback } from "../../lib/auth-callback";
+const render=(mode:AuthMode,accountId:string|null=null,returnPath="/weekly-planner",callbackFeedback?:AuthCallbackFeedback)=>renderToStaticMarkup(createElement(I18nProvider,{children:createElement(AuthPanel,{mode,accountId,returnPath,onLanguage:()=>{},callbackFeedback})}));
 describe("dedicated authentication pages",()=>{
   it("uses a full-page login and retains the internal return route",()=>{
     const html=render("login");
@@ -32,9 +33,16 @@ describe("dedicated authentication pages",()=>{
   });
   it("does not present a password-update form for an invalid callback",()=>{
     const html=render("callback");
-    expect(html).toContain("This email link could not be completed.");
+    expect(html).toContain("This email link is invalid or has expired. Sign in, or request a new password reset link if needed.");
+    expect(html).toContain('class="auth-error" role="alert"');
     expect(html).not.toContain('type="password"');
     expect(html).toContain('href="/forgot-password"');
+  });
+  it("shows a neutral status while a valid callback is being completed",()=>{
+    const html=render("callback",null,"/weekly-planner","pending");
+    expect(html).toContain("Checking your email confirmation…");
+    expect(html).toContain('class="auth-message" role="status"');
+    expect(html).not.toContain('role="alert"');
   });
   it("renders the new password form only for the explicit recovery mode",()=>{
     const html=render("update","account");

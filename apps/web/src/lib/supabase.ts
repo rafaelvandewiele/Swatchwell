@@ -1,10 +1,10 @@
 import { createClient } from '@supabase/supabase-js'
 import { readAuthLink } from './routes'
 
-// Capture only callback flags before the SDK consumes a PKCE code or URL fragment.
-// Never retain or log the code, token or error description.
+// Capture callback kind and credential-presence flags before the SDK consumes the URL.
+// Never retain or log a code, token or provider error description.
 export const initialAuthLink = typeof window === 'undefined'
-  ? { callback: false, recovery: false, error: false }
+  ? { callback: false, recovery: false, error: false, hasCode: false }
   : readAuthLink(window.location)
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL

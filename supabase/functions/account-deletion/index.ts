@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createSenderBody, dispatchSenderEmail } from "../_shared/sender-api.mjs";
 
 const allowedOrigins = new Set([
   "https://swatchwell.app",
@@ -51,34 +52,25 @@ Deno.serve(async (req) => {
     const userClient = createClient(url,anon,{global:{headers:{Authorization:authHeader}}});
     const {data:{user},error:userError}=await userClient.auth.getUser();
     if(userError || !user) return json({error:"Unauthorized"},401,corsHeaders);
-    const apiKey=Deno.env.get("RESEND_API_KEY");
-    if(!apiKey) return json({error:"Email provider is not configured"},503,corsHeaders);
-    const {data:recent,error:recentError}=await admin.from("account_deletion_requests").select("id").eq("user_id",user.id).gt("created_at",new Date(Date.now()-15*60*1000).toISOString()).limit(1);
-    if(recentError) return json({error:"Could not check confirmation requests"},500,corsHeaders);
-    if(recent?.length) return json({error:"A confirmation email was already requested recently"},429,corsHeaders);
-    const {error:cleanupError}=await admin.from("account_deletion_requests").delete().eq("user_id",user.id);
-    if(cleanupError) return json({error:"Could not prepare a new confirmation request"},500,corsHeaders);
+    const senderKey=Deno.env.get("SENDER_API_TOKEN");
+    if(!senderKey) return json({error:"Email provider is not configured"},503,corsHeaders);
     const {data:profile}=await admin.from("profiles").select("language").eq("id",user.id).maybeSingle();
     const language = profile && profile.language in messages ? profile.language as keyof typeof messages : "en";
     const copy=messages[language];
     const token = [...crypto.getRandomValues(new Uint8Array(32))].map((b)=>b.toString(16).padStart(2,"0")).join("");
     const tokenHash=await digest(token);
-    const {error:insertError}=await admin.from("account_deletion_requests").insert({
-      user_id:user.id,token_hash:tokenHash,expires_at:new Date(Date.now()+30*60*1000).toISOString()
+    const expiresAt=new Date(Date.now()+30*60*1000).toISOString();
+    const {data:claim,error:claimError}=await admin.rpc("claim_account_deletion_email",{
+      p_user_id:user.id,p_token_hash:tokenHash,p_expires_at:expiresAt
     });
-    if(insertError) return json({error:"Could not create confirmation"},500,corsHeaders);
+    if(claimError||!claim)return json({error:"Could not create confirmation"},500,corsHeaders);
+    if(claim.status==="recent")return json({error:"A confirmation email was already requested recently"},429,corsHeaders);
+    if(claim.status!=="created"||typeof claim.id!=="string")return json({error:"Could not create confirmation"},500,corsHeaders);
     const confirmUrl = returnOrigin + "/account-deletion/confirm?token=" + encodeURIComponent(token);
-    const response=await fetch("https://api.resend.com/emails",{
-      method:"POST",
-      headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json"},
-      body:JSON.stringify({
-        from:"Swatchwell <swatchwell@veyca.dev>",
-        to:[user.email],
-        subject:copy.subject,
-        html:`<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#243247"><h1>Swatchwell</h1><p>${copy.body}</p><p><a href="${confirmUrl}" style="display:inline-block;padding:13px 18px;background:#243247;color:white;text-decoration:none">${copy.button}</a></p><p style="font-size:12px;color:#777">30 minutes</p></div>`,
-      }),
-    });
-    if(!response.ok) return json({error:"Could not send confirmation email"},502,corsHeaders);
+    const emailBody=createSenderBody({to:user.email,subject:copy.subject,
+      html:`<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#243247"><h1>Swatchwell</h1><p>${copy.body}</p><p><a href="${confirmUrl}" style="display:inline-block;padding:13px 18px;background:#243247;color:white;text-decoration:none">${copy.button}</a></p><p style="font-size:12px;color:#777">30 minutes</p></div>`});
+    const emailId=await dispatchSenderEmail(senderKey,emailBody,"swatchwell-account-deletion-"+claim.id);
+    if(!emailId) return json({error:"Could not send confirmation email"},502,corsHeaders);
     return json({success:true},200,corsHeaders);
   }
 

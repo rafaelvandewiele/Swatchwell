@@ -26,7 +26,7 @@ return async(req:Request)=>{
   if(!cors)return new Response(JSON.stringify({error:"origin_not_allowed"}),{status:403,headers:{"Content-Type":"application/json","Cache-Control":"no-store","Vary":"Origin"}});
   const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json"}});
   if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors});
-  const url=env("SUPABASE_URL"),key=env("SUPABASE_SERVICE_ROLE_KEY"),resend=env("RESEND_API_KEY");
+  const url=env("SUPABASE_URL"),key=env("SUPABASE_SERVICE_ROLE_KEY"),sender=env("SENDER_API_TOKEN");
   // Public read-only availability: never expose secrets, queue contents or provider configuration.
   if(req.method==="GET")return reply({available:env("WITHDRAWAL_ENABLED")==="true"&&!!url&&!!key&&!!env("WITHDRAWAL_TURNSTILE_SECRET")});
   if(req.method!=="POST")return reply({error:"method_not_allowed"},405);
@@ -57,7 +57,7 @@ return async(req:Request)=>{
   if(recorded.receipt_status==="accepted")return receipt("accepted");
   // A temporary email-provider outage must not prevent a durable declaration
   // from being recorded. The operator must monitor and resolve pending receipts.
-  if(!resend)return receipt("pending");
-  return receipt(await sendWithdrawalAcknowledgement(admin,resend,declaration,recorded.submitted_at,request));
+  if(!sender)return receipt("pending");
+  return receipt(await sendWithdrawalAcknowledgement(admin,sender,declaration,recorded.submitted_at,request));
 };
 }

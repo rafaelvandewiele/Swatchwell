@@ -8,7 +8,7 @@ describe("withdrawal scheduler tickets",()=>{
       expect(parseWithdrawalSchedulerTicket(bad)).toBeNull();
   });
   it("checks configuration presence without returning secrets",()=>{
-    const env:Record<string,string|undefined>={WITHDRAWAL_WORKER_SECRET:"x".repeat(64),WITHDRAWAL_TURNSTILE_SECRET:"fixture",RESEND_API_KEY:"fixture",WITHDRAWAL_ENABLED:"false",WITHDRAWAL_WORKER_ENABLED:"false"};
+    const env:Record<string,string|undefined>={WITHDRAWAL_WORKER_SECRET:"x".repeat(64),WITHDRAWAL_TURNSTILE_SECRET:"fixture",SENDER_API_TOKEN:"fixture",WITHDRAWAL_ENABLED:"false",WITHDRAWAL_WORKER_ENABLED:"false"};
     expect(withdrawalWorkerConfigured(name=>env[name])).toBe(true);
     for(const key of Object.keys(env)){const next={...env,[key]:undefined};expect(withdrawalWorkerConfigured(name=>next[name])).toBe(false);}
     expect(withdrawalWorkerConfigured(name=>name==="WITHDRAWAL_WORKER_SECRET"?"short":env[name])).toBe(false);

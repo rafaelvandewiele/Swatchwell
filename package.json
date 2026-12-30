@@ -13,7 +13,8 @@
     "dev:mobile": "npm run start --workspace=@swatchwell/mobile",
     "build:web": "npm run build --workspace=@swatchwell/web",
     "test:import:offline": "node --experimental-transform-types --test scripts/product-evidence.check.mts scripts/import-offline.check.mts",
-    "build:private-import": "npm exec --workspace=@swatchwell/web -- vite build --config ../../tools/private-import-extension/vite.config.mts"
+    "build:private-import": "npm exec --workspace=@swatchwell/web -- vite build --config ../../tools/private-import-extension/vite.config.mts",
+    "postinstall": "node scripts/patch-react-native-svg-css.mjs"
   },
   "keywords": [],
   "author": "",
@@ -26,5 +27,8 @@
   ],
   "devDependencies": {
     "vitest": "^5.1.0"
+  },
+  "optionalDependencies": {
+    "lightningcss-linux-x64-gnu": "1.33.0"
   }
 }

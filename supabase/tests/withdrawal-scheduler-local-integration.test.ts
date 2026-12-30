@@ -45,7 +45,7 @@ describe.skipIf(!enabled)("local withdrawal scheduler ticket integration",()=>{
     const {admin,url,service}=clients();
     const env:Record<string,string|undefined>={SUPABASE_URL:url,SUPABASE_SERVICE_ROLE_KEY:service,
       WITHDRAWAL_WORKER_SECRET:"fixture-worker-secret-32-characters-only",WITHDRAWAL_TURNSTILE_SECRET:"fixture-challenge",
-      RESEND_API_KEY:"fixture-resend",WITHDRAWAL_ENABLED:"false",WITHDRAWAL_WORKER_ENABLED:"false"};
+      SENDER_API_TOKEN:"fixture-sender",WITHDRAWAL_ENABLED:"false",WITHDRAWAL_WORKER_ENABLED:"false"};
     const denyNetwork:typeof fetch=async()=>{throw Error("No external provider access in scheduler fixture");};
     const worker=createWithdrawalWorker(createClient,name=>env[name],denyNetwork);
     const send=(t:{id:string;proof:string})=>worker(new Request("https://fixture.invalid/worker",{method:"POST",headers:{"X-Swatchwell-Withdrawal-Ticket":t.id+"."+t.proof}}));

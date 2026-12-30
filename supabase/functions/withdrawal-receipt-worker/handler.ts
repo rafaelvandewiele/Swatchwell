@@ -20,9 +20,9 @@ return async(req:Request)=>{
   if(rawTicket!==null){
     if(!ticket||authorization!==null)return reply({error:"unauthorized"},401);
   }else if(!secret||secret.length<32||!await equalSecret(authorization??"","Bearer "+secret))return reply({error:"unauthorized"},401);
-  const url=env("SUPABASE_URL"),key=env("SUPABASE_SERVICE_ROLE_KEY"),resend=env("RESEND_API_KEY");
+  const url=env("SUPABASE_URL"),key=env("SUPABASE_SERVICE_ROLE_KEY"),sender=env("SENDER_API_TOKEN");
   const enabled=env("WITHDRAWAL_WORKER_ENABLED")==="true",configured=withdrawalWorkerConfigured(env);
-  if(!url||!key||(!ticket&&(!enabled||!resend)))return reply({error:"unavailable"},503);
+  if(!url||!key||(!ticket&&(!enabled||!sender)))return reply({error:"unavailable"},503);
   let admin:ReturnType<typeof SupabaseCreateClient>;
   try{admin=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});}catch{return reply({error:"unavailable"},503);}
   if(ticket){
@@ -38,7 +38,7 @@ return async(req:Request)=>{
   };
   // Intake configuration is diagnostic only. Never stop retrying accepted
   // declarations merely because intake is paused or its challenge key is absent.
-  if(!enabled||!resend)return await complete({error:"unavailable"},503,env("WITHDRAWAL_WORKER_ENABLED")==="false"&&configured?"disabled":"unavailable");
+  if(!enabled||!sender)return await complete({error:"unavailable"},503,env("WITHDRAWAL_WORKER_ENABLED")==="false"&&configured?"disabled":"unavailable");
   try{
     const {data:rows,error}=await admin.rpc("list_withdrawal_receipt_candidates");
     if(error||!Array.isArray(rows)||rows.length>10)return await complete({error:"queue_unavailable"},503,"failed");
@@ -48,7 +48,7 @@ return async(req:Request)=>{
       if(Date.now()-started>=60000){deferred++;continue;}
       const declaration=declarationFromRow(row);
       if(!declaration){invalid++;continue;}
-      const status=await sendWithdrawalAcknowledgement(admin,resend,declaration.payload,declaration.submittedAt,request);
+      const status=await sendWithdrawalAcknowledgement(admin,sender,declaration.payload,declaration.submittedAt,request);
       if(status==="accepted")accepted++;else pending++;
     }
     const {data:health,error:healthError}=await admin.rpc("withdrawal_queue_health");
@@ -57,7 +57,7 @@ return async(req:Request)=>{
     // Reuse the already authenticated and independently monitored scheduler.
     // Withdrawal intake remains first; never spend its budget on contract mail.
     // The contract health endpoint checks overdue confirmations independently.
-    const contracts=await retryContractNotices(admin,resend,request,started+60000);
+    const contracts=await retryContractNotices(admin,sender,request,started+60000);
     const outcome=invalid||!contracts.ok?"failed":counts.overdue_receipts>0?"overdue":"ok";
     return await complete({accepted,pending,invalid,deferred,queue:health},outcome==="ok"?200:503,outcome,counts);
   }catch{return await complete({error:"worker_failed"},503,"failed");}

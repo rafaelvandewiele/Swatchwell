@@ -5,7 +5,7 @@ import {createWithdrawalWorker} from "../functions/withdrawal-receipt-worker/han
 import {validateWithdrawal,receiptText,withdrawalCopy} from "../functions/_shared/withdrawal.mjs";
 import {withdrawalArgs,sendWithdrawalAcknowledgement} from "../functions/_shared/withdrawal-outbox.mjs";
 
-// A disposable Supabase stack is mandatory; the Resend transport is synthetic.
+// A disposable Supabase stack is mandatory; the Sender transport is synthetic.
 const enabled=process.env.SWATCHWELL_LOCAL_INTEGRATION==="1"&&process.env.SWATCHWELL_LOCAL_WITHDRAWAL==="1";
 const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
 function clients(){
@@ -21,7 +21,7 @@ function fixture(email="withdrawal-"+crypto.randomUUID()+"@example.invalid"){
   return payload;
 }
 function body(payload:ReturnType<typeof fixture>,submittedAt:string,subject=withdrawalCopy.en.subject){
-  return JSON.stringify({from:"Swatchwell <swatchwell@veyca.dev>",to:[payload.email],subject,text:receiptText(payload,submittedAt,withdrawalCopy)});
+  return JSON.stringify({from:{email:"noreply@swatchwell.app",name:"Swatchwell"},to:{email:payload.email},subject,text:receiptText(payload,submittedAt,withdrawalCopy)});
 }
 type Client=ReturnType<typeof createClient>;
 async function record(client:Client,payload:ReturnType<typeof fixture>){
@@ -35,7 +35,7 @@ async function claim(client:Client,payload:ReturnType<typeof fixture>,receiptBod
 describe.skipIf(!enabled)("local withdrawal intake and receipt concurrency",()=>{
   it("runs the real anonymous HTTP intake and secret-protected retry worker against local Supabase with synthetic providers",async()=>{
     const {admin}=clients(),payload=fixture();
-    const env:Record<string,string>={SUPABASE_URL:process.env.SWATCHWELL_LOCAL_URL!,SUPABASE_SERVICE_ROLE_KEY:process.env.SWATCHWELL_LOCAL_SERVICE_KEY!,WITHDRAWAL_ENABLED:"true",WITHDRAWAL_WORKER_ENABLED:"true",WITHDRAWAL_TURNSTILE_SECRET:"fixture-challenge-secret",WITHDRAWAL_WORKER_SECRET:"fixture-worker-secret-32-characters-only",RESEND_API_KEY:"fixture-resend-key"};
+    const env:Record<string,string>={SUPABASE_URL:process.env.SWATCHWELL_LOCAL_URL!,SUPABASE_SERVICE_ROLE_KEY:process.env.SWATCHWELL_LOCAL_SERVICE_KEY!,WITHDRAWAL_ENABLED:"true",WITHDRAWAL_WORKER_ENABLED:"true",WITHDRAWAL_TURNSTILE_SECRET:"fixture-challenge-secret",WITHDRAWAL_WORKER_SECRET:"fixture-worker-secret-32-characters-only",SENDER_API_TOKEN:"fixture-sender-key"};
     let checks=0,sendAttempts=0,providerAvailable=false;
     const proofs=new Map<string,{id:string;hostname:string;action:string}>(),used=new Set<string>(),bodies:string[]=[],idempotency:string[]=[];
     const proof=(id=payload.id,hostname="swatchwell.app",action="withdrawal")=>{
@@ -51,11 +51,11 @@ describe.skipIf(!enabled)("local withdrawal intake and receipt concurrency",()=>
         used.add(body.response);
         return Response.json({success:true,hostname:binding.hostname,action:binding.action,cdata:binding.id,challenge_ts:new Date().toISOString()});
       }
-      if(String(input)==="https://api.resend.com/emails"){
-        sendAttempts++;expect(new Headers(init?.headers).get("authorization")).toBe("Bearer "+env.RESEND_API_KEY);
-        const body=String(init?.body);expect(JSON.parse(body).to).toEqual([payload.email]);bodies.push(body);
+      if(String(input)==="https://api.sender.net/v2/message/send"){
+        sendAttempts++;expect(new Headers(init?.headers).get("authorization")).toBe("Bearer "+env.SENDER_API_TOKEN);
+        const body=String(init?.body);expect(JSON.parse(body).to).toEqual({email:payload.email});bodies.push(body);
         idempotency.push(new Headers(init?.headers).get("idempotency-key")??"");
-        return Response.json(providerAvailable?{id:"fixture-http-receipt"}:{error:"synthetic outage"},{status:providerAvailable?200:503});
+        return Response.json(providerAvailable?{success:true,message:"Email sent",emailId:"ep2W4y-7pn8o21-YPpLY9PR5Jy9-x7GYQ"}:{success:false,message:"synthetic outage"},{status:providerAvailable?200:503});
       }
       throw Error("Unexpected external request in isolated fixture");
     };
@@ -140,22 +140,22 @@ describe.skipIf(!enabled)("local withdrawal intake and receipt concurrency",()=>
     expect(await claim(writer,changed,exact)).toEqual({status:"conflict"});
     // Expire only this synthetic lease, then run the actual shared sender.
     expect((await admin.from("withdrawal_requests").update({receipt_claimed_at:new Date(Date.now()-61000).toISOString()}).eq("id",payload.id)).error).toBeNull();
-    let sends=0;
+    let sends=0;const providerId="ep2W4y-"+crypto.randomUUID();
     const fakeProvider:typeof fetch=async(input,init)=>{
       sends++;
-      expect(String(input)).toBe("https://api.resend.com/emails");
+      expect(String(input)).toBe("https://api.sender.net/v2/message/send");
       expect(init?.method).toBe("POST");
-      expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer fixture-only");
+      expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer fixture-only-sender-token");
       expect(new Headers(init?.headers).get("Idempotency-Key")).toBe("swatchwell-withdrawal-"+payload.id);
       expect(init?.body).toBe(frozen);
-      return new Response(JSON.stringify({id:"synthetic_receipt"}),{status:200});
+      return new Response(JSON.stringify({success:true,message:"Email sent",emailId:providerId}),{status:200});
     };
-    const deliveries=await Promise.all([sendWithdrawalAcknowledgement(admin,"fixture-only",payload,a.submitted_at,fakeProvider),sendWithdrawalAcknowledgement(writer,"fixture-only",payload,a.submitted_at,fakeProvider)]);
+    const deliveries=await Promise.all([sendWithdrawalAcknowledgement(admin,"fixture-only-sender-token",payload,a.submitted_at,fakeProvider),sendWithdrawalAcknowledgement(writer,"fixture-only-sender-token",payload,a.submitted_at,fakeProvider)]);
     expect(deliveries).toContain("accepted");expect(sends).toBe(1);
     expect((await admin.rpc("finish_withdrawal_receipt",{p_id:payload.id,p_claim:first.claim,p_provider_id:"stale"})).data).toBe(false);
-    expect(await read()).toMatchObject({receipt_status:"accepted",receipt_provider_id:"synthetic_receipt",receipt_body:frozen,receipt_attempts:2,submitted_at:a.submitted_at});
+    expect(await read()).toMatchObject({receipt_status:"accepted",receipt_provider_id:providerId,receipt_body:frozen,receipt_attempts:2,submitted_at:a.submitted_at});
     expect(await record(admin,payload)).toMatchObject({status:"recorded",submitted_at:a.submitted_at,receipt_status:"accepted"});
-    expect(await sendWithdrawalAcknowledgement(writer,"fixture-only",payload,a.submitted_at,fakeProvider)).toBe("accepted");
+    expect(await sendWithdrawalAcknowledgement(writer,"fixture-only-sender-token",payload,a.submitted_at,fakeProvider)).toBe("accepted");
     expect(sends).toBe(1);
   },90000);
   it("keeps a durable declaration pending when per-recipient acknowledgement quota is exhausted",async()=>{
@@ -251,8 +251,14 @@ describe.skipIf(!enabled)("local withdrawal intake and receipt concurrency",()=>
     expect(lease.status).toBe("claimed");
     const provider=crypto.randomUUID();
     const eventArgs={p_provider_id:provider,p_email:declaration.email,p_sender:"swatchwell@veyca.dev",p_subject:JSON.parse(frozen).subject,p_event:"email.bounced"};
-    expect((await admin.rpc("record_withdrawal_delivery",eventArgs)).data).toBe("retry");
-    expect((await admin.rpc("finish_withdrawal_receipt",{p_id:declaration.id,p_claim:lease.claim,p_provider_id:provider})).data).toBe(true);
+    expect((await admin.rpc("record_withdrawal_delivery",eventArgs)).data).toBe("ignored");
+    const senderProviderId="ep2W4y-"+crypto.randomUUID();
+    expect((await admin.rpc("finish_withdrawal_receipt",{p_id:declaration.id,p_claim:lease.claim,p_provider_id:senderProviderId})).data).toBe(true);
+    expect((await admin.rpc("record_withdrawal_delivery",{...eventArgs,p_provider_id:senderProviderId})).data).toBe("ignored");
+    const senderAccepted=await admin.from("withdrawal_requests").select("receipt_provider,receipt_delivery_status,receipt_delivery_changed_at").eq("id",declaration.id).single();
+    expect(senderAccepted.error).toBeNull();expect(senderAccepted.data).toMatchObject({receipt_provider:"sender",receipt_delivery_status:"unconfirmed",receipt_delivery_changed_at:null});
+    // Simulate an already accepted legacy row to keep its historical review path covered.
+    expect((await admin.from("withdrawal_requests").update({receipt_provider:"resend_legacy",receipt_provider_id:provider}).eq("id",declaration.id)).error).toBeNull();
     expect((await admin.rpc("record_withdrawal_delivery",eventArgs)).data).toBe("recorded");
     for(const client of [anonymous,user,reviewer]){
       expect((await client.rpc("record_withdrawal_delivery",eventArgs)).error).not.toBeNull();

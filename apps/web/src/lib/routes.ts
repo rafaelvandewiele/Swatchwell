@@ -53,19 +53,20 @@ export function pageFromPath(pathname: string): Page {
   const path = pathname.replace(/\/+$/, "") || "/";
   return (Object.keys(ROUTES) as Page[]).find(page => ROUTES[page] === path) ?? "Home";
 }
-export interface AuthLinkInfo { callback: boolean; recovery: boolean; error: boolean; }
+export interface AuthLinkInfo { callback: boolean; recovery: boolean; error: boolean; hasCode: boolean; }
 export function readAuthLink(location: {pathname:string;search:string;hash:string}): AuthLinkInfo {
   const query = new URLSearchParams(location.search);
   const fragment = new URLSearchParams(location.hash.replace(/^#/, ""));
   const has = (key: string) => query.has(key) || fragment.has(key);
+  const hasCode = has("code");
   const error = has("error") || has("error_code") || has("error_description");
   const type = query.get("type") ?? fragment.get("type");
-  const credential = has("code") || has("access_token") || has("token_hash");
+  const credential = hasCode || has("access_token") || has("token_hash");
   const path = pageFromPath(location.pathname);
   // Retain compatibility with older email links pointing to the root.
   const callback = path === "Auth callback" ||
     (path === "Home" && (credential || error || type === "recovery"));
-  return {callback,recovery:callback && type === "recovery" && credential,error:callback && error};
+  return {callback,recovery:callback && type === "recovery" && credential,error:callback && error,hasCode:callback && hasCode};
 }
 /** A return destination is a literal internal application route, never an
  * arbitrary URL, query string, account-deletion link, or auth endpoint. */
