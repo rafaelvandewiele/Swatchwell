@@ -122,14 +122,15 @@ export default function AuthPanel({mode,accountId,returnPath,onLanguage,onRecove
   }
   const callback=mode==="callback";
   const title=callback?m("callbackTitle"):t(titles[mode as Exclude<AuthMode,"callback">]);
-  const callbackMessageKey=callbackFeedback==="confirmed_no_session"?"callbackConfirmedNoSession":callbackFeedback==="recovery_no_session"?"callbackRecoveryNoSession":"callbackError";
+  const callbackPending=callbackFeedback==="pending";
+  const callbackMessageKey=callbackPending?"callbackPending":callbackFeedback==="confirmed_no_session"?"callbackConfirmedNoSession":callbackFeedback==="recovery_no_session"?"callbackRecoveryNoSession":"callbackError";
   return <div className="site-shell auth-page">
     <header className="auth-page-header site-container"><BrandLink/><div><a href="/">{m("backHome")} <Icon name="arrow-up-right"/></a><LanguageMenu onChange={onLanguage}/></div></header>
     <main className="auth-page-main site-container"><aside className="auth-page-editorial"><span className="site-kicker">{m("eyebrow")}</span><h2>{m("authTitle")}</h2><p>{m("authBody")}</p><WardrobePreview interactive={false}/></aside>
       <section className="auth-panel" aria-labelledby="auth-page-title">
         <span className="auth-eyebrow">{t("SWATCHWELL ACCOUNT")}</span><h1 id="auth-page-title">{title}</h1>
         {mode==="login"&&<p className="auth-account-note">{t("Use the same Swatchwell account you already have. Your wardrobe is stored in your account, not in the website address.")}</p>}
-        {callback?<><p className="auth-error" role="alert">{m(callbackMessageKey)}</p><div className="auth-links"><a href={authHref("Sign in")}>{t("Sign in")}</a><a href={authHref("Forgot password")}>{t("Forgot password?")}</a></div></>:
+        {callback?<><p className={callbackPending?"auth-message":"auth-error"} role={callbackPending?"status":"alert"}>{m(callbackMessageKey)}</p><div className="auth-links"><a href={authHref("Sign in")}>{t("Sign in")}</a><a href={authHref("Forgot password")}>{t("Forgot password?")}</a></div></>:
           mode==="account"?<div className="auth-account">
             {accountLoading?<p role="status">{m("authCheck")}</p>:account?<><p>{t("Signed in as")} <strong>{account.email}</strong></p><p>{t("Account type:")} {account.role==="admin"?t("Administrator"):t("Personal account")}</p>{account.premium!==null&&<p>{t("Plan:")} {t(account.premium?"Premium":"Free")}</p>}</>:null}
             <a className="auth-primary auth-link-button" href="/settings">{m("accountSettings")}</a>
