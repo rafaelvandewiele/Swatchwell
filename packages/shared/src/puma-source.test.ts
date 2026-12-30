@@ -23,3 +23,15 @@ test('PUMA colour selector is not a generic allowlist expansion',()=>{
   assert.equal(edgeRequest(value),null);
  }
 });
+
+test('Shopify option_values IDs survive exact client/Edge normalization',()=>{
+ const raw='https://colorfulstandard.com/products/oxford-shirt?option_values=501%2C702&utm_source=test';
+ const clean='https://colorfulstandard.com/products/oxford-shirt?option_values=501%2C702';
+ for(const normalize of [normalizeProductSourceUrl,normalizePrivateImportRequestUrl,productSourceUrl,edgeRequest])assert.equal(normalize(raw),clean);
+ assert.equal(hasMeaningfulProductVariant(new URL(clean)),true);
+ assert.equal(sameProductSourceUrl(clean,clean.replace('501%2C702','503%2C704')),false);
+ for(const suffix of ['?option_values=0,702','?option_values=501,702,903,1004','?option_values=invalid']){
+  assert.equal(normalizePrivateImportRequestUrl('https://colorfulstandard.com/products/oxford-shirt'+suffix),null);
+  assert.equal(edgeRequest('https://colorfulstandard.com/products/oxford-shirt'+suffix),null);
+ }
+});
