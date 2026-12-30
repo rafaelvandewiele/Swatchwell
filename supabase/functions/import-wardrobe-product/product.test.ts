@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inferCategory, inferColors, inferTitleColors, inferPattern, parseProduct, retailerUrl } from "./product";
+import { inferCategory, inferColors, inferTitleColors, inferPattern, parseProduct, parseShopifyProduct, retailerUrl } from "./product";
 
 const url = new URL("https://www.charlestyrwhitt.com/eu/shirt.html");
 describe("retailer import policy", () => {
@@ -677,5 +677,59 @@ describe("visually verified Scotch & Soda studio codes",()=>{
   it("does not promote a conflicting visible-model label",()=>{
     const html=ld([front,back])+'<img src="'+front+'" alt="On model front view">';
     expect(parseProduct(html,page)?.imageUrls).toEqual([back,front].map(abs));
+  });
+});
+
+
+describe("Shopify selection boundaries", () => {
+  const page = new URL("https://colorfulstandard.com/products/oxford-shirt");
+  const red = "https://cdn.shopify.com/s/files/1/0123/4567/8910/files/red-packshot-front.jpg?v=1796560000";
+  const blue = "https://cdn.shopify.com/s/files/1/0123/4567/8910/files/blue-packshot-front.jpg?v=1796560000";
+  const product = (variants = [
+    { id: 101, sku: "RED-S", options: ["Red", "S"], featured_image: { src: red } },
+    { id: 102, sku: "BLUE-M", options: ["Blue", "M"], featured_image: { src: blue } },
+  ], images = [red, blue]) => ({
+    id: 123, handle: "oxford-shirt", title: "Oxford Shirt", type: "Shirt", vendor: "Example",
+    options: [{ name: "Colour", position: 1, values: ["Red", "Blue"] }, { name: "Size", position: 2, values: ["S", "M"] }],
+    variants, featured_image: red, images,
+  });
+
+  it("does not treat option_values IDs as colour names or fall back to a gallery", () => {
+    for (const query of ["?option_values=501,702", "?variant=102&option_values=501,702", "?option_values=501&option_values=702", "?%6Fption_values=501,702"]) {
+      const result = parseShopifyProduct(product(), new URL(page.href + query));
+      expect(result?.colors).toEqual([]);
+      expect(result?.imageUrls).toEqual([]);
+    }
+  });
+
+  it("requires a SKU selector to identify exactly one variant", () => {
+    const duplicateSku = product([
+      { id: 101, sku: "SHARED", options: ["Blue", "S"], featured_image: { src: blue } },
+      { id: 102, sku: "SHARED", options: ["Blue", "M"], featured_image: { src: blue } },
+    ], [blue]);
+    const result = parseShopifyProduct(duplicateSku, new URL(page.href + "?sku=shared"));
+    expect(result?.colors).toEqual([]);
+    expect(result?.imageUrls).toEqual([]);
+  });
+
+  it("does not infer a default colour or photo from a response at the 250-variant cap", () => {
+    const capped = Array.from({ length: 250 }, (_, index) => ({
+      id: index + 1, sku: "SKU-" + (index + 1), options: ["Blue", "M"], featured_image: { src: blue },
+    }));
+    const result = parseShopifyProduct(product(capped, [red, blue]), page);
+    expect(result?.colors).toEqual([]);
+    expect(result?.imageUrls).toEqual([]);
+    const selectedSku = parseShopifyProduct(product(capped, [red, blue]), new URL(page.href + "?sku=SKU-1"));
+    expect(selectedSku?.colors).toEqual([]);
+    expect(selectedSku?.imageUrls).toEqual([]);
+  });
+
+  it("keeps a selected variant beyond the Ajax cap unresolved", () => {
+    const truncated = Array.from({ length: 251 }, (_, index) => ({
+      id: index + 1, sku: "SKU-" + (index + 1), options: ["Blue", "M"], featured_image: { src: blue },
+    }));
+    const result = parseShopifyProduct(product(truncated, [red, blue]), new URL(page.href + "?variant=251"));
+    expect(result?.colors).toEqual([]);
+    expect(result?.imageUrls).toEqual([]);
   });
 });

@@ -2,7 +2,7 @@
 export type ProductLinkRelation = "exact" | "path" | "unrelated" | "unknown";
 
 export const isProductVariantParameter = (key: string) =>
-  /^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key);
+  /^(?:color|colour|colorid|colourid|colordisplaycode|option_values|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key);
 
 // Narrowly scoped, observed retailer product URLs. Ignore only navigation
 // context, never a parameter that can select another article/colour.

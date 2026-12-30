@@ -1540,7 +1540,11 @@ export function parseShopifyProduct(value: unknown, page: URL) {
   const type = clean(product.type);
   const category = inferCategory(type) ?? inferCategory(title);
   if (isNonClothing(title, category)) return null;
-  const variants = list(product.variants).slice(0, 250).map(record).filter((entry): entry is RecordValue => !!entry);
+  const rawVariants = list(product.variants);
+  const variants = rawVariants.slice(0, 250).map(record).filter((entry): entry is RecordValue => !!entry);
+  // Ajax product JSON exposes at most 250 variants. At the cap, uniqueness and
+  // the full colour palette are unproven, so SKU/colour/default inference fails closed.
+  const variantListMayBeTruncated = rawVariants.length >= 250;
   // A product URL can carry a selector even when the Ajax endpoint itself
   // is unqualified. Never treat an unresolved explicit selector as a bare
   // product URL (especially when the default photo is another colour).
@@ -1571,10 +1575,12 @@ export function parseShopifyProduct(value: unknown, page: URL) {
   // values (or repeated/conflicting variant IDs) are not equivalent.
   const matchedLabels=new Set(matchingVariants.map(entry=>normalize(variantColor(entry)??"").trim()));
   const uniqueVariantId=variantId===null||variants.filter(entry=>String(entry.id)===variantId).length===1;
-  const explicitVariant=uniqueVariantId&&(matchingVariants.length===1||
-    variantId===null&&matchingVariants.length>1&&matchedLabels.size===1&&!matchedLabels.has(""))
+  const uniqueSku=requestedSku===null||!variantListMayBeTruncated&&variants.filter(entry=>typeof entry.sku==="string"&&entry.sku.trim().toUpperCase()===requestedSku.trim().toUpperCase()).length===1;
+  const explicitVariant=uniqueVariantId&&uniqueSku&&(matchingVariants.length===1||
+    variantId===null&&!variantListMayBeTruncated&&matchingVariants.length>1&&matchedLabels.size===1&&!matchedLabels.has(""))
     ? matchingVariants.find(entry=>!!imageValue(entry.featured_image))??matchingVariants[0]:undefined;
-  const unknownVariant=hasSelection&&!explicitVariant;
+  const unknownVariant=hasSelection&&(!explicitVariant||variantListMayBeTruncated&&variantId===null);
+  const uncertainDefault=variantListMayBeTruncated&&!hasSelection;
   // A bare Dstrezzed URL displays its explicitly published primary colour.
   // Infer metadata only when the primary photo identifies one unique named
   // colour among the featured variant images. Other stores retain the
@@ -1585,11 +1591,11 @@ export function parseShopifyProduct(value: unknown, page: URL) {
   const variant=explicitVariant??(defaults.length&&defaultColors.size===1&&!defaultColors.has("")?defaults[0]:undefined);
   const selectedColor = variantColor(variant);
   const titleColors = inferTitleColors(title);
-  const colors = unknownVariant ? [] : selectedColor ? inferColors(selectedColor) :
+  const colors = unknownVariant||uncertainDefault ? [] : selectedColor ? inferColors(selectedColor) :
     colorValues.length > 1 ? [] : colorValues.length === 1 ? inferColors(colorValues[0]) :
       titleColors.length ? titleColors : inferColors(product.handle.replace(/-/g, " "));
   const variantImage = imageValue(variant?.featured_image);
-  const ambiguous = colorValues.length > 1 || unknownVariant || (!!colorOption && variants.some(entry => !variantColor(entry)));
+  const ambiguous = colorValues.length > 1 || unknownVariant || uncertainDefault || (!!colorOption && variants.some(entry => !variantColor(entry)));
   const imageObjects = [product.featured_image, ...list(product.images)];
   // Some storefronts supply additional image descriptions in media entries.
   // They may enrich a known image, never introduce unrelated colour variants.
