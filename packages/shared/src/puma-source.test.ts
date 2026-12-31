@@ -35,3 +35,11 @@ test('Shopify option_values IDs survive exact client/Edge normalization',()=>{
   assert.equal(edgeRequest('https://colorfulstandard.com/products/oxford-shirt'+suffix),null);
  }
 });
+
+test('Shopify locale/market URL, collection handle, variant ID, SKU and option order are preserved',()=>{
+ const source='https://colorfulstandard.com/en-be/collections/ss26/products/oxford-shirt?variant=101&sku=NAVY-M&option_values=702%2C501';
+ for(const normalize of [normalizeProductSourceUrl,normalizePrivateImportRequestUrl,productSourceUrl,edgeRequest])assert.equal(normalize(source),source);
+ const reordered=source.replace('702%2C501','501%2C702');
+ assert.equal(sameProductSourceUrl(source,reordered),false);
+ assert.equal(productLinkRelation([reordered],new URL(source)),'path');
+});
