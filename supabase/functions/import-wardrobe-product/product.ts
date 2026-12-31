@@ -1531,16 +1531,32 @@ function dstrezzedGalleryFamily(value:string,page:URL):string|null{
   }catch{return null;}
 }
 
+// Shopify IDs may be decimal strings or safe JSON integers. A JSON number
+// outside JavaScript's safe integer range has already lost identity and must
+// never be used to select a variant or validate an image association.
+function exactShopifyId(value:unknown):string|null{
+  if(typeof value==="string")return /^[1-9]\d{0,19}$/.test(value)?value:null;
+  return typeof value==="number"&&Number.isSafeInteger(value)&&value>0?String(value):null;
+}
+
 export function parseShopifyProduct(value: unknown, page: URL) {
   const product = record(value);
-  if (!product || !/^\d+$/.test(String(product.id ?? "")) || typeof product.handle !== "string" ||
+  if (!product || !exactShopifyId(product.id) || typeof product.handle !== "string" ||
     !page.pathname.replace(/\/$/, "").endsWith("/products/" + product.handle)) return null;
   const title = clean(product.title, 300);
   if (!title) return null;
   const type = clean(product.type);
   const category = inferCategory(type) ?? inferCategory(title);
   if (isNonClothing(title, category)) return null;
-  const variants = list(product.variants).slice(0, 250).map(record).filter((entry): entry is RecordValue => !!entry);
+  const rawVariants = list(product.variants);
+  const variants = rawVariants.slice(0, 250).map(record).filter((entry): entry is RecordValue => !!entry);
+  const variantIdCounts=new Map<string,number>();
+  for(const entry of variants){const id=exactShopifyId(entry.id);if(id)variantIdCounts.set(id,(variantIdCounts.get(id)??0)+1);}
+  const uniqueVariantIds=new Set([...variantIdCounts].filter(([,count])=>count===1).map(([id])=>id));
+  // Ajax product JSON exposes at most 250 variants. At the cap, uniqueness and
+  // the full colour palette are unproven, so SKU/colour/default inference fails closed.
+  const variantListMayBeTruncated = rawVariants.length >= 250;
+  const variantIdentityListUncertain=rawVariants.length!==variants.length||variantIdCounts.size!==variants.length;
   // A product URL can carry a selector even when the Ajax endpoint itself
   // is unqualified. Never treat an unresolved explicit selector as a bare
   // product URL (especially when the default photo is another colour).
@@ -1562,7 +1578,7 @@ export function parseShopifyProduct(value: unknown, page: URL) {
     ? clean(list(entry.options)[index - 1] ?? entry["option" + index]) : "";
   const colorValues = colorOption ? [...new Set([...list(colorOption.values).map(value => clean(value)), ...variants.map(variantColor)].filter(Boolean))] : [];
   const matchingVariants=hasSelection&&!invalidSelectors?variants.filter(entry=>
-    (variantId===null||String(entry.id)===variantId)&&
+    (variantId===null||exactShopifyId(entry.id)===variantId)&&
     (requestedSku===null||typeof entry.sku==="string"&&entry.sku.trim().toUpperCase()===requestedSku.trim().toUpperCase())&&
     (!colorSelectors.length||!!variantColor(entry)&&colorLabel(variantColor(entry)!)===colorLabel(colorSelectors[0][1]))
   ): [];
@@ -1570,26 +1586,34 @@ export function parseShopifyProduct(value: unknown, page: URL) {
   // they establish one exact published colour label; similar inferred hex
   // values (or repeated/conflicting variant IDs) are not equivalent.
   const matchedLabels=new Set(matchingVariants.map(entry=>normalize(variantColor(entry)??"").trim()));
-  const uniqueVariantId=variantId===null||variants.filter(entry=>String(entry.id)===variantId).length===1;
-  const explicitVariant=uniqueVariantId&&(matchingVariants.length===1||
-    variantId===null&&matchingVariants.length>1&&matchedLabels.size===1&&!matchedLabels.has(""))
+  const uniqueVariantId=variantId===null||variants.filter(entry=>exactShopifyId(entry.id)===variantId).length===1&&uniqueVariantIds.has(variantId);
+  const matchingSkuVariants=requestedSku===null?[]:variants.filter(entry=>typeof entry.sku==="string"&&entry.sku.trim().toUpperCase()===requestedSku.trim().toUpperCase());
+  // An exact variant ID is sufficient identity when SKU is also present; the
+  // SKU is then only a consistency check. SKU-only uniqueness is unproven at
+  // Shopify's 250-variant cap.
+  const uniqueSku=requestedSku===null||variantId!==null
+    ?requestedSku===null||matchingSkuVariants.filter(entry=>exactShopifyId(entry.id)===variantId).length===1
+    :!variantListMayBeTruncated&&matchingSkuVariants.length===1;
+  const explicitVariant=uniqueVariantId&&uniqueSku&&(matchingVariants.length===1||
+    variantId===null&&!variantListMayBeTruncated&&matchingVariants.length>1&&matchedLabels.size===1&&!matchedLabels.has(""))
     ? matchingVariants.find(entry=>!!imageValue(entry.featured_image))??matchingVariants[0]:undefined;
-  const unknownVariant=hasSelection&&!explicitVariant;
+  const unknownVariant=hasSelection&&(!explicitVariant||variantListMayBeTruncated&&variantId===null);
+  const uncertainDefault=(variantListMayBeTruncated||variantIdentityListUncertain)&&!hasSelection;
   // A bare Dstrezzed URL displays its explicitly published primary colour.
   // Infer metadata only when the primary photo identifies one unique named
   // colour among the featured variant images. Other stores retain the
   // existing ambiguous-variant behaviour.
-  const defaultFamily=shopId==="dstrezzed"&&!hasSelection?dstrezzedGalleryFamily(primary,page):null;
+  const defaultFamily=shopId==="dstrezzed"&&!hasSelection&&!variantListMayBeTruncated?dstrezzedGalleryFamily(primary,page):null;
   const defaults=defaultFamily?variants.filter(entry=>dstrezzedGalleryFamily(imageValue(entry.featured_image),page)===defaultFamily):[];
   const defaultColors=new Set(defaults.map(variantColor).map(normalize));
-  const variant=explicitVariant??(defaults.length&&defaultColors.size===1&&!defaultColors.has("")?defaults[0]:undefined);
+  const variant=explicitVariant??(!variantListMayBeTruncated&&defaults.length&&defaultColors.size===1&&!defaultColors.has("")?defaults[0]:undefined);
   const selectedColor = variantColor(variant);
   const titleColors = inferTitleColors(title);
-  const colors = unknownVariant ? [] : selectedColor ? inferColors(selectedColor) :
+  const colors = unknownVariant||uncertainDefault ? [] : selectedColor ? inferColors(selectedColor) :
     colorValues.length > 1 ? [] : colorValues.length === 1 ? inferColors(colorValues[0]) :
       titleColors.length ? titleColors : inferColors(product.handle.replace(/-/g, " "));
   const variantImage = imageValue(variant?.featured_image);
-  const ambiguous = colorValues.length > 1 || unknownVariant || (!!colorOption && variants.some(entry => !variantColor(entry)));
+  const ambiguous = colorValues.length > 1 || unknownVariant || uncertainDefault || (!!colorOption && variants.some(entry => !variantColor(entry)));
   const imageObjects = [product.featured_image, ...list(product.images)];
   // Some storefronts supply additional image descriptions in media entries.
   // They may enrich a known image, never introduce unrelated colour variants.
@@ -1604,24 +1628,30 @@ export function parseShopifyProduct(value: unknown, page: URL) {
   // shared parent gallery or a similar colour name.
   // Accept explicit image/media-to-variant mappings only if every associated
   // ID belongs to the selected colour; reject conflicting assignments.
-  const allowedVariantIds=new Set((selectedColor?sameColorVariants:variant?[variant]:[]).map(entry=>String(entry.id)));
+  const exactVariantSelector=variantId!==null||requestedSku!==null;
+  const selectedIds=exactVariantSelector&&variant?[variant]:selectedColor?sameColorVariants:variant?[variant]:[];
+  const allowedVariantIds=new Set(selectedIds.map(entry=>exactShopifyId(entry.id)).filter((id):id is string=>!!id&&uniqueVariantIds.has(id)));
   const associations=new Map<string,{url:string;ids:Set<string>;valid:boolean}>();
-  for(const entry of [...imageObjects,...mediaObjects]){
-    const object=record(entry),ids=object?.variant_ids??object?.variantIds;
-    if(!Array.isArray(ids)||!ids.length)continue;
+  for(const entry of [...imageObjects,...mediaObjects,...variants.map(variant=>variant.featured_image)]){
+    const object=record(entry),mappings=[object?.variant_ids,object?.variantIds].filter(ids=>ids!==undefined);
+    if(!mappings.some(ids=>!Array.isArray(ids)||ids.length>0))continue;
     const url=imageValue(entry),key=candidateIdentity(url,page);
     if(!key)continue;
     const prior=associations.get(key)??{url,ids:new Set<string>(),valid:true};
-    for(const id of ids){
-      if((typeof id!=="number"&&typeof id!=="string")||!/^\d+$/.test(String(id)))prior.valid=false;
-      else prior.ids.add(String(id));
+    for(const ids of mappings){
+      if(!Array.isArray(ids)){prior.valid=false;continue;}
+      for(const id of ids){
+        const exactId=exactShopifyId(id);
+        if(!exactId||!uniqueVariantIds.has(exactId))prior.valid=false;
+        else prior.ids.add(exactId);
+      }
     }
     associations.set(key,prior);
   }
-  const otherImages=new Set(variants.filter(entry=>!allowedVariantIds.has(String(entry.id))).map(entry=>candidateIdentity(imageValue(entry.featured_image),page)).filter(Boolean));
+  const otherImages=new Set(variants.filter(entry=>{const id=exactShopifyId(entry.id);return !id||!allowedVariantIds.has(id);}).map(entry=>candidateIdentity(imageValue(entry.featured_image),page)).filter(Boolean));
   const associatedViews=[...associations.entries()].filter(([key,entry])=>entry.valid&&entry.ids.size>0&&!otherImages.has(key)&&[...entry.ids].every(id=>allowedVariantIds.has(id))).map(([,entry])=>entry.url);
   const productImages = [primary, ...imageObjects.map(imageValue), ...mediaObjects.map(imageValue)];
-  const selectedFamily=shopId==="dstrezzed"&&!unknownVariant?dstrezzedGalleryFamily(!hasSelection?primary:variantImage,page):null;
+  const selectedFamily=shopId==="dstrezzed"&&!unknownVariant&&!uncertainDefault?dstrezzedGalleryFamily(!hasSelection?primary:variantImage,page):null;
   // Do not admit an explicitly contradictory colour or variant association,
   // even when a filename appears to match the selected article family.
   const familyConflict=!!selectedFamily&&(selectedColor?
@@ -1640,12 +1670,30 @@ export function parseShopifyProduct(value: unknown, page: URL) {
     const association=key?associations.get(key):undefined;
     return !!key&&!otherImages.has(key)&&(!association||association.valid&&allowedVariantIds.size>0&&[...association.ids].every(id=>allowedVariantIds.has(id)));
   });
+  // A product can look unambiguous while its gallery still carries explicit
+  // conflicting variant_ids. Apply the same association check to that path.
+  // With no selection, a complete, unambiguous variant list is the allowed
+  // identity set; unknown and duplicate IDs remain ineligible.
+  const unselectedGalleryIds=!hasSelection&&!variantListMayBeTruncated&&!ambiguous?uniqueVariantIds:allowedVariantIds;
+  const unselectedOtherImages=new Set(variants.filter(entry=>{const id=exactShopifyId(entry.id);return !id||!unselectedGalleryIds.has(id);}).map(entry=>candidateIdentity(imageValue(entry.featured_image),page)).filter(Boolean));
+  const selectedGallery=[variantImage,...productImages].filter(value=>{
+    const key=candidateIdentity(value,page),association=key?associations.get(key):undefined;
+    const permittedIds=hasSelection?allowedVariantIds:unselectedGalleryIds;
+    const other=hasSelection?otherImages:unselectedOtherImages;
+    return !!key&&!other.has(key)&&(!association||association.valid&&association.ids.size>0&&[...association.ids].every(id=>permittedIds.has(id)));
+  });
+  const truncatedSelectionViews=variantListMayBeTruncated&&hasSelection
+    ?[variantImage,...sameColorImages.map(imageValue)].filter(value=>{
+      const key=candidateIdentity(value,page),association=key?associations.get(key):undefined;
+      return !!key&&!otherImages.has(key)&&(!association||association.valid&&association.ids.size>0&&[...association.ids].every(id=>allowedVariantIds.has(id)));
+    }):selectedGallery;
   const rawImages = unknownVariant ? [] : ambiguous
-    ? [...provenVariantViews,...associatedViews,...exactFamilyViews] : [variantImage, ...productImages];
+    ? [...provenVariantViews,...associatedViews,...exactFamilyViews]
+    : variantListMayBeTruncated&&hasSelection?truncatedSelectionViews:selectedGallery;
   // Use only the ordered images of the exact one-colour product. A
   // conflicting media order or variant association disables the preference.
   const ordered=list(product.images).map(imageValue);
-  const knownVariantIds=new Set(variants.map(entry=>String(entry.id)));
+  const knownVariantIds=uniqueVariantIds;
   const sameMediaOrder=!mediaObjects.length || mediaObjects.length===ordered.length &&
     mediaObjects.every((entry,index)=>candidateIdentity(imageValue(entry),page)===candidateIdentity(ordered[index],page));
   const safeBelleroseGallery=shopId==="bellerose"&&!hasSelection&&!ambiguous&&

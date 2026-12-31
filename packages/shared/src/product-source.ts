@@ -21,7 +21,7 @@ function redundantJbcColour(url:URL,key:string):boolean{
 }
 function jbcSelectedArticle(url:URL):string|null{
   const code=jbcProductCode(url);
-  const variants=queryKeys(url).filter(key=>/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key));
+  const variants=queryKeys(url).filter(key=>/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|option_values|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key));
   return code&&variants.length<=1&&variants.every(key=>redundantJbcColour(url,key))?code.article:null;
 }
 // OLYMP's observed locale-specific article route has an eight-digit
@@ -97,7 +97,7 @@ function conflictingRetailerSelectors(url:URL):boolean{
   const own=keys.filter(key=>puma?/^swatch$/i.test(key):/^dwvar_.*_style$/i.test(key));
   if(!own.length)return false;
   return own.length!==1||!(puma?pumaSwatchParameter(url,own[0]):newBalanceStyleParameter(url,own[0]))||
-    keys.some(key=>key!==own[0]&&/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9-]+_(?:color|colour|style))$/i.test(key));
+    keys.some(key=>key!==own[0]&&/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|option_values|selectedcolor|dwvar_[a-z0-9-]+_(?:color|colour|style))$/i.test(key));
 }
 
 // Zalando article URLs encode the selected colour in the full article SKU.
@@ -156,7 +156,7 @@ export function normalizeProductSourceUrl(value: unknown): string | null {
     const keys: string[] = [];
     source.searchParams.forEach((_value,key) => keys.push(key));
     for (const key of keys) {
-      if (!/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)&&!zaraVariantParameter(source,key)&&!pumaSwatchParameter(source,key)&&!newBalanceStyleParameter(source,key)) source.searchParams.delete(key);
+      if (!/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|option_values|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)&&!zaraVariantParameter(source,key)&&!pumaSwatchParameter(source,key)&&!newBalanceStyleParameter(source,key)) source.searchParams.delete(key);
     }
     source.hash = "";
     return source.href;
@@ -184,9 +184,13 @@ export function normalizePrivateImportRequestUrl(value: unknown): string | null 
       const normalizedKey=key.toLowerCase();
       if(selectors.has(normalizedKey))return null;
       selectors.add(normalizedKey);
-      if((!/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key)&&!zaraVariantParameter(url,key)&&!pumaSwatchParameter(url,key)&&!newBalanceStyleParameter(url,key))||
-         url.searchParams.getAll(key).length!==1||
-         !/^[a-z0-9._ -]{1,100}$/i.test(url.searchParams.get(key)??""))return null;
+      const selectorValue=url.searchParams.get(key)??"";
+      const recognizedSelector=/^(?:color|colour|colorid|colourid|colordisplaycode|variant|sku|pid|pelement|option_values|selectedcolor|dwvar_[a-z0-9]+_(?:color|colour))$/i.test(key);
+      const validSelectorValue=key.toLowerCase()==="option_values"
+        ? /^(?:[1-9]\d{0,19})(?:,(?:[1-9]\d{0,19})){0,2}$/.test(selectorValue)
+        : /^[a-z0-9._ -]{1,100}$/i.test(selectorValue);
+      if((!recognizedSelector&&!zaraVariantParameter(url,key)&&!pumaSwatchParameter(url,key)&&!newBalanceStyleParameter(url,key))||
+         url.searchParams.getAll(key).length!==1||!validSelectorValue)return null;
     }
     url.hash="";
     return url.href;
