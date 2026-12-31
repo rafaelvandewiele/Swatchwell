@@ -742,11 +742,18 @@ describe("Shopify selection boundaries", () => {
     singleColour.options[0].values = ["Navy"];
     singleColour.featured_image = navy;
     expect(parseShopifyProduct(singleColour, page)?.imageUrls).toEqual([navy]);
+    const sameColourOtherSize = product([
+      { id: 101, sku: "NAVY-S", options: ["Navy", "S"], featured_image: { src: unrelated } },
+      { id: 102, sku: "NAVY-M", options: ["Navy", "M"], featured_image: { src: navy } },
+    ], [{ src: unrelated, variant_ids: [101] }, { src: navy, variant_ids: [102] }]);
+    sameColourOtherSize.options[0].values = ["Navy"];
+    sameColourOtherSize.featured_image = navy;
+    expect(parseShopifyProduct(sameColourOtherSize, new URL(page.href + "?variant=102"))?.imageUrls).toEqual([navy]);
   });
 
   it("allows an exact variant at the cap but not an inferred default palette or gallery", () => {
     const rows = Array.from({ length: 249 }, (_, index) => ({
-      id: index + 1, sku: "NAVY-" + (index + 1), options: ["Navy", "M"], featured_image: { src: blue },
+      id: index + 1, sku: "NAVY-" + (index + 1), options: ["Navy", "M"], featured_image: null,
     }));
     const belowCap = product(rows, [blue]);
     belowCap.options[0].values = ["Navy"];
@@ -758,7 +765,7 @@ describe("Shopify selection boundaries", () => {
     const explicit = parseShopifyProduct(atCap, new URL(page.href + "?variant=250&sku=NAVY-250"));
     expect(explicit?.colors).toEqual(["#172D50"]);
     expect(explicit?.imageUrls).toEqual([blue]);
-    const overCap = { ...atCap, variants: [...atCap.variants, { id: 251, sku: "NAVY-251", options: ["Navy", "M"], featured_image: { src: blue } }] };
+    const overCap = { ...atCap, variants: [...atCap.variants, { id: 251, sku: "NAVY-251", options: ["Navy", "M"], featured_image: null }] };
     const stillExact = parseShopifyProduct(overCap, new URL(page.href + "?variant=250&sku=NAVY-250"));
     expect(stillExact?.colors).toEqual(["#172D50"]);
     expect(stillExact?.imageUrls).toEqual([blue]);
@@ -774,7 +781,7 @@ describe("Shopify selection boundaries", () => {
       id: 456, handle: "flannel-shirt-123456", title: "Flannel Shirt", type: "Shirt", vendor: "Dstrezzed",
       options: [{ name: "Colour", position: 1, values: ["Navy"] }, { name: "Size", position: 2, values: ["M"] }],
       variants: Array.from({ length: 250 }, (_, index) => ({
-        id: index + 1, sku: "123456-" + (index + 1), options: ["Navy", "M"], featured_image: { src: photo },
+        id: index + 1, sku: "123456-" + (index + 1), options: ["Navy", "M"], featured_image: index === 249 ? { src: photo } : null,
       })),
       featured_image: photo, images: [photo],
     };
