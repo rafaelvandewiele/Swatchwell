@@ -1628,7 +1628,9 @@ export function parseShopifyProduct(value: unknown, page: URL) {
   // shared parent gallery or a similar colour name.
   // Accept explicit image/media-to-variant mappings only if every associated
   // ID belongs to the selected colour; reject conflicting assignments.
-  const allowedVariantIds=new Set((selectedColor?sameColorVariants:variant?[variant]:[]).map(entry=>exactShopifyId(entry.id)).filter((id):id is string=>!!id&&uniqueVariantIds.has(id)));
+  const exactVariantSelector=variantId!==null||requestedSku!==null;
+  const selectedIds=exactVariantSelector&&variant?[variant]:selectedColor?sameColorVariants:variant?[variant]:[];
+  const allowedVariantIds=new Set(selectedIds.map(entry=>exactShopifyId(entry.id)).filter((id):id is string=>!!id&&uniqueVariantIds.has(id)));
   const associations=new Map<string,{url:string;ids:Set<string>;valid:boolean}>();
   for(const entry of [...imageObjects,...mediaObjects,...variants.map(variant=>variant.featured_image)]){
     const object=record(entry),mappings=[object?.variant_ids,object?.variantIds].filter(ids=>ids!==undefined);
