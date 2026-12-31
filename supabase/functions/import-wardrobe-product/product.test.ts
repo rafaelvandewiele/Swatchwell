@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inferCategory, inferColors, inferTitleColors, inferPattern, parseProduct, parseShopifyProduct, retailerUrl } from "./product";
+import { inferCategory, inferColors, inferTitleColors, inferPattern, parseProduct, parseShopifyProduct, retailerUrl, shopifyProductEndpoint } from "./product";
 
 const url = new URL("https://www.charlestyrwhitt.com/eu/shirt.html");
 describe("retailer import policy", () => {
@@ -731,5 +731,97 @@ describe("Shopify selection boundaries", () => {
     const result = parseShopifyProduct(product(truncated, [red, blue]), new URL(page.href + "?variant=251"));
     expect(result?.colors).toEqual([]);
     expect(result?.imageUrls).toEqual([]);
+  });
+
+  it("rejects explicit image associations to another or unknown variant in an unambiguous gallery", () => {
+    const navy = "https://cdn.shopify.com/s/files/1/0123/4567/8910/files/navy-packshot-front.jpg?v=1796560000";
+    const unrelated = "https://cdn.shopify.com/s/files/1/0123/4567/8910/files/other-colour-model.jpg?v=1796560000";
+    const singleColour = product([
+      { id: 101, sku: "NAVY-M", options: ["Navy", "M"], featured_image: { src: navy } },
+    ], [{ src: navy, variant_ids: [101] }, { src: unrelated, variant_ids: [999] }]);
+    singleColour.options[0].values = ["Navy"];
+    singleColour.featured_image = navy;
+    expect(parseShopifyProduct(singleColour, page)?.imageUrls).toEqual([navy]);
+  });
+
+  it("allows an exact variant at the cap but not an inferred default palette or gallery", () => {
+    const rows = Array.from({ length: 249 }, (_, index) => ({
+      id: index + 1, sku: "NAVY-" + (index + 1), options: ["Navy", "M"], featured_image: { src: blue },
+    }));
+    const belowCap = product(rows, [blue]);
+    belowCap.options[0].values = ["Navy"];
+    expect(parseShopifyProduct(belowCap, page)?.colors).toEqual(["#172D50"]);
+    const atCap = product([...rows, { id: 250, sku: "NAVY-250", options: ["Navy", "M"], featured_image: { src: blue } }], [red, blue]);
+    atCap.options[0].values = ["Navy"];
+    expect(parseShopifyProduct(atCap, page)?.colors).toEqual([]);
+    expect(parseShopifyProduct(atCap, page)?.imageUrls).toEqual([]);
+    const explicit = parseShopifyProduct(atCap, new URL(page.href + "?variant=250&sku=NAVY-250"));
+    expect(explicit?.colors).toEqual(["#172D50"]);
+    expect(explicit?.imageUrls).toEqual([blue]);
+    const overCap = { ...atCap, variants: [...atCap.variants, { id: 251, sku: "NAVY-251", options: ["Navy", "M"], featured_image: { src: blue } }] };
+    const stillExact = parseShopifyProduct(overCap, new URL(page.href + "?variant=250&sku=NAVY-250"));
+    expect(stillExact?.colors).toEqual(["#172D50"]);
+    expect(stillExact?.imageUrls).toEqual([blue]);
+    const beyondResponse = parseShopifyProduct(overCap, new URL(page.href + "?variant=251"));
+    expect(beyondResponse?.colors).toEqual([]);
+    expect(beyondResponse?.imageUrls).toEqual([]);
+  });
+
+  it("does not use Dstrezzed family inference at the 250-row cap", () => {
+    const dstrezzed = new URL("https://www.dstrezzed.com/products/flannel-shirt-123456");
+    const photo = "https://cdn.shopify.com/s/files/1/0123/4567/8910/files/123456_143_1_flatshot.jpg?v=1796560000";
+    const capped = {
+      id: 456, handle: "flannel-shirt-123456", title: "Flannel Shirt", type: "Shirt", vendor: "Dstrezzed",
+      options: [{ name: "Colour", position: 1, values: ["Navy"] }, { name: "Size", position: 2, values: ["M"] }],
+      variants: Array.from({ length: 250 }, (_, index) => ({
+        id: index + 1, sku: "123456-" + (index + 1), options: ["Navy", "M"], featured_image: { src: photo },
+      })),
+      featured_image: photo, images: [photo],
+    };
+    expect(parseShopifyProduct(capped, dstrezzed)?.imageUrls).toEqual([]);
+    expect(parseShopifyProduct(capped, new URL(dstrezzed.href + "?variant=250"))?.imageUrls).toEqual([photo]);
+  });
+
+  it("rejects duplicate IDs, selector conflicts, missing colour proof and unsafe numeric IDs", () => {
+    expect(parseShopifyProduct(product(), new URL(page.href + "?variant=102&sku=RED-S"))?.imageUrls).toEqual([]);
+    const duplicateId = product([
+      { id: 101, sku: "RED-S", options: ["Red", "S"], featured_image: { src: red } },
+      { id: 101, sku: "BLUE-M", options: ["Blue", "M"], featured_image: { src: blue } },
+    ]);
+    expect(parseShopifyProduct(duplicateId, new URL(page.href + "?variant=101"))?.imageUrls).toEqual([]);
+    expect(parseShopifyProduct(product([
+      { id: 101, sku: "NAVY-S", options: ["Navy", "S"], featured_image: { src: blue } },
+      { id: 101, sku: "NAVY-M", options: ["Navy", "M"], featured_image: { src: blue } },
+    ], [blue]), page)?.colors).toEqual([]);
+    const missingColour = product([{ id: 201, sku: "UNKNOWN", options: ["", "M"], featured_image: { src: blue } }], [blue]);
+    expect(parseShopifyProduct(missingColour, page)?.colors).toEqual([]);
+    expect(parseShopifyProduct(missingColour, page)?.imageUrls).toEqual([]);
+    const unsafe = product([{ id: 9007199254740993, sku: "UNSAFE", options: ["Blue", "M"], featured_image: { src: blue } }], [blue]);
+    expect(parseShopifyProduct(unsafe, new URL(page.href + "?variant=9007199254740993"))?.imageUrls).toEqual([]);
+  });
+
+  it("preserves locale, collection, product handle and ordered option_values through the Shopify route", () => {
+    const source = new URL("https://colorfulstandard.com/en-be/collections/ss26/products/oxford-shirt?option_values=702%2C501");
+    expect(shopifyProductEndpoint(source, "colorfulstandard")?.href).toBe("https://colorfulstandard.com/en-be/products/oxford-shirt.js");
+    expect(parseShopifyProduct(product(), source)?.colors).toEqual([]);
+    expect(parseShopifyProduct(product(), source)?.imageUrls).toEqual([]);
+    const reversed = new URL(source.href.replace("702%2C501", "501%2C702"));
+    expect(parseShopifyProduct(product(), reversed)?.imageUrls).toEqual([]);
+  });
+
+  it("uses the shared Shopify route only for configured Shopify-hosted themes", () => {
+    const pageFor = (host: string) => new URL(`https://${host}/products/fixture-shirt`);
+    for (const [retailer, host] of [
+      ["ami", "www.amiparis.com"], ["arte", "arte-antwerp.com"], ["bellerose", "bellerose.com"],
+      ["colorfulstandard", "colorfulstandard.com"], ["danjohn", "danjohn.com"], ["noexcess", "no-excess.com"],
+    ]) expect(shopifyProductEndpoint(pageFor(host), retailer)?.pathname).toBe("/products/fixture-shirt.js");
+    expect(shopifyProductEndpoint(pageFor("lesdeux.com"), "lesdeux")).toBeNull();
+    expect(shopifyProductEndpoint(pageFor("scotch-soda.com"), "scotchsoda")).toBeNull();
+  });
+
+  it("keeps garment import independent of optional price data", () => {
+    const result = parseShopifyProduct(product(), page);
+    expect(result?.name).toBe("Oxford Shirt");
+    expect(result).not.toHaveProperty("price");
   });
 });
