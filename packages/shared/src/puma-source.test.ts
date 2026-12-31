@@ -23,3 +23,23 @@ test('PUMA colour selector is not a generic allowlist expansion',()=>{
   assert.equal(edgeRequest(value),null);
  }
 });
+
+test('Shopify option_values IDs survive exact client/Edge normalization',()=>{
+ const raw='https://colorfulstandard.com/products/oxford-shirt?option_values=501%2C702&utm_source=test';
+ const clean='https://colorfulstandard.com/products/oxford-shirt?option_values=501%2C702';
+ for(const normalize of [normalizeProductSourceUrl,normalizePrivateImportRequestUrl,productSourceUrl,edgeRequest])assert.equal(normalize(raw),clean);
+ assert.equal(hasMeaningfulProductVariant(new URL(clean)),true);
+ assert.equal(sameProductSourceUrl(clean,clean.replace('501%2C702','503%2C704')),false);
+ for(const suffix of ['?option_values=0,702','?option_values=501,702,903,1004','?option_values=invalid']){
+  assert.equal(normalizePrivateImportRequestUrl('https://colorfulstandard.com/products/oxford-shirt'+suffix),null);
+  assert.equal(edgeRequest('https://colorfulstandard.com/products/oxford-shirt'+suffix),null);
+ }
+});
+
+test('Shopify locale/market URL, collection handle, variant ID, SKU and option order are preserved',()=>{
+ const source='https://colorfulstandard.com/en-be/collections/ss26/products/oxford-shirt?variant=101&sku=NAVY-M&option_values=702%2C501';
+ for(const normalize of [normalizeProductSourceUrl,normalizePrivateImportRequestUrl,productSourceUrl,edgeRequest])assert.equal(normalize(source),source);
+ const reordered=source.replace('702%2C501','501%2C702');
+ assert.equal(sameProductSourceUrl(source,reordered),false);
+ assert.equal(productLinkRelation([reordered],new URL(source)),'path');
+});

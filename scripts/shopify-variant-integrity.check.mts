@@ -21,6 +21,7 @@ const blue=root+'blue-model-front.jpg?v=1796560000';
 const unknown=root+'opaque-packshot-front.jpg?v=1796560000';
 const linked=root+'linked-packshot-front.jpg?v=1796560000';
 const conflict=root+'conflict-packshot-front.jpg?v=1796560000';
+const generic=root+'unassigned-packshot-front.jpg?v=1796560000';
 const project='https://fixture.supabase.co',auth=project+'/auth/v1/user',quota=project+'/rest/v1/rpc/reserve_wardrobe_import';
 const config={projectUrl:project,anonKey:'fixture-anon',serviceKey:'fixture-service'};
 const user={id:'11111111-2222-4333-8444-555555555555',email_confirmed_at:'2026-01-01T00:00:00Z'};
@@ -73,9 +74,9 @@ for(const [id,source] of rows){
 test('proven single-colour galleries keep unassigned valid images but reject explicitly invalid associations',()=>{
  const page=new URL(rows[3][1]+'?variant=102');
  const p=data(page);
- const product={...p,title:'Polar Blue Oxford Shirt',options:[{name:'Color',position:1,values:['Polar Blue']}],variants:p.variants.map(v=>({...v,options:['Polar Blue'],featured_image:{src:blue}})),featured_image:unknown,images:[unknown,blue,{src:linked,variant_ids:[101,102]},{src:conflict,variant_ids:[999]}]};
+ const product={...p,title:'Polar Blue Oxford Shirt',options:[{name:'Color',position:1,values:['Polar Blue']}],variants:p.variants.map(v=>({...v,options:['Polar Blue'],featured_image:{src:v.id===102?blue:unknown}})),featured_image:generic,images:[generic,blue,{src:linked,variant_ids:[101,102]},{src:conflict,variant_ids:[999]}]};
  const result=parseShopifyProduct(product,page);
- assert.deepEqual(result?.colors,['#A9C9E9']);assert.ok(result?.imageUrls.includes(unknown));assert.ok(result?.imageUrls.includes(linked));assert.ok(result?.imageUrls.includes(blue));assert.ok(!result?.imageUrls.includes(conflict));
+ assert.deepEqual(result?.colors,['#A9C9E9']);assert.ok(result?.imageUrls.includes(generic));assert.ok(!result?.imageUrls.includes(unknown));assert.ok(!result?.imageUrls.includes(linked));assert.ok(result?.imageUrls.includes(blue));assert.ok(!result?.imageUrls.includes(conflict));
 });
 test('a single exact variant may retain its own parent gallery; a malformed ID is not a valid selection',()=>{
  const page=new URL(rows[3][1]+'?variant=102'),p=data(page);
@@ -97,7 +98,12 @@ test('both association spellings and featured-image bindings must agree; malform
 });
 test('a selected variant cannot be proved from a truncated or malformed variant list',()=>{
  const page=new URL(rows[3][1]+'?variant=102'),p=data(page);
- for(const variants of [[...p.variants,null],[...p.variants,...Array.from({length:249},(_,i)=>({id:200+i,sku:'OTHER-'+i,options:['S']}))],[p.variants[0],{...p.variants[1],id:Number.MAX_SAFE_INTEGER+1}]]){
+ for(const variants of [[...p.variants,null],[p.variants[0],{...p.variants[1],id:Number.MAX_SAFE_INTEGER+1}]]){
   const result=parseShopifyProduct({...p,variants},page);assert.deepEqual(result?.colors,[]);assert.deepEqual(result?.imageUrls,[]);
  }
+ const capped=[...p.variants,...Array.from({length:249},(_,i)=>({id:200+i,sku:'OTHER-'+i,options:['S']}))];
+ const exact=parseShopifyProduct({...p,variants:capped},page);
+ assert.deepEqual(exact?.colors,[]);assert.deepEqual(exact?.imageUrls,[blue]);
+ const beyondPage=parseShopifyProduct({...p,variants:capped},new URL(rows[3][1]+'?variant=448'));
+ assert.deepEqual(beyondPage?.colors,[]);assert.deepEqual(beyondPage?.imageUrls,[]);
 });
